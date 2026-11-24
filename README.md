@@ -12,8 +12,8 @@ Rust control plane (`platformd`) that syncs an `apps.yaml` from git.
 ## Stack
 
 systemd (socket units, user manager) · Podman/quadlet · nginx (vhost per app)
-· platformd (Rust, workspace of small crates; tokio only for the API listener)
-· SQLite · Prometheus metrics scraped locally.
+· platformd (Rust backend + embedded admin dashboard) · SQLite · static
+public site · Prometheus metrics scraped locally.
 
 ## How it works
 
@@ -35,7 +35,8 @@ systemd (socket units, user manager) · Podman/quadlet · nginx (vhost per app)
 |---|---|
 | [`docs/ControlCore.md`](docs/ControlCore.md) | platformd: repo layout, reconciler loop, `apps.yaml` schema + validation rules |
 | [`docs/RuntimePlane.md`](docs/RuntimePlane.md) | Scale-to-zero runtime: socket units, cold-start bridging, idle sweeper, resource limits |
-| [`docs/ApiSecurity.md`](docs/ApiSecurity.md) | HTTP API shapes, auth/threat model, observability, failure playbook |
+| [`docs/ApiSecurity.md`](docs/ApiSecurity.md) | HTTP API shapes, auth/threat model, observability, dashboard frontend, failure playbook |
+| [`docs/Fullstack.md`](docs/Fullstack.md) | Top-level map: processes, frontends (admin + public), request/control lifecycles, language boundaries |
 
 ## Status
 
