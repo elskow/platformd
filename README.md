@@ -4,7 +4,7 @@
 
 A single-server app platform where apps sleep when idle and wake on the first
 request. Runs on systemd socket activation + Podman (quadlet), driven by a
-Go control plane (`platformd`) that syncs an `apps.yaml` from git.
+Rust control plane (`platformd`) that syncs an `apps.yaml` from git.
 
 - Landing: https://stupid.helmyl.com
 - Design file: Figma `unsaved-mwgmcuhp-9ixtgfzi` (see `docs/` audit references)
@@ -12,8 +12,8 @@ Go control plane (`platformd`) that syncs an `apps.yaml` from git.
 ## Stack
 
 systemd (socket units, user manager) · Podman/quadlet · nginx (vhost per app)
-· platformd (Go 1.23, stdlib-first) · SQLite · Rust (agent bits) · Prometheus
-metrics scraped locally.
+· platformd (Rust, workspace of small crates; tokio only for the API listener)
+· SQLite · Prometheus metrics scraped locally.
 
 ## How it works
 
