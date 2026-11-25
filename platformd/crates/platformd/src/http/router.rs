@@ -1,0 +1,390 @@
+use crate::api::dashboard::Dashboard;
+use crate::api::Api;
+use crate::auth::Role;
+use crate::http::auth::{
+    account_page, account_password, login_page, login_submit, logout, nav_for, register_page,
+    register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf, Session,
+};
+use crate::http::server::{Request, Response};
+use crate::http::{audit, users};
+use crate::reconcile::retry;
+use crate::snapshot::Snapshot;
+use crate::state::State;
+use askama::Template;
+use platform_core::Name;
+
+pub fn route(request: &Request, api: &Api) -> Response {
+    if let Some(response) = auth_routes(request, api) {
+        return response;
+    }
+    if let Some(response) = user_routes(request, api) {
+        return response;
+    }
+    if let Some(response) = page_routes(request, api) {
+        return response;
+    }
+    api_routes(request, api)
+}
+
+fn auth_routes(request: &Request, api: &Api) -> Option<Response> {
+    Some(match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/auth/login") => login_page(api, request),
+        ("POST", "/auth/login") => login_submit(api, request),
+        ("GET", "/auth/setup") => setup_page(api, request),
+        ("POST", "/auth/setup") => setup_submit(api, request),
+        ("GET", "/auth/register") => register_page(api, request),
+        ("POST", "/auth/register") => register_submit(api, request),
+        ("POST", "/auth/logout") => logout(api, request),
+        _ => return None,
+    })
+}
+
+fn user_routes(request: &Request, api: &Api) -> Option<Response> {
+    let path = request.path.as_str();
+    if path == "/admin/audit" {
+        return Some(match request.method.as_str() {
+            "GET" => audit::page(api, request),
+            _ => Response::error(405, "method not allowed"),
+        });
+    }
+    if !path.starts_with("/admin/users") {
+        return None;
+    }
+    if request.method == "GET" && (path == "/admin/users" || path == "/admin/users/") {
+        return Some(users::page(api, request));
+    }
+    if request.method != "POST" {
+        return Some(Response::error(405, "method not allowed"));
+    }
+    if path == "/admin/users/create" {
+        return Some(users::create(api, request));
+    }
+    let rest = path.strip_prefix("/admin/users/")?;
+    let (target, action) = rest.rsplit_once('/')?;
+    Some(match action {
+        "role" => users::set_role(api, request, target),
+        "toggle" => users::toggle(api, request, target),
+        "delete" => users::delete(api, request, target),
+        "password" => users::reset_password(api, request, target),
+        _ => Response::error(404, "not found"),
+    })
+}
+
+fn page_routes(request: &Request, api: &Api) -> Option<Response> {
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/") | ("GET", "/dashboard") => Some(dashboard(api, request, None, None)),
+        ("GET", "/account") => Some(account_page(api, request)),
+        ("GET", "/backups") => Some(backups_page(api, request, None, None)),
+        ("POST", "/account/password") => Some(account_password(api, request)),
+        _ => apps_routes(request, api).or_else(|| workload_action(request, api)),
+    }
+}
+
+fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
+    use crate::api::apps;
+    let path = request.path.as_str();
+    match (request.method.as_str(), path) {
+        ("GET", "/apps") => Some(apps::page(api, request)),
+        ("GET", "/apps/new") => Some(apps::new_form(api, request)),
+        ("POST", "/apps/create") => Some(apps::create(api, request)),
+        _ => {
+            let rest = path.strip_prefix("/apps/")?;
+            let (name, action) = rest.rsplit_once('/')?;
+            let name = name.trim_end_matches('/');
+            if name.is_empty() {
+                return None;
+            }
+            match (request.method.as_str(), action) {
+                ("GET", "edit") => Some(apps::edit_form(api, request, name)),
+                ("POST", "update") => Some(apps::update(api, request, name)),
+                ("POST", "delete") => Some(apps::delete(api, request, name)),
+                ("GET", "env") => Some(apps::env_page(api, request, name)),
+                ("POST", "env") => Some(apps::env_save(api, request, name)),
+                _ => None,
+            }
+        }
+    }
+}
+
+fn workload_action(request: &Request, api: &Api) -> Option<Response> {
+    if request.method != "POST" {
+        return None;
+    }
+    let path = request.path.as_str();
+    if path == "/reconcile" {
+        return Some(operate(
+            api,
+            request,
+            |_| match crate::admin::reconcile_now(&api.config, &api.home) {
+                Ok(summary) => match summary.outcome_message() {
+                    Ok(notice) => dashboard(api, request, Some(notice), None),
+                    Err(error) => dashboard(api, request, None, Some(error)),
+                },
+                Err(e) => dashboard(api, request, None, Some(e.to_string())),
+            },
+        ));
+    }
+    let rest = path.strip_prefix("/workloads/")?;
+    let (raw_name, action) = rest.rsplit_once('/')?;
+    if action == "restore" {
+        let name = raw_name.to_string();
+        return Some(operate(api, request, move |_| {
+            restore_workload(api, request, &name)
+        }));
+    }
+    if action == "backup" {
+        let name = raw_name.to_string();
+        return Some(operate(api, request, move |_| {
+            backup_now(api, request, &name)
+        }));
+    }
+    if action != "retry" {
+        return None;
+    }
+    let name = match Name::new(raw_name) {
+        Ok(name) => name,
+        Err(e) => return Some(dashboard(api, request, None, Some(e.to_string()))),
+    };
+    Some(operate(api, request, move |_| {
+        match retry(&api.config, &api.home, &name) {
+            Ok(_) => dashboard(api, request, Some(format!("Retried {name}.")), None),
+            Err(e) => dashboard(api, request, None, Some(e.to_string())),
+        }
+    }))
+}
+
+fn operate(api: &Api, request: &Request, handler: impl FnOnce(&Session) -> Response) -> Response {
+    let actor = match require_page(api, request, Role::Operator) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    if let Err(response) = verify_csrf(api, request, &actor) {
+        return response;
+    }
+    handler(&actor)
+}
+
+fn backups_page(
+    api: &Api,
+    request: &Request,
+    notice: Option<String>,
+    error: Option<String>,
+) -> Response {
+    let current = match require_page(api, request, Role::Viewer) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let plans = match load_plans(api) {
+        Ok(plans) => plans,
+        Err(e) => return Response::error(500, &e.to_string()),
+    };
+    let state = match State::load(&api.state_path()) {
+        Ok(state) => state,
+        Err(e) => return Response::error(500, &e.to_string()),
+    };
+    let view = crate::api::backups_view::BackupsPage::build(
+        nav_for(&current, "backups"),
+        &plans,
+        &state,
+        &api.home.join(&api.config.paths.backups),
+        current.account.can_operate(),
+        notice,
+        error,
+    );
+    match view.render() {
+        Ok(html) => Response::html(html),
+        Err(e) => Response::error(500, &e.to_string()),
+    }
+}
+
+fn load_plans(api: &Api) -> Result<Vec<crate::backup::BackupPlan>, String> {
+    let reconcile = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone(), false);
+    let desired = reconcile.read_desired().map_err(|e| e.to_string())?;
+    Ok(crate::backup::plans(
+        desired.apps.iter().map(|checked| checked.app.clone()),
+    ))
+}
+
+fn restore_workload(api: &Api, request: &Request, name: &str) -> Response {
+    let parsed = match Name::new(name) {
+        Ok(parsed) => parsed,
+        Err(e) => return dashboard(api, request, None, Some(e.to_string())),
+    };
+    match crate::reconcile::restore_units(&api.config, &api.home, &parsed) {
+        Ok(files) => dashboard(
+            api,
+            request,
+            Some(format!(
+                "Restored {} unit files for {name} from last-good.",
+                files.len()
+            )),
+            None,
+        ),
+        Err(e) => dashboard(api, request, None, Some(e)),
+    }
+}
+
+fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
+    let plan = match load_plans(api) {
+        Ok(plans) => match plans.into_iter().find(|plan| plan.name == name) {
+            Some(plan) => plan,
+            None => {
+                return backups_page(
+                    api,
+                    request,
+                    None,
+                    Some(format!("{name} has no backup block")),
+                )
+            }
+        },
+        Err(e) => return backups_page(api, request, None, Some(e.to_string())),
+    };
+    let root = api.home.join(&api.config.paths.backups);
+    let outcome = crate::backup::run(&plan, &root, crate::unix_now());
+    match (outcome.archive, outcome.error) {
+        (Some(archive), _) => {
+            let mut state = match State::load(&api.state_path()) {
+                Ok(state) => state,
+                Err(e) => return backups_page(api, request, None, Some(e.to_string())),
+            };
+            state.backups.insert(plan.name.clone(), crate::unix_now());
+            if let Err(e) = state.store(&api.state_path()) {
+                return backups_page(api, request, None, Some(e.to_string()));
+            }
+            backups_page(
+                api,
+                request,
+                Some(format!(
+                    "Backed up {} to {} ({} pruned).",
+                    plan.name,
+                    archive.display(),
+                    outcome.pruned
+                )),
+                None,
+            )
+        }
+        (None, Some(error)) => backups_page(api, request, None, Some(error)),
+        (None, None) => backups_page(api, request, None, Some("nothing to do".into())),
+    }
+}
+
+fn dashboard(
+    api: &Api,
+    request: &Request,
+    notice: Option<String>,
+    error: Option<String>,
+) -> Response {
+    let current = match require_page(api, request, Role::Viewer) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let state = match State::load(&api.state_path()) {
+        Ok(state) => state,
+        Err(e) => return Response::error(500, &e.to_string()),
+    };
+    let lastgood = crate::install::InstallDirs::under_home(&api.home);
+    let view = Dashboard::build(
+        nav_for(&current, "dashboard"),
+        &state,
+        &lastgood.lastgood,
+        current.account.can_operate(),
+        notice,
+        error,
+    );
+    match view.render() {
+        Ok(html) => Response::html(html),
+        Err(e) => Response::error(500, &e.to_string()),
+    }
+}
+
+fn api_routes(request: &Request, api: &Api) -> Response {
+    match (request.method.as_str(), request.path.as_str()) {
+        ("POST", "/api/reconcile") => with_role(request, api, Role::Operator, reconcile_api),
+        ("GET", "/api/apps") => with_role(request, api, Role::Viewer, list_apps),
+        _ => api_item_routes(request, api),
+    }
+}
+
+fn api_item_routes(request: &Request, api: &Api) -> Response {
+    if let Some(name) = retry_target(&request.path) {
+        if request.method != "POST" {
+            return Response::error(405, "method not allowed");
+        }
+        return with_role(request, api, Role::Operator, |api| retry_api(name, api));
+    }
+    if let Some(name) = detail_target(&request.path) {
+        if request.method != "GET" {
+            return Response::error(405, "method not allowed");
+        }
+        return with_role(request, api, Role::Viewer, |api| detail_api(name, api));
+    }
+    Response::error(404, "not found")
+}
+
+fn with_role(
+    request: &Request,
+    api: &Api,
+    needed: Role,
+    handler: impl FnOnce(&Api) -> Response,
+) -> Response {
+    match require_api(api, request, needed) {
+        Ok(_) => handler(api),
+        Err(response) => response,
+    }
+}
+
+fn detail_target(path: &str) -> Option<&str> {
+    path.strip_prefix("/api/apps/")
+        .filter(|rest| !rest.contains('/') && !rest.is_empty())
+}
+
+fn retry_target(path: &str) -> Option<&str> {
+    path.strip_prefix("/api/apps/")
+        .and_then(|rest| rest.strip_suffix("/retry"))
+}
+
+fn detail_api(raw_name: &str, api: &Api) -> Response {
+    let name = match Name::new(raw_name) {
+        Ok(name) => name,
+        Err(e) => return Response::error(400, &e.to_string()),
+    };
+    let state = match State::load(&api.state_path()) {
+        Ok(state) => state,
+        Err(e) => return Response::error(500, &e.to_string()),
+    };
+    match crate::admin::Detail::find(&state, &name) {
+        Some(detail) => Response::json(200, detail.with_logs(50).to_json()),
+        None => Response::error(404, &format!("unknown workload {name}")),
+    }
+}
+
+fn reconcile_api(api: &Api) -> Response {
+    match crate::admin::reconcile_now(&api.config, &api.home) {
+        Ok(summary) => Response::json(200, summary.to_json()),
+        Err(e) => Response::error(500, &e.to_string()),
+    }
+}
+
+fn list_apps(api: &Api) -> Response {
+    match State::load(&api.state_path()) {
+        Ok(state) => Response::json(200, Snapshot::from_state(&state).to_json()),
+        Err(e) => Response::error(500, &e.to_string()),
+    }
+}
+
+fn retry_api(raw_name: &str, api: &Api) -> Response {
+    let name = match Name::new(raw_name) {
+        Ok(name) => name,
+        Err(e) => return Response::error(400, &e.to_string()),
+    };
+    match retry(&api.config, &api.home, &name) {
+        Ok(retried) => {
+            let body = serde_json::json!({ "retried": retried, "name": name.as_str() });
+            Response::json(200, body.to_string())
+        }
+        Err(e) => Response::error(500, &e.to_string()),
+    }
+}
+
+#[allow(dead_code)]
+fn unused(_: Option<Session>) {}

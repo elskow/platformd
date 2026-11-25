@@ -1,0 +1,358 @@
+pub mod activation;
+pub mod report;
+pub mod service_status;
+
+use crate::config::Config;
+use crate::git::{self, Sources};
+use crate::helper::HelperClient;
+use crate::install::{install, orphans as install_orphans, uninstall, InstallDirs};
+use crate::routes::RouteTable;
+use crate::snapshot;
+use crate::state::{State, StateError};
+use crate::units;
+use activation as systemd;
+use platform_core::{EnvFiles, LoadError, Name, Ports};
+use report::Report;
+use std::path::{Path, PathBuf};
+
+pub struct Reconcile {
+    config: Config,
+    home: PathBuf,
+    dry_run: bool,
+}
+
+impl Reconcile {
+    pub fn new(config: Config, home: impl Into<PathBuf>, dry_run: bool) -> Self {
+        Reconcile {
+            config,
+            home: home.into(),
+            dry_run,
+        }
+    }
+
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    pub fn state_path(&self) -> PathBuf {
+        self.home.join(&self.config.paths.state)
+    }
+
+    pub fn tick(&self) -> Result<Report, TickError> {
+        let sources = self.sources()?;
+        let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
+        let desired = platform_core::load(&sources.yaml, &env_files)?;
+
+        let ports = Ports::load(&self.ports_path())?;
+        let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
+
+        let mut state = State::load(&self.state_path())?;
+        let transitions = state.transitions(&desired.apps);
+
+        let mut report = Report {
+            commit: sources.commit,
+            apps_seen: desired.apps.len(),
+            configured: desired.routed().count(),
+            unconfigured: desired.unconfigured_names().cloned().collect(),
+            transitions,
+            ..Report::default()
+        };
+        let routes = RouteTable::build(&desired, &self.config.dns.suffix)?;
+        report.routes = routes.len();
+
+        if self.dry_run {
+            report.generation = state.generation;
+            return Ok(report);
+        }
+
+        Ports::append(&self.ports_path(), &new_ports)?;
+
+        let commit = report.commit.clone().unwrap_or_else(|| "local".into());
+        let dirs = InstallDirs::under_home(&self.home);
+        let now = unix_now();
+        let mut touched = false;
+
+        let transitions = report.transitions.clone();
+        for transition in &transitions {
+            let checked = desired
+                .apps
+                .iter()
+                .find(|checked| checked.app.name == transition.name);
+            let app = checked.map(|checked| &checked.app);
+
+            match (transition.to, app) {
+                (Some(_), Some(app)) => {
+                    install(app, &dirs, &commit)?;
+                    report.installed.push(app.name.clone());
+                    touched = true;
+                    self.warm_up(app, &mut report);
+                }
+                (None, _) => {
+                    if self.config.manage_systemd {
+                        if let Err(e) = systemd::stop_and_disable(&transition.name) {
+                            report
+                                .activation_errors
+                                .push(format!("{}: {e}", transition.name));
+                        }
+                    }
+                    let removed = uninstall(&transition.name, &dirs)?;
+                    report.uninstalled.extend(removed);
+                    touched = true;
+                }
+                (Some(_), None) => {}
+            }
+            state.apply(
+                transition,
+                app,
+                checked.map(|checked| &checked.readiness),
+                now,
+            );
+        }
+
+        for app in desired.routed() {
+            let drifted = units::render(app, &commit);
+            let dirs_for_app = dirs.paths_for(&app.name);
+            if !units_match(&drifted, &dirs_for_app) {
+                install(app, &dirs, &commit)?;
+                report.reinstalled.push(app.name.clone());
+                touched = true;
+            }
+        }
+
+        if touched {
+            self.activate(desired_units(&report).as_slice(), &mut report);
+            let reinstalled = report.reinstalled.clone();
+            self.refresh_running_bridges(&reinstalled, &mut report);
+        }
+        if self.config.manage_systemd {
+            self.observe_failures(&desired, &mut state, &mut report, now);
+        }
+
+        self.run_backups(&desired, &mut state, &mut report, now);
+        self.sweep_orphans(&desired, &mut report);
+
+        let client = HelperClient::at(&self.config.paths.helper_socket);
+        report.route_outcome = Some(client.send(&routes, state.generation));
+
+        state.store(&self.state_path())?;
+        snapshot::write(&self.home.join(&self.config.paths.snapshot), &state)?;
+        report.generation = state.generation;
+        Ok(report)
+    }
+
+    fn activate(&self, installed: &[Name], report: &mut Report) {
+        if installed.is_empty() || !self.config.manage_systemd {
+            return;
+        }
+        if let Err(e) = systemd::daemon_reload() {
+            report.activation_errors.push(e.to_string());
+            return;
+        }
+        for name in installed {
+            if let Err(e) = systemd::enable_socket(name) {
+                report.activation_errors.push(format!("{name}: {e}"));
+            }
+        }
+    }
+
+    fn sweep_orphans(&self, desired: &platform_core::DesiredState, report: &mut Report) {
+        let dirs = InstallDirs::under_home(&self.home);
+        let live: Vec<Name> = desired
+            .apps
+            .iter()
+            .map(|checked| checked.app.name.clone())
+            .collect();
+        for name in install_orphans(&dirs, &live) {
+            let removed = crate::install::remove_lastgood(&name, &dirs);
+            if !removed.is_empty() {
+                report
+                    .orphans_swept
+                    .push(format!("{name} ({} files)", removed.len()));
+            }
+        }
+    }
+
+    fn run_backups(
+        &self,
+        desired: &platform_core::DesiredState,
+        state: &mut State,
+        report: &mut Report,
+        now: u64,
+    ) {
+        let plans = crate::backup::plans(desired.apps.iter().map(|checked| checked.app.clone()));
+        if plans.is_empty() {
+            return;
+        }
+        let root = self.home.join(&self.config.paths.backups);
+        for plan in &plans {
+            if !crate::backup::due(plan, state, now) {
+                continue;
+            }
+            let outcome = crate::backup::run(plan, &root, now);
+            match (&outcome.archive, &outcome.error) {
+                (Some(archive), _) => {
+                    state.backups.insert(plan.name.clone(), now);
+                    report.backups.push(format!(
+                        "{}: {} ({} pruned)",
+                        plan.name,
+                        archive.display(),
+                        outcome.pruned
+                    ));
+                }
+                (None, Some(error)) => report.backups.push(format!("{}: {error}", plan.name)),
+                (None, None) => {}
+            }
+        }
+    }
+
+    fn refresh_running_bridges(&self, changed: &[Name], report: &mut Report) {
+        if changed.is_empty() || !self.config.manage_systemd {
+            return;
+        }
+        for name in changed {
+            match service_status::bridge_is_active(name) {
+                Ok(true) => {
+                    if let Err(e) = systemd::restart_bridge(name) {
+                        report.activation_errors.push(format!("{name}: {e}"));
+                    } else {
+                        report
+                            .activation_errors
+                            .push(format!("{name}: bridge restarted for new config"));
+                    }
+                }
+                Ok(false) => {}
+                Err(e) => report.activation_errors.push(format!("{name}: {e}")),
+            }
+        }
+    }
+
+    fn warm_up(&self, app: &platform_core::App, report: &mut Report) {
+        if !self.config.manage_systemd {
+            return;
+        }
+        let budget = app.cold_start_budget.secs_value();
+        match activation::probe_health(app.port.container(), &app.health_path, budget) {
+            Ok(elapsed) => {
+                report
+                    .warm_ups
+                    .push(format!("{} ready in {}ms", app.name, elapsed.as_millis()))
+            }
+            Err(e) => report
+                .warm_ups
+                .push(format!("{} did not warm up: {e}", app.name)),
+        }
+    }
+
+    fn observe_failures(
+        &self,
+        desired: &platform_core::DesiredState,
+        state: &mut State,
+        report: &mut Report,
+        now: u64,
+    ) {
+        for app in desired.routed() {
+            let Ok(status) = service_status::inspect(&app.name) else {
+                continue;
+            };
+            let transitions = state.observe(&app.name, &status, now);
+            for transition in transitions {
+                if transition.to.is_some() {
+                    report.transitions.push(transition);
+                }
+            }
+        }
+        let _ = report;
+    }
+
+    fn ports_path(&self) -> PathBuf {
+        self.home.join(&self.config.paths.ports_tbl)
+    }
+
+    pub fn read_desired(&self) -> Result<platform_core::DesiredState, TickError> {
+        let sources = self.sources()?;
+        let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
+        Ok(platform_core::load(&sources.yaml, &env_files)?)
+    }
+
+    fn sources(&self) -> Result<Sources, TickError> {
+        if self.config.git.repo_url.is_empty() {
+            return Ok(git::local_source(
+                &self.home,
+                &self.config.git.apps_yaml_path,
+            )?);
+        }
+        Ok(git::sync(&self.config.git, &git::checkout_dir(&self.home))?)
+    }
+}
+
+fn units_match(rendered: &units::Units, paths: &crate::install::UnitPaths) -> bool {
+    let expected = [
+        (&paths.socket, rendered.socket.as_str()),
+        (&paths.bridge, rendered.bridge.as_str()),
+        (&paths.container, rendered.container.as_str()),
+    ];
+    expected
+        .iter()
+        .all(|(path, want)| std::fs::read_to_string(path).is_ok_and(|have| have == *want))
+}
+
+fn desired_units(report: &Report) -> Vec<Name> {
+    report
+        .installed
+        .iter()
+        .chain(report.reinstalled.iter())
+        .cloned()
+        .collect()
+}
+
+pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
+    let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
+    Ok(report
+        .transitions
+        .iter()
+        .any(|transition| &transition.name == name && transition.to.is_some()))
+}
+
+pub fn restore_units(
+    config: &Config,
+    home: &Path,
+    name: &Name,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let dirs = InstallDirs::under_home(home);
+    if !dirs.lastgood_dir(name).is_dir() {
+        return Err(format!("no last-good units recorded for {name}"));
+    }
+    let restored = crate::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
+    if restored.is_empty() {
+        return Err(format!("last-good directory for {name} is empty"));
+    }
+    if config.manage_systemd {
+        let _ = crate::reconcile::activation::daemon_reload();
+    }
+    Ok(restored)
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TickError {
+    #[error(transparent)]
+    Git(#[from] git::GitError),
+    #[error(transparent)]
+    Load(#[from] LoadError),
+    #[error(transparent)]
+    Ports(#[from] platform_core::PortError),
+    #[error(transparent)]
+    Install(#[from] crate::install::InstallError),
+    #[error(transparent)]
+    State(#[from] StateError),
+    #[error(transparent)]
+    Snapshot(#[from] snapshot::SnapshotError),
+    #[error(transparent)]
+    Routes(#[from] crate::routes::RouteError),
+}

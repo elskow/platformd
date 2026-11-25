@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+{% block title %}Apps · platformd{% endblock %}
+{% block content %}
+    <h1>Apps</h1>
+{%- if let Some(notice) = notice %}
+    <p class="notice">{{ notice }}</p>
+{%- endif %}
+{%- if let Some(error) = error %}
+    <p class="error">{{ error }}</p>
+{%- endif %}
+{%- if apps.is_empty() %}
+    <p class="muted">No workloads declared yet.</p>
+{%- else %}
+    <table>
+      <thead>
+        <tr><th>Workload</th><th>Public URL</th><th>Profile</th><th>Port</th>{% if can_operate %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+{%- for app in apps %}
+        <tr>
+          <td data-label="Name">{{ app.name }}</td>
+          <td data-label="URL"><a href="{{ app.public_url }}">{{ app.public_url }}</a></td>
+          <td data-label="Profile">{{ app.profile }}</td>
+          <td data-label="Port">{{ app.port }}</td>
+{%- if can_operate %}
+          <td class="actions">
+            <a href="/apps/{{ app.name }}/edit">Edit</a>
+            <a href="/apps/{{ app.name }}/env">Env</a>
+          </td>
+{%- endif %}
+        </tr>
+{%- endfor %}
+      </tbody>
+    </table>
+{%- endif %}
+    <p class="muted">repo commit {{ repo_commit }}</p>
+{%- if can_operate %}
+    <p><a href="/apps/new">Add a workload</a></p>
+{%- endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "layout.html" %}
+{% block title %}Dashboard · platformd{% endblock %}
+{% block refresh %}
+    <meta http-equiv="refresh" content="{{ refresh_secs }}">
+{%- endblock %}
+{% block content %}
+    <h1>Workloads</h1>
+{%- if let Some(notice) = notice %}
+    <p class="notice">{{ notice }}</p>
+{%- endif %}
+{%- if let Some(error) = error %}
+    <p class="error">{{ error }}</p>
+{%- endif %}
+{%- if workloads.is_empty() %}
+    <p class="muted">No workloads declared in <code>apps.yaml</code>.</p>
+{%- else %}
+    <table>
+      <thead>
+        <tr><th>Name</th><th>State</th><th>Port</th><th>Since</th><th>Next step</th>{% if can_operate %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+{%- for workload in workloads %}
+        <tr data-lifecycle="{{ workload.lifecycle }}">
+          <td data-label="Name">{{ workload.name }}</td>
+          <td data-label="State" class="state">{{ workload.lifecycle }}</td>
+          <td data-label="Port" class="port">{{ workload.port }}</td>
+          <td data-label="Since" class="muted">{{ workload.since }}</td>
+{%- if !workload.remedy.is_empty() %}
+          <td data-label="Next step" class="muted">{{ workload.remedy }}</td>
+{%- endif %}
+{%- if can_operate %}
+          <td class="actions">
+            <form method="post" action="/workloads/{{ workload.name }}/retry">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit">Retry</button>
+            </form>
+{%- if workload.has_lastgood %}
+            <form method="post" action="/workloads/{{ workload.name }}/restore">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit">Restore units</button>
+            </form>
+{%- endif %}
+          </td>
+{%- endif %}
+        </tr>
+{%- endfor %}
+      </tbody>
+    </table>
+{%- endif %}
+{%- if can_operate %}
+    <h2>Reconcile</h2>
+    <form method="post" action="/reconcile">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <fieldset>
+        <legend class="muted">Apply the current state of the git repo now, without waiting for the poll.</legend>
+        <button type="submit">Reconcile now</button>
+      </fieldset>
+    </form>
+{%- endif %}
+    <p class="muted">generation {{ generation }} · refreshes every {{ refresh_secs }}s</p>
+{% endblock %}

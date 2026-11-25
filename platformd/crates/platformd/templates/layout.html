@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>{% block title %}platformd{% endblock %}</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+{%- block refresh %}{% endblock %}
+    <style>
+      :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 20%, transparent); }
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 0; }
+      header.bar { display: flex; gap: 1rem; align-items: baseline; padding: .75rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+      header.bar strong { font-size: 1.05rem; }
+      header.bar nav { display: flex; gap: 1rem; flex: 1; }
+      header.bar a { color: inherit; text-decoration: none; opacity: .75; }
+      header.bar a:hover, header.bar a[aria-current="page"] { opacity: 1; text-decoration: underline; }
+      header.bar .who { opacity: .7; font-size: .9em; }
+      header.bar form { display: inline; }
+      main { margin: 1.5rem auto; max-width: 52rem; padding: 0 1rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+      h2 { font-size: 1.05rem; margin: 1.5rem 0 .75rem; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { font-weight: 600; }
+      .muted { opacity: .6; }
+      .notice { border: 1px solid var(--success, #1a7f37); color: var(--success, #1a7f37); padding: .5rem .75rem; border-radius: .25rem; margin-bottom: 1rem; }
+      .error { border: 1px solid var(--error, #b3261e); color: var(--error, #b3261e); padding: .5rem .75rem; border-radius: .25rem; margin-bottom: 1rem; }
+      button, input[type="submit"] { font: inherit; padding: .2rem .6rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .25rem; background: transparent; color: inherit; cursor: pointer; }
+      button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+      button.danger { color: var(--error, #b3261e); border-color: currentColor; }
+      button.plain { border: 0; padding: 0; text-decoration: underline; }
+      input, select { font: inherit; padding: .35rem .5rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .25rem; background: transparent; color: inherit; }
+      form.inline { display: inline; }
+      td.actions { white-space: nowrap; }
+      td.actions form { display: inline; }
+      tr[data-disabled="true"] td { opacity: .55; }
+      fieldset { border: 0; padding: 0; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+      legend { font-weight: 600; margin-bottom: .5rem; padding: 0; }
+      form fieldset { border-top: 1px solid var(--line); padding-top: .5rem; margin-bottom: 1rem; }
+      label { font-size: .9em; opacity: .8; }
+      .hint { font-size: .85em; opacity: .65; margin: .2rem 0 .6rem; max-width: 46rem; }
+      textarea { font: inherit; width: 100%; max-width: 46rem; padding: .5rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .25rem; background: transparent; color: inherit; white-space: pre; }
+      .image-cell { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* Below this width a data table cannot hold six columns: it overflows the
+         viewport and the actions column falls off-screen. Each row becomes a
+         stacked record instead, labelled from its own data-label. */
+      @media (max-width: 700px) {
+        header.bar { gap: .5rem; padding: .5rem .75rem; }
+        header.bar nav { order: 3; flex-basis: 100%; gap: .75rem; overflow-x: auto; padding-bottom: .25rem; }
+        header.bar a, header.bar button.plain { min-height: 44px; display: inline-flex; align-items: center; }
+        main { margin: 1rem auto; padding: 0 .75rem; }
+        table, thead, tbody, tr, td { display: block; width: 100%; }
+        thead { display: none; }
+        tr { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+        td { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; border: 0; }
+        td::before { content: attr(data-label); opacity: .6; font-size: .9em; flex: 0 0 auto; }
+        td.actions { justify-content: flex-start; gap: .5rem; padding-top: .6rem; flex-wrap: wrap; }
+        td.actions::before { content: ""; }
+        td.actions button, td.actions input { min-height: 40px; padding: .4rem .8rem; }
+        button, input[type="submit"] { min-height: 40px; }
+        input, select { min-height: 40px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <strong>platformd</strong>
+      <nav>
+        <a href="/" {% if active == "dashboard" %}aria-current="page"{% endif %}>Dashboard</a>
+{%- if can_operate %}
+        <a href="/apps" {% if active == "apps" %}aria-current="page"{% endif %}>Apps</a>
+{%- endif %}
+{%- if can_administer %}
+        <a href="/admin/users" {% if active == "users" %}aria-current="page"{% endif %}>Users</a>
+{%- endif %}
+{%- if can_operate %}
+        <a href="/backups" {% if active == "backups" %}aria-current="page"{% endif %}>Backups</a>
+{%- endif %}
+{%- if can_audit %}
+        <a href="/admin/audit" {% if active == "audit" %}aria-current="page"{% endif %}>Audit</a>
+{%- endif %}
+{%- if viewer.is_some() %}
+        <a href="/account" {% if active == "account" %}aria-current="page"{% endif %}>Account</a>
+{%- endif %}
+      </nav>
+{%- if let Some(viewer) = viewer %}
+      <span class="who">{{ viewer }}</span>
+      <form method="post" action="/auth/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="plain">Sign out</button>
+      </form>
+{%- endif %}
+    </header>
+    <main>
+{%- block content %}{% endblock %}
+    </main>
+  </body>
+</html>

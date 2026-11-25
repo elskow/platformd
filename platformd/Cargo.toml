@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/platform-core", "crates/platformd", "crates/platform-helper"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+argon2 = "0.5"
+askama = "0.16"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+serde_json = "1"
+toml = "0.8"
+thiserror = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true

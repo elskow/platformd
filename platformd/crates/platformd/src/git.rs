@@ -1,0 +1,101 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub struct Sources {
+    pub yaml: String,
+    pub commit: Option<String>,
+}
+
+pub fn local_source(home: &Path, apps_yaml_path: &str) -> Result<Sources, GitError> {
+    let declared = Path::new(apps_yaml_path);
+    let path = if declared.is_absolute() {
+        declared.to_path_buf()
+    } else {
+        home.join(declared)
+    };
+    let yaml = std::fs::read_to_string(&path).map_err(|source| GitError::Io { path, source })?;
+    Ok(Sources { yaml, commit: None })
+}
+
+pub fn sync(config: &crate::config::Git, workdir: &Path) -> Result<Sources, GitError> {
+    let cloned = workdir.join(".git").exists();
+    if !cloned {
+        if let Some(parent) = workdir.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| GitError::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+        let target = workdir.to_string_lossy().into_owned();
+        git(
+            None,
+            vec![
+                "clone",
+                "--quiet",
+                "--branch",
+                config.branch.as_str(),
+                config.repo_url.as_str(),
+                target.as_str(),
+            ],
+        )?;
+    }
+
+    git(Some(workdir), vec!["rev-parse", "HEAD"])?;
+    git(
+        Some(workdir),
+        vec!["fetch", "--quiet", "origin", &config.branch],
+    )?;
+    git(
+        Some(workdir),
+        vec!["reset", "--quiet", "--hard", "FETCH_HEAD"],
+    )?;
+    let after = git(Some(workdir), vec!["rev-parse", "HEAD"])?;
+
+    let yaml_path = workdir.join(&config.apps_yaml_path);
+    let yaml = std::fs::read_to_string(&yaml_path).map_err(|source| GitError::Io {
+        path: yaml_path,
+        source,
+    })?;
+
+    Ok(Sources {
+        yaml,
+        commit: Some(after),
+    })
+}
+
+fn git(cwd: Option<&Path>, args: Vec<&str>) -> Result<String, GitError> {
+    let mut command = Command::new("git");
+    if let Some(dir) = cwd {
+        command.current_dir(dir);
+    }
+    let output = command
+        .args(&args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(GitError::Spawn)?;
+    if !output.status.success() {
+        return Err(GitError::Failed {
+            args: args.iter().map(|s| s.to_string()).collect(),
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+pub fn checkout_dir(home: &Path) -> PathBuf {
+    home.join(".local/state/platformd/repo")
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GitError {
+    #[error("{}: {source}", path.display())]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot run git: {0}")]
+    Spawn(std::io::Error),
+    #[error("git failed: {stderr}")]
+    Failed { args: Vec<String>, stderr: String },
+}

@@ -1,0 +1,135 @@
+//! Console page model for adding and editing apps from the web UI.
+
+use askama::Template;
+use std::path::Path;
+
+use crate::api::dashboard::Nav;
+
+pub const MAX_VOLUMES: usize = 4;
+
+#[derive(Template)]
+#[template(path = "apps.html")]
+pub struct AppsPage {
+    pub nav: Nav,
+    pub apps: Vec<AppListRow>,
+    pub repo_commit: String,
+    pub notice: Option<String>,
+    pub error: Option<String>,
+    pub csrf: String,
+    pub viewer: Option<String>,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub active: &'static str,
+}
+
+pub struct AppListRow {
+    pub name: String,
+    pub profile: String,
+    pub port: String,
+    pub image: String,
+    pub has_backup: bool,
+    pub public_url: String,
+}
+
+#[derive(Template)]
+#[template(path = "app_form.html")]
+pub struct AppFormPage {
+    pub nav: Nav,
+    pub title: String,
+    pub action: String,
+    pub delete_action: String,
+    pub is_new: bool,
+    pub form: crate::appform::AppForm,
+    pub volumes: Vec<crate::appform::VolumeForm>,
+    pub profiles: Vec<String>,
+    pub error: Option<String>,
+    pub csrf: String,
+    pub viewer: Option<String>,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub active: &'static str,
+}
+
+impl AppFormPage {
+    pub fn new(nav: Nav, form: crate::appform::AppForm, action: String) -> Self {
+        AppFormPage {
+            profiles: platform_core::Profile::ALL
+                .iter()
+                .map(|p| p.label().to_string())
+                .collect(),
+            volumes: form.volumes.clone(),
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            nav,
+            title: "Add a workload".into(),
+            action,
+            delete_action: String::new(),
+            is_new: true,
+            form,
+            error: None,
+        }
+    }
+
+    pub fn edit(
+        nav: Nav,
+        form: crate::appform::AppForm,
+        action: String,
+        delete_action: String,
+    ) -> Self {
+        AppFormPage {
+            profiles: platform_core::Profile::ALL
+                .iter()
+                .map(|p| p.label().to_string())
+                .collect(),
+            volumes: form.volumes.clone(),
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            nav,
+            title: format!("Edit {}", form.name),
+            action,
+            delete_action,
+            is_new: false,
+            form,
+            error: None,
+        }
+    }
+
+    pub fn with_error(mut self, message: String) -> Self {
+        self.error = Some(message);
+        self
+    }
+}
+
+pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, String> {
+    let forms = crate::appform::AppForm::from_yaml(raw)?;
+    Ok(forms
+        .into_iter()
+        .map(|(name, form)| AppListRow {
+            public_url: format!("https://{name}.{dns_suffix}"),
+            name,
+            profile: form.profile,
+            port: form.port,
+            image: form.image,
+            has_backup: !form.backup_hour.is_empty(),
+        })
+        .collect())
+}
+
+pub fn env_file_path(
+    home: &Path,
+    config: &crate::config::Config,
+    name: &str,
+) -> std::path::PathBuf {
+    home.join(&config.paths.env_files)
+        .join(format!("{name}.env"))
+}

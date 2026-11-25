@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% block title %}Audit · platformd{% endblock %}
+{% block content %}
+    <h1>Audit log</h1>
+{%- if entries.is_empty() %}
+    <p class="muted">Nothing recorded yet.</p>
+{%- else %}
+    <table>
+      <thead>
+        <tr><th>When</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+{%- for entry in entries %}
+        <tr>
+          <td data-label="When" class="muted">{{ entry.at }}</td>
+          <td data-label="Actor">{{ entry.actor }}</td>
+          <td data-label="Action">{{ entry.action }}</td>
+          <td data-label="Subject">{{ entry.subject }}</td>
+          <td data-label="Detail" class="muted">{{ entry.detail }}</td>
+        </tr>
+{%- endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Showing the {{ entries.len() }} most recent entries.</p>
+{%- endif %}
+{% endblock %}

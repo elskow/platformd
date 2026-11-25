@@ -1,0 +1,138 @@
+use platformd::api::Api;
+use platformd::auth::{Accounts, AuthState, Sessions};
+use platformd::config::Config;
+use platformd::http::serve;
+use platformd::reconcile::Reconcile;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_signal(_signal: i32) {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+}
+
+extern "C" {
+    fn signal(signal: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let dry_run = args.iter().any(|arg| arg == "--dry-run");
+    let daemon = args.iter().any(|arg| arg == "--daemon");
+
+    let config_path = arg_value(&args, "--config")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".config/platformd/config.toml"));
+
+    let config = match Config::load(&config_path) {
+        Ok(config) => config,
+        Err(e) => fail(&e.to_string()),
+    };
+
+    if daemon {
+        run_daemon(config);
+    } else {
+        let reconcile = Reconcile::new(config, home(), dry_run);
+        match reconcile.tick() {
+            Ok(report) => println!("{report}"),
+            Err(e) => fail(&e.to_string()),
+        }
+    }
+}
+
+fn run_daemon(config: Config) {
+    unsafe {
+        signal(SIGINT, on_signal);
+        signal(SIGTERM, on_signal);
+    }
+
+    let home = home();
+    let shutdown = Arc::new(AtomicBool::new(false));
+
+    let accounts_path = home.join(&config.paths.accounts);
+    let audit_path = home.join(&config.paths.audit);
+    let sessions_path = home.join(&config.paths.sessions);
+    let mut auth = AuthState::new(
+        Accounts::load(&accounts_path).unwrap_or_else(|e| fail(&e.to_string())),
+        Sessions::load(&sessions_path).unwrap_or_else(|e| fail(&e.to_string())),
+    );
+    auth.audit =
+        platformd::auth::AuditLog::load(&audit_path).unwrap_or_else(|e| fail(&e.to_string()));
+    auth.allow_registration = config.api.allow_registration;
+    if let Some(ttl) = config.api.session_ttl_secs {
+        auth.session_ttl_secs = ttl;
+    }
+    let pruned = auth.sessions.prune(platformd::unix_now());
+    if pruned > 0 {
+        let _ = auth.sessions.store(&sessions_path);
+    }
+
+    let api = Api::new(config.clone(), home.clone(), shutdown.clone(), auth);
+    let api_handle = std::sync::Arc::new(api);
+    {
+        let api = api_handle.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = serve(api) {
+                eprintln!("platformd api stopped: {e}");
+            }
+        });
+    }
+
+    let reconcile = Reconcile::new(config.clone(), home, false);
+    let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
+
+    while !SHUTDOWN.load(Ordering::SeqCst) {
+        match reconcile.tick() {
+            Ok(report) => println!("{report}"),
+            Err(e) => eprintln!("platformd tick failed: {e}"),
+        }
+        sweep(api_handle.as_ref());
+        let mut slept = std::time::Duration::ZERO;
+        while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            slept += std::time::Duration::from_millis(250);
+        }
+    }
+    shutdown.store(true, Ordering::SeqCst);
+}
+
+fn sweep(api: &Api) {
+    let now = platformd::unix_now();
+    let (report, changed) = match api.auth.lock() {
+        Ok(mut auth) => {
+            let report = auth.housekeeping(now);
+            (report, report.changed())
+        }
+        Err(_) => return,
+    };
+    if changed {
+        if let Ok(auth) = api.auth.lock() {
+            platformd::http::auth::persist_locked(api, &auth);
+        }
+        println!(
+            "housekeeping: {} sessions, {} tokens, {} login records dropped",
+            report.sessions, report.csrf, report.attempts
+        );
+    }
+}
+
+fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|arg| arg == flag)
+        .and_then(|index| args.get(index + 1))
+        .map(String::as_str)
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("platformd: {message}");
+    std::process::exit(1)
+}

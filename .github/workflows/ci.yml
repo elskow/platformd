@@ -1,0 +1,124 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  unit:
+    name: unit and contract tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platformd
+
+      - name: format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+        working-directory: platformd
+
+      - name: clippy
+        run: cargo clippy --all-targets -- -D warnings
+        working-directory: platformd
+
+      - name: test
+        run: cargo test --all-targets
+        working-directory: platformd
+
+      - name: integration suite must skip without PLATFORM_E2E
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          # On a machine without systemd/podman the integration tests must
+          # report "skipping", never fail, so `cargo test` stays honest on a
+          # laptop. This asserts that contract.
+          output=$(cargo test --test integration 2>&1)
+          echo "$output"
+          if echo "$output" | grep -q "test result: FAILED"; then
+            echo "::error::integration tests must skip, not fail, when PLATFORM_E2E is unset"
+            exit 1
+          fi
+        working-directory: platformd
+
+  integration:
+    name: integration on a real host
+    runs-on: ubuntu-latest
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platformd
+
+      - name: install prerequisites
+        run: |
+          sudo apt-get update
+          # The tests drive real systemd user units, a rootless container and
+          # nginx. Nothing here is mocked.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            podman nginx dbus-user-session
+
+          /usr/sbin/nginx -v 2>&1
+
+      - name: start a systemd user session
+        run: |
+          # GitHub runners give the job user no user manager, so start one.
+          sudo systemctl start user@$(id -u).service || true
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          sudo mkdir -p "$XDG_RUNTIME_DIR"
+          sudo chown $(id -u):$(id -g) "$XDG_RUNTIME_DIR"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          systemctl --user is-system-running || true
+
+      - name: build every workspace binary
+        run: |
+          # The integration suite looks for the helper binary beside the test
+          # executable, so build the whole workspace rather than just the test.
+          cargo build --release --workspace
+        working-directory: platformd
+
+      - name: build a test image
+        run: |
+          # The last argument to `podman build` is the build context (a
+          # directory), so keep the Containerfile in its own context dir.
+          mkdir -p /tmp/e2e-ctx
+          cat > /tmp/e2e-ctx/Containerfile <<'CTR'
+          FROM docker.io/library/busybox:latest
+          RUN mkdir -p /www && echo ok > /www/healthz && echo hello > /www/index.html
+          CMD sh -c "exec httpd -f -p ${PORT:-9101} -h /www"
+          CTR
+          podman build -q -t localhost/e2e-app:1 /tmp/e2e-ctx
+          # The platform refuses unpinned images (V2), so resolve the digest the
+          # tests will use and hand it over explicitly.
+          digest=$(podman image inspect localhost/e2e-app:1 --format '{{.Digest}}')
+          echo "PLATFORM_E2E_IMAGE=localhost/e2e-app:1@${digest}" >> "$GITHUB_ENV"
+          echo "test image: localhost/e2e-app:1@${digest}"
+
+      - name: run the integration suite
+        env:
+          PLATFORM_E2E: "1"
+        run: cargo test --release --test integration -- --test-threads=1
+        working-directory: platformd

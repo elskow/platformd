@@ -1,0 +1,64 @@
+{% extends "layout.html" %}
+{% block title %}Users · platformd{% endblock %}
+{% block content %}
+    <h1>Users</h1>
+{%- if let Some(notice) = notice %}
+    <p class="notice">{{ notice }}</p>
+{%- endif %}
+{%- if let Some(error) = error %}
+    <p class="error">{{ error }}</p>
+{%- endif %}
+    <table>
+      <thead>
+        <tr><th>Username</th><th>Role</th><th>Created</th><th>Status</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+{%- for user in users %}
+        <tr data-disabled="{{ user.disabled }}">
+          <td data-label="Username">{{ user.username }}{% if user.is_self %} <span class="muted">(you)</span>{% endif %}</td>
+          <td data-label="Role">
+            <form method="post" action="/admin/users/{{ user.username }}/role" class="inline">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <select name="role">
+{%- for choice in user.role_choices %}
+                <option value="{{ choice.name }}"{% if choice.selected %} selected{% endif %}>{{ choice.name }}</option>
+{%- endfor %}
+              </select>
+              <button type="submit">Set</button>
+            </form>
+          </td>
+          <td data-label="Created" class="muted">{{ user.created }}</td>
+          <td data-label="Status">{% if user.disabled %}disabled{% else %}active{% endif %}</td>
+          <td class="actions" data-label="Actions">
+            <form method="post" action="/admin/users/{{ user.username }}/password">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="password" name="password" placeholder="new password" autocomplete="new-password" required>
+              <button type="submit">Reset</button>
+            </form>
+{%- if user.is_self %}{% else %}
+            <form method="post" action="/admin/users/{{ user.username }}/toggle">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit">{% if user.disabled %}Enable{% else %}Disable{% endif %}</button>
+            </form>
+            <form method="post" action="/admin/users/{{ user.username }}/delete">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button type="submit" class="danger">Delete</button>
+            </form>
+{%- endif %}
+          </td>
+        </tr>
+{%- endfor %}
+      </tbody>
+    </table>
+
+    <h2>Create a user</h2>
+    <form method="post" action="/admin/users/create">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <fieldset>
+        <legend class="muted">New accounts start as viewer; promote them afterwards.</legend>
+        <input name="username" placeholder="username" autocomplete="off" required>
+        <input type="password" name="password" placeholder="password" autocomplete="new-password" required>
+        <button type="submit">Create</button>
+      </fieldset>
+    </form>
+{% endblock %}
