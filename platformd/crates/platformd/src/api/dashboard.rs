@@ -3,6 +3,7 @@ use askama::Template;
 #[derive(Debug, Clone, Default)]
 pub struct Nav {
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -12,8 +13,15 @@ pub struct Nav {
 
 impl Nav {
     pub fn for_account(account: &crate::auth::Account, csrf: String, active: &'static str) -> Self {
+        let initial = account
+            .username
+            .chars()
+            .next()
+            .map(|c| c.to_ascii_uppercase().to_string())
+            .unwrap_or_default();
         Nav {
             viewer: Some(account.username.clone()),
+            viewer_initial: initial,
             csrf,
             active,
             can_administer: account.can_administer_users(),
@@ -27,6 +35,7 @@ impl Nav {
 #[template(path = "dashboard.html")]
 pub struct Dashboard {
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -50,6 +59,7 @@ impl Dashboard {
     ) -> Self {
         Dashboard {
             viewer: nav.viewer,
+            viewer_initial: nav.viewer_initial,
             csrf: nav.csrf,
             active: nav.active,
             can_administer: nav.can_administer,

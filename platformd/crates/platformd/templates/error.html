@@ -1,7 +1,13 @@
 {% extends "layout.html" %}
 {% block title %}{{ code }} · platformd{% endblock %}
 {% block content %}
-    <h1>{{ code }} — {{ summary }}</h1>
-    <p class="muted">{{ detail }}</p>
-    <p><a href="/">Back to the dashboard</a></p>
+    <div class="page-head">
+      <div>
+        <h1>{{ code }} — {{ summary }}</h1>
+        <p class="page-sub">{{ detail }}</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn" href="/">Back to dashboard</a>
+      </div>
+    </div>
 {% endblock %}

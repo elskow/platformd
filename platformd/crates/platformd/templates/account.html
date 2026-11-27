@@ -1,28 +1,51 @@
 {% extends "layout.html" %}
 {% block title %}Account · platformd{% endblock %}
 {% block content %}
-    <h1>Your account</h1>
-    <table>
-      <tbody>
-        <tr><th>Username</th><td>{{ username }}</td></tr>
-        <tr><th>Role</th><td>{{ role }}</td></tr>
-      </tbody>
-    </table>
+    <div class="page-head">
+      <div>
+        <h1>Your account</h1>
+        <p class="page-sub">Credentials and role for the signed-in user.</p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="title">Profile</span></div>
+      <div class="card-body">
+        <dl class="facts">
+          <dt>Username</dt><dd>{{ username }}</dd>
+          <dt>Role</dt><dd>{{ role }}</dd>
+        </dl>
+      </div>
+    </div>
 
-    <h2>Change password</h2>
+    <div class="card">
+      <div class="card-head"><span class="title">Change password</span></div>
+      <div class="card-body">
 {%- if let Some(notice) = notice %}
-    <p class="notice">{{ notice }}</p>
+        <p class="notice">{{ notice }}</p>
 {%- endif %}
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+        <p class="error">{{ error }}</p>
 {%- endif %}
-    <form method="post" action="/account/password">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <fieldset>
-        <input type="password" name="current" placeholder="current password" autocomplete="current-password" required>
-        <input type="password" name="password" placeholder="new password" autocomplete="new-password" required>
-        <input type="password" name="confirm" placeholder="confirm new password" autocomplete="new-password" required>
-        <button type="submit">Change password</button>
-      </fieldset>
-    </form>
+        <form method="post" action="/account/password">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="section-body" style="padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem">
+            <div class="field">
+              <label for="current">Current password</label>
+              <input id="current" type="password" name="current" autocomplete="current-password" required>
+            </div>
+            <div class="field">
+              <label for="new">New password</label>
+              <input id="new" type="password" name="password" autocomplete="new-password" required>
+            </div>
+            <div class="field">
+              <label for="confirm">Confirm new password</label>
+              <input id="confirm" type="password" name="confirm" autocomplete="new-password" required>
+            </div>
+          </div>
+          <div class="form-foot" style="margin-top:.9rem">
+            <button type="submit" class="primary">Update password</button>
+          </div>
+        </form>
+      </div>
+    </div>
 {% endblock %}

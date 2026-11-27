@@ -4,6 +4,7 @@ use askama::Template;
 #[template(path = "account.html")]
 pub struct AccountPage {
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -22,6 +23,7 @@ pub struct ErrorPage {
     pub summary: String,
     pub detail: String,
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -33,6 +35,7 @@ pub struct ErrorPage {
 #[template(path = "audit.html")]
 pub struct AuditPage {
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -57,6 +60,7 @@ impl AuditPage {
     ) -> Self {
         AuditPage {
             viewer: nav.viewer,
+            viewer_initial: nav.viewer_initial,
             csrf: nav.csrf,
             active: nav.active,
             can_administer: nav.can_administer,
@@ -86,6 +90,7 @@ impl AccountPage {
     ) -> Self {
         AccountPage {
             viewer: nav.viewer,
+            viewer_initial: nav.viewer_initial,
             csrf: nav.csrf,
             active: nav.active,
             can_administer: nav.can_administer,

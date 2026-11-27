@@ -55,6 +55,7 @@ pub fn page(api: &Api, request: &Request) -> Response {
             let page = AppsPage {
                 csrf: nav.csrf.clone(),
                 viewer: nav.viewer.clone(),
+                viewer_initial: nav.viewer_initial.clone(),
                 can_administer: nav.can_administer,
                 can_audit: nav.can_audit,
                 can_operate: nav.can_operate,
@@ -85,6 +86,7 @@ fn render_list(
     let page = AppsPage {
         csrf: nav.csrf.clone(),
         viewer: nav.viewer.clone(),
+        viewer_initial: nav.viewer_initial.clone(),
         can_administer: nav.can_administer,
         can_audit: nav.can_audit,
         can_operate: nav.can_operate,
@@ -410,6 +412,7 @@ pub struct EnvFormPage {
     pub error: Option<String>,
     pub csrf: String,
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub can_administer: bool,
     pub can_audit: bool,
     pub can_operate: bool,
@@ -421,6 +424,7 @@ impl EnvFormPage {
         EnvFormPage {
             csrf: nav.csrf.clone(),
             viewer: nav.viewer.clone(),
+            viewer_initial: nav.viewer_initial.clone(),
             can_administer: nav.can_administer,
             can_audit: nav.can_audit,
             can_operate: nav.can_operate,

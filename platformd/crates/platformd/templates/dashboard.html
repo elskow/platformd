@@ -1,10 +1,24 @@
 {% extends "layout.html" %}
 {% block title %}Dashboard · platformd{% endblock %}
 {% block refresh %}
-    <meta http-equiv="refresh" content="{{ refresh_secs }}">
+<meta http-equiv="refresh" content="{{ refresh_secs }}">
 {%- endblock %}
 {% block content %}
-    <h1>Workloads</h1>
+    <div class="page-head">
+      <div>
+        <h1>Workloads</h1>
+        <p class="page-sub">Scale-to-zero services served from your node. Idle workloads sleep; the first request wakes them.</p>
+      </div>
+{%- if can_operate %}
+      <div class="page-head-actions">
+        <form method="post" action="/reconcile">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="btn-ghost">Reconcile</button>
+        </form>
+        <a class="btn btn-primary" href="/apps/new">Add workload</a>
+      </div>
+{%- endif %}
+    </div>
 {%- if let Some(notice) = notice %}
     <p class="notice">{{ notice }}</p>
 {%- endif %}
@@ -12,50 +26,50 @@
     <p class="error">{{ error }}</p>
 {%- endif %}
 {%- if workloads.is_empty() %}
-    <p class="muted">No workloads declared in <code>apps.yaml</code>.</p>
+    <div class="empty">
+      <p class="empty-title">No workloads yet</p>
+      <p class="empty-hint">Declare your first service in <code>apps.yaml</code>, or use the form. It gets its own subdomain and sleeps when idle.</p>
+      <p style="margin-top:.9rem"><a class="btn btn-primary" href="/apps/new">Add workload</a></p>
+    </div>
 {%- else %}
-    <table>
+    <div class="card table-wrap">
+      <table>
       <thead>
-        <tr><th>Name</th><th>State</th><th>Port</th><th>Since</th><th>Next step</th>{% if can_operate %}<th></th>{% endif %}</tr>
+        <tr><th>Workload</th><th>State</th><th>Port</th><th>Since</th><th>Next step</th>{% if can_operate %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
 {%- for workload in workloads %}
-        <tr data-lifecycle="{{ workload.lifecycle }}">
-          <td data-label="Name">{{ workload.name }}</td>
-          <td data-label="State" class="state">{{ workload.lifecycle }}</td>
-          <td data-label="Port" class="port">{{ workload.port }}</td>
-          <td data-label="Since" class="muted">{{ workload.since }}</td>
+        <tr>
+          <td data-label="Workload"><span class="cell-main">{{ workload.name }}</span></td>
+          <td data-label="State"><span class="status status-{{ workload.lifecycle }}">{{ workload.lifecycle }}</span></td>
+          <td data-label="Port" class="num">{{ workload.port }}</td>
+          <td data-label="Since" class="dim">{{ workload.since }}</td>
 {%- if !workload.remedy.is_empty() %}
-          <td data-label="Next step" class="muted">{{ workload.remedy }}</td>
+          <td data-label="Next step" class="dim">{{ workload.remedy }}</td>
+{%- else %}
+          <td data-label="Next step" class="dim">—</td>
 {%- endif %}
 {%- if can_operate %}
-          <td class="actions">
-            <form method="post" action="/workloads/{{ workload.name }}/retry">
-              <input type="hidden" name="csrf" value="{{ csrf }}">
-              <button type="submit">Retry</button>
-            </form>
+          <td class="actions" data-label="Actions">
+            <div class="row-actions">
 {%- if workload.has_lastgood %}
-            <form method="post" action="/workloads/{{ workload.name }}/restore">
-              <input type="hidden" name="csrf" value="{{ csrf }}">
-              <button type="submit">Restore units</button>
-            </form>
+              <form method="post" action="/workloads/{{ workload.name }}/restore">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <button type="submit" class="btn-sm btn-ghost">Restore</button>
+              </form>
 {%- endif %}
+              <form method="post" action="/workloads/{{ workload.name }}/retry">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <button type="submit" class="btn-sm">Retry</button>
+              </form>
+            </div>
           </td>
 {%- endif %}
         </tr>
 {%- endfor %}
       </tbody>
-    </table>
+      </table>
+    </div>
 {%- endif %}
-{%- if can_operate %}
-    <h2>Reconcile</h2>
-    <form method="post" action="/reconcile">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <fieldset>
-        <legend class="muted">Apply the current state of the git repo now, without waiting for the poll.</legend>
-        <button type="submit">Reconcile now</button>
-      </fieldset>
-    </form>
-{%- endif %}
-    <p class="muted">generation {{ generation }} · refreshes every {{ refresh_secs }}s</p>
+    <p class="toast-line">generation {{ generation }} · live refresh every {{ refresh_secs }}s</p>
 {% endblock %}

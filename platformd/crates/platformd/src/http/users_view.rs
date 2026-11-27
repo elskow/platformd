@@ -4,6 +4,7 @@ use askama::Template;
 #[template(path = "users.html")]
 pub struct UsersPage {
     pub viewer: Option<String>,
+    pub viewer_initial: String,
     pub csrf: String,
     pub active: &'static str,
     pub can_administer: bool,
@@ -56,6 +57,7 @@ pub fn build(
 
     UsersPage {
         viewer: nav.viewer,
+        viewer_initial: nav.viewer_initial,
         csrf: nav.csrf,
         active: nav.active,
         can_administer: nav.can_administer,

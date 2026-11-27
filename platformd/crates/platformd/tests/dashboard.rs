@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 fn nav() -> Nav {
     Nav {
         viewer: Some("owner".into()),
+        viewer_initial: "O".into(),
         csrf: "token-123".into(),
         active: "dashboard",
         can_administer: true,
@@ -58,8 +59,8 @@ fn renders_every_workload_as_a_row() {
         ]),
         true,
     );
-    assert!(html.contains(r#"<td data-label="Name">go-hello</td>"#));
-    assert!(html.contains(r#"<td data-label="Name">py-worker</td>"#));
+    assert!(html.contains(r#"<span class="cell-main">go-hello</span>"#));
+    assert!(html.contains(r#"<span class="cell-main">py-worker</span>"#));
     assert!(html.contains("8101"));
     assert!(html.contains("generation 7"));
 }
@@ -67,14 +68,14 @@ fn renders_every_workload_as_a_row() {
 #[test]
 fn shows_an_empty_state_without_a_table() {
     let html = render(&state(&[]), false);
-    assert!(html.contains("No workloads declared"));
+    assert!(html.contains("No workloads yet"));
     assert!(!html.contains("<table>"));
 }
 
 #[test]
-fn lifecycle_is_a_data_attribute_for_styling() {
+fn lifecycle_renders_as_a_status_class() {
     let html = render(&state(&[("go-hello", Lifecycle::Failed, 8101)]), true);
-    assert!(html.contains(r#"data-lifecycle="failed""#));
+    assert!(html.contains(r#"class="status status-failed""#));
 }
 
 #[test]
@@ -91,7 +92,7 @@ fn escapes_untrusted_values() {
 fn operators_get_retry_and_reconcile_controls() {
     let html = render(&state(&[("go-hello", Lifecycle::Asleep, 8101)]), true);
     assert!(html.contains("/workloads/go-hello/retry"));
-    assert!(html.contains("Reconcile now"));
+    assert!(html.contains(">Reconcile<"));
     assert!(html.contains(r#"name="csrf" value="token-123""#));
 }
 
@@ -99,17 +100,15 @@ fn operators_get_retry_and_reconcile_controls() {
 fn viewers_do_not_get_action_controls() {
     let html = render(&state(&[("go-hello", Lifecycle::Asleep, 8101)]), false);
     assert!(!html.contains("/workloads/go-hello/retry"));
-    assert!(!html.contains("Reconcile now"));
+    assert!(!html.contains(">Reconcile<"));
 }
 
 #[test]
-fn healthy_rows_do_not_render_an_empty_next_step() {
-    // On a phone every row is stacked, so an empty "Next step" label reads as
-    // a broken field rather than as "nothing to do".
+fn healthy_rows_say_explicitly_that_nothing_is_needed() {
     let html = render(&state(&[("go-hello", Lifecycle::Running, 8101)]), true);
     assert!(
-        !html.contains(r#"data-label="Next step""#),
-        "a healthy workload must not print an empty labelled row: {html}"
+        html.contains(r#"data-label="Next step" class="dim">—"#),
+        "a healthy workload states it needs no action: {html}"
     );
 }
 

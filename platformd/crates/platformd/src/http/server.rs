@@ -215,6 +215,7 @@ impl Response {
             summary: summary.to_string(),
             detail: detail.to_string(),
             viewer: None,
+            viewer_initial: String::new(),
             csrf: String::new(),
             active: "",
             can_administer: false,

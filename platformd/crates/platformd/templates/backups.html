@@ -1,7 +1,12 @@
 {% extends "layout.html" %}
 {% block title %}Backups · platformd{% endblock %}
 {% block content %}
-    <h1>Backups</h1>
+    <div class="page-head">
+      <div>
+        <h1>Backups</h1>
+        <p class="page-sub">Scheduled volume archives. Retention is per workload.</p>
+      </div>
+    </div>
 {%- if let Some(notice) = notice %}
     <p class="notice">{{ notice }}</p>
 {%- endif %}
@@ -9,32 +14,37 @@
     <p class="error">{{ error }}</p>
 {%- endif %}
 {%- if rows.is_empty() %}
-    <p class="muted">No workload has backups configured yet. To get them: open the workload on the Apps page, set <em>Hour</em> (when the daily snapshot runs, 0–23) and <em>Keep</em> (how many archives to retain), then save. A <em>Back up now</em> button appears here once a workload has a plan.</p>
+    <div class="empty">
+      <p class="empty-title">No backup plans</p>
+      <p class="empty-hint">Open a workload and set Hour + Keep in the Backups section. A <em>Back up now</em> button appears here once a plan exists.</p>
+    </div>
 {%- else %}
-    <table>
+    <div class="card table-wrap">
+      <table>
       <thead>
-        <tr><th>Workload</th><th>Hour</th><th>Keep</th><th>Volumes</th><th>Last run</th><th>Archives</th>{% if can_operate %}<th></th>{% endif %}</tr>
+        <tr><th>Workload</th><th>Schedule</th><th>Retain</th><th>Volumes</th><th>Last run</th><th>Archives</th>{% if can_operate %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
 {%- for row in rows %}
         <tr>
-          <td data-label="Workload">{{ row.workload }}</td>
-          <td data-label="Hour">{{ row.hour }}:00</td>
-          <td data-label="Keep">{{ row.keep }}</td>
-          <td data-label="Volumes" class="muted">{{ row.volumes }}</td>
-          <td data-label="Last run" class="muted">{{ row.last_run }}</td>
-          <td data-label="Archives">{{ row.archives }}</td>
+          <td data-label="Workload"><span class="cell-main">{{ row.workload }}</span></td>
+          <td data-label="Schedule" class="num">{{ row.hour }}:00 daily</td>
+          <td data-label="Retain" class="num">{{ row.keep }}</td>
+          <td data-label="Volumes" class="dim">{{ row.volumes }}</td>
+          <td data-label="Last run" class="dim">{{ row.last_run }}</td>
+          <td data-label="Archives" class="num">{{ row.archives }}</td>
 {%- if can_operate %}
           <td class="actions" data-label="Actions">
             <form method="post" action="/workloads/{{ row.workload }}/backup">
               <input type="hidden" name="csrf" value="{{ csrf }}">
-              <button type="submit">Back up now</button>
+              <button type="submit" class="btn-sm">Back up now</button>
             </form>
           </td>
 {%- endif %}
         </tr>
 {%- endfor %}
       </tbody>
-    </table>
+      </table>
+    </div>
 {%- endif %}
 {% endblock %}

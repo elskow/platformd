@@ -1,26 +1,36 @@
 {% extends "layout.html" %}
-{% block title %}Audit · platformd{% endblock %}
+{% block title %}Audit log · platformd{% endblock %}
 {% block content %}
-    <h1>Audit log</h1>
+    <div class="page-head">
+      <div>
+        <h1>Audit log</h1>
+        <p class="page-sub">Every sign-in and state change, newest first.</p>
+      </div>
+    </div>
 {%- if entries.is_empty() %}
-    <p class="muted">Nothing recorded yet.</p>
+    <div class="empty">
+      <p class="empty-title">Nothing recorded yet</p>
+      <p class="empty-hint">Actions appear here as people sign in and change workloads.</p>
+    </div>
 {%- else %}
-    <table>
+    <div class="card table-wrap">
+      <table>
       <thead>
         <tr><th>When</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
       </thead>
       <tbody>
 {%- for entry in entries %}
         <tr>
-          <td data-label="When" class="muted">{{ entry.at }}</td>
-          <td data-label="Actor">{{ entry.actor }}</td>
-          <td data-label="Action">{{ entry.action }}</td>
-          <td data-label="Subject">{{ entry.subject }}</td>
-          <td data-label="Detail" class="muted">{{ entry.detail }}</td>
+          <td data-label="When" class="when">{{ entry.at }}</td>
+          <td data-label="Actor" class="actor"><span class="cell-main">{{ entry.actor }}</span></td>
+          <td data-label="Action" class="action">{{ entry.action }}</td>
+          <td data-label="Subject" class="dim">{{ entry.subject }}</td>
+          <td data-label="Detail" class="dim">{{ entry.detail }}</td>
         </tr>
 {%- endfor %}
       </tbody>
-    </table>
-    <p class="muted">Showing the {{ entries.len() }} most recent entries.</p>
+      </table>
+    </div>
+    <p class="toast-line">Showing the {{ entries.len() }} most recent entries.</p>
 {%- endif %}
 {% endblock %}
