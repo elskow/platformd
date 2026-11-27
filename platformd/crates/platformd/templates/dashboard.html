@@ -62,7 +62,7 @@
           <path class="chart-area" d="{{ summary.memory_chart.area }}"/>
           <path class="chart-line" d="{{ summary.memory_chart.path }}"/>
         </svg>
-        <div class="chart-axis"><span>0%</span><span>100%</span></div>
+        <div class="chart-axis"><span>{{ summary.memory_chart.min_label }}%</span><span>{{ summary.memory_chart.max_label }}%</span></div>
 {%- else %}
         <p class="chart-empty">The first samples land within two poll intervals. Memory is read from <code>/proc/meminfo</code>.</p>
 {%- endif %}

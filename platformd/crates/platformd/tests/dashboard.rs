@@ -247,3 +247,24 @@ fn chart_rejects_a_single_sample() {
     );
     assert!(!chart.has_data);
 }
+
+#[test]
+fn axis_names_the_band_edges_not_the_full_range() {
+    let mut history = History::default();
+    for tick in 0..6 {
+        history.record(Point {
+            at: 1_000 + tick * 30,
+            cpu_load: 0.2,
+            memory_used_kib: 1_180_000 + (tick % 2) * 8_000,
+            memory_total_kib: 4_096_000,
+            requests_delta: 4,
+            nginx_requests: tick * 4,
+        });
+    }
+    let html = render_with(&state(&[]), true, history, None);
+    assert!(
+        !html.contains("<span>0%</span><span>100%</span>"),
+        "a flat 0-100 axis hides the trend it is drawn from: {html}"
+    );
+    assert!(html.contains("%</span>"), "{html}");
+}

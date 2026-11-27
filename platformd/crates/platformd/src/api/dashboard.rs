@@ -181,7 +181,26 @@ impl Chart {
 }
 
 fn format_value(value: f32) -> String {
-    format!("{value:.0}")
+    if (value.round() - value).abs() < 0.05 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}")
+    }
+}
+
+fn memory_band(history: &crate::history::History) -> (f32, f32) {
+    let values = history
+        .points()
+        .iter()
+        .map(|point| point.memory_percent())
+        .collect::<Vec<_>>();
+    if values.len() < 2 {
+        return (0.0, 0.0);
+    }
+    let low = values.iter().copied().fold(f32::MAX, f32::min);
+    let high = values.iter().copied().fold(0.0f32, f32::max);
+    let pad = ((high - low) * 0.25).max(1.0);
+    ((low - pad).max(0.0), (high + pad).min(100.0))
 }
 
 pub fn summarise(
@@ -244,7 +263,7 @@ pub fn summarise(
             |point| point.memory_percent(),
             600.0,
             90.0,
-            (0.0, 100.0),
+            memory_band(history),
         ),
         requests_chart: Chart::build(history, |point| point.requests_delta as f32, 600.0, 90.0),
     }
