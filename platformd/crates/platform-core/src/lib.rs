@@ -3,6 +3,7 @@ pub mod deployment;
 pub mod hpl;
 pub mod kind;
 pub mod ports;
+pub mod unit_status;
 
 mod app;
 mod host;
@@ -28,6 +29,7 @@ pub use quantity::{Duration, DurationError, Mem, MemError};
 pub use spec::{
     load, load_with, parse, CheckedApp, DesiredState, EnvFiles, LoadError, ParseError, Readiness,
 };
+pub use unit_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD, FAILURE_WINDOW_SECS};
 pub use validation::{
     check as check_app, rules::*, validate, violation::Violation, SpecValidator, BUDGET_LIMIT_MIB,
     COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU, MAX_HEALTH_PATH_BYTES, MAX_SPEC_BYTES,

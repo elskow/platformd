@@ -1,4 +1,4 @@
-use platformd::reconcile::service_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD};
+use platform_core::{has_flapped, UnitStatus, FAILURE_THRESHOLD};
 use platformd::state::{Lifecycle, State};
 
 fn serving() -> UnitStatus {

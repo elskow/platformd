@@ -203,7 +203,7 @@ impl State {
     pub fn observe(
         &mut self,
         name: &Name,
-        status: &crate::reconcile::service_status::UnitStatus,
+        status: &platform_core::UnitStatus,
         now: u64,
     ) -> Vec<Transition> {
         let Some(workload) = self.workloads.get(name.as_str()) else {
@@ -211,7 +211,7 @@ impl State {
         };
         let current = workload.lifecycle;
         let kind = workload.kind;
-        let target = if crate::reconcile::service_status::has_flapped(status) {
+        let target = if platform_core::has_flapped(status) {
             match current {
                 Lifecycle::Failed => None,
                 _ => Some(Lifecycle::Failed),
@@ -244,7 +244,7 @@ impl State {
                 format!(
                     "{} restarts in {}s",
                     status.restart_count,
-                    crate::reconcile::service_status::FAILURE_WINDOW_SECS
+                    platform_core::FAILURE_WINDOW_SECS
                 )
             } else if !status.bridge_active {
                 "bridge is down; nothing is serving".into()

@@ -1,5 +1,15 @@
 use crate::state::{State, StateError};
 use std::path::Path;
+use std::sync::Mutex;
+
+/// One lock for the whole `state.json` lifecycle. It lives here, next to the
+/// only type that loads and stores it, so no feature module has to own the
+/// coordination primitive.
+static STATE_LOCK: Mutex<()> = Mutex::new(());
+
+pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+    STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub struct StateStore {
     _private: (),
@@ -15,7 +25,7 @@ impl StateStore {
         path: &Path,
         f: impl FnOnce(&mut State) -> Result<T, StateError>,
     ) -> Result<T, StateError> {
-        let _guard = crate::reconcile::lock_state();
+        let _guard = lock_state();
         let mut state = State::load(path)?;
         let out = f(&mut state)?;
         state.store(path)?;
@@ -23,7 +33,7 @@ impl StateStore {
     }
 
     pub fn read<T>(&self, path: &Path, f: impl FnOnce(&State) -> T) -> Result<T, StateError> {
-        let _guard = crate::reconcile::lock_state();
+        let _guard = lock_state();
         let state = State::load(path)?;
         Ok(f(&state))
     }

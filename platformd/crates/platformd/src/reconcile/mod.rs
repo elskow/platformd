@@ -10,6 +10,7 @@ use crate::install::{install, orphans as install_orphans, uninstall, InstallDirs
 use crate::routes::RouteTable;
 use crate::snapshot;
 use crate::state::{State, StateError};
+use crate::store::lock_state;
 use crate::units;
 use activation as systemd;
 use platform_core::{EnvFiles, LoadError, Name, Ports};
@@ -21,12 +22,6 @@ pub struct Reconcile {
     config: Config,
     home: PathBuf,
     dry_run: bool,
-}
-
-static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {
-    STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Reconcile {
