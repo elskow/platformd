@@ -80,7 +80,9 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64) -> RunOutcome {
 }
 
 fn export(plan: &BackupPlan, archive: &Path) -> Result<(), String> {
-    let output = Command::new("podman")
+    let podman = crate::preflight::resolve("podman")
+        .ok_or_else(|| "podman is not installed; backups need it to export volumes".to_string())?;
+    let output = Command::new(podman)
         .arg("volume")
         .arg("export")
         .args(plan.volumes.iter())
@@ -91,7 +93,9 @@ fn export(plan: &BackupPlan, archive: &Path) -> Result<(), String> {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
 
-    let compressed = Command::new("gzip")
+    let gzip = crate::preflight::resolve("gzip")
+        .ok_or_else(|| "gzip is not installed; backups are stored compressed".to_string())?;
+    let compressed = Command::new(gzip)
         .arg("-c")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

@@ -64,7 +64,8 @@ pub fn sync(config: &crate::config::Git, workdir: &Path) -> Result<Sources, GitE
 }
 
 fn git(cwd: Option<&Path>, args: Vec<&str>) -> Result<String, GitError> {
-    let mut command = Command::new("git");
+    let binary = crate::preflight::resolve("git").ok_or(GitError::Missing)?;
+    let mut command = Command::new(binary);
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
@@ -94,6 +95,8 @@ pub enum GitError {
         #[source]
         source: std::io::Error,
     },
+    #[error("git is not installed; install git so the console can read and commit apps.yaml")]
+    Missing,
     #[error("cannot run git: {0}")]
     Spawn(std::io::Error),
     #[error("git failed: {stderr}")]

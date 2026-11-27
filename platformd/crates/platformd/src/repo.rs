@@ -12,6 +12,8 @@ pub enum RepoError {
         path: std::path::PathBuf,
         source: std::io::Error,
     },
+    #[error("git is not installed; install git so the console can edit apps.yaml")]
+    Missing,
     #[error("cannot run git: {0}")]
     Spawn(std::io::Error),
     #[error("git {args}: {stderr}")]
@@ -84,7 +86,8 @@ impl Repo {
     }
 
     fn git_with_identity(&self, args: Vec<&str>) -> Result<String, RepoError> {
-        let output = std::process::Command::new("git")
+        let binary = crate::preflight::resolve("git").ok_or(RepoError::Missing)?;
+        let output = std::process::Command::new(binary)
             .current_dir(&self.workdir)
             .args(&args)
             .env("GIT_TERMINAL_PROMPT", "0")
