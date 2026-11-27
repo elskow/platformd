@@ -54,6 +54,7 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
             lifecycle,
             port: 8101,
             kind: platform_core::Kind::Web,
+            deployment: None,
             missing_env_file: None,
             since: 0,
         },
@@ -62,7 +63,16 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
 }
 
 fn observe(lifecycle: Lifecycle, status: UnitStatus) -> (Vec<Lifecycle>, Lifecycle) {
+    observe_kind(lifecycle, platform_core::Kind::Web, status)
+}
+
+fn observe_kind(
+    lifecycle: Lifecycle,
+    kind: platform_core::Kind,
+    status: UnitStatus,
+) -> (Vec<Lifecycle>, Lifecycle) {
     let mut state = state_with("go-hello", lifecycle);
+    state.workloads.get_mut("go-hello").expect("workload").kind = kind;
     let name = platform_core::Name::new("go-hello").unwrap();
     let transitions = state.observe(&name, &status, 10);
     (
@@ -168,4 +178,37 @@ fn stable_states_produce_no_transitions() {
     assert!(observe(Lifecycle::Running, serving()).0.is_empty());
     assert!(observe(Lifecycle::Failed, flapping()).0.is_empty());
     assert!(observe(Lifecycle::Unconfigured, stopped()).0.is_empty());
+}
+
+#[test]
+fn a_stopped_service_is_not_a_failure() {
+    let (transitions, lifecycle) =
+        observe_kind(Lifecycle::Running, platform_core::Kind::Service, stopped());
+    assert_eq!(
+        transitions,
+        vec![Lifecycle::Stopped],
+        "a deliberate stop must not be reported as a crash"
+    );
+    assert_eq!(lifecycle, Lifecycle::Stopped);
+}
+
+#[test]
+fn an_operator_stop_survives_a_reconcile() {
+    let state = state_with("go-hello", Lifecycle::Stopped);
+    let spec = [platform_core::CheckedApp {
+        app: platform_core_from_yaml("go-hello", 8101),
+        readiness: platform_core::Readiness::Ready,
+    }];
+    assert!(
+        state.transitions(&spec).is_empty(),
+        "reconciling must not restart a deliberately stopped workload"
+    );
+}
+
+fn platform_core_from_yaml(name: &str, port: u16) -> platform_core::App {
+    serde_yaml::from_str(&format!(
+        "name: {name}\nprofile: go\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
+        "a".repeat(64)
+    ))
+    .expect("app")
 }

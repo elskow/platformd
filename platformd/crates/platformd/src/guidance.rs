@@ -40,6 +40,10 @@ pub fn for_workload(name: &str, workload: &WorkloadState) -> Guidance {
             remedy: None,
             detail: Some("sleeping until the next request"),
         },
+        Lifecycle::Stopped => Guidance {
+            remedy: Some("stopped by an operator — start it to resume traffic".to_string()),
+            detail: Some("deliberately stopped"),
+        },
         Lifecycle::Running => Guidance::default(),
     }
 }
@@ -51,6 +55,7 @@ mod tests {
     fn workload(lifecycle: Lifecycle, missing_env_file: Option<String>) -> WorkloadState {
         WorkloadState {
             kind: platform_core::Kind::Web,
+            deployment: None,
             lifecycle,
             port: 8101,
             missing_env_file,

@@ -130,3 +130,38 @@ fn unconfigured_state_records_missing_env_file() {
         Some("go-hello.env")
     );
 }
+
+#[test]
+fn metadata_changes_are_synced_without_a_transition() {
+    let mut state = State::default();
+    let spec = [validated("go-hello", 8101, true)];
+    for t in state.transitions(&spec) {
+        state.apply(&t, Some(&spec[0].app), None, 1);
+    }
+    assert_eq!(state.workloads["go-hello"].deployment, None);
+
+    let mut grouped = spec[0].app.clone();
+    grouped.deployment = Some(platform_core::Name::new("shop").unwrap());
+    let grouped_spec = [CheckedApp {
+        app: grouped,
+        readiness: Readiness::Ready,
+    }];
+    state.sync_metadata(&grouped_spec);
+    assert_eq!(
+        state.workloads["go-hello"].deployment.as_deref(),
+        Some("shop"),
+        "adding a deployment to a running workload must reach the state file"
+    );
+    assert!(
+        state.transitions(&grouped_spec).is_empty(),
+        "a metadata change is not a lifecycle transition"
+    );
+
+    let ungrouped = spec[0].app.clone();
+    let ungrouped_spec = [CheckedApp {
+        app: ungrouped,
+        readiness: Readiness::Ready,
+    }];
+    state.sync_metadata(&ungrouped_spec);
+    assert_eq!(state.workloads["go-hello"].deployment, None);
+}

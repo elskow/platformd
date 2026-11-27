@@ -1,6 +1,5 @@
 use platform_core::{
-    load, parse, EnvFiles, Mem, Name, Port, Profile, Readiness, Violation, BUDGET_LIMIT_MIB,
-    PER_WORKLOAD_OVERHEAD_MIB,
+    load, parse, EnvFiles, Kind, Mem, Name, Port, Profile, Readiness, Violation, BUDGET_LIMIT_MIB,
 };
 use std::os::unix::fs::PermissionsExt;
 
@@ -77,10 +76,10 @@ fn budget_admits_the_measured_number_of_floor_workloads() {
         document
     };
 
-    let fits = (BUDGET_LIMIT_MIB / (64 + PER_WORKLOAD_OVERHEAD_MIB)) as usize;
+    let fits = (BUDGET_LIMIT_MIB / (64 + Kind::Web.overhead_mib())) as usize;
     assert_eq!(
-        fits, 16,
-        "1536 MiB / (64 MiB floor + 32 MiB overhead) admits 16 workloads"
+        fits, 19,
+        "1536 MiB / (64 MiB floor + 16 MiB measured overhead) admits 19 web workloads"
     );
 
     let accepted = load(&floor_apps(fits), &env_files(&tmp)).expect("budget admits these");

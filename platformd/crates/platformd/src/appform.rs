@@ -7,6 +7,7 @@ pub struct AppForm {
     pub kind: String,
     pub health: String,
     pub links: String,
+    pub deployment: String,
     pub profile: String,
     pub image: String,
     pub port: String,
@@ -36,6 +37,8 @@ pub struct YamlApp {
     pub health: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
     pub profile: String,
     pub image: String,
     pub port: u16,
@@ -84,6 +87,7 @@ impl AppForm {
             kind: "web".into(),
             health: "http".into(),
             links: String::new(),
+            deployment: String::new(),
             profile: "go".into(),
             port: String::new(),
             mem: "64MiB".into(),
@@ -114,6 +118,7 @@ impl AppForm {
             kind: app.kind,
             health: app.health,
             links: app.links.join(", "),
+            deployment: app.deployment.unwrap_or_default(),
             profile: app.profile,
             image: app.image,
             port: app.port.to_string(),
@@ -251,6 +256,14 @@ impl AppForm {
                 .filter(|link| !link.is_empty())
                 .map(str::to_string)
                 .collect(),
+            deployment: {
+                let trimmed = self.deployment.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed.to_string())
+                }
+            },
             profile: self.profile.clone(),
             image: self.image.trim().to_string(),
             port,

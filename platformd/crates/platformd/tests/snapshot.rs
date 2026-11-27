@@ -10,6 +10,7 @@ fn sample() -> State {
             lifecycle: Lifecycle::Asleep,
             port: 8101,
             kind: platform_core::Kind::Web,
+            deployment: None,
             missing_env_file: None,
             since: 42,
         },
@@ -20,6 +21,7 @@ fn sample() -> State {
             lifecycle: Lifecycle::Unconfigured,
             port: 8102,
             kind: platform_core::Kind::Web,
+            deployment: None,
             missing_env_file: None,
             since: 7,
         },
@@ -28,6 +30,7 @@ fn sample() -> State {
         generation: 3,
         workloads,
         backups: Default::default(),
+        stopped_deployments: Default::default(),
     }
 }
 
@@ -96,6 +99,7 @@ fn empty_state_serialises_as_an_empty_list() {
         generation: 0,
         workloads: BTreeMap::new(),
         backups: Default::default(),
+        stopped_deployments: Default::default(),
     });
     assert_eq!(view.to_json(), "{\"generation\":0,\"apps\":[]}");
 }

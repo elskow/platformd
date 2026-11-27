@@ -4,6 +4,12 @@
 # Manage systemd units for workloads. Turn off only for a dry harness.
 manage_systemd = true
 
+# Total memory the declared workloads may commit, in MiB. Each workload is
+# charged its own `mem` plus a measured per-kind overhead (16 MiB for a web
+# workload's bridge+conmon, 8 for a service, 4 for a job). Raise it on a
+# bigger box; the default suits a 2 GiB machine.
+budget_mib = 1536
+
 [git]
 # Empty repo_url reads apps.yaml from $HOME directly instead of cloning.
 repo_url = ""

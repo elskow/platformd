@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::name::Name;
-use crate::validation::{check_document_size, validate, Violation};
+use crate::validation::{check_document_size, Violation};
 use serde::Deserialize;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -139,7 +139,15 @@ pub fn parse(raw: &str) -> Result<Vec<App>, ParseError> {
 }
 
 pub fn load(raw: &str, env_files: &EnvFiles) -> Result<DesiredState, LoadError> {
-    let apps = validate(parse(raw)?)?;
+    load_with(raw, env_files, crate::BUDGET_LIMIT_MIB)
+}
+
+pub fn load_with(
+    raw: &str,
+    env_files: &EnvFiles,
+    budget_mib: u32,
+) -> Result<DesiredState, LoadError> {
+    let apps = crate::validation::validate_with(parse(raw)?, budget_mib)?;
     Ok(DesiredState {
         apps: apps
             .into_iter()

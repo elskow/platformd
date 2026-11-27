@@ -23,6 +23,8 @@ pub struct App {
     pub image: Image,
     pub port: DeclaredPort,
     #[serde(default)]
+    pub deployment: Option<Name>,
+    #[serde(default)]
     pub links: Vec<Name>,
     #[serde(default)]
     pub health: Health,
@@ -47,6 +49,10 @@ pub struct App {
 }
 
 impl App {
+    pub fn deployment_name(&self) -> Option<&str> {
+        self.deployment.as_ref().map(Name::as_str)
+    }
+
     pub fn needs_env_file(&self) -> bool {
         self.env_file.is_some()
     }

@@ -87,7 +87,6 @@
       </div>
     </div>
 
-    <h2>Workloads</h2>
 {%- if workloads.is_empty() %}
     <div class="empty">
       <p class="empty-title">No workloads yet</p>
@@ -95,6 +94,43 @@
       <p style="margin-top:.9rem"><a class="btn btn-primary" href="/apps/new">Add workload</a></p>
     </div>
 {%- else %}
+{%- if !deployments.is_empty() %}
+    <h2>Deployments</h2>
+    <div class="deploy-grid">
+{%- for deployment in deployments %}
+      <div class="deploy-card" data-state="{{ deployment.state }}">
+        <div class="deploy-head">
+          <span class="deploy-name">{{ deployment.name }}</span>
+          <span class="status status-{{ deployment.state }}">{{ deployment.state }}</span>
+        </div>
+        <div class="deploy-meta">{{ deployment.running }} of {{ deployment.total }} running</div>
+        <ul class="deploy-members">
+{%- for member in deployment.members %}
+          <li>
+            <span class="status status-{{ member.lifecycle }}">{{ member.lifecycle }}</span>
+            <span class="mono">{{ member.name }}</span>
+            <span class="dim">{{ member.port }}</span>
+          </li>
+{%- endfor %}
+        </ul>
+{%- if can_operate %}
+        <div class="deploy-actions">
+          <form method="post" action="/deployments/{{ deployment.name }}/start">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="btn-sm">Start</button>
+          </form>
+          <form method="post" action="/deployments/{{ deployment.name }}/stop">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="btn-sm btn-ghost">Stop</button>
+          </form>
+        </div>
+{%- endif %}
+      </div>
+{%- endfor %}
+    </div>
+{%- endif %}
+
+    <h2>Workloads</h2>
     <div class="card table-wrap">
       <table>
       <thead>

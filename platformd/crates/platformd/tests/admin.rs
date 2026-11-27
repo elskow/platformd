@@ -10,6 +10,7 @@ fn state_with(workloads: &[(&str, Lifecycle, Option<&str>)]) -> State {
     State {
         generation: 4,
         backups: Default::default(),
+        stopped_deployments: Default::default(),
         workloads: workloads
             .iter()
             .map(|(name, lifecycle, missing)| {
@@ -17,6 +18,7 @@ fn state_with(workloads: &[(&str, Lifecycle, Option<&str>)]) -> State {
                     name.to_string(),
                     WorkloadState {
                         kind: platform_core::Kind::Web,
+                        deployment: None,
                         lifecycle: *lifecycle,
                         port: 8101,
                         missing_env_file: missing.map(str::to_string),

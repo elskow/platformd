@@ -44,8 +44,42 @@ impl InstallDirs {
             .join(format!("{}.network", crate::units::NETWORK))
     }
 
+    pub fn deployment_target_path(&self, deployment: &str) -> PathBuf {
+        self.user_units
+            .join(format!("deployment-{deployment}.target"))
+    }
+
     pub fn lastgood_dir(&self, name: &Name) -> PathBuf {
         self.lastgood.join(name.as_str())
+    }
+}
+
+pub fn install_deployment(
+    dirs: &InstallDirs,
+    commit: &str,
+    deployment: &str,
+    members: &[&App],
+) -> Result<PathBuf, InstallError> {
+    let path = dirs.deployment_target_path(deployment);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    write_file(
+        &path,
+        &crate::units::deployment_target(commit, deployment, members),
+    )?;
+    Ok(path)
+}
+
+pub fn remove_deployment(dirs: &InstallDirs, deployment: &str) -> Result<(), InstallError> {
+    let path = dirs.deployment_target_path(deployment);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(InstallError::Io { path, source }),
     }
 }
 

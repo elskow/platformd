@@ -28,9 +28,9 @@ impl Kind {
 
     pub fn overhead_mib(self) -> u32 {
         match self {
-            Kind::Web => 32,
-            Kind::Service => 64,
-            Kind::Job => 8,
+            Kind::Web => 16,
+            Kind::Service => 8,
+            Kind::Job => 4,
         }
     }
 
@@ -86,7 +86,13 @@ mod tests {
     }
 
     #[test]
-    fn a_service_declares_its_own_overhead() {
-        assert!(Kind::Service.overhead_mib() > Kind::Web.overhead_mib());
+    fn a_web_workload_pays_for_its_bridge() {
+        assert!(Kind::Web.overhead_mib() > Kind::Service.overhead_mib());
+    }
+
+    #[test]
+    fn overhead_is_the_measured_bridge_plus_conmon_cost() {
+        assert_eq!(Kind::Web.overhead_mib(), 16);
+        assert_eq!(Kind::Service.overhead_mib(), 8);
     }
 }

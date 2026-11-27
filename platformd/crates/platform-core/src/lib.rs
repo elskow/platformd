@@ -1,4 +1,5 @@
 pub mod declared_port;
+pub mod deployment;
 pub mod hpl;
 pub mod kind;
 pub mod ports;
@@ -24,7 +25,9 @@ pub use port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
 pub use ports::{PortError, Ports};
 pub use profile::Profile;
 pub use quantity::{Duration, DurationError, Mem, MemError};
-pub use spec::{load, parse, CheckedApp, DesiredState, EnvFiles, LoadError, ParseError, Readiness};
+pub use spec::{
+    load, load_with, parse, CheckedApp, DesiredState, EnvFiles, LoadError, ParseError, Readiness,
+};
 pub use validation::{
     check as check_app, rules::*, validate, violation::Violation, SpecValidator, BUDGET_LIMIT_MIB,
     COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU, MAX_HEALTH_PATH_BYTES, MAX_SPEC_BYTES,

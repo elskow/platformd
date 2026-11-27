@@ -41,6 +41,11 @@
 {%- endfor %}
             </select>
           </div>
+          <div class="field narrow">
+            <label for="deployment">Deployment</label>
+            <input id="deployment" name="deployment" value="{{ form.deployment }}" placeholder="shop">
+            <p class="hint">Optional. Workloads sharing a deployment start and stop together.</p>
+          </div>
           <div class="field wide">
             <label for="links">Links</label>
             <input id="links" name="links" value="{{ form.links }}" placeholder="db-1, cache-1">

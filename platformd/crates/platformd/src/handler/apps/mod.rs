@@ -67,6 +67,7 @@ fn mutate(
         kind: request.form("kind").unwrap_or_else(|| "web".into()),
         health: request.form("health").unwrap_or_else(|| "http".into()),
         links: request.form("links").unwrap_or_default(),
+        deployment: request.form("deployment").unwrap_or_default(),
         profile: request.form("profile").unwrap_or_default(),
         image: request.form("image").unwrap_or_default(),
         port: request.form("port").unwrap_or_default(),

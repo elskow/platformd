@@ -84,6 +84,14 @@ fn page_routes(request: &Request, api: &Api) -> Option<Response> {
 fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
     use crate::handler::apps;
     let path = request.path.as_str();
+    if let Some((name, action)) = crate::handler::deployments::target(request) {
+        if request.method == "POST" {
+            return Some(match action {
+                "start" => crate::handler::deployments::start(api, request, &name),
+                _ => crate::handler::deployments::stop(api, request, &name),
+            });
+        }
+    }
     match (request.method.as_str(), path) {
         ("GET", "/apps") => Some(apps::page(api, request)),
         ("GET", "/apps/new") => Some(apps::new_form(api, request)),

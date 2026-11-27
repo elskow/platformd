@@ -284,6 +284,10 @@
       .status-asleep::before { background: var(--faint); }
       .status-unconfigured { color: var(--amber); }
       .status-failed { color: var(--red); }
+      .status-stopped { color: var(--muted); }
+      .status-stopped::before { background: var(--faint); }
+      .status-partial { color: var(--amber); }
+      .status-partial::before { background: var(--amber); }
 
       .notice, .error {
         display: flex;
@@ -453,6 +457,31 @@
       .stat-foot { font-size: 11.5px; color: var(--muted); }
       .meter { height: 3px; border-radius: 999px; background: var(--surface-3); margin-top: .5rem; overflow: hidden; }
       .meter > span { display: block; height: 100%; background: var(--fg-2); border-radius: 999px; }
+
+      .deploy-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+        gap: .75rem;
+        margin-bottom: 1.5rem;
+      }
+      .deploy-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: .9rem;
+        display: flex;
+        flex-direction: column;
+        gap: .5rem;
+        min-width: 0;
+      }
+      .deploy-card[data-state="partial"] { border-color: color-mix(in srgb, var(--amber) 45%, var(--border)); }
+      .deploy-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+      .deploy-name { font-weight: 600; font-size: 13.5px; letter-spacing: -.01em; }
+      .deploy-meta { font-size: 11.5px; color: var(--muted); }
+      .deploy-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+      .deploy-members li { display: flex; align-items: center; gap: .5rem; font-size: 12px; color: var(--fg-2); }
+      .deploy-members li .dim { margin-left: auto; font-family: var(--mono); }
+      .deploy-actions { display: flex; gap: .4rem; padding-top: .25rem; border-top: 1px solid var(--border); margin-top: .25rem; }
 
       /* Charts: SVG paths from stored samples, no library */
       .chart-card {

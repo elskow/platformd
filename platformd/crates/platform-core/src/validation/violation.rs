@@ -73,6 +73,12 @@ pub enum Violation {
     UnresolvedLink { name: String, target: String },
     #[error("{name} links to itself (V16)")]
     SelfLink { name: String },
+    #[error("{name} links to {target}, which is outside its deployment {deployment} (V17)")]
+    CrossDeploymentLink {
+        name: String,
+        target: String,
+        deployment: String,
+    },
 }
 
 impl Violation {

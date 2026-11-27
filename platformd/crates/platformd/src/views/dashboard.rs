@@ -44,9 +44,68 @@ pub struct Dashboard {
     pub generation: u64,
     pub refresh_secs: u64,
     pub workloads: Vec<WorkloadRow>,
+    pub deployments: Vec<DeploymentRow>,
     pub notice: Option<String>,
     pub error: Option<String>,
     pub summary: Summary,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeploymentRow {
+    pub name: String,
+    pub members: Vec<WorkloadRow>,
+    pub running: usize,
+    pub total: usize,
+    pub target_unit: String,
+    pub state: &'static str,
+}
+
+fn is_healthy(row: &WorkloadRow) -> bool {
+    match row.lifecycle {
+        "running" => true,
+        "asleep" => row.kind == "web",
+        _ => false,
+    }
+}
+
+fn is_idle(row: &WorkloadRow) -> bool {
+    matches!(row.lifecycle, "stopped" | "asleep")
+}
+
+pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
+    let mut grouped: std::collections::BTreeMap<String, Vec<WorkloadRow>> =
+        std::collections::BTreeMap::new();
+    for row in workloads {
+        if let Some(name) = &row.deployment {
+            grouped.entry(name.clone()).or_default().push(row.clone());
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(name, members)| {
+            let running = members
+                .iter()
+                .filter(|row| row.lifecycle == "running")
+                .count();
+            let healthy = members.iter().filter(|row| is_healthy(row)).count();
+            let total = members.len();
+            let state = if healthy == total {
+                "running"
+            } else if running == 0 && members.iter().all(is_idle) {
+                "stopped"
+            } else {
+                "partial"
+            };
+            DeploymentRow {
+                target_unit: format!("deployment-{name}.target"),
+                name,
+                members,
+                running,
+                total,
+                state,
+            }
+        })
+        .collect()
 }
 
 impl Dashboard {
@@ -59,6 +118,8 @@ impl Dashboard {
         error: Option<String>,
     ) -> Self {
         let summary = Summary::default();
+        let workloads = rows(state, lastgood);
+        let deployments = deployment_rows(&workloads);
         Dashboard {
             viewer: nav.viewer,
             viewer_initial: nav.viewer_initial,
@@ -69,7 +130,8 @@ impl Dashboard {
             can_operate,
             generation: state.generation,
             refresh_secs: crate::views::REFRESH_SECS,
-            workloads: rows(state, lastgood),
+            workloads,
+            deployments,
             notice,
             error,
             summary,
@@ -299,14 +361,17 @@ fn format_uptime(seconds: u64) -> String {
 
 pub const REFRESH_SECS: u64 = 5;
 
+#[derive(Debug, Clone, PartialEq)]
 pub struct WorkloadRow {
     pub name: String,
     pub lifecycle: &'static str,
+    pub kind: &'static str,
     pub port: u16,
     pub since: String,
     pub remedy: String,
     pub detail: String,
     pub has_lastgood: bool,
+    pub deployment: Option<String>,
 }
 
 fn rows(state: &crate::state::State, lastgood: &std::path::Path) -> Vec<WorkloadRow> {
@@ -318,11 +383,13 @@ fn rows(state: &crate::state::State, lastgood: &std::path::Path) -> Vec<Workload
             WorkloadRow {
                 name: name.clone(),
                 lifecycle: workload.lifecycle.as_str(),
+                kind: workload.kind.label(),
                 port: workload.port,
                 since: format_age(workload.since),
                 remedy: guidance.remedy_text(),
                 detail: guidance.detail_text(),
                 has_lastgood: lastgood.join(name).is_dir(),
+                deployment: workload.deployment.clone(),
             }
         })
         .collect()

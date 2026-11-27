@@ -7,6 +7,7 @@ use std::path::Path;
 #[serde(rename_all = "lowercase")]
 pub enum Lifecycle {
     Unconfigured,
+    Stopped,
     Asleep,
     Waking,
     Running,
@@ -17,6 +18,7 @@ impl Lifecycle {
     pub fn as_str(self) -> &'static str {
         match self {
             Lifecycle::Unconfigured => "unconfigured",
+            Lifecycle::Stopped => "stopped",
             Lifecycle::Asleep => "asleep",
             Lifecycle::Waking => "waking",
             Lifecycle::Running => "running",
@@ -31,6 +33,8 @@ pub struct WorkloadState {
     pub port: u16,
     #[serde(default)]
     pub kind: platform_core::Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing_env_file: Option<String>,
     pub since: u64,
@@ -42,6 +46,8 @@ pub struct State {
     pub workloads: BTreeMap<String, WorkloadState>,
     #[serde(default)]
     pub backups: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub stopped_deployments: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,6 +111,7 @@ impl State {
             let target = match (&validated.readiness, current) {
                 (Readiness::Ready, Some(Lifecycle::Waking | Lifecycle::Running)) => None,
                 (Readiness::Ready, Some(Lifecycle::Asleep)) => None,
+                (Readiness::Ready, Some(Lifecycle::Stopped)) => None,
                 (Readiness::Ready, _) if !app.kind.sleeps() => Some(Lifecycle::Running),
                 (Readiness::Ready, _) => Some(Lifecycle::Asleep),
                 (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
@@ -140,6 +147,24 @@ impl State {
         out
     }
 
+    pub fn sync_metadata(&mut self, spec: &[CheckedApp]) {
+        for checked in spec {
+            let app = &checked.app;
+            let Some(workload) = self.workloads.get_mut(app.name.as_str()) else {
+                continue;
+            };
+            let kind_changed = workload.kind != app.kind;
+            let deployment_changed = workload.deployment.as_deref() != app.deployment_name();
+            let port_changed = workload.port != app.port.get();
+            if kind_changed || deployment_changed || port_changed {
+                workload.kind = app.kind;
+                workload.deployment = app.deployment_name().map(str::to_string);
+                workload.port = app.port.get();
+                self.generation += 1;
+            }
+        }
+    }
+
     pub fn apply(
         &mut self,
         transition: &Transition,
@@ -162,6 +187,7 @@ impl State {
                         lifecycle,
                         port: app.port.get(),
                         kind: app.kind,
+                        deployment: app.deployment_name().map(str::to_string),
                         missing_env_file,
                         since: now,
                     },
@@ -200,7 +226,9 @@ impl State {
                 Lifecycle::Running if !status.container_serving() && kind.sleeps() => {
                     Some(Lifecycle::Asleep)
                 }
-                Lifecycle::Running if !status.active => Some(Lifecycle::Failed),
+                Lifecycle::Running if !status.active => Some(Lifecycle::Stopped),
+                Lifecycle::Running if !status.container_serving() => Some(Lifecycle::Stopped),
+                Lifecycle::Stopped if status.container_serving() => Some(Lifecycle::Running),
                 Lifecycle::Failed if status.container_serving() => Some(Lifecycle::Running),
                 _ => None,
             }

@@ -39,6 +39,19 @@ pub fn start_unit(name: &platform_core::Name) -> Result<(), ActivationError> {
     run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.service")]))
 }
 
+pub fn control_deployment(unit: &str, action: &str) -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args(["--user", action, unit]))
+}
+
+pub fn disable_socket(name: &platform_core::Name) -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args([
+        "--user",
+        "disable",
+        "--now",
+        &format!("app-{name}.socket"),
+    ]))
+}
+
 pub fn restart_bridge(name: &platform_core::Name) -> Result<(), ActivationError> {
     run(Command::new("systemctl").args([
         "--user",

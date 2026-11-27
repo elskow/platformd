@@ -13,6 +13,7 @@ use crate::units;
 use activation as systemd;
 use platform_core::{EnvFiles, LoadError, Name, Ports};
 use report::Report;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub struct Reconcile {
@@ -47,12 +48,13 @@ impl Reconcile {
     pub fn tick(&self) -> Result<Report, TickError> {
         let sources = self.sources()?;
         let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
-        let desired = platform_core::load(&sources.yaml, &env_files)?;
+        let desired = platform_core::load_with(&sources.yaml, &env_files, self.config.budget_mib)?;
 
         let ports = Ports::load(&self.ports_path())?;
         let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
 
         let mut state = State::load(&self.state_path())?;
+        state.sync_metadata(&desired.apps);
         let transitions = state.transitions(&desired.apps);
 
         let mut report = Report {
@@ -60,6 +62,16 @@ impl Reconcile {
                 .apps
                 .iter()
                 .map(|checked| (checked.app.name.clone(), checked.app.kind))
+                .collect(),
+            deployments: desired
+                .apps
+                .iter()
+                .filter_map(|checked| {
+                    checked
+                        .app
+                        .deployment_name()
+                        .map(|group| (checked.app.name.clone(), group.to_string()))
+                })
                 .collect(),
             commit: sources.commit,
             apps_seen: desired.apps.len(),
@@ -133,13 +145,43 @@ impl Reconcile {
         }
 
         if touched {
-            self.activate(desired_units(&report).as_slice(), &mut report);
+            let stopped = state.stopped_deployments.clone();
+            self.activate(desired_units(&report).as_slice(), &mut report, &stopped);
             let reinstalled = report.reinstalled.clone();
             self.refresh_running_bridges(&reinstalled, &mut report);
         }
         if self.config.manage_systemd {
             if let Err(e) = crate::install::install_network(&dirs, &commit) {
                 report.activation_errors.push(format!("network unit: {e}"));
+            }
+            let deployed: Vec<platform_core::App> = desired.deployed().cloned().collect();
+            let live = platform_core::deployment::groups(&deployed);
+            for (deployment, members) in &live {
+                if let Err(e) =
+                    crate::install::install_deployment(&dirs, &commit, deployment, members)
+                {
+                    report
+                        .activation_errors
+                        .push(format!("deployment {deployment}: {e}"));
+                }
+            }
+            if let Ok(entries) = std::fs::read_dir(&dirs.user_units) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    let Some(deployment) = name
+                        .strip_prefix("deployment-")
+                        .and_then(|rest| rest.strip_suffix(".target"))
+                    else {
+                        continue;
+                    };
+                    if !live.contains_key(deployment) {
+                        let _ = crate::install::remove_deployment(&dirs, deployment);
+                        report
+                            .orphans_swept
+                            .push(format!("deployment-{deployment}.target"));
+                    }
+                }
             }
             self.observe_failures(&desired, &mut state, &mut report, now);
         }
@@ -156,7 +198,7 @@ impl Reconcile {
         Ok(report)
     }
 
-    fn activate(&self, installed: &[Name], report: &mut Report) {
+    fn activate(&self, installed: &[Name], report: &mut Report, stopped: &BTreeSet<String>) {
         if installed.is_empty() || !self.config.manage_systemd {
             return;
         }
@@ -169,6 +211,10 @@ impl Reconcile {
         }
         for name in installed {
             let kind = report.kinds.get(name).copied().unwrap_or_default();
+            let deployment = report.deployments.get(name);
+            if deployment.is_some_and(|group| stopped.contains(group)) {
+                continue;
+            }
             if kind.sleeps() {
                 if let Err(e) = systemd::enable_socket(name) {
                     report.activation_errors.push(format!("{name}: {e}"));
@@ -324,7 +370,11 @@ impl Reconcile {
     pub fn read_desired(&self) -> Result<platform_core::DesiredState, TickError> {
         let sources = self.sources()?;
         let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
-        Ok(platform_core::load(&sources.yaml, &env_files)?)
+        Ok(platform_core::load_with(
+            &sources.yaml,
+            &env_files,
+            self.config.budget_mib,
+        )?)
     }
 
     fn sources(&self) -> Result<Sources, TickError> {

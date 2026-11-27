@@ -41,6 +41,25 @@ pub fn network_unit(commit: &str) -> String {
     format!("{header}[Unit]\nDescription=Workload network\n\n[Network]\nNetworkName={NETWORK}\nDriver=bridge\n")
 }
 
+pub fn deployment_target(
+    commit: &str,
+    deployment: &str,
+    members: &[&platform_core::App],
+) -> String {
+    let mut body = String::new();
+    body.push_str("[Unit]\n");
+    let _ = writeln!(body, "Description=Deployment {deployment}");
+    body.push('\n');
+    for member in members {
+        let _ = writeln!(body, "Requires=app-{}.service", member.name);
+    }
+    body.push('\n');
+    for member in members {
+        let _ = writeln!(body, "After=app-{}.service", member.name);
+    }
+    format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n{body}")
+}
+
 pub fn render(app: &App, commit: &str) -> Units {
     let header = header(commit);
     let sleeps = app.kind.sleeps();
@@ -88,6 +107,9 @@ fn container_unit(app: &App, header: &str) -> String {
         Kind::Service | Kind::Job => unit.field("Requires", &format!("{NETWORK}.network")),
     }
     unit.field("After", &format!("{NETWORK}.network"));
+    if let Some(deployment) = app.deployment_name() {
+        unit.field("PartOf", &format!("deployment-{deployment}.target"));
+    }
     unit.field(
         "StartLimitIntervalSec",
         if app.kind.sleeps() { "0" } else { "300" },
