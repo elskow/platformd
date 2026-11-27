@@ -68,7 +68,7 @@ impl Dashboard {
             can_audit: nav.can_audit,
             can_operate,
             generation: state.generation,
-            refresh_secs: crate::api::dashboard::REFRESH_SECS,
+            refresh_secs: crate::views::REFRESH_SECS,
             workloads: rows(state, lastgood),
             notice,
             error,
@@ -313,34 +313,19 @@ fn rows(state: &crate::state::State, lastgood: &std::path::Path) -> Vec<Workload
     state
         .workloads
         .iter()
-        .map(|(name, workload)| WorkloadRow {
-            name: name.clone(),
-            lifecycle: workload.lifecycle.as_str(),
-            port: workload.port,
-            since: format_age(workload.since),
-            remedy: remedy_for(name, workload).unwrap_or_default(),
-            detail: detail_for(workload),
-            has_lastgood: lastgood.join(name).is_dir(),
+        .map(|(name, workload)| {
+            let guidance = crate::guidance::for_workload(name, workload);
+            WorkloadRow {
+                name: name.clone(),
+                lifecycle: workload.lifecycle.as_str(),
+                port: workload.port,
+                since: format_age(workload.since),
+                remedy: guidance.remedy_text(),
+                detail: guidance.detail_text(),
+                has_lastgood: lastgood.join(name).is_dir(),
+            }
         })
         .collect()
-}
-
-fn detail_for(workload: &crate::state::WorkloadState) -> String {
-    match workload.lifecycle {
-        crate::state::Lifecycle::Waking => "cold start in progress".into(),
-        _ => String::new(),
-    }
-}
-
-fn remedy_for(name: &str, workload: &crate::state::WorkloadState) -> Option<String> {
-    match workload.lifecycle {
-        crate::state::Lifecycle::Unconfigured => Some(match &workload.missing_env_file {
-            Some(detail) => format!("{detail} — then retry {name}"),
-            None => format!("env file missing — then retry {name}"),
-        }),
-        crate::state::Lifecycle::Failed => Some(format!("check logs, then retry {name}")),
-        _ => None,
-    }
 }
 
 fn format_age(since: u64) -> String {

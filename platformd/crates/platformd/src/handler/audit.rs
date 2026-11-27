@@ -1,8 +1,8 @@
-use crate::api::pages::AuditPage;
-use crate::api::Api;
 use crate::auth::account::Role;
-use crate::http::auth::{nav_for, require_page};
-use crate::http::server::{Request, Response};
+use crate::context::Api;
+use crate::handler::{nav_for, require_page};
+use crate::transport::{Request, Response};
+use crate::views::AuditPage;
 use askama::Template;
 
 pub const PAGE_LIMIT: usize = 200;
@@ -19,6 +19,6 @@ pub fn page(api: &Api, request: &Request) -> Response {
     let view = AuditPage::build(nav_for(&actor, "audit"), &log, PAGE_LIMIT);
     match view.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }

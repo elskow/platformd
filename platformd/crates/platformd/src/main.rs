@@ -1,8 +1,8 @@
-use platformd::api::Api;
 use platformd::auth::{Accounts, AuthState, Sessions};
 use platformd::config::Config;
-use platformd::http::serve;
+use platformd::context::Api;
 use platformd::reconcile::Reconcile;
+use platformd::transport::{serve, Router};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -135,8 +135,9 @@ fn run_daemon(config: Config) {
     let api_handle = std::sync::Arc::new(api);
     {
         let api = api_handle.clone();
+        let route: Router = platformd::handler::route;
         std::thread::spawn(move || {
-            if let Err(e) = serve(api) {
+            if let Err(e) = serve(api, route) {
                 eprintln!("platformd api stopped: {e}");
             }
         });
@@ -223,7 +224,7 @@ fn sweep(api: &Api) {
     };
     if changed {
         if let Ok(auth) = api.auth.lock() {
-            platformd::http::auth::persist_locked(api, &auth);
+            platformd::handler::auth::persist_locked(api, &auth);
         }
         println!(
             "housekeeping: {} sessions, {} tokens, {} login records dropped",

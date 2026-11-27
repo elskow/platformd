@@ -1,4 +1,4 @@
-use crate::state::{Lifecycle, State, WorkloadState};
+use crate::state::{State, WorkloadState};
 use platform_core::{Name, Port};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ pub struct Detail {
     pub missing_env_file: Option<String>,
     pub since: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_step: Option<&'static str>,
+    pub next_step: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_logs: Vec<LogLine>,
 }
@@ -32,7 +32,7 @@ impl Detail {
             port: workload.port,
             missing_env_file: workload.missing_env_file.clone(),
             since: workload.since,
-            next_step: next_step(workload),
+            next_step: next_step(name, workload),
             recent_logs: Vec::new(),
         }
     }
@@ -60,16 +60,8 @@ impl Detail {
     }
 }
 
-fn next_step(workload: &WorkloadState) -> Option<&'static str> {
-    match workload.lifecycle {
-        Lifecycle::Unconfigured => {
-            Some("create the env file with mode 0600, then POST /api/apps/{name}/retry")
-        }
-        Lifecycle::Failed => Some("check the container logs, then POST /api/apps/{name}/retry"),
-        Lifecycle::Waking => Some("wait for the cold start to finish"),
-        Lifecycle::Asleep => None,
-        Lifecycle::Running => None,
-    }
+fn next_step(name: &str, workload: &WorkloadState) -> Option<String> {
+    crate::guidance::for_workload(name, workload).remedy
 }
 
 pub fn ports_in_use(state: &State) -> BTreeMap<String, u16> {

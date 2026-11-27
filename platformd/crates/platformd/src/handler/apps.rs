@@ -1,16 +1,16 @@
 use std::path::Path;
 
-use crate::api::apps_view::{env_file_path, list_rows, AppFormPage, AppsPage};
-use crate::api::dashboard::Nav;
-use crate::api::Api;
 use crate::appform::{
     remove_named, render_yaml, replace_or_insert, AppForm, YamlApp, YamlDocument,
 };
 use crate::auth::Role;
-use crate::http::auth::Session;
-use crate::http::auth::{nav_for, require_page, verify_csrf};
-use crate::http::server::{Request, Response};
+use crate::context::Api;
+use crate::context::Session;
+use crate::handler::{nav_for, require_page, verify_csrf};
 use crate::repo::{write_yaml, Repo};
+use crate::transport::{Request, Response};
+use crate::views::Nav;
+use crate::views::{env_file_path, list_rows, AppFormPage, AppsPage};
 use askama::Template;
 
 const ENV_MODE: u32 = 0o600;
@@ -393,7 +393,7 @@ fn with_repo_yaml(
 fn respond_html<T: askama::Template>(page: T) -> Response {
     match page.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 

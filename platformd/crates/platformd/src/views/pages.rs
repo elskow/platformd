@@ -53,11 +53,7 @@ pub struct AuditRow {
 }
 
 impl AuditPage {
-    pub fn build(
-        nav: crate::api::dashboard::Nav,
-        log: &crate::auth::AuditLog,
-        limit: usize,
-    ) -> Self {
+    pub fn build(nav: crate::views::Nav, log: &crate::auth::AuditLog, limit: usize) -> Self {
         AuditPage {
             viewer: nav.viewer,
             viewer_initial: nav.viewer_initial,
@@ -83,7 +79,7 @@ impl AuditPage {
 
 impl AccountPage {
     pub fn build(
-        nav: crate::api::dashboard::Nav,
+        nav: crate::views::Nav,
         account: &crate::auth::Account,
         notice: Option<String>,
         error: Option<String>,

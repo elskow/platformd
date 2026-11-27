@@ -1,15 +1,9 @@
-use crate::auth::AuthState;
+use crate::auth::{Account, AuthState};
 use crate::config::Config;
+use crate::views::Nav;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-
-pub mod apps;
-pub mod apps_view;
-pub mod auth_pages;
-pub mod backups_view;
-pub mod dashboard;
-pub mod pages;
 
 pub const SESSION_MAX_AGE_SECS: u64 = 7 * 24 * 3600;
 
@@ -44,5 +38,17 @@ impl Api {
 
     pub fn home(&self) -> &Path {
         &self.home
+    }
+}
+
+pub struct Session {
+    pub id: String,
+    pub account: Account,
+    pub csrf: String,
+}
+
+impl Session {
+    pub fn nav(&self, active: &'static str) -> Nav {
+        Nav::for_account(&self.account, self.csrf.clone(), active)
     }
 }

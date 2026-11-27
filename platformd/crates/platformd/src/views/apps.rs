@@ -1,7 +1,7 @@
 use askama::Template;
 use std::path::Path;
 
-use crate::api::dashboard::Nav;
+use crate::views::Nav;
 
 pub const MAX_VOLUMES: usize = 4;
 

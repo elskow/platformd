@@ -30,7 +30,7 @@ pub struct UserRow {
 }
 
 pub fn build(
-    nav: crate::api::dashboard::Nav,
+    nav: crate::views::Nav,
     accounts: &crate::auth::Accounts,
     viewer: &str,
     notice: Option<String>,

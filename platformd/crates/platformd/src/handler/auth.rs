@@ -1,20 +1,14 @@
-use crate::api::auth_pages::AuthForm;
-use crate::api::dashboard::Nav;
-use crate::api::pages::AccountPage;
-use crate::api::Api;
 use crate::auth::account::Role;
 use crate::auth::password;
 use crate::auth::LoginOutcome;
-use crate::http::server::{Request, Response};
+use crate::context::{Api, Session};
+use crate::transport::{Request, Response};
+use crate::views::AccountPage;
+use crate::views::AuthForm;
+use crate::views::Nav;
 use askama::Template;
 
 pub const SESSION_COOKIE: &str = "platformd_session";
-
-pub struct Session {
-    pub id: String,
-    pub account: crate::auth::Account,
-    pub csrf: String,
-}
 
 pub fn session(api: &Api, request: &Request) -> Option<Session> {
     let id = request.cookie(SESSION_COOKIE)?;
@@ -348,7 +342,7 @@ fn render_account(
     let page = AccountPage::build(nav_for(current, "account"), &current.account, notice, error);
     match page.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
@@ -399,14 +393,14 @@ fn render(form: AuthForm) -> Response {
     use askama::Template as _;
     match form.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
 fn session_cookie(id: &str, secure: bool) -> String {
     let mut cookie = format!(
         "{SESSION_COOKIE}={id}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}",
-        crate::api::SESSION_MAX_AGE_SECS
+        crate::context::SESSION_MAX_AGE_SECS
     );
     if secure {
         cookie.push_str("; Secure");

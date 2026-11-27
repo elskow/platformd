@@ -1,9 +1,9 @@
-use crate::api::Api;
 use crate::auth::account::{validate_password, Role};
 use crate::auth::accounts::MIN_PASSWORD_LEN;
-use crate::http::auth::{nav_for, require_page, verify_csrf, Session};
-use crate::http::server::{Request, Response};
-use crate::http::users_view;
+use crate::context::Api;
+use crate::context::Session;
+use crate::handler::{nav_for, require_page, verify_csrf};
+use crate::transport::{Request, Response};
 use askama::Template;
 
 pub fn page(api: &Api, request: &Request) -> Response {
@@ -249,7 +249,7 @@ fn render(api: &Api, actor: &Session, notice: Option<String>, error: Option<Stri
         Ok(auth) => auth.accounts.clone(),
         Err(_) => return Response::error(500, "auth state unavailable"),
     };
-    let page = users_view::build(
+    let page = crate::views::users::build(
         nav_for(actor, "users"),
         &accounts,
         &actor.account.username,
@@ -258,6 +258,6 @@ fn render(api: &Api, actor: &Session, notice: Option<String>, error: Option<Stri
     );
     match page.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }

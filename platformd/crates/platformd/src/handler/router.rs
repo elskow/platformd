@@ -1,15 +1,16 @@
-use crate::api::dashboard::Dashboard;
-use crate::api::Api;
 use crate::auth::Role;
-use crate::http::auth::{
+use crate::context::Api;
+use crate::context::Session;
+use crate::handler::auth::{
     account_page, account_password, login_page, login_submit, logout, nav_for, register_page,
-    register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf, Session,
+    register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf,
 };
-use crate::http::server::{Request, Response};
-use crate::http::{audit, users};
+use crate::handler::{audit, users};
 use crate::reconcile::retry;
 use crate::snapshot::Snapshot;
 use crate::state::State;
+use crate::transport::{Request, Response};
+use crate::views::Dashboard;
 use askama::Template;
 use platform_core::Name;
 
@@ -81,7 +82,7 @@ fn page_routes(request: &Request, api: &Api) -> Option<Response> {
 }
 
 fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
-    use crate::api::apps;
+    use crate::handler::apps;
     let path = request.path.as_str();
     match (request.method.as_str(), path) {
         ("GET", "/apps") => Some(apps::page(api, request)),
@@ -176,13 +177,13 @@ fn backups_page(
     };
     let plans = match load_plans(api) {
         Ok(plans) => plans,
-        Err(e) => return Response::error(500, &e.to_string()),
+        Err(e) => return Response::server_error(e),
     };
     let state = match State::load(&api.state_path()) {
         Ok(state) => state,
-        Err(e) => return Response::error(500, &e.to_string()),
+        Err(e) => return Response::server_error(e),
     };
-    let view = crate::api::backups_view::BackupsPage::build(
+    let view = crate::views::BackupsPage::build(
         nav_for(&current, "backups"),
         &plans,
         &state,
@@ -193,7 +194,7 @@ fn backups_page(
     );
     match view.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
@@ -280,14 +281,14 @@ fn dashboard(
     };
     let state = match State::load(&api.state_path()) {
         Ok(state) => state,
-        Err(e) => return Response::error(500, &e.to_string()),
+        Err(e) => return Response::server_error(e),
     };
     let lastgood = crate::install::InstallDirs::under_home(&api.home);
     let history_path = api.home.join(&api.config.paths.history);
     let history = crate::history::History::load(&history_path);
     let mut metrics = crate::metrics::read();
     metrics.nginx = crate::metrics::fetch_nginx_status(&api.config.paths.nginx_status);
-    let summary = crate::api::dashboard::summarise(
+    let summary = crate::views::summarise(
         &state,
         &history,
         metrics.nginx,
@@ -306,7 +307,7 @@ fn dashboard(
     .with_metrics(summary);
     match view.render() {
         Ok(html) => Response::html(html),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
@@ -363,7 +364,7 @@ fn detail_api(raw_name: &str, api: &Api) -> Response {
     };
     let state = match State::load(&api.state_path()) {
         Ok(state) => state,
-        Err(e) => return Response::error(500, &e.to_string()),
+        Err(e) => return Response::server_error(e),
     };
     match crate::admin::Detail::find(&state, &name) {
         Some(detail) => Response::json(200, detail.with_logs(50).to_json()),
@@ -374,14 +375,14 @@ fn detail_api(raw_name: &str, api: &Api) -> Response {
 fn reconcile_api(api: &Api) -> Response {
     match crate::admin::reconcile_now(&api.config, &api.home) {
         Ok(summary) => Response::json(200, summary.to_json()),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
 fn list_apps(api: &Api) -> Response {
     match State::load(&api.state_path()) {
         Ok(state) => Response::json(200, Snapshot::from_state(&state).to_json()),
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 
@@ -395,7 +396,7 @@ fn retry_api(raw_name: &str, api: &Api) -> Response {
             let body = serde_json::json!({ "retried": retried, "name": name.as_str() });
             Response::json(200, body.to_string())
         }
-        Err(e) => Response::error(500, &e.to_string()),
+        Err(e) => Response::server_error(e),
     }
 }
 

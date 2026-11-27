@@ -26,7 +26,7 @@ pub struct BackupRow {
 
 impl BackupsPage {
     pub fn build(
-        nav: crate::api::dashboard::Nav,
+        nav: crate::views::Nav,
         plans: &[crate::backup::BackupPlan],
         state: &crate::state::State,
         root: &std::path::Path,

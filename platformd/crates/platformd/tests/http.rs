@@ -1,6 +1,6 @@
 use platformd::auth::{Accounts, AuthState, LoginOutcome, Role, Sessions};
-use platformd::http::route;
-use platformd::http::server::{Request, Response};
+use platformd::handler::route;
+use platformd::transport::{Request, Response};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -50,15 +50,15 @@ fn session_of(outcome: LoginOutcome) -> String {
     }
 }
 
-fn api_with_owner() -> platformd::api::Api {
+fn api_with_owner() -> platformd::context::Api {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
     build_api(auth)
 }
 
-fn build_api(auth: AuthState) -> platformd::api::Api {
-    platformd::api::Api::new(
+fn build_api(auth: AuthState) -> platformd::context::Api {
+    platformd::context::Api::new(
         platformd::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
         std::env::temp_dir(),
         Arc::new(AtomicBool::new(false)),
@@ -298,7 +298,7 @@ fn created_users_are_written_to_disk() {
         .unwrap();
     let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
-    let api = platformd::api::Api::new(
+    let api = platformd::context::Api::new(
         platformd::config::Config::parse(
             "[paths]\nstate = \"state.json\"\naccounts = \"accounts.json\"\nsessions = \"sessions.json\"\n",
         )
@@ -338,7 +338,7 @@ fn created_users_are_written_to_disk() {
     }
 }
 
-fn session_and_csrf(api: &platformd::api::Api) -> (String, String) {
+fn session_and_csrf(api: &platformd::context::Api) -> (String, String) {
     let mut auth = api.auth.lock().unwrap();
     let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
