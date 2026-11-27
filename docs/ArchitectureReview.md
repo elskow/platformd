@@ -197,14 +197,14 @@ Scale it in the direction that matters here — features and people, not nodes (
 
 The structure is not *wrong*; it is *unowned*. Nothing in it was decided against an alternative, so nothing in it can be defended when it starts to hurt.
 
-## 4. What a technically-decided split looks like
+## 4. What was decided
 
-Not a rewrite. Five moves, each with a reason you could write down:
+Accepted in `docs/ADR-001-crates.md`. Five moves, each with a reason that can be written down:
 
 1. **One owner per concept.** `deployments` (or `workloads`) owns lifecycle, health, control and heal. `views` renders strings from it and owns no rules. `reconcile` becomes an orchestrator that calls it.
-2. **Activation behind one port.** One trait (`Activation`), one production impl that spawns `systemctl`, one fake impl for tests. That removes the 16 spawn sites, makes the Stop bug class testable without a node, and lets `platform-core` stay pure.
-3. **State behind one store with one writer.** A single `StateStore` type that owns `state.json`, the lock and the load-modify-store cycle. Handlers get a command, not a path. The `stopped_deployments` class of lost update becomes impossible by construction.
-4. **Crates by boundary, not by binary.** `platform-core` (pure: spec, validation, HPL types — move `Ports` out), `platform-runtime` (systemd/units/install/nginx/git), `platformd` (HTTP/auth/templates). Then the compiler enforces the seam the architecture test currently fakes.
+2. **State behind one store with one writer.** Done: `lock_state()` now lives in `store`, `state` imports nothing from `platformd`, and `UnitStatus` moved to `platform-core`.
+3. **Crates by boundary, not by binary.** `platform-core` (pure: spec, validation, HPL types, `UnitStatus`), `platform-runtime` (systemd units, install, nginx routes, git, ports, snapshots, metrics, activation), `platformd` (HTTP, auth, views, templates, reconcile orchestration). The compiler then enforces the seam the architecture test currently fakes.
+4. **Activation behind one port.** One trait (`Activation`), one `Systemd` impl, one recording fake. Deliberately **after** the crate cut: a trait threaded through the daemon before the boundary exists adds indirection without removing a dependency.
 5. **Delete the collision.** `routes_paths` → `urls`; `snapshot/view` → `snapshot` (the file is the view); `admin` → `service` (or fold into `handler`); `appform` → `views/apps/form` (it is an adapter, and it duplicates `App`).
 
 Each of those is a real technical decision with a stated trade-off, which is the thing the current layout lacks.
