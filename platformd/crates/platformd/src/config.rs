@@ -88,6 +88,18 @@ pub struct Paths {
     pub audit: PathBuf,
     #[serde(default = "default_backups")]
     pub backups: PathBuf,
+    #[serde(default = "default_history")]
+    pub history: PathBuf,
+    #[serde(default = "default_nginx_status")]
+    pub nginx_status: String,
+}
+
+fn default_history() -> PathBuf {
+    ".local/state/platformd/history.tbl".into()
+}
+
+fn default_nginx_status() -> String {
+    "127.0.0.1:8080".into()
 }
 
 fn default_backups() -> PathBuf {
@@ -119,6 +131,8 @@ impl Default for Paths {
             sessions: default_sessions(),
             audit: default_audit(),
             backups: default_backups(),
+            history: default_history(),
+            nginx_status: default_nginx_status(),
         }
     }
 }

@@ -1,5 +1,7 @@
 use askama::Template;
-use platformd::api::dashboard::{Dashboard, Nav};
+use platformd::api::dashboard::{Chart, Nav};
+use platformd::history::{History, Point};
+use platformd::metrics::{Load, Memory, Nginx, Uptime};
 use platformd::state::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
 
@@ -38,7 +40,26 @@ fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
 }
 
 fn render(state: &State, can_operate: bool) -> String {
-    Dashboard::build(
+    render_with(state, can_operate, History::default(), None)
+}
+
+fn render_with(state: &State, can_operate: bool, history: History, nginx: Option<Nginx>) -> String {
+    let summary = platformd::api::dashboard::summarise(
+        state,
+        &history,
+        nginx,
+        Memory {
+            total_kib: 4_096_000,
+            available_kib: 3_000_000,
+        },
+        Load {
+            one: 0.42,
+            five: 0.55,
+            fifteen: 0.61,
+        },
+        Uptime { seconds: 90_061 },
+    );
+    platformd::api::dashboard::Dashboard::build(
         nav(),
         state,
         std::path::Path::new("/nonexistent-lastgood"),
@@ -46,8 +67,24 @@ fn render(state: &State, can_operate: bool) -> String {
         None,
         None,
     )
+    .with_metrics(summary)
     .render()
     .expect("render")
+}
+
+fn history_with(samples: usize) -> History {
+    let mut history = History::default();
+    for tick in 0..samples {
+        history.record(Point {
+            at: 1_000 + tick as u64 * 30,
+            cpu_load: 0.2 + (tick as f32 * 0.01),
+            memory_used_kib: 900_000 + tick as u64 * 1_000,
+            memory_total_kib: 4_096_000,
+            requests_delta: (tick % 5) as u64 * 3,
+            nginx_requests: (tick as u64) * 10,
+        });
+    }
+    history
 }
 
 #[test]
@@ -138,4 +175,75 @@ fn refresh_interval_is_declared_in_the_page() {
 fn age_is_human_readable() {
     let html = render(&state(&[("go-hello", Lifecycle::Asleep, 8101)]), true);
     assert!(html.contains("2m ago"), "{html}");
+}
+
+#[test]
+fn summary_counts_come_from_real_state() {
+    let html = render(
+        &state(&[
+            ("a", Lifecycle::Running, 8101),
+            ("b", Lifecycle::Running, 8102),
+            ("c", Lifecycle::Asleep, 8103),
+            ("d", Lifecycle::Failed, 8104),
+        ]),
+        true,
+    );
+    assert!(html.contains(r#"<span class="stat-value">2<span class="stat-unit">/ 4</span>"#));
+    assert!(html.contains("1 asleep"));
+    assert!(html.contains("1 failed"));
+}
+
+#[test]
+fn memory_card_reports_the_measured_value() {
+    let html = render(&state(&[]), false);
+    assert!(
+        html.contains("27%"),
+        "used 1096 of 4096 MiB is 26.8%: {html}"
+    );
+    assert!(html.contains("1.0 GiB of 3.9 GiB"), "{html}");
+}
+
+#[test]
+fn without_history_the_charts_say_so_instead_of_drawing() {
+    let html = render(&state(&[]), false);
+    assert!(html.contains("collecting…"));
+    assert!(!html.contains("<svg class=\"chart\""));
+}
+
+#[test]
+fn with_history_the_chart_is_a_real_path() {
+    let html = render_with(&state(&[]), true, history_with(12), None);
+    assert!(html.contains(r#"<svg class="chart""#), "{html}");
+    assert!(html.contains(r#"<path class="chart-line" d="M0.0,"#));
+    assert!(html.contains(r#"<path class="chart-area""#));
+}
+
+#[test]
+fn nginx_counter_drives_the_edge_traffic_card() {
+    let nginx = Nginx {
+        active: 3,
+        requests: 14_559,
+        ..Nginx::default()
+    };
+    let html = render_with(&state(&[]), true, history_with(5), Some(nginx));
+    assert!(html.contains(r#"<span class="stat-value">3</span>"#));
+    assert!(html.contains("nginx counters"));
+}
+
+#[test]
+fn missing_nginx_status_is_reported_not_faked() {
+    let html = render(&state(&[]), false);
+    assert!(html.contains("status endpoint unreachable"));
+    assert!(!html.contains(r#"<span class="stat-value">0</span>"#));
+}
+
+#[test]
+fn chart_rejects_a_single_sample() {
+    let chart = Chart::build(
+        &history_with(1),
+        |point| point.memory_percent(),
+        600.0,
+        90.0,
+    );
+    assert!(!chart.has_data);
 }

@@ -6,8 +6,8 @@
 {% block content %}
     <div class="page-head">
       <div>
-        <h1>Workloads</h1>
-        <p class="page-sub">Scale-to-zero services served from your node. Idle workloads sleep; the first request wakes them.</p>
+        <h1>Overview</h1>
+        <p class="page-sub">Scale-to-zero services on this node. Idle workloads sleep; the first request wakes them.</p>
       </div>
 {%- if can_operate %}
       <div class="page-head-actions">
@@ -25,10 +25,73 @@
 {%- if let Some(error) = error %}
     <p class="error">{{ error }}</p>
 {%- endif %}
+
+    <div class="stat-row">
+      <div class="stat">
+        <span class="stat-label">Running</span>
+        <span class="stat-value">{{ summary.running }}<span class="stat-unit">/ {{ summary.total }}</span></span>
+        <span class="stat-foot">{{ summary.asleep }} asleep{% if summary.failed > 0 %} · {{ summary.failed }} failed{% endif %}{% if summary.unconfigured > 0 %} · {{ summary.unconfigured }} unconfigured{% endif %}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Memory</span>
+        <span class="stat-value">{{ summary.memory_percent }}</span>
+        <span class="stat-foot">{{ summary.memory_used }} of {{ summary.memory_total }}</span>
+        <div class="meter" role="img" aria-label="Memory in use {{ summary.memory_percent }}"><span style="width: {{ summary.memory_bar_percent }}%"></span></div>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Load (1m)</span>
+        <span class="stat-value">{{ summary.load_one }}</span>
+        <span class="stat-foot">{{ summary.load_five }} / {{ summary.load_fifteen }} · 5m / 15m</span>
+        <div class="meter" role="img" aria-label="One minute load average {{ summary.load_one }}"><span style="width: {{ summary.load_percent }}%"></span></div>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Edge traffic</span>
+        <span class="stat-value">{{ summary.active_connections }}</span>
+        <span class="stat-foot">{% if summary.has_nginx %}{{ summary.requests_window }} requests · {{ summary.window_minutes }}{% else %}status endpoint unreachable{% endif %}</span>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="card-head">
+        <span class="title">Memory in use</span>
+        <span class="meta">{% if summary.has_history %}{{ summary.samples }} samples · {{ summary.window_minutes }}{% else %}collecting…{% endif %}</span>
+      </div>
+      <div class="chart-body">
+{%- if summary.memory_chart.has_data %}
+        <svg class="chart" viewBox="0 0 600 90" preserveAspectRatio="none" role="img" aria-label="Memory usage over the last {{ summary.samples }} samples">
+          <path class="chart-area" d="{{ summary.memory_chart.area }}"/>
+          <path class="chart-line" d="{{ summary.memory_chart.path }}"/>
+        </svg>
+        <div class="chart-axis"><span>0%</span><span>100%</span></div>
+{%- else %}
+        <p class="chart-empty">The first samples land within two poll intervals. Memory is read from <code>/proc/meminfo</code>.</p>
+{%- endif %}
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="card-head">
+        <span class="title">Requests at the edge</span>
+        <span class="meta">{% if summary.has_nginx %}nginx counters · {{ summary.samples }} samples{% else %}nginx status endpoint unreachable{% endif %}</span>
+      </div>
+      <div class="chart-body">
+{%- if summary.requests_chart.has_data %}
+        <svg class="chart" viewBox="0 0 600 90" preserveAspectRatio="none" role="img" aria-label="Requests per sample over the last {{ summary.samples }} samples">
+          <path class="chart-area" d="{{ summary.requests_chart.area }}"/>
+          <path class="chart-line" d="{{ summary.requests_chart.path }}"/>
+        </svg>
+        <div class="chart-axis"><span>0</span><span>{{ summary.requests_chart.max_label }} req/sample</span></div>
+{%- else %}
+        <p class="chart-empty">Waiting for two samples with traffic. Counts come from nginx's own <code>stub_status</code>.</p>
+{%- endif %}
+      </div>
+    </div>
+
+    <h2>Workloads</h2>
 {%- if workloads.is_empty() %}
     <div class="empty">
       <p class="empty-title">No workloads yet</p>
-      <p class="empty-hint">Declare your first service in <code>apps.yaml</code>, or use the form. It gets its own subdomain and sleeps when idle.</p>
+      <p class="empty-hint">Declare a service and it gets a subdomain, a port, and a container that sleeps when idle.</p>
       <p style="margin-top:.9rem"><a class="btn btn-primary" href="/apps/new">Add workload</a></p>
     </div>
 {%- else %}
@@ -71,5 +134,5 @@
       </table>
     </div>
 {%- endif %}
-    <p class="toast-line">generation {{ generation }} · live refresh every {{ refresh_secs }}s</p>
+    <p class="toast-line">generation {{ generation }} · node up {{ summary.uptime }} · refresh every {{ refresh_secs }}s</p>
 {% endblock %}

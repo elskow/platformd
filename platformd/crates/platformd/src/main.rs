@@ -83,14 +83,21 @@ fn run_daemon(config: Config) {
         });
     }
 
-    let reconcile = Reconcile::new(config.clone(), home, false);
+    let reconcile = Reconcile::new(config.clone(), home.clone(), false);
     let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
+    let history_path = home.join(&config.paths.history);
+    let mut history = platformd::history::History::load(&history_path);
+    let mut last_requests = history
+        .latest()
+        .map(|point| point.nginx_requests)
+        .unwrap_or(0);
 
     while !SHUTDOWN.load(Ordering::SeqCst) {
         match reconcile.tick() {
             Ok(report) => println!("{report}"),
             Err(e) => eprintln!("platformd tick failed: {e}"),
         }
+        sample(&config, &history_path, &mut history, &mut last_requests);
         sweep(api_handle.as_ref());
         let mut slept = std::time::Duration::ZERO;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
@@ -99,6 +106,25 @@ fn run_daemon(config: Config) {
         }
     }
     shutdown.store(true, Ordering::SeqCst);
+}
+
+fn sample(
+    config: &Config,
+    history_path: &std::path::Path,
+    history: &mut platformd::history::History,
+    last_requests: &mut u64,
+) {
+    let mut sample = platformd::metrics::read();
+    sample.nginx = platformd::metrics::fetch_nginx_status(&config.paths.nginx_status);
+    let now = platformd::unix_now();
+    let point = platformd::history::sample_point(&sample, *last_requests, now);
+    if let Some(nginx) = sample.nginx {
+        *last_requests = nginx.requests;
+    }
+    history.record(point);
+    if let Err(e) = history.store(history_path) {
+        eprintln!("platformd: cannot store metrics history: {e}");
+    }
 }
 
 fn sweep(api: &Api) {

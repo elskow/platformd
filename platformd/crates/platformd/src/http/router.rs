@@ -283,6 +283,18 @@ fn dashboard(
         Err(e) => return Response::error(500, &e.to_string()),
     };
     let lastgood = crate::install::InstallDirs::under_home(&api.home);
+    let history_path = api.home.join(&api.config.paths.history);
+    let history = crate::history::History::load(&history_path);
+    let mut metrics = crate::metrics::read();
+    metrics.nginx = crate::metrics::fetch_nginx_status(&api.config.paths.nginx_status);
+    let summary = crate::api::dashboard::summarise(
+        &state,
+        &history,
+        metrics.nginx,
+        metrics.memory,
+        metrics.load,
+        metrics.uptime,
+    );
     let view = Dashboard::build(
         nav_for(&current, "dashboard"),
         &state,
@@ -290,7 +302,8 @@ fn dashboard(
         current.account.can_operate(),
         notice,
         error,
-    );
+    )
+    .with_metrics(summary);
     match view.render() {
         Ok(html) => Response::html(html),
         Err(e) => Response::error(500, &e.to_string()),

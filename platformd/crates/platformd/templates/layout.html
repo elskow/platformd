@@ -415,6 +415,57 @@
 
       .toast-line { font-size: 12px; color: var(--muted); margin-top: 1rem; }
 
+      /* Summary stat row: the numbers a decision needs, before the table */
+      .stat-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+        gap: .75rem;
+        margin-bottom: 1rem;
+      }
+      .stat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: .85rem .9rem;
+        display: flex;
+        flex-direction: column;
+        gap: .15rem;
+        min-width: 0;
+      }
+      .stat-label {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      .stat-value {
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -.03em;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat-unit { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: .3rem; letter-spacing: 0; }
+      .stat-foot { font-size: 11.5px; color: var(--muted); }
+      .meter { height: 3px; border-radius: 999px; background: var(--surface-3); margin-top: .5rem; overflow: hidden; }
+      .meter > span { display: block; height: 100%; background: var(--fg-2); border-radius: 999px; }
+
+      /* Charts: SVG paths from stored samples, no library */
+      .chart-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        margin-bottom: 1rem;
+      }
+      .chart-body { padding: .6rem .9rem .5rem; }
+      .chart { display: block; width: 100%; height: 90px; }
+      .chart-line { fill: none; stroke: var(--fg-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+      .chart-area { fill: color-mix(in srgb, var(--fg-2) 8%, transparent); stroke: none; }
+      .chart-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--faint); margin-top: .3rem; }
+      .chart-empty { margin: .4rem 0 .6rem; font-size: 12px; color: var(--muted); }
+
       /* One horizontal strip: brand, every destination, then the account.
          The group wrappers dissolve so their links join the strip directly. */
       @media (max-width: 820px) {

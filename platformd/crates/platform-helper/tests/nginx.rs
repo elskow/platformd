@@ -229,3 +229,24 @@ fn the_rendered_host_is_the_one_it_was_given() {
     );
     assert!(!config.contains("apps.invalid"), "{config}");
 }
+
+#[test]
+fn server_block_keeps_websocket_upgrades_alive() {
+    let config = nginx::render(&[route("go-hello", 8101)]);
+    assert!(config.contains("proxy_http_version 1.1;"));
+    assert!(config.contains("proxy_set_header Upgrade $http_upgrade;"));
+    assert!(config.contains("map $http_upgrade $connection_upgrade {"));
+    assert!(config.contains("proxy_buffering off;"));
+    assert!(
+        config.contains("location = /_waking.html"),
+        "the waking page must not be internal-only for upgrades"
+    );
+}
+
+#[test]
+fn server_events_are_not_buffered_or_time_boxed() {
+    let config = nginx::render(&[route("go-hello", 8101)]);
+    assert!(config.contains("proxy_read_timeout 1h;"));
+    assert!(config.contains("proxy_buffering off;"));
+    assert!(config.contains("proxy_cache off;"));
+}
