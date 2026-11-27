@@ -3,8 +3,8 @@ pub mod validator;
 pub mod violation;
 
 pub use rules::{
-    backup, cold_start_budget, cpu_limits, health_path, idle_timeout, mem_floor, no_secrets_in_env,
-    volumes,
+    backup, cold_start_budget, cpu_limits, health_matches_kind, health_path, idle_timeout,
+    mem_floor, no_secrets_in_env, port_matches_kind, volumes,
 };
 pub use validator::{check_document_size, validate, SpecValidator};
 pub use violation::{
@@ -15,6 +15,8 @@ pub use violation::{
 use crate::app::App;
 
 pub fn check(app: &App) -> Result<(), Violation> {
+    port_matches_kind(app)?;
+    health_matches_kind(app)?;
     mem_floor(app)?;
     cpu_limits(app)?;
     idle_timeout(app)?;

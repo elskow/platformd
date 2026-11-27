@@ -27,7 +27,7 @@ impl RouteTable {
         let mut routes = Vec::new();
         let mut seen: std::collections::BTreeSet<Host> = std::collections::BTreeSet::new();
 
-        for app in desired.routed() {
+        for app in desired.routed().filter(|app| app.exposes_route()) {
             let host = Host::with_suffix(&app.name, suffix).map_err(|e| RouteError::BadHost {
                 name: app.name.to_string(),
                 reason: e.to_string(),
@@ -37,10 +37,15 @@ impl RouteTable {
                     host: host.to_string(),
                 });
             }
+            let Some(port) = app.routed_port() else {
+                return Err(RouteError::NotRoutable {
+                    name: app.name.to_string(),
+                });
+            };
             routes.push(Route {
                 name: app.name.clone(),
                 host,
-                port: app.port,
+                port,
             });
         }
 
@@ -52,6 +57,8 @@ impl RouteTable {
 pub enum RouteError {
     #[error("{name}: cannot build a host from the configured suffix ({reason})")]
     BadHost { name: String, reason: String },
+    #[error("{name}: only a web workload with a managed port can be routed")]
+    NotRoutable { name: String },
     #[error("two workloads would answer on {host}")]
     DuplicateHost { host: String },
 }
@@ -100,7 +107,7 @@ mod tests {
     fn rejects_duplicate_hosts() {
         let mut state = desired(&[("go-hello", 8101)]);
         let mut second = state.apps[0].app.clone();
-        second.port = platform_core::Port::new(8102).unwrap();
+        second.port = platform_core::DeclaredPort::new(8102).unwrap();
         second.name = platform_core::Name::new("go-hello").unwrap();
         state.apps.push(platform_core::CheckedApp {
             app: second,

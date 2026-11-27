@@ -39,9 +39,26 @@ impl InstallDirs {
         }
     }
 
+    pub fn network_unit_path(&self) -> PathBuf {
+        self.containers
+            .join(format!("{}.network", crate::units::NETWORK))
+    }
+
     pub fn lastgood_dir(&self, name: &Name) -> PathBuf {
         self.lastgood.join(name.as_str())
     }
+}
+
+pub fn install_network(dirs: &InstallDirs, commit: &str) -> Result<PathBuf, InstallError> {
+    let path = dirs.network_unit_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    write_file(&path, &crate::units::network_unit(commit))?;
+    Ok(path)
 }
 
 pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths, InstallError> {
@@ -55,12 +72,15 @@ pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths,
         })?;
     }
 
-    let writes = [
-        (&paths.socket, units.socket.as_str()),
-        (&paths.bridge, units.bridge.as_str()),
-        (&paths.container, units.container.as_str()),
-    ];
-    for (path, content) in writes {
+    let mut writes: Vec<(std::path::PathBuf, String)> = Vec::with_capacity(3);
+    if let Some(socket) = &units.socket {
+        writes.push((paths.socket.clone(), socket.clone()));
+    }
+    if let Some(bridge) = &units.bridge {
+        writes.push((paths.bridge.clone(), bridge.clone()));
+    }
+    writes.push((paths.container.clone(), units.container.clone()));
+    for (path, content) in &writes {
         write_file(path, content)?;
     }
 
@@ -69,7 +89,7 @@ pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths,
         path: lastgood.clone(),
         source,
     })?;
-    for (path, content) in writes {
+    for (path, content) in &writes {
         let target = lastgood.join(path.file_name().unwrap_or_default());
         write_file(&target, content)?;
     }

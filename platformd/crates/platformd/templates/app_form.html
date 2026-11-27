@@ -24,6 +24,28 @@
             <input id="name" name="name" value="{{ form.name }}" {% if !is_new %}readonly{% endif %} pattern="[a-z][a-z0-9-]{2,31}[a-z0-9]" title="3-32 chars: lowercase letters, digits, hyphens; starts with a letter" required>
             <p class="hint">Becomes <code>&lt;name&gt;.helmyl.com</code>. Permanent.</p>
           </div>
+          <div class="field narrow">
+            <label for="kind">Kind</label>
+            <select id="kind" name="kind">
+{%- for kind in kinds %}
+              <option value="{{ kind }}" {% if form.kind == *kind %}selected{% endif %}>{{ kind }}</option>
+{%- endfor %}
+            </select>
+            <p class="hint">web sleeps and gets a URL; service stays up; job runs once.</p>
+          </div>
+          <div class="field narrow">
+            <label for="health">Health</label>
+            <select id="health" name="health">
+{%- for probe in healths %}
+              <option value="{{ probe }}" {% if form.health == *probe %}selected{% endif %}>{{ probe }}</option>
+{%- endfor %}
+            </select>
+          </div>
+          <div class="field wide">
+            <label for="links">Links</label>
+            <input id="links" name="links" value="{{ form.links }}" placeholder="db-1, cache-1">
+            <p class="hint">Comma-separated workload names. Each becomes <code>NAME_HOST</code> in the container.</p>
+          </div>
           <div class="field">
             <label for="profile">Runtime</label>
             <select id="profile" name="profile">

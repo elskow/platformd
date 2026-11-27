@@ -53,6 +53,7 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
         platformd::state::WorkloadState {
             lifecycle,
             port: 8101,
+            kind: platform_core::Kind::Web,
             missing_env_file: None,
             since: 0,
         },

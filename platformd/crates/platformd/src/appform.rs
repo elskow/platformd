@@ -1,9 +1,12 @@
-use platform_core::{Duration, Mem, Name, Port, Profile};
+use platform_core::{Duration, Mem, Name, Profile};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AppForm {
     pub name: String,
+    pub kind: String,
+    pub health: String,
+    pub links: String,
     pub profile: String,
     pub image: String,
     pub port: String,
@@ -27,6 +30,12 @@ pub struct VolumeForm {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct YamlApp {
     pub name: String,
+    #[serde(skip_serializing_if = "is_default_kind", default = "default_kind")]
+    pub kind: String,
+    #[serde(default = "default_health", skip_serializing_if = "is_default_health")]
+    pub health: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
     pub profile: String,
     pub image: String,
     pub port: u16,
@@ -72,6 +81,9 @@ pub struct YamlDocument {
 impl AppForm {
     pub fn blank() -> Self {
         AppForm {
+            kind: "web".into(),
+            health: "http".into(),
+            links: String::new(),
             profile: "go".into(),
             port: String::new(),
             mem: "64MiB".into(),
@@ -99,6 +111,9 @@ impl AppForm {
         };
         AppForm {
             name: app.name,
+            kind: app.kind,
+            health: app.health,
+            links: app.links.join(", "),
             profile: app.profile,
             image: app.image,
             port: app.port.to_string(),
@@ -136,12 +151,44 @@ impl AppForm {
                     .join(", ")
             ));
         }
+        let kind = match self.kind.as_str() {
+            "web" => platform_core::Kind::Web,
+            "service" => platform_core::Kind::Service,
+            "job" => platform_core::Kind::Job,
+            other => return Err(format!("kind must be web, service or job, got {other:?}")),
+        };
+        let health = match self.health.as_str() {
+            "http" => platform_core::Health::Http,
+            "tcp" => platform_core::Health::Tcp,
+            "none" => platform_core::Health::None,
+            other => return Err(format!("health must be http, tcp or none, got {other:?}")),
+        };
         let port: u16 = self
             .port
             .trim()
             .parse()
             .map_err(|_| format!("port must be a number, got {:?}", self.port))?;
-        Port::new(port).map_err(|e| e.to_string())?;
+        let declared = platform_core::DeclaredPort::new(port).map_err(|e| e.to_string())?;
+        if !declared.fits(kind) {
+            return Err(format!(
+                "port {port} does not suit a {} workload: {}",
+                kind.label(),
+                declared.range_hint(kind)
+            ));
+        }
+        if !matches!(
+            (kind, health),
+            (platform_core::Kind::Web, platform_core::Health::Http)
+                | (platform_core::Kind::Service, platform_core::Health::Tcp)
+                | (platform_core::Kind::Service, platform_core::Health::None)
+                | (platform_core::Kind::Job, platform_core::Health::None)
+        ) {
+            return Err(format!(
+                "a {} workload cannot use {} health",
+                kind.label(),
+                health.label()
+            ));
+        }
         if platform_core::Image::new(self.image.clone()).is_err() {
             return Err(format!(
                 "image {:?} must be pinned by a sha256 digest, e.g. repo/app:tag@sha256:...",
@@ -195,6 +242,15 @@ impl AppForm {
             .collect();
         Ok(YamlApp {
             name: name.to_string(),
+            kind: self.kind.clone(),
+            health: self.health.clone(),
+            links: self
+                .links
+                .split(',')
+                .map(str::trim)
+                .filter(|link| !link.is_empty())
+                .map(str::to_string)
+                .collect(),
             profile: self.profile.clone(),
             image: self.image.trim().to_string(),
             port,
@@ -223,6 +279,22 @@ pub fn render_yaml(apps: &[YamlApp]) -> String {
         apps: apps.to_vec(),
     };
     serde_yaml::to_string(&document).expect("yaml")
+}
+
+fn default_kind() -> String {
+    "web".into()
+}
+
+fn is_default_kind(kind: &String) -> bool {
+    kind == "web"
+}
+
+fn default_health() -> String {
+    "http".into()
+}
+
+fn is_default_health(health: &String) -> bool {
+    health == "http"
 }
 
 fn deserialize_f32<'de, D: serde::Deserializer<'de>>(

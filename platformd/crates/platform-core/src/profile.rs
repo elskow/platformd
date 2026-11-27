@@ -3,6 +3,7 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Profile {
+    Generic,
     Go,
     Rust,
     Bun,
@@ -13,7 +14,8 @@ pub enum Profile {
 }
 
 impl Profile {
-    pub const ALL: [Profile; 7] = [
+    pub const ALL: [Profile; 8] = [
+        Profile::Generic,
         Profile::Go,
         Profile::Rust,
         Profile::Bun,
@@ -25,6 +27,7 @@ impl Profile {
 
     pub fn mem_floor_mib(self) -> u32 {
         match self {
+            Profile::Generic => 128,
             Profile::Go | Profile::Rust => 64,
             Profile::Bun | Profile::Node | Profile::Python => 128,
             Profile::Elixir => 256,
@@ -34,6 +37,7 @@ impl Profile {
 
     pub fn label(self) -> &'static str {
         match self {
+            Profile::Generic => "generic",
             Profile::Go => "go",
             Profile::Rust => "rust",
             Profile::Bun => "bun",

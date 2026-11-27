@@ -69,6 +69,9 @@ fn remove_and_replace() {
 fn valid_form() -> AppForm {
     AppForm {
         name: "test-app".into(),
+        kind: "web".into(),
+        health: "http".into(),
+        links: String::new(),
         profile: "python".into(),
         image: "docker.io/library/python:3.12-slim@sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5".into(),
         port: "8102".into(),
@@ -87,6 +90,9 @@ fn valid_form() -> AppForm {
 fn yaml_app(name: &str, port: u16) -> YamlApp {
     YamlApp {
         name: name.into(),
+        kind: "web".into(),
+        health: "http".into(),
+        links: vec![],
         profile: "go".into(),
         image: "localhost/tiny-app:2@sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5".into(),
         port,

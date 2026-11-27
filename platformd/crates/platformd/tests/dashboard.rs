@@ -28,6 +28,7 @@ fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
                 (
                     name.to_string(),
                     WorkloadState {
+                        kind: platform_core::Kind::Web,
                         lifecycle: *lifecycle,
                         port: *port,
                         missing_env_file: None,

@@ -74,8 +74,11 @@ impl Ports {
     ) -> Result<Vec<(Name, Port)>, PortError> {
         let mut new_entries = Vec::new();
         for app in apps {
+            let Some(managed) = app.port.managed() else {
+                continue;
+            };
             if let Some(recorded) = self.0.get(&app.name) {
-                if *recorded != app.port {
+                if recorded.get() != app.port.get() {
                     return Err(PortError::PortChanged {
                         name: app.name.clone(),
                         recorded: recorded.get(),
@@ -84,13 +87,13 @@ impl Ports {
                 }
                 continue;
             }
-            if let Some((owner, _)) = self.0.iter().find(|(_, port)| **port == app.port) {
+            if let Some((owner, _)) = self.0.iter().find(|(_, port)| port.get() == app.port.get()) {
                 return Err(PortError::PortTaken {
                     port: app.port.get(),
                     owner: owner.clone(),
                 });
             }
-            new_entries.push((app.name.clone(), app.port));
+            new_entries.push((app.name.clone(), managed));
         }
         Ok(new_entries)
     }

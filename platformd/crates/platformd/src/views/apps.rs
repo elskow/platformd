@@ -42,6 +42,8 @@ pub struct AppFormPage {
     pub form: crate::appform::AppForm,
     pub volumes: Vec<crate::appform::VolumeForm>,
     pub profiles: Vec<String>,
+    pub kinds: Vec<String>,
+    pub healths: Vec<String>,
     pub error: Option<String>,
     pub csrf: String,
     pub viewer: Option<String>,
@@ -59,6 +61,8 @@ impl AppFormPage {
                 .iter()
                 .map(|p| p.label().to_string())
                 .collect(),
+            kinds: vec!["web".to_string(), "service".to_string(), "job".to_string()],
+            healths: vec!["http".to_string(), "tcp".to_string(), "none".to_string()],
             volumes: form.volumes.clone(),
             csrf: nav.csrf.clone(),
             viewer: nav.viewer.clone(),
@@ -88,6 +92,8 @@ impl AppFormPage {
                 .iter()
                 .map(|p| p.label().to_string())
                 .collect(),
+            kinds: vec!["web".to_string(), "service".to_string(), "job".to_string()],
+            healths: vec!["http".to_string(), "tcp".to_string(), "none".to_string()],
             volumes: form.volumes.clone(),
             csrf: nav.csrf.clone(),
             viewer: nav.viewer.clone(),

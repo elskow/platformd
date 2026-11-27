@@ -117,8 +117,12 @@ fn the_container_learns_which_port_to_bind() {
 
 #[test]
 fn a_config_only_change_rerenders_units() {
-    let short = render(&app("idle_timeout: 10m"), "c").bridge;
-    let long = render(&app("idle_timeout: 20m"), "c").bridge;
+    let short = render(&app("idle_timeout: 10m"), "c")
+        .bridge
+        .expect("web has a bridge");
+    let long = render(&app("idle_timeout: 20m"), "c")
+        .bridge
+        .expect("web has a bridge");
     assert_ne!(short, long, "the rendered bridge must reflect idle_timeout");
     assert!(short.contains("--exit-idle-time=600"));
     assert!(long.contains("--exit-idle-time=1200"));

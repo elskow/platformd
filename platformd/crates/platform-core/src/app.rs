@@ -1,6 +1,7 @@
+use crate::declared_port::DeclaredPort;
 use crate::image::Image;
+use crate::kind::{Health, Kind};
 use crate::name::Name;
-use crate::port::Port;
 use crate::profile::Profile;
 use crate::quantity::{Duration, Mem};
 use serde::Deserialize;
@@ -16,9 +17,15 @@ pub const DEFAULT_HEALTH_PATH: &str = "/healthz";
 #[serde(deny_unknown_fields)]
 pub struct App {
     pub name: Name,
+    #[serde(default)]
+    pub kind: Kind,
     pub profile: Profile,
     pub image: Image,
-    pub port: Port,
+    pub port: DeclaredPort,
+    #[serde(default)]
+    pub links: Vec<Name>,
+    #[serde(default)]
+    pub health: Health,
     #[serde(default = "default_mem")]
     pub mem: Mem,
     #[serde(default = "default_cpu")]
@@ -40,8 +47,30 @@ pub struct App {
 }
 
 impl App {
+    pub fn needs_env_file(&self) -> bool {
+        self.env_file.is_some()
+    }
+
     pub fn env_file_name(&self) -> String {
         format!("{}.env", self.name)
+    }
+
+    pub fn exposes_route(&self) -> bool {
+        self.kind.serves_traffic()
+    }
+
+    pub fn routed_port(&self) -> Option<crate::port::Port> {
+        self.exposes_route().then(|| self.port.managed()).flatten()
+    }
+
+    pub fn link_env(&self) -> BTreeMap<String, String> {
+        self.links
+            .iter()
+            .map(|target| {
+                let key = target.as_str().replace('-', "_").to_ascii_uppercase();
+                (key, target.to_string())
+            })
+            .collect()
     }
 }
 

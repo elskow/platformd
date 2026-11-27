@@ -70,6 +70,17 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
         if apps.len() == 1 && apps[0].name == name {
             return Err(EditError::LastWorkloadStopped);
         }
+        let dependents = apps
+            .iter()
+            .filter(|app| app.links.iter().any(|link| link == name))
+            .map(|app| app.name.clone())
+            .collect::<Vec<_>>();
+        if !dependents.is_empty() {
+            return Err(EditError::LinkedBy {
+                name: name.to_string(),
+                dependents,
+            });
+        }
         if !remove_named(&mut apps, name) {
             return Err(EditError::NotDeclared(name.to_string()));
         }

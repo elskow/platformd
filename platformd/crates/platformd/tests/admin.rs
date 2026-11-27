@@ -16,6 +16,7 @@ fn state_with(workloads: &[(&str, Lifecycle, Option<&str>)]) -> State {
                 (
                     name.to_string(),
                     WorkloadState {
+                        kind: platform_core::Kind::Web,
                         lifecycle: *lifecycle,
                         port: 8101,
                         missing_env_file: missing.map(str::to_string),

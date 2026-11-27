@@ -27,6 +27,18 @@ pub fn reset_failed(name: &platform_core::Name) -> Result<(), ActivationError> {
     ]))
 }
 
+pub fn ensure_network() -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args([
+        "--user",
+        "start",
+        &format!("{}-network.service", crate::units::NETWORK),
+    ]))
+}
+
+pub fn start_unit(name: &platform_core::Name) -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.service")]))
+}
+
 pub fn restart_bridge(name: &platform_core::Name) -> Result<(), ActivationError> {
     run(Command::new("systemctl").args([
         "--user",

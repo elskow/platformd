@@ -1,38 +1,58 @@
-use platform_core::App;
+use platform_core::{App, Health, Kind};
 use std::fmt::Write;
+
+pub const NETWORK: &str = "app-network";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Units {
-    pub socket: String,
-    pub bridge: String,
+    pub socket: Option<String>,
+    pub bridge: Option<String>,
     pub container: String,
 }
 
 impl Units {
-    pub fn contents(&self) -> [&str; 3] {
-        [
-            self.socket.as_str(),
-            self.bridge.as_str(),
-            self.container.as_str(),
-        ]
+    pub fn contents(&self) -> Vec<&str> {
+        let mut out = Vec::with_capacity(3);
+        if let Some(socket) = &self.socket {
+            out.push(socket.as_str());
+        }
+        if let Some(bridge) = &self.bridge {
+            out.push(bridge.as_str());
+        }
+        out.push(self.container.as_str());
+        out
     }
 
     pub fn files(&self, name: &platform_core::Name) -> Vec<(String, String)> {
-        vec![
-            (format!("app-{name}.socket"), self.socket.clone()),
-            (format!("app-{name}-bridge.service"), self.bridge.clone()),
-            (format!("app-{name}.container"), self.container.clone()),
-        ]
+        let mut files = Vec::with_capacity(3);
+        if let Some(socket) = &self.socket {
+            files.push((format!("app-{name}.socket"), socket.clone()));
+        }
+        if let Some(bridge) = &self.bridge {
+            files.push((format!("app-{name}-bridge.service"), bridge.clone()));
+        }
+        files.push((format!("app-{name}.container"), self.container.clone()));
+        files
     }
 }
 
+pub fn network_unit(commit: &str) -> String {
+    let header = header(commit);
+    format!("{header}[Unit]\nDescription=Workload network\n\n[Network]\nNetworkName={NETWORK}\nDriver=bridge\n")
+}
+
 pub fn render(app: &App, commit: &str) -> Units {
-    let header = format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n");
+    let header = header(commit);
+    let sleeps = app.kind.sleeps();
     Units {
-        socket: socket_unit(app, &header),
-        bridge: bridge_unit(app, &header),
+        socket: sleeps.then(|| socket_unit(app, &header)),
+        bridge: sleeps.then(|| bridge_unit(app, &header)),
         container: container_unit(app, &header),
     }
+}
+
+fn header(commit: &str) -> String {
+    format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n")
 }
 
 fn socket_unit(app: &App, header: &str) -> String {
@@ -63,17 +83,33 @@ fn container_unit(app: &App, header: &str) -> String {
     unit.push(header.trim_end());
 
     unit.section("[Unit]");
-    unit.field("BindsTo", &format!("app-{}-bridge.service", app.name));
-    unit.field("After", &format!("app-{}-bridge.service", app.name));
-    unit.field("StartLimitIntervalSec", "0");
+    match app.kind {
+        Kind::Web => unit.field("BindsTo", &format!("app-{}-bridge.service", app.name)),
+        Kind::Service | Kind::Job => unit.field("Requires", &format!("{NETWORK}.network")),
+    }
+    unit.field("After", &format!("{NETWORK}.network"));
+    unit.field(
+        "StartLimitIntervalSec",
+        if app.kind.sleeps() { "0" } else { "300" },
+    );
 
     unit.section("[Container]");
     unit.field("Image", app.image.as_str());
-    unit.field(
-        "PublishPort",
-        &format!("127.0.0.1:{port}:{port}", port = app.port.container()),
-    );
+    unit.field("Network", NETWORK);
+    unit.field("NetworkAlias", app.name.as_str());
+    if app.exposes_route() {
+        unit.field(
+            "PublishPort",
+            &format!("127.0.0.1:{port}:{port}", port = app.port.container()),
+        );
+    }
     unit.field("Environment", &format!("PORT={}", app.port.container()));
+    if app.kind.sleeps() {
+        unit.field("Environment", &format!("SERVICE_URL={}", app.name));
+    }
+    for (key, target) in app.link_env() {
+        unit.field("Environment", &format!("{key}_HOST={target}"));
+    }
     if app.env_file.is_some() {
         unit.field(
             "EnvironmentFile",
@@ -90,13 +126,20 @@ fn container_unit(app: &App, header: &str) -> String {
     unit.section("[Service]");
     unit.field("MemoryMax", &app.mem.systemd_value());
     unit.field("CPUQuota", &format!("{:.0}%", app.cpu * 100.0));
-    unit.field("Restart", "on-failure");
+    unit.field("Restart", app.kind.restart_policy());
     unit.field("RestartSec", "2");
     unit.field("TimeoutStopSec", &STOP_GRACE_SECS.to_string());
     unit.field("KillSignal", "SIGTERM");
     unit.field("SuccessExitStatus", "137 143");
 
     unit.finish()
+}
+
+pub fn probe_target(app: &App) -> Option<u16> {
+    match app.health {
+        Health::Http | Health::Tcp => Some(app.port.container()),
+        Health::None => None,
+    }
 }
 
 const STOP_GRACE_SECS: u64 = 20;

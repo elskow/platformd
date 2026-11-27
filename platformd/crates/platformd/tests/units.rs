@@ -25,19 +25,21 @@ fn temp_dir(tag: &str) -> PathBuf {
 #[test]
 fn socket_unit_binds_the_workload_port() {
     let units = render(&parse(""), "abc123");
-    assert!(units.socket.contains("[Socket]"));
-    assert!(units.socket.contains("ListenStream=127.0.0.1:8101"));
-    assert!(units.socket.contains("Accept=no"));
-    assert!(units.socket.contains("Service=app-go-hello-bridge.service"));
-    assert!(units.socket.starts_with("# rendered by platformd"));
+    let socket = units.socket.as_deref().expect("web has a socket");
+    assert!(socket.contains("[Socket]"));
+    assert!(socket.contains("ListenStream=127.0.0.1:8101"));
+    assert!(socket.contains("Accept=no"));
+    assert!(socket.contains("Service=app-go-hello-bridge.service"));
+    assert!(socket.starts_with("# rendered by platformd"));
 }
 
 #[test]
 fn bridge_unit_forwards_to_the_container_port() {
     let units = render(&parse("    idle_timeout: 10m\n"), "abc123");
-    assert!(units.bridge.contains("Wants=app-go-hello.service"));
-    assert!(units.bridge.contains("--exit-idle-time=600"));
-    assert!(units.bridge.contains("127.0.0.1:9101"));
+    let bridge = units.bridge.as_deref().expect("web has a bridge");
+    assert!(bridge.contains("Wants=app-go-hello.service"));
+    assert!(bridge.contains("--exit-idle-time=600"));
+    assert!(bridge.contains("127.0.0.1:9101"));
 }
 
 #[test]

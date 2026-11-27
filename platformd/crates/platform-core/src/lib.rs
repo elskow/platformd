@@ -1,4 +1,6 @@
+pub mod declared_port;
 pub mod hpl;
+pub mod kind;
 pub mod ports;
 
 mod app;
@@ -12,9 +14,11 @@ mod spec;
 mod validation;
 
 pub use app::{App, Backup, Volume};
+pub use declared_port::{DeclaredPort, DeclaredPortError};
 pub use host::{Host, HostError};
 pub use hpl::{DecodeError, EncodeError, Request, Response, Route, SOCKET_PATH};
 pub use image::{Image, ImageError};
+pub use kind::{Health, Kind};
 pub use name::{Name, NameError};
 pub use port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
 pub use ports::{PortError, Ports};

@@ -6,7 +6,14 @@ pub enum EditError {
     AlreadyExists(String),
     NotDeclared(String),
     LastWorkloadStopped,
-    RenameUnsupported { from: String, to: String },
+    LinkedBy {
+        name: String,
+        dependents: Vec<String>,
+    },
+    RenameUnsupported {
+        from: String,
+        to: String,
+    },
     Repo(String),
     Apply(String),
     Audit(String),
@@ -21,6 +28,15 @@ impl fmt::Display for EditError {
             EditError::LastWorkloadStopped => {
                 write!(f, "refusing to remove the last workload")
             }
+            EditError::LinkedBy { name, dependents } => write!(
+                f,
+                "cannot remove {name}: {} still link to it",
+                if dependents.len() == 1 {
+                    dependents[0].clone()
+                } else {
+                    dependents.join(", ")
+                }
+            ),
             EditError::RenameUnsupported { from, to } => write!(
                 f,
                 "renaming {from} to {to} is not supported; delete and recreate instead"
@@ -63,6 +79,29 @@ mod tests {
                 "{text} will be rendered inside a sentence"
             );
         }
+    }
+
+    #[test]
+    fn a_linked_target_cannot_be_removed() {
+        let error = EditError::LinkedBy {
+            name: "db-1".into(),
+            dependents: vec!["web-app".into()],
+        };
+        let text = error.to_string();
+        assert!(text.contains("db-1"), "{text}");
+        assert!(
+            text.contains("web-app"),
+            "the message must name who blocks it"
+        );
+    }
+
+    #[test]
+    fn several_dependents_are_all_named() {
+        let error = EditError::LinkedBy {
+            name: "db-1".into(),
+            dependents: vec!["a-app".into(), "b-app".into()],
+        };
+        assert!(error.to_string().contains("a-app, b-app"));
     }
 
     #[test]

@@ -29,6 +29,8 @@ impl Lifecycle {
 pub struct WorkloadState {
     pub lifecycle: Lifecycle,
     pub port: u16,
+    #[serde(default)]
+    pub kind: platform_core::Kind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing_env_file: Option<String>,
     pub since: u64,
@@ -103,6 +105,7 @@ impl State {
             let target = match (&validated.readiness, current) {
                 (Readiness::Ready, Some(Lifecycle::Waking | Lifecycle::Running)) => None,
                 (Readiness::Ready, Some(Lifecycle::Asleep)) => None,
+                (Readiness::Ready, _) if !app.kind.sleeps() => Some(Lifecycle::Running),
                 (Readiness::Ready, _) => Some(Lifecycle::Asleep),
                 (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
                 (Readiness::MissingEnvFile { .. }, _) => Some(Lifecycle::Unconfigured),
@@ -158,6 +161,7 @@ impl State {
                     WorkloadState {
                         lifecycle,
                         port: app.port.get(),
+                        kind: app.kind,
                         missing_env_file,
                         since: now,
                     },
@@ -180,6 +184,7 @@ impl State {
             return Vec::new();
         };
         let current = workload.lifecycle;
+        let kind = workload.kind;
         let target = if crate::reconcile::service_status::has_flapped(status) {
             match current {
                 Lifecycle::Failed => None,
@@ -192,7 +197,10 @@ impl State {
                 Lifecycle::Waking if status.container_serving() => Some(Lifecycle::Running),
                 Lifecycle::Waking if status.activating => None,
                 Lifecycle::Waking => Some(Lifecycle::Asleep),
-                Lifecycle::Running if !status.container_serving() => Some(Lifecycle::Asleep),
+                Lifecycle::Running if !status.container_serving() && kind.sleeps() => {
+                    Some(Lifecycle::Asleep)
+                }
+                Lifecycle::Running if !status.active => Some(Lifecycle::Failed),
                 Lifecycle::Failed if status.container_serving() => Some(Lifecycle::Running),
                 _ => None,
             }

@@ -50,6 +50,7 @@ mod tests {
 
     fn workload(lifecycle: Lifecycle, missing_env_file: Option<String>) -> WorkloadState {
         WorkloadState {
+            kind: platform_core::Kind::Web,
             lifecycle,
             port: 8101,
             missing_env_file,

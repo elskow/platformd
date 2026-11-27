@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::kind::{Health, Kind};
 use crate::validation::violation::{
     Violation, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_CPU, MAX_HEALTH_PATH_BYTES, SECRET_KEY_HINTS,
 };
@@ -46,6 +47,38 @@ pub fn cold_start_budget(app: &App) -> Result<(), Violation> {
             secs,
             min: *COLD_START_SECS.start(),
             max: *COLD_START_SECS.end(),
+        })
+    }
+}
+
+pub fn port_matches_kind(app: &App) -> Result<(), Violation> {
+    if app.port.fits(app.kind) {
+        Ok(())
+    } else {
+        Err(Violation::PortKindMismatch {
+            name: app.name.to_string(),
+            kind: app.kind.label(),
+            port: app.port.get(),
+            hint: app.port.range_hint(app.kind),
+        })
+    }
+}
+
+pub fn health_matches_kind(app: &App) -> Result<(), Violation> {
+    let fits = match (app.kind, app.health) {
+        (Kind::Web, Health::Http) => true,
+        (Kind::Web, _) => false,
+        (Kind::Service, Health::Http) => false,
+        (Kind::Service, Health::Tcp | Health::None) => true,
+        (Kind::Job, Health::None) => true,
+        (Kind::Job, _) => false,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(Violation::HealthKindMismatch {
+            name: app.name.to_string(),
+            kind: app.kind.label(),
         })
     }
 }

@@ -60,6 +60,19 @@ pub enum Violation {
     BackupKeepOutOfRange { name: String },
     #[error("memory budget {used} MiB exceeds {limit} MiB (V7)")]
     BudgetExceeded { used: u32, limit: u32 },
+    #[error("{name}: port {port} does not suit a {kind} workload ({hint}) (V15)")]
+    PortKindMismatch {
+        name: String,
+        kind: &'static str,
+        port: u16,
+        hint: &'static str,
+    },
+    #[error("{name}: a {kind} workload cannot use an HTTP health path (V15)")]
+    HealthKindMismatch { name: String, kind: &'static str },
+    #[error("{name} links to {target}, which is not declared (V16)")]
+    UnresolvedLink { name: String, target: String },
+    #[error("{name} links to itself (V16)")]
+    SelfLink { name: String },
 }
 
 impl Violation {

@@ -64,6 +64,9 @@ fn mutate(
     let current = crate::session!(operator_csrf(api, request));
     let form = AppForm {
         name: request.form("name").unwrap_or_default(),
+        kind: request.form("kind").unwrap_or_else(|| "web".into()),
+        health: request.form("health").unwrap_or_else(|| "http".into()),
+        links: request.form("links").unwrap_or_default(),
         profile: request.form("profile").unwrap_or_default(),
         image: request.form("image").unwrap_or_default(),
         port: request.form("port").unwrap_or_default(),

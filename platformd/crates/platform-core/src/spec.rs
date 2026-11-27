@@ -38,6 +38,20 @@ impl DesiredState {
             .map(|checked| &checked.app)
     }
 
+    pub fn deployed(&self) -> impl Iterator<Item = &App> {
+        self.apps
+            .iter()
+            .filter(|checked| checked.readiness.is_ready())
+            .map(|checked| &checked.app)
+    }
+
+    pub fn configured_count(&self) -> usize {
+        self.apps
+            .iter()
+            .filter(|checked| checked.readiness.is_ready())
+            .count()
+    }
+
     pub fn unconfigured(&self) -> impl Iterator<Item = &App> {
         self.apps
             .iter()
@@ -68,6 +82,7 @@ impl EnvFiles {
     pub fn inspect(&self, app: &App) -> Readiness {
         let expected = app.env_file_name();
         match &app.env_file {
+            None if !app.needs_env_file() => Readiness::Ready,
             None => Readiness::MissingEnvFile {
                 path: self.root.join(&expected),
                 reason: "env_file is not set".into(),

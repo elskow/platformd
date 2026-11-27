@@ -65,7 +65,31 @@ pub fn validate(apps: Vec<App>) -> Result<Vec<App>, Violation> {
         validator.add(app)?;
     }
     validator.check_budget()?;
+    links_resolve(&apps)?;
     Ok(apps)
+}
+
+fn links_resolve(apps: &[App]) -> Result<(), Violation> {
+    let names = apps
+        .iter()
+        .map(|app| app.name.to_string())
+        .collect::<BTreeSet<_>>();
+    for app in apps {
+        for link in &app.links {
+            if !names.contains(link.as_str()) {
+                return Err(Violation::UnresolvedLink {
+                    name: app.name.to_string(),
+                    target: link.to_string(),
+                });
+            }
+            if link == &app.name {
+                return Err(Violation::SelfLink {
+                    name: app.name.to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn check_document_size(raw: &str) -> Result<(), Violation> {

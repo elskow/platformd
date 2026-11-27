@@ -56,9 +56,14 @@ impl Reconcile {
         let transitions = state.transitions(&desired.apps);
 
         let mut report = Report {
+            kinds: desired
+                .apps
+                .iter()
+                .map(|checked| (checked.app.name.clone(), checked.app.kind))
+                .collect(),
             commit: sources.commit,
             apps_seen: desired.apps.len(),
-            configured: desired.routed().count(),
+            configured: desired.configured_count(),
             unconfigured: desired.unconfigured_names().cloned().collect(),
             transitions,
             ..Report::default()
@@ -117,7 +122,7 @@ impl Reconcile {
             );
         }
 
-        for app in desired.routed() {
+        for app in desired.deployed() {
             let drifted = units::render(app, &commit);
             let dirs_for_app = dirs.paths_for(&app.name);
             if !units_match(&drifted, &dirs_for_app) {
@@ -133,6 +138,9 @@ impl Reconcile {
             self.refresh_running_bridges(&reinstalled, &mut report);
         }
         if self.config.manage_systemd {
+            if let Err(e) = crate::install::install_network(&dirs, &commit) {
+                report.activation_errors.push(format!("network unit: {e}"));
+            }
             self.observe_failures(&desired, &mut state, &mut report, now);
         }
 
@@ -156,8 +164,16 @@ impl Reconcile {
             report.activation_errors.push(e.to_string());
             return;
         }
+        if let Err(e) = systemd::ensure_network() {
+            report.activation_errors.push(format!("network: {e}"));
+        }
         for name in installed {
-            if let Err(e) = systemd::enable_socket(name) {
+            let kind = report.kinds.get(name).copied().unwrap_or_default();
+            if kind.sleeps() {
+                if let Err(e) = systemd::enable_socket(name) {
+                    report.activation_errors.push(format!("{name}: {e}"));
+                }
+            } else if let Err(e) = systemd::start_unit(name) {
                 report.activation_errors.push(format!("{name}: {e}"));
             }
         }
@@ -258,7 +274,7 @@ impl Reconcile {
         report: &mut Report,
         now: u64,
     ) {
-        for app in desired.routed() {
+        for app in desired.deployed() {
             let Ok(status) = service_status::inspect(&app.name) else {
                 continue;
             };
@@ -323,14 +339,17 @@ impl Reconcile {
 }
 
 fn units_match(rendered: &units::Units, paths: &crate::install::UnitPaths) -> bool {
-    let expected = [
-        (&paths.socket, rendered.socket.as_str()),
-        (&paths.bridge, rendered.bridge.as_str()),
-        (&paths.container, rendered.container.as_str()),
-    ];
-    expected
-        .iter()
-        .all(|(path, want)| std::fs::read_to_string(path).is_ok_and(|have| have == *want))
+    if let Some(socket) = &rendered.socket {
+        if !std::fs::read_to_string(&paths.socket).is_ok_and(|have| &have == socket) {
+            return false;
+        }
+    }
+    if let Some(bridge) = &rendered.bridge {
+        if !std::fs::read_to_string(&paths.bridge).is_ok_and(|have| &have == bridge) {
+            return false;
+        }
+    }
+    std::fs::read_to_string(&paths.container).is_ok_and(|have| have == rendered.container)
 }
 
 fn desired_units(report: &Report) -> Vec<Name> {

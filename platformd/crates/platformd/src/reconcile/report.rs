@@ -5,6 +5,7 @@ use std::fmt;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Report {
+    pub kinds: std::collections::BTreeMap<Name, platform_core::Kind>,
     pub generation: u64,
     pub commit: Option<String>,
     pub apps_seen: usize,

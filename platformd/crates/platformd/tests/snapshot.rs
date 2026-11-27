@@ -9,6 +9,7 @@ fn sample() -> State {
         WorkloadState {
             lifecycle: Lifecycle::Asleep,
             port: 8101,
+            kind: platform_core::Kind::Web,
             missing_env_file: None,
             since: 42,
         },
@@ -18,6 +19,7 @@ fn sample() -> State {
         WorkloadState {
             lifecycle: Lifecycle::Unconfigured,
             port: 8102,
+            kind: platform_core::Kind::Web,
             missing_env_file: None,
             since: 7,
         },
