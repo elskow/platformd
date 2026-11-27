@@ -99,10 +99,36 @@ fn run_daemon(config: Config) {
         }
         sample(&config, &history_path, &mut history, &mut last_requests);
         sweep(api_handle.as_ref());
+        let status_every = std::time::Duration::from_secs(config.paths.status_interval_secs.max(1));
         let mut slept = std::time::Duration::ZERO;
+        let mut since_status = std::time::Duration::ZERO;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(250));
             slept += std::time::Duration::from_millis(250);
+            since_status += std::time::Duration::from_millis(250);
+            if since_status >= status_every {
+                since_status = std::time::Duration::ZERO;
+                match reconcile.refresh_status() {
+                    Ok(transitions) => {
+                        for transition in transitions {
+                            println!(
+                                "status: {} {} -> {} ({})",
+                                transition.name,
+                                transition
+                                    .from
+                                    .map(|lifecycle| lifecycle.as_str())
+                                    .unwrap_or("absent"),
+                                transition
+                                    .to
+                                    .map(|lifecycle| lifecycle.as_str())
+                                    .unwrap_or("retired"),
+                                transition.reason
+                            );
+                        }
+                    }
+                    Err(e) => eprintln!("platformd status refresh failed: {e}"),
+                }
+            }
         }
     }
     shutdown.store(true, Ordering::SeqCst);

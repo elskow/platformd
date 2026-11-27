@@ -46,8 +46,11 @@ fn container_unit_carries_resources_and_restart_policy() {
     assert!(units
         .container
         .contains("BindsTo=app-go-hello-bridge.service"));
-    assert!(units.container.contains("StartLimitIntervalSec=300"));
-    assert!(units.container.contains("StartLimitBurst=3"));
+    assert!(
+        units.container.contains("StartLimitIntervalSec=0"),
+        "idle stop/start cycles must not exhaust a start limit"
+    );
+    assert!(units.container.contains("Restart=on-failure"));
     assert!(units.container.contains("PublishPort=127.0.0.1:9101:9101"));
     assert!(
         units.container.contains("MemoryMax=128M"),
@@ -59,7 +62,7 @@ fn container_unit_carries_resources_and_restart_policy() {
         "no MiB unit may reach a systemd directive"
     );
     assert!(units.container.contains("CPUQuota=50%"));
-    assert!(units.container.contains("Restart=always"));
+    assert!(units.container.contains("Restart=on-failure"));
     assert!(units.container.contains("RestartSec=2"));
 }
 

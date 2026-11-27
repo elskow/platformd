@@ -7,11 +7,20 @@ pub const FAILURE_THRESHOLD: u32 = 3;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitStatus {
     pub active: bool,
+    pub activating: bool,
+    pub bridge_active: bool,
     pub restart_count: u32,
 }
 
+impl UnitStatus {
+    pub fn container_serving(&self) -> bool {
+        self.active && self.bridge_active
+    }
+}
+
 pub fn inspect(name: &Name) -> Result<UnitStatus, String> {
-    let active = run(&["--user", "is-active", &format!("app-{name}.service")])?;
+    let state = run(&["--user", "is-active", &format!("app-{name}.service")])?;
+    let bridge = run(&["--user", "is-active", &format!("app-{name}-bridge.service")])?;
     let restarts = run(&[
         "--user",
         "show",
@@ -19,18 +28,21 @@ pub fn inspect(name: &Name) -> Result<UnitStatus, String> {
         "--property=NRestarts",
         "--value",
     ])?;
-    Ok(parse_status(&active, &restarts))
+    Ok(parse_status(&state, &bridge, &restarts))
 }
 
-pub fn parse_status(active_stdout: &str, restarts_stdout: &str) -> UnitStatus {
+pub fn parse_status(unit_stdout: &str, bridge_stdout: &str, restarts_stdout: &str) -> UnitStatus {
+    let unit = unit_stdout.trim();
     UnitStatus {
-        active: active_stdout.trim() == "active",
+        active: unit == "active",
+        activating: unit == "activating",
+        bridge_active: bridge_stdout.trim() == "active",
         restart_count: restarts_stdout.trim().parse().unwrap_or(0),
     }
 }
 
 pub fn has_flapped(status: &UnitStatus) -> bool {
-    !status.active && status.restart_count >= FAILURE_THRESHOLD
+    !status.active && !status.activating && status.restart_count >= FAILURE_THRESHOLD
 }
 
 pub fn bridge_is_active(name: &Name) -> Result<bool, String> {
@@ -52,37 +64,57 @@ mod tests {
 
     #[test]
     fn parses_the_active_state() {
-        assert!(parse_status("active\n", "0").active);
-        assert!(!parse_status("inactive\n", "0").active);
-        assert!(!parse_status("failed\n", "0").active);
+        assert!(parse_status("active\n", "active\n", "0").container_serving());
+        assert!(!parse_status("inactive\n", "inactive\n", "0").active);
+        assert!(!parse_status("failed\n", "inactive\n", "0").active);
+    }
+
+    #[test]
+    fn a_starting_unit_is_activating_not_active() {
+        let status = parse_status("activating\n", "active\n", "0");
+        assert!(status.activating);
+        assert!(!status.active);
         assert!(
-            !parse_status("activating\n", "0").active,
-            "a unit still starting is not active"
+            !has_flapped(&status),
+            "a unit still starting has not failed"
         );
     }
 
     #[test]
-    fn an_unparseable_restart_count_is_treated_as_zero() {
-        assert_eq!(parse_status("active", "").restart_count, 0);
-        assert_eq!(parse_status("active", "garbage").restart_count, 0);
+    fn a_running_container_without_a_bridge_is_not_serving() {
+        let status = parse_status("active\n", "inactive\n", "0");
+        assert!(status.active);
+        assert!(!status.container_serving());
     }
 
     #[test]
-    fn a_flapping_unit_needs_both_inactive_and_enough_restarts() {
+    fn an_unparseable_restart_count_is_treated_as_zero() {
+        assert_eq!(parse_status("active", "active", "").restart_count, 0);
+        assert_eq!(parse_status("active", "active", "garbage").restart_count, 0);
+    }
+
+    #[test]
+    fn a_flapping_unit_needs_inactivity_and_enough_restarts() {
         let flapped = UnitStatus {
             active: false,
+            activating: false,
+            bridge_active: false,
             restart_count: FAILURE_THRESHOLD,
         };
         assert!(has_flapped(&flapped));
 
         let still_active = UnitStatus {
             active: true,
+            activating: false,
+            bridge_active: true,
             restart_count: FAILURE_THRESHOLD,
         };
         assert!(!has_flapped(&still_active), "a serving unit has not failed");
 
         let few = UnitStatus {
             active: false,
+            activating: false,
+            bridge_active: false,
             restart_count: FAILURE_THRESHOLD - 1,
         };
         assert!(!has_flapped(&few));

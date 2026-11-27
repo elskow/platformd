@@ -14,6 +14,19 @@ pub fn enable_socket(name: &platform_core::Name) -> Result<(), ActivationError> 
     ]))
 }
 
+pub fn stop(name: &platform_core::Name) -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.service")]))
+}
+
+pub fn reset_failed(name: &platform_core::Name) -> Result<(), ActivationError> {
+    run(Command::new("systemctl").args([
+        "--user",
+        "reset-failed",
+        &format!("app-{name}.service"),
+        &format!("app-{name}-bridge.service"),
+    ]))
+}
+
 pub fn restart_bridge(name: &platform_core::Name) -> Result<(), ActivationError> {
     run(Command::new("systemctl").args([
         "--user",

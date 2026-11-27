@@ -277,6 +277,9 @@
       }
       .status-running { color: var(--green); }
       .status-waking { color: var(--amber); }
+      .status-waking::before { animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+      @media (prefers-reduced-motion: reduce) { .status-waking::before { animation: none; } }
       .status-asleep { color: var(--muted); }
       .status-asleep::before { background: var(--faint); }
       .status-unconfigured { color: var(--amber); }

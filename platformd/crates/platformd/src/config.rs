@@ -92,6 +92,12 @@ pub struct Paths {
     pub history: PathBuf,
     #[serde(default = "default_nginx_status")]
     pub nginx_status: String,
+    #[serde(default = "default_status_interval")]
+    pub status_interval_secs: u64,
+}
+
+fn default_status_interval() -> u64 {
+    5
 }
 
 fn default_history() -> PathBuf {
@@ -133,6 +139,7 @@ impl Default for Paths {
             backups: default_backups(),
             history: default_history(),
             nginx_status: default_nginx_status(),
+            status_interval_secs: default_status_interval(),
         }
     }
 }

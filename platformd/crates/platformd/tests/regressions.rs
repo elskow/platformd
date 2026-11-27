@@ -75,16 +75,22 @@ fn a_clean_stop_can_be_told_apart_from_a_crash() {
          SuccessExitStatus in [Service]:\n{header}"
     );
     assert!(
-        service.contains("Restart=always"),
-        "on-failure cannot distinguish a kill from an idle stop:\n{service}"
+        !service.contains("Restart=always"),
+        "Restart=always fights the BindsTo stop and re-enters start-limit accounting:\n{service}"
+    );
+    assert!(
+        service.contains("Restart=on-failure"),
+        "a crash must still restart:\n{service}"
     );
 }
 
 #[test]
-fn start_limits_are_present_for_the_failed_state() {
+fn an_idle_stop_cycle_cannot_exhaust_a_start_limit() {
+    // Bug: StartLimitBurst=3 latched the container permanently failed after three
+    // ordinary idle-stop / socket-wake cycles.
     let container = render(&app(""), "c").container;
-    assert!(container.contains("StartLimitIntervalSec=300"));
-    assert!(container.contains("StartLimitBurst=3"));
+    assert!(container.contains("StartLimitIntervalSec=0"));
+    assert!(!container.contains("StartLimitBurst"));
 }
 
 #[test]

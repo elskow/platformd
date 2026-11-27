@@ -104,7 +104,7 @@
 {%- for workload in workloads %}
         <tr>
           <td data-label="Workload"><span class="cell-main">{{ workload.name }}</span></td>
-          <td data-label="State"><span class="status status-{{ workload.lifecycle }}">{{ workload.lifecycle }}</span></td>
+          <td data-label="State"><span class="status status-{{ workload.lifecycle }}">{{ workload.lifecycle }}</span>{% if !workload.detail.is_empty() %}<span class="cell-sub">{{ workload.detail }}</span>{% endif %}</td>
           <td data-label="Port" class="num">{{ workload.port }}</td>
           <td data-label="Since" class="dim">{{ workload.since }}</td>
 {%- if !workload.remedy.is_empty() %}

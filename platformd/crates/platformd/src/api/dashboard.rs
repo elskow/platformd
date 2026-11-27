@@ -305,6 +305,7 @@ pub struct WorkloadRow {
     pub port: u16,
     pub since: String,
     pub remedy: String,
+    pub detail: String,
     pub has_lastgood: bool,
 }
 
@@ -318,9 +319,17 @@ fn rows(state: &crate::state::State, lastgood: &std::path::Path) -> Vec<Workload
             port: workload.port,
             since: format_age(workload.since),
             remedy: remedy_for(name, workload).unwrap_or_default(),
+            detail: detail_for(workload),
             has_lastgood: lastgood.join(name).is_dir(),
         })
         .collect()
+}
+
+fn detail_for(workload: &crate::state::WorkloadState) -> String {
+    match workload.lifecycle {
+        crate::state::Lifecycle::Waking => "cold start in progress".into(),
+        _ => String::new(),
+    }
 }
 
 fn remedy_for(name: &str, workload: &crate::state::WorkloadState) -> Option<String> {

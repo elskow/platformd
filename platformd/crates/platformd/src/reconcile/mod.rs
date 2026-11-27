@@ -268,6 +268,36 @@ impl Reconcile {
         self.home.join(&self.config.paths.ports_tbl)
     }
 
+    pub fn refresh_status(&self) -> Result<Vec<crate::state::Transition>, TickError> {
+        if !self.config.manage_systemd {
+            return Ok(Vec::new());
+        }
+        let mut state = State::load(&self.state_path())?;
+        let now = unix_now();
+        let names = state
+            .workloads
+            .keys()
+            .filter_map(|name| platform_core::Name::new(name.clone()).ok())
+            .collect::<Vec<_>>();
+        let mut observed = Vec::new();
+        for name in names {
+            let Ok(status) = service_status::inspect(&name) else {
+                continue;
+            };
+            for transition in state.observe(&name, &status, now) {
+                if transition.to.is_some() {
+                    observed.push(transition);
+                }
+            }
+        }
+        if observed.is_empty() {
+            return Ok(Vec::new());
+        }
+        state.store(&self.state_path())?;
+        snapshot::write(&self.home.join(&self.config.paths.snapshot), &state)?;
+        Ok(observed)
+    }
+
     pub fn read_desired(&self) -> Result<platform_core::DesiredState, TickError> {
         let sources = self.sources()?;
         let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
@@ -306,6 +336,10 @@ fn desired_units(report: &Report) -> Vec<Name> {
 }
 
 pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
+    // A unit that hit StartLimitBurst stays latched in the failed state and
+    // refuses to start until its failure counter is cleared. Retry means "try
+    // again from scratch", so clear it before reconciling.
+    let _ = activation::reset_failed(name);
     let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
     Ok(report
         .transitions

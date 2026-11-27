@@ -181,13 +181,25 @@ impl State {
         };
         let current = workload.lifecycle;
         let target = if crate::reconcile::service_status::has_flapped(status) {
-            Some(Lifecycle::Failed)
+            // Already failed and still flapping: stay failed. Re-entering the
+            // same state every tick would keep resetting `since` and log noise.
+            match current {
+                Lifecycle::Failed => None,
+                _ => Some(Lifecycle::Failed),
+            }
         } else {
-            match (current, status.active) {
-                (Lifecycle::Asleep, true) => Some(Lifecycle::Running),
-                (Lifecycle::Waking, true) => Some(Lifecycle::Running),
-                (Lifecycle::Running, false) => Some(Lifecycle::Asleep),
-                (Lifecycle::Failed, true) => Some(Lifecycle::Running),
+            match current {
+                // A starting container is genuinely waking: the socket was hit
+                // and the unit is on its way up. Say that instead of "asleep".
+                Lifecycle::Asleep if status.activating => Some(Lifecycle::Waking),
+                Lifecycle::Asleep if status.container_serving() => Some(Lifecycle::Running),
+                Lifecycle::Waking if status.container_serving() => Some(Lifecycle::Running),
+                // Still starting inside the cold-start budget: stay waking.
+                Lifecycle::Waking if status.activating => None,
+                Lifecycle::Waking => Some(Lifecycle::Asleep),
+                // The bridge exits when idle; the container is stopped with it.
+                Lifecycle::Running if !status.container_serving() => Some(Lifecycle::Asleep),
+                Lifecycle::Failed if status.container_serving() => Some(Lifecycle::Running),
                 _ => None,
             }
         };
@@ -204,6 +216,10 @@ impl State {
                     status.restart_count,
                     crate::reconcile::service_status::FAILURE_WINDOW_SECS
                 )
+            } else if !status.bridge_active {
+                "bridge is down; nothing is serving".into()
+            } else if status.activating {
+                "container is starting".into()
             } else {
                 format!("unit active={}", status.active)
             },
