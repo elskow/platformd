@@ -1,5 +1,6 @@
 use crate::auth::{Account, AuthState};
 use crate::config::Config;
+use crate::store::StateStore;
 use crate::views::Nav;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -12,6 +13,7 @@ pub struct Api {
     pub home: PathBuf,
     pub shutdown: Arc<AtomicBool>,
     pub auth: Mutex<AuthState>,
+    pub store: StateStore,
     pub secure_cookies: bool,
 }
 
@@ -28,6 +30,7 @@ impl Api {
             home: home.into(),
             shutdown,
             auth: Mutex::new(auth),
+            store: StateStore::new(),
             secure_cookies,
         }
     }

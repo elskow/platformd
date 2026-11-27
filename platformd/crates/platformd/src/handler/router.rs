@@ -5,7 +5,7 @@ use crate::handler::auth::{
     account_page, account_password, login_page, login_submit, logout, nav_for, register_page,
     register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf,
 };
-use crate::handler::{audit, users};
+use crate::handler::{audit, users, viewer};
 use crate::reconcile::retry;
 use crate::snapshot::Snapshot;
 use crate::state::State;
@@ -171,10 +171,7 @@ fn backups_page(
     notice: Option<String>,
     error: Option<String>,
 ) -> Response {
-    let current = match require_page(api, request, Role::Viewer) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
+    let current = crate::session!(viewer(api, request));
     let plans = match load_plans(api) {
         Ok(plans) => plans,
         Err(e) => return Response::server_error(e),
@@ -241,15 +238,14 @@ fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
         Err(e) => return backups_page(api, request, None, Some(e.to_string())),
     };
     let root = api.home.join(&api.config.paths.backups);
-    let outcome = crate::backup::run(&plan, &root, crate::unix_now());
-    match (outcome.archive, outcome.error) {
+    let run = crate::backup::run(&plan, &root, crate::unix_now());
+    match (run.archive, run.error) {
         (Some(archive), _) => {
-            let mut state = match State::load(&api.state_path()) {
-                Ok(state) => state,
-                Err(e) => return backups_page(api, request, None, Some(e.to_string())),
-            };
-            state.backups.insert(plan.name.clone(), crate::unix_now());
-            if let Err(e) = state.store(&api.state_path()) {
+            let stored = api.store.update(&api.state_path(), |state| {
+                state.backups.insert(plan.name.clone(), crate::unix_now());
+                Ok(())
+            });
+            if let Err(e) = stored {
                 return backups_page(api, request, None, Some(e.to_string()));
             }
             backups_page(
@@ -259,7 +255,7 @@ fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
                     "Backed up {} to {} ({} pruned).",
                     plan.name,
                     archive.display(),
-                    outcome.pruned
+                    run.pruned
                 )),
                 None,
             )
@@ -275,10 +271,7 @@ fn dashboard(
     notice: Option<String>,
     error: Option<String>,
 ) -> Response {
-    let current = match require_page(api, request, Role::Viewer) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
+    let current = crate::session!(viewer(api, request));
     let state = match State::load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),

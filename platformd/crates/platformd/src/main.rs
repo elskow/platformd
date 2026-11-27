@@ -135,7 +135,7 @@ fn run_daemon(config: Config) {
     let api_handle = std::sync::Arc::new(api);
     {
         let api = api_handle.clone();
-        let route: Router = platformd::handler::route;
+        let route: Router = platformd::transport::router(platformd::handler::route);
         std::thread::spawn(move || {
             if let Err(e) = serve(api, route) {
                 eprintln!("platformd api stopped: {e}");

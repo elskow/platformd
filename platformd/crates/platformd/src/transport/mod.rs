@@ -8,12 +8,29 @@ pub mod protocol;
 
 pub use protocol::{Request, Response, MAX_BODY_BYTES};
 
-pub type Router = fn(&Request, &Api) -> Response;
+pub type Router = std::sync::Arc<dyn Fn(&Request, &Api) -> Response + Send + Sync>;
+
+pub fn router(f: fn(&Request, &Api) -> Response) -> Router {
+    std::sync::Arc::new(f)
+}
 
 pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
     let listener = TcpListener::bind(&api.config.paths.api_bind)?;
     listener.set_nonblocking(true)?;
+    accept_loop(listener, api, route)
+}
 
+/// Accepts exactly one connection and answers it, then returns. Lets the socket
+/// layer be tested over a real loopback socket instead of a mocked stream.
+pub fn serve_once(listener: TcpListener, api: Arc<Api>, route: Router) -> std::io::Result<()> {
+    listener.set_nonblocking(false)?;
+    if let Ok(stream) = listener.accept() {
+        respond(stream.0, &api, &route)?;
+    }
+    Ok(())
+}
+
+fn accept_loop(listener: TcpListener, api: Arc<Api>, route: Router) -> std::io::Result<()> {
     for incoming in listener.incoming() {
         if api.shutdown.load(Ordering::Relaxed) {
             break;
@@ -21,8 +38,9 @@ pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
         match incoming {
             Ok(stream) => {
                 let api = api.clone();
+                let route = route.clone();
                 std::thread::spawn(move || {
-                    if let Err(e) = respond(stream, &api, route) {
+                    if let Err(e) = respond(stream, &api, &route) {
                         eprintln!("platformd api: {e}");
                     }
                 });
@@ -36,7 +54,7 @@ pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
     Ok(())
 }
 
-fn respond(mut stream: TcpStream, api: &Api, route: Router) -> std::io::Result<()> {
+fn respond(mut stream: TcpStream, api: &Api, route: &Router) -> std::io::Result<()> {
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
     let request = match Request::read(&mut stream) {
         Some(request) => request,

@@ -85,14 +85,6 @@ impl AuditLog {
         let end = limit.min(self.entries.len());
         &self.entries[..end]
     }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
 }
 
 #[derive(Debug, thiserror::Error)]

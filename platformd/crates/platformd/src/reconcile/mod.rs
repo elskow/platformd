@@ -21,6 +21,15 @@ pub struct Reconcile {
     dry_run: bool,
 }
 
+/// One lock for every read-modify-write of `state.json` in this process:
+/// the daemon's tick, the fast status sampler, and the console's backup
+/// button all go through it.
+static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+    STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 impl Reconcile {
     pub fn new(config: Config, home: impl Into<PathBuf>, dry_run: bool) -> Self {
         Reconcile {
@@ -64,6 +73,9 @@ impl Reconcile {
             report.generation = state.generation;
             return Ok(report);
         }
+
+        // Everything from here mutates the state file; one lock for the tick.
+        let _guard = lock_state();
 
         Ports::append(&self.ports_path(), &new_ports)?;
 
@@ -254,14 +266,12 @@ impl Reconcile {
             let Ok(status) = service_status::inspect(&app.name) else {
                 continue;
             };
-            let transitions = state.observe(&app.name, &status, now);
-            for transition in transitions {
+            for transition in state.observe(&app.name, &status, now) {
                 if transition.to.is_some() {
                     report.transitions.push(transition);
                 }
             }
         }
-        let _ = report;
     }
 
     fn ports_path(&self) -> PathBuf {
@@ -272,6 +282,7 @@ impl Reconcile {
         if !self.config.manage_systemd {
             return Ok(Vec::new());
         }
+        let _guard = lock_state();
         let mut state = State::load(&self.state_path())?;
         let now = unix_now();
         let names = state

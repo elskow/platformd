@@ -64,10 +64,6 @@ impl LoginLimiter {
         before - self.attempts.len()
     }
 
-    pub fn len(&self) -> usize {
-        self.attempts.len()
-    }
-
     pub fn is_empty(&self) -> bool {
         self.attempts.is_empty()
     }
