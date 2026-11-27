@@ -2,174 +2,102 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
-    #[serde(default)]
-    pub git: Git,
-    #[serde(default)]
-    pub paths: Paths,
-    #[serde(default = "default_manage_systemd")]
     pub manage_systemd: bool,
-    #[serde(default)]
+    pub git: Git,
+    pub paths: Paths,
     pub api: ApiConfig,
-    #[serde(default)]
     pub dns: Dns,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Dns {
-    #[serde(default)]
     pub suffix: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct ApiConfig {
-    #[serde(default)]
     pub secure_cookies: bool,
-    #[serde(default)]
     pub allow_registration: bool,
-    #[serde(default)]
     pub session_ttl_secs: Option<u64>,
 }
 
-fn default_manage_systemd() -> bool {
-    true
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Git {
+    pub repo_url: String,
+    pub branch: String,
+    pub apps_yaml_path: String,
+    pub poll_interval_secs: u64,
+    pub commit: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Git {
-    #[serde(default)]
-    pub repo_url: String,
-    #[serde(default = "default_branch")]
-    pub branch: String,
-    #[serde(default = "default_apps_yaml")]
-    pub apps_yaml_path: String,
-    #[serde(default = "default_poll")]
-    pub poll_interval_secs: u64,
-    #[serde(default)]
-    pub commit: Option<String>,
+#[serde(default, deny_unknown_fields)]
+pub struct Paths {
+    pub ports_tbl: PathBuf,
+    pub env_files: PathBuf,
+    pub state: PathBuf,
+    pub snapshot: PathBuf,
+    pub helper_socket: PathBuf,
+    pub api_bind: String,
+    pub accounts: PathBuf,
+    pub sessions: PathBuf,
+    pub audit: PathBuf,
+    pub backups: PathBuf,
+    pub history: PathBuf,
+    pub nginx_status: String,
+    pub status_interval_secs: u64,
+}
+
+const STATE_DIR: &str = ".local/state/platformd";
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            manage_systemd: true,
+            git: Git::default(),
+            paths: Paths::default(),
+            api: ApiConfig::default(),
+            dns: Dns::default(),
+        }
+    }
 }
 
 impl Default for Git {
     fn default() -> Self {
         Git {
             repo_url: String::new(),
-            branch: default_branch(),
-            apps_yaml_path: default_apps_yaml(),
-            poll_interval_secs: default_poll(),
+            branch: "main".into(),
+            apps_yaml_path: "apps.yaml".into(),
+            poll_interval_secs: 120,
             commit: None,
         }
     }
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Paths {
-    #[serde(default = "default_ports_tbl")]
-    pub ports_tbl: PathBuf,
-    #[serde(default = "default_env_files")]
-    pub env_files: PathBuf,
-    #[serde(default = "default_state")]
-    pub state: PathBuf,
-    #[serde(default = "default_snapshot")]
-    pub snapshot: PathBuf,
-    #[serde(default = "default_helper_socket")]
-    pub helper_socket: PathBuf,
-    #[serde(default = "default_api_bind")]
-    pub api_bind: String,
-    #[serde(default = "default_accounts")]
-    pub accounts: PathBuf,
-    #[serde(default = "default_sessions")]
-    pub sessions: PathBuf,
-    #[serde(default = "default_audit")]
-    pub audit: PathBuf,
-    #[serde(default = "default_backups")]
-    pub backups: PathBuf,
-    #[serde(default = "default_history")]
-    pub history: PathBuf,
-    #[serde(default = "default_nginx_status")]
-    pub nginx_status: String,
-    #[serde(default = "default_status_interval")]
-    pub status_interval_secs: u64,
-}
-
-fn default_status_interval() -> u64 {
-    5
-}
-
-fn default_history() -> PathBuf {
-    ".local/state/platformd/history.tbl".into()
-}
-
-fn default_nginx_status() -> String {
-    "127.0.0.1:8080".into()
-}
-
-fn default_backups() -> PathBuf {
-    ".local/state/platformd/backups".into()
-}
-
-fn default_audit() -> PathBuf {
-    ".local/state/platformd/audit.json".into()
-}
-
-fn default_accounts() -> PathBuf {
-    ".local/state/platformd/accounts.json".into()
-}
-
-fn default_sessions() -> PathBuf {
-    ".local/state/platformd/sessions.json".into()
-}
-
 impl Default for Paths {
     fn default() -> Self {
+        let state = Path::new(STATE_DIR);
         Paths {
-            ports_tbl: default_ports_tbl(),
-            env_files: default_env_files(),
-            state: default_state(),
-            snapshot: default_snapshot(),
-            helper_socket: default_helper_socket(),
-            api_bind: default_api_bind(),
-            accounts: default_accounts(),
-            sessions: default_sessions(),
-            audit: default_audit(),
-            backups: default_backups(),
-            history: default_history(),
-            nginx_status: default_nginx_status(),
-            status_interval_secs: default_status_interval(),
+            ports_tbl: state.join("ports.tbl"),
+            env_files: Path::new(".config/apps").to_path_buf(),
+            state: state.join("state.json"),
+            snapshot: Path::new("/var/www/snapshot").join("status.json"),
+            helper_socket: platform_core::hpl::SOCKET_PATH.into(),
+            api_bind: "127.0.0.1:8200".into(),
+            accounts: state.join("accounts.json"),
+            sessions: state.join("sessions.json"),
+            audit: state.join("audit.json"),
+            backups: state.join("backups"),
+            history: state.join("history.tbl"),
+            nginx_status: "127.0.0.1:8080".into(),
+            status_interval_secs: 5,
         }
     }
-}
-
-fn default_branch() -> String {
-    "main".into()
-}
-fn default_apps_yaml() -> String {
-    "apps.yaml".into()
-}
-fn default_poll() -> u64 {
-    120
-}
-fn default_ports_tbl() -> PathBuf {
-    ".local/state/platformd/ports.tbl".into()
-}
-fn default_env_files() -> PathBuf {
-    ".config/apps".into()
-}
-fn default_state() -> PathBuf {
-    ".local/state/platformd/state.json".into()
-}
-fn default_snapshot() -> PathBuf {
-    PathBuf::from("/var/www/snapshot/status.json")
-}
-fn default_helper_socket() -> PathBuf {
-    platform_core::hpl::SOCKET_PATH.into()
-}
-fn default_api_bind() -> String {
-    "127.0.0.1:8200".into()
 }
 
 impl Config {
@@ -196,4 +124,79 @@ pub enum ConfigError {
     },
     #[error("invalid config: {0}")]
     Toml(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_config_gets_sane_defaults() {
+        let config = Config::parse("").expect("an empty file is a valid config");
+        assert!(config.manage_systemd, "managing units is the whole point");
+        assert_eq!(config.git.branch, "main");
+        assert_eq!(config.git.poll_interval_secs, 120);
+        assert_eq!(config.paths.status_interval_secs, 5);
+        assert_eq!(
+            config.paths.state,
+            Path::new(".local/state/platformd/state.json")
+        );
+        assert_eq!(
+            config.paths.snapshot,
+            Path::new("/var/www/snapshot/status.json")
+        );
+        assert_eq!(config.paths.api_bind, "127.0.0.1:8200");
+    }
+
+    #[test]
+    fn manage_systemd_can_be_turned_off_explicitly() {
+        let config = Config::parse("manage_systemd = false").expect("valid");
+        assert!(!config.manage_systemd);
+    }
+
+    #[test]
+    fn a_partial_section_keeps_the_defaults_for_its_other_keys() {
+        let config = Config::parse("[paths]\nsnapshot = \"/tmp/status.json\"\n").expect("valid");
+        assert_eq!(config.paths.snapshot, Path::new("/tmp/status.json"));
+        assert_eq!(
+            config.paths.ports_tbl,
+            Path::new(".local/state/platformd/ports.tbl"),
+            "one key set must not zero the rest"
+        );
+        assert_eq!(config.paths.status_interval_secs, 5);
+    }
+
+    #[test]
+    fn a_wrong_value_type_is_rejected_rather_than_coerced() {
+        let error = Config::parse("manage_systemd = \"yes\"").expect_err("a string is not a bool");
+        assert!(error.to_string().contains("invalid config"), "{error}");
+    }
+
+    #[test]
+    fn every_path_default_is_absolute_or_home_relative() {
+        let paths = Config::default().paths;
+        assert!(paths.snapshot.is_absolute(), "served from /var/www");
+        assert!(paths.helper_socket.is_absolute(), "lives in /run");
+        assert!(!paths.state.is_absolute(), "state follows $HOME");
+        assert!(!paths.history.is_absolute());
+    }
+
+    #[test]
+    fn an_unknown_key_is_rejected() {
+        let error = Config::parse("manag_smsd = true").expect_err("a typo must fail");
+        assert!(error.to_string().contains("invalid config"), "{error}");
+    }
+
+    #[test]
+    fn the_example_file_parses_and_matches_the_defaults() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("platformd.toml.example");
+        let raw = std::fs::read_to_string(&path).expect("example config is shipped");
+        let parsed = Config::parse(&raw).expect("the documented example must be valid");
+        let defaults = Config::default();
+        assert_eq!(parsed.manage_systemd, defaults.manage_systemd);
+        assert_eq!(parsed.git, defaults.git);
+        assert_eq!(parsed.paths, defaults.paths);
+        assert_eq!(parsed.api, defaults.api);
+        assert_eq!(parsed.dns, defaults.dns);
+    }
 }
