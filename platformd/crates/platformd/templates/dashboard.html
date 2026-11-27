@@ -103,7 +103,7 @@
           <span class="deploy-name">{{ deployment.name }}</span>
           <span class="status status-{{ deployment.state }}">{{ deployment.state }}</span>
         </div>
-        <div class="deploy-meta">{{ deployment.running }} of {{ deployment.total }} running</div>
+        <div class="deploy-meta">{{ deployment.healthy }} of {{ deployment.total }} up</div>
         <ul class="deploy-members">
 {%- for member in deployment.members %}
           <li>

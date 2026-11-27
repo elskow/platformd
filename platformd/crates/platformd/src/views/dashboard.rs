@@ -57,6 +57,9 @@ pub struct DeploymentRow {
     pub running: usize,
     pub total: usize,
     pub target_unit: String,
+    /// Members count as up when they are serving or, for a web workload,
+    /// asleep: the badge and the count must agree.
+    pub healthy: usize,
     pub state: &'static str,
 }
 
@@ -87,11 +90,15 @@ pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
                 .iter()
                 .filter(|row| row.lifecycle == "running")
                 .count();
-            let healthy = members.iter().filter(|row| is_healthy(row)).count();
+            let mut healthy = members.iter().filter(|row| is_healthy(row)).count();
             let total = members.len();
             let state = if healthy == total {
                 "running"
             } else if running == 0 && members.iter().all(is_idle) {
+                // A sleeping web member is up only while its socket is armed.
+                // With the deployment stopped that is not the case, so the
+                // count has to follow the badge down.
+                healthy = 0;
                 "stopped"
             } else {
                 "partial"
@@ -101,6 +108,7 @@ pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
                 name,
                 members,
                 running,
+                healthy,
                 total,
                 state,
             }

@@ -1,4 +1,5 @@
 pub mod activation;
+pub mod activation_heal;
 pub mod report;
 pub mod service_status;
 
@@ -184,6 +185,7 @@ impl Reconcile {
                 }
             }
             self.observe_failures(&desired, &mut state, &mut report, now);
+            activation_heal::heal(&desired, &state, &mut report, self.config.manage_systemd);
         }
 
         self.run_backups(&desired, &mut state, &mut report, now);

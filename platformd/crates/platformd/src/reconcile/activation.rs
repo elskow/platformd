@@ -27,6 +27,22 @@ pub fn enable_socket(name: &platform_core::Name) -> Result<(), ActivationError> 
     run(Command::new("systemctl").args(["--user", "start", &socket]))
 }
 
+/// A request is served or cold-starts the workload when its socket is armed or
+/// its bridge is already up. While awake, the bridge has consumed the socket,
+/// so the socket alone is not evidence of health.
+pub fn wake_path_ready(name: &platform_core::Name) -> bool {
+    is_active(&format!("app-{name}.socket")) || is_active(&format!("app-{name}-bridge.service"))
+}
+
+/// Arms an unarmed socket without disturbing a serving bridge. This is the
+/// heal primitive: running it on an awake workload is a no-op.
+pub fn ensure_socket(name: &platform_core::Name) -> Result<(), ActivationError> {
+    if wake_path_ready(name) {
+        return Ok(());
+    }
+    run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.socket")]))
+}
+
 fn is_active(unit: &str) -> bool {
     run_output(&["--user", "is-active", unit])
         .map(|out| out.trim() == "active")

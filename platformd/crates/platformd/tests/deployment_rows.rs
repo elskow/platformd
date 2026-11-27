@@ -85,3 +85,17 @@ fn a_fully_stopped_deployment_reads_as_stopped() {
         "an operator stop plus an idle web workload is a stopped deployment"
     );
 }
+
+#[test]
+fn a_stopped_deployment_counts_nothing_up() {
+    let rows = vec![
+        row("shop-db", "stopped", Some("shop")),
+        row("shop-web", "asleep", Some("shop")),
+    ];
+    let deployments = deployment_rows(&rows);
+    assert_eq!(deployments[0].state, "stopped");
+    assert_eq!(
+        deployments[0].healthy, 0,
+        "the count must agree with the badge: a disarmed socket is not up"
+    );
+}
