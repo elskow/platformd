@@ -1,5 +1,3 @@
-//! Console page model for adding and editing apps from the web UI.
-
 use askama::Template;
 use std::path::Path;
 

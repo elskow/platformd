@@ -5,6 +5,7 @@ use std::os::unix::net::UnixStream;
 pub struct Options {
     pub socket: String,
     pub nginx_root: std::path::PathBuf,
+    pub waking_root: std::path::PathBuf,
     pub reload: bool,
 }
 
@@ -17,6 +18,9 @@ impl Options {
             nginx_root: flag(args, "--nginx-root")
                 .map(std::path::PathBuf::from)
                 .unwrap_or_else(|| "/etc/nginx/platform".into()),
+            waking_root: flag(args, "--waking-root")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| crate::nginx::bootstrap::WAKING_ROOT.into()),
             reload: !args.iter().any(|arg| arg == "--no-reload"),
         }
     }

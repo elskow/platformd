@@ -1,8 +1,3 @@
-//! Handlers for the console's app management pages.
-//!
-//! Every mutation rewrites `apps.yaml` in the deployment repo and commits it;
-//! the reconciler applies it on the next poll or via "Reconcile now".
-
 use std::path::Path;
 
 use crate::api::apps_view::{env_file_path, list_rows, AppFormPage, AppsPage};

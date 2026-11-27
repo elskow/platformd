@@ -10,6 +10,7 @@ pub mod history;
 pub mod http;
 pub mod install;
 pub mod metrics;
+pub mod preflight;
 pub mod reconcile;
 pub mod repo;
 pub mod routes;

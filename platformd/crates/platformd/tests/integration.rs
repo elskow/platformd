@@ -1,24 +1,3 @@
-//! Real integration tests: they start actual systemd user units, run a real
-//! container, and invoke a real nginx. Nothing is mocked.
-//!
-//! These are Linux-only and opt-in, because they need a systemd user session,
-//! rootless podman and the nginx binary. Run them on the node:
-//!
-//! ```text
-//! PLATFORM_E2E=1 cargo test --release --test integration -- --test-threads=1
-//! ```
-//!
-//! Isolation matters more than coverage here. Every test gets:
-//!
-//! * a fresh `HOME`, so no state file, unit file or port table is shared;
-//! * its own unit names, prefixed `app-e2e-`, so a test can never touch a real
-//!   workload's units;
-//! * ports from 8180 upwards, away from the platform's 8100-8199 range;
-//! * a throwaway nginx config in its own directory, never `/etc/nginx`.
-//!
-//! If a prerequisite is missing the test returns early rather than failing, so
-//! a machine without podman reports "skipped" instead of a red suite.
-
 #![cfg(target_os = "linux")]
 
 use platform_core::{App, Name};

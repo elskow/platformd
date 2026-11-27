@@ -1,9 +1,3 @@
-//! Read, write and commit `apps.yaml` inside the deployment repo.
-//!
-//! The console forms serialize an `apps.yaml` document, validate it with the
-//! same rules the reconciler uses, then commit it so the normal poll — or a
-//! manual "Reconcile now" — applies it. Git remains the source of truth.
-
 use std::path::Path;
 
 pub struct Repo {

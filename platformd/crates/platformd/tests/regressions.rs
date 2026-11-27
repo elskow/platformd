@@ -1,11 +1,3 @@
-//! Regression tests for defects found by running the platform against real
-//! systemd, podman and nginx. Each test pins the exact failure that was
-//! observed, so a reintroduction fails here rather than on the node.
-//!
-//! Deliberately pure: no systemd, podman, nginx or network access. The bugs
-//! being guarded are all in what we generate or how we interpret output, which
-//! is exactly the part that can be checked without the host.
-
 use platform_core::App;
 use platformd::units::render;
 

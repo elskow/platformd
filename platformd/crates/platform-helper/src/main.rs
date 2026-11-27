@@ -18,11 +18,12 @@ fn main() {
         return;
     }
     if args.iter().any(|arg| arg == "--bootstrap-check") {
+        let options = protocol::Options::from_args(&args);
         print!(
             "{}",
             nginx::bootstrap::bootstrap_block(
-                std::path::Path::new("/var/lib/platform/routes"),
-                std::path::Path::new(nginx::bootstrap::WAKING_ROOT),
+                &options.nginx_root.join("active"),
+                &options.waking_root
             )
         );
         return;
@@ -88,14 +89,8 @@ fn apply(
         routes,
         config: nginx::render_generation(routes, generation),
         default_server: nginx::bootstrap::default_server_block(),
-        bootstrap: nginx::bootstrap::bootstrap_block(
-            &layout.live(),
-            std::path::Path::new(nginx::bootstrap::WAKING_ROOT),
-        ),
-        waking_page: Some((
-            std::path::Path::new(nginx::bootstrap::WAKING_ROOT),
-            nginx::WAKING_PAGE,
-        )),
+        bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
+        waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
         validate: options.reload,
     };
     match nginx::publish(&publication) {

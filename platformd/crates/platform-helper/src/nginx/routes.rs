@@ -55,6 +55,17 @@ pub fn publish(publication: &Publication<'_>) -> Result<PathBuf, String> {
     Ok(publication.layout.live())
 }
 
+/// nginx installs to sbin, which is not on a normal user PATH on Debian.
+fn nginx_binary() -> Option<std::path::PathBuf> {
+    for candidate in ["/usr/sbin/nginx", "/sbin/nginx", "/usr/bin/nginx"] {
+        let path = std::path::Path::new(candidate);
+        if path.is_file() {
+            return Some(path.to_path_buf());
+        }
+    }
+    Some(std::path::PathBuf::from("nginx"))
+}
+
 fn install_waking_page(target: &std::path::Path, page: &str) -> Result<(), String> {
     std::fs::create_dir_all(target).map_err(|e| format!("{}: {e}", target.display()))?;
     let index = target.join("index.html");
@@ -99,14 +110,19 @@ fn validate(layout: &Layout) -> Result<(), String> {
         staging = layout.staging().display()
     );
     write(probe.clone(), contents)?;
-    let result = Command::new("nginx")
-        .arg("-t")
-        .arg("-c")
-        .arg(&probe)
-        .output();
+    let result = nginx_binary()
+        .ok_or_else(|| "nginx is not installed; cannot validate routes".to_string())
+        .and_then(|binary| {
+            Command::new(binary)
+                .arg("-t")
+                .arg("-c")
+                .arg(&probe)
+                .output()
+                .map_err(|e| e.to_string())
+        });
     let _ = std::fs::remove_file(&probe);
 
-    match result.map_err(|e| e.to_string())? {
+    match result? {
         output if output.status.success() => Ok(()),
         output => Err(format!(
             "nginx rejected the candidate: {}",

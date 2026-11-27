@@ -1,9 +1,3 @@
-//! Form model for the console's app editor.
-//!
-//! The forms carry the fields the reconciler validates; everything else keeps
-//! its default from `platform-core`. Serialization round-trips through
-//! `serde_yaml` so the committed document matches what the parser accepts.
-
 use platform_core::{Duration, Mem, Name, Port, Profile};
 use serde::{Deserialize, Serialize};
 

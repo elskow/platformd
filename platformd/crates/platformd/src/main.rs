@@ -29,6 +29,43 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".config/platformd/config.toml"));
 
+    if args.iter().any(|arg| arg == "--check") {
+        let report = platformd::preflight::check_all();
+        for check in &report.checks {
+            let mark = if check.present {
+                "ok"
+            } else if check.need == platformd::preflight::Need::Optional {
+                "missing (optional)"
+            } else {
+                "MISSING"
+            };
+            match &check.version {
+                Some(version) => println!("{:<12} {mark:<19} {version}", check.name),
+                None => println!("{:<12} {mark}", check.name),
+            }
+            if !check.present {
+                println!("{:<12} → {}", "", check.remedy);
+            }
+        }
+        match platformd::preflight::systemd_user_ready() {
+            Ok(()) => println!(
+                "{:<12} ok                 user manager reachable",
+                "systemd-user"
+            ),
+            Err(e) => println!("{:<12} MISSING            {e}", "systemd-user"),
+        }
+        if let Ok(user) = std::env::var("USER") {
+            if platformd::preflight::linger_enabled(&user) == Some(false) {
+                println!(
+                    "linger       WARN               services stop when you log out; run: loginctl enable-linger {user}"
+                );
+            }
+        }
+        println!();
+        println!("{}", report.summary());
+        std::process::exit(if report.is_healthy() { 0 } else { 1 });
+    }
+
     let config = match Config::load(&config_path) {
         Ok(config) => config,
         Err(e) => fail(&e.to_string()),
@@ -46,6 +83,28 @@ fn main() {
 }
 
 fn run_daemon(config: Config) {
+    let preflight = platformd::preflight::check_all();
+    if !preflight.is_healthy() {
+        eprintln!("platformd: {}", preflight.summary());
+        for check in preflight.blocking() {
+            eprintln!("  {} — {}", check.name, check.remedy);
+        }
+        eprintln!("run `platformd --check` for the full report; refusing to start");
+        std::process::exit(1);
+    }
+    if let Err(e) = platformd::preflight::systemd_user_ready() {
+        eprintln!("platformd: {e}");
+        eprintln!("  start a user systemd session, or run the daemon from a login shell");
+        std::process::exit(1);
+    }
+    if let Err(e) = platformd::preflight::podman_can_run() {
+        eprintln!("platformd: {e}");
+        eprintln!(
+            "  check `podman info` as this user; rootless podman needs subuid/subgid mappings"
+        );
+        std::process::exit(1);
+    }
+
     unsafe {
         signal(SIGINT, on_signal);
         signal(SIGTERM, on_signal);
