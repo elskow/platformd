@@ -13,8 +13,10 @@ pub struct UnitStatus {
 }
 
 impl UnitStatus {
-    pub fn container_serving(&self) -> bool {
-        self.active && self.bridge_active
+    /// Only web workloads get a bridge unit, so only they need one to serve.
+    /// A service or job is serving once its container is active.
+    pub fn serving(&self, kind: platform_core::Kind) -> bool {
+        self.active && (self.bridge_active || !kind.sleeps())
     }
 }
 
@@ -64,7 +66,7 @@ mod tests {
 
     #[test]
     fn parses_the_active_state() {
-        assert!(parse_status("active\n", "active\n", "0").container_serving());
+        assert!(parse_status("active\n", "active\n", "0").serving(platform_core::Kind::Web));
         assert!(!parse_status("inactive\n", "inactive\n", "0").active);
         assert!(!parse_status("failed\n", "inactive\n", "0").active);
     }
@@ -84,7 +86,11 @@ mod tests {
     fn a_running_container_without_a_bridge_is_not_serving() {
         let status = parse_status("active\n", "inactive\n", "0");
         assert!(status.active);
-        assert!(!status.container_serving());
+        assert!(!status.serving(platform_core::Kind::Web));
+        assert!(
+            status.serving(platform_core::Kind::Service),
+            "a service has no bridge unit and serves on active alone"
+        );
     }
 
     #[test]

@@ -273,7 +273,7 @@ fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
     }
 }
 
-fn dashboard(
+pub(crate) fn dashboard(
     api: &Api,
     request: &Request,
     notice: Option<String>,

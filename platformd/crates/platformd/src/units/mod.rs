@@ -50,11 +50,20 @@ pub fn deployment_target(
     body.push_str("[Unit]\n");
     let _ = writeln!(body, "Description=Deployment {deployment}");
     body.push('\n');
-    for member in members {
+    // A sleeping member is started by its socket, not by the target: the
+    // container carries BindsTo=app-NAME-bridge.service, so pulling the
+    // container in from the target starts the bridge without a socket fd and
+    // systemd-socket-proxyd exits with "Didn't get any sockets passed in".
+    // Only always-on members belong in the target.
+    let always_on = members
+        .iter()
+        .filter(|member| !member.kind.sleeps())
+        .collect::<Vec<_>>();
+    for member in &always_on {
         let _ = writeln!(body, "Requires=app-{}.service", member.name);
     }
     body.push('\n');
-    for member in members {
+    for member in &always_on {
         let _ = writeln!(body, "After=app-{}.service", member.name);
     }
     format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n{body}")

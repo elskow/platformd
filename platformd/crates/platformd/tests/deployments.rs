@@ -31,13 +31,36 @@ fn an_ungrouped_workload_has_no_partof() {
 }
 
 #[test]
-fn the_target_requires_every_member() {
+fn the_target_requires_its_always_on_members() {
     let db = app(Some("shop"));
     let members = vec![&db];
     let unit = platformd::units::deployment_target("c", "shop", &members);
     assert!(unit.contains("Requires=app-shop-db.service"));
     assert!(unit.contains("After=app-shop-db.service"));
     assert!(unit.contains("Description=Deployment shop"));
+}
+
+fn web_app(deployment: Option<&str>) -> App {
+    let yaml = format!(
+        "name: shop-web\nkind: web\nprofile: generic\nmem: 128MiB\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 8101\n{}",
+        deployment
+            .map(|name| format!("deployment: {name}\n"))
+            .unwrap_or_default()
+    );
+    serde_yaml::from_str(&yaml).expect("app")
+}
+
+#[test]
+fn the_target_leaves_sleeping_members_to_the_socket() {
+    let db = app(Some("shop"));
+    let web = web_app(Some("shop"));
+    let members = vec![&db, &web];
+    let unit = platformd::units::deployment_target("c", "shop", &members);
+    assert!(
+        !unit.contains("app-shop-web"),
+        "a web member started by the target gets a bridge without a socket fd:\n{unit}"
+    );
+    assert!(unit.contains("Requires=app-shop-db.service"), "{unit}");
 }
 
 #[test]

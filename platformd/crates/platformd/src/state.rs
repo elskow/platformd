@@ -219,17 +219,17 @@ impl State {
         } else {
             match current {
                 Lifecycle::Asleep if status.activating => Some(Lifecycle::Waking),
-                Lifecycle::Asleep if status.container_serving() => Some(Lifecycle::Running),
-                Lifecycle::Waking if status.container_serving() => Some(Lifecycle::Running),
+                Lifecycle::Asleep if status.serving(kind) => Some(Lifecycle::Running),
+                Lifecycle::Waking if status.serving(kind) => Some(Lifecycle::Running),
                 Lifecycle::Waking if status.activating => None,
                 Lifecycle::Waking => Some(Lifecycle::Asleep),
-                Lifecycle::Running if !status.container_serving() && kind.sleeps() => {
+                Lifecycle::Running if !status.serving(kind) && kind.sleeps() => {
                     Some(Lifecycle::Asleep)
                 }
                 Lifecycle::Running if !status.active => Some(Lifecycle::Stopped),
-                Lifecycle::Running if !status.container_serving() => Some(Lifecycle::Stopped),
-                Lifecycle::Stopped if status.container_serving() => Some(Lifecycle::Running),
-                Lifecycle::Failed if status.container_serving() => Some(Lifecycle::Running),
+                Lifecycle::Running if !status.serving(kind) => Some(Lifecycle::Stopped),
+                Lifecycle::Stopped if status.serving(kind) => Some(Lifecycle::Running),
+                Lifecycle::Failed if status.serving(kind) => Some(Lifecycle::Running),
                 _ => None,
             }
         };

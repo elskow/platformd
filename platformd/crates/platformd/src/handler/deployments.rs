@@ -1,10 +1,7 @@
 use crate::context::Api;
-use crate::handler::auth::nav_for;
 use crate::handler::extract::operator_csrf;
 use crate::state::State;
 use crate::transport::{Request, Response};
-use crate::views::Dashboard;
-use askama::Template;
 
 pub fn start(api: &Api, request: &Request, name: &str) -> Response {
     operate(api, request, name, "start")
@@ -15,46 +12,47 @@ pub fn stop(api: &Api, request: &Request, name: &str) -> Response {
 }
 
 fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
-    let current = crate::session!(operator_csrf(api, request));
+    let _current = crate::session!(operator_csrf(api, request));
     let unit = format!("deployment-{name}.target");
     let members = deployment_members(api, name);
-    let armed = action == "start";
-    let (notice, error) = match crate::reconcile::activation::control_deployment(&unit, action) {
-        Ok(()) => match arm_sockets(&members, armed) {
-            Ok(()) => {
-                let recorded = record_stop(api, name, !armed);
-                match recorded {
-                    Ok(()) => (
-                        Some(match action {
-                            "start" => format!("Started deployment {name}."),
-                            _ => format!("Stopped deployment {name}."),
-                        }),
-                        None,
-                    ),
-                    Err(e) => (None, Some(format!("{name}: {e}"))),
-                }
-            }
+    let started = action == "start";
+    // Arming a socket stops its bridge first, and a member carries
+    // PartOf=deployment-NAME.target, so a stop while the target is up tears the
+    // whole deployment down. Order matters: arm, then start.
+    let (notice, error) = if started {
+        match arm_sockets(&members, true).and_then(|()| {
+            crate::reconcile::activation::control_deployment(&unit, action)
+                .map_err(|e| e.to_string())
+        }) {
+            Ok(()) => match record_stop(api, name, false) {
+                Ok(()) => (Some(format!("Started deployment {name}.")), None),
+                Err(e) => (None, Some(format!("{name}: {e}"))),
+            },
             Err(e) => (None, Some(format!("{name}: {e}"))),
-        },
-        Err(e) => (None, Some(format!("{name}: {e}"))),
+        }
+    } else {
+        match crate::reconcile::activation::control_deployment(&unit, action)
+            .map_err(|e| e.to_string())
+            .and_then(|()| arm_sockets(&members, false))
+        {
+            Ok(()) => match record_stop(api, name, true) {
+                Ok(()) => (Some(format!("Stopped deployment {name}.")), None),
+                Err(e) => (None, Some(format!("{name}: {e}"))),
+            },
+            Err(e) => (None, Some(format!("{name}: {e}"))),
+        }
     };
-    let state = match State::load(&api.state_path()) {
-        Ok(state) => state,
-        Err(e) => return Response::server_error(e),
-    };
-    let lastgood = crate::install::InstallDirs::under_home(&api.home);
-    let view = Dashboard::build(
-        nav_for(&current, "dashboard"),
-        &state,
-        &lastgood.lastgood,
-        current.account.can_operate(),
-        notice,
-        error,
-    );
-    match view.render() {
-        Ok(html) => Response::html(html),
-        Err(e) => Response::server_error(e),
+    let mut loaded = State::load(&api.state_path());
+    if loaded.is_ok() {
+        // systemd has already changed; fold the new unit states in before rendering.
+        let _ = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone(), false)
+            .refresh_status();
+        loaded = State::load(&api.state_path());
     }
+    if let Err(e) = loaded {
+        return Response::server_error(e);
+    }
+    crate::handler::router::dashboard(api, request, notice, error)
 }
 
 fn deployment_members(api: &Api, name: &str) -> Vec<platform_core::Name> {

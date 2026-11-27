@@ -5,13 +5,40 @@ pub fn daemon_reload() -> Result<(), ActivationError> {
     run(Command::new("systemctl").args(["--user", "daemon-reload"]))
 }
 
+/// The socket units are rendered and therefore `static`; systemd refuses
+/// `enable` on those. Starting it is what arms the socket, and the reconcile
+/// tick re-arms every workload whose deployment is not stopped.
+///
+/// systemd refuses to listen while the triggered service is already active
+/// ("Socket service app-NAME-bridge.service already active, refusing"), so a
+/// bridge that is already up is stopped first and comes back socket-activated.
+/// An armed socket is left alone, which keeps this a no-op on a running
+/// workload.
 pub fn enable_socket(name: &platform_core::Name) -> Result<(), ActivationError> {
-    run(Command::new("systemctl").args([
+    let socket = format!("app-{name}.socket");
+    if is_active(&socket) {
+        return Ok(());
+    }
+    let _ = run(Command::new("systemctl").args([
         "--user",
-        "enable",
-        "--now",
-        &format!("app-{name}.socket"),
-    ]))
+        "stop",
+        &format!("app-{name}-bridge.service"),
+    ]));
+    run(Command::new("systemctl").args(["--user", "start", &socket]))
+}
+
+fn is_active(unit: &str) -> bool {
+    run_output(&["--user", "is-active", unit])
+        .map(|out| out.trim() == "active")
+        .unwrap_or(false)
+}
+
+fn run_output(args: &[&str]) -> Result<String, ActivationError> {
+    let output = Command::new("systemctl")
+        .args(args)
+        .output()
+        .map_err(ActivationError::Spawn)?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 pub fn stop(name: &platform_core::Name) -> Result<(), ActivationError> {
@@ -44,12 +71,8 @@ pub fn control_deployment(unit: &str, action: &str) -> Result<(), ActivationErro
 }
 
 pub fn disable_socket(name: &platform_core::Name) -> Result<(), ActivationError> {
-    run(Command::new("systemctl").args([
-        "--user",
-        "disable",
-        "--now",
-        &format!("app-{name}.socket"),
-    ]))
+    let _ = run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]));
+    run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}-bridge.service")]))
 }
 
 pub fn restart_bridge(name: &platform_core::Name) -> Result<(), ActivationError> {
@@ -60,9 +83,11 @@ pub fn restart_bridge(name: &platform_core::Name) -> Result<(), ActivationError>
     ]))
 }
 
+/// Rendered socket units are `static`; `stop` is the only lever. With the
+/// socket stopped, a request to the bridge gets a connection refused and no
+/// cold start is triggered.
 pub fn stop_and_disable(name: &platform_core::Name) -> Result<(), ActivationError> {
-    let _ = run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]));
-    run(Command::new("systemctl").args(["--user", "disable", &format!("app-{name}.socket")]))
+    run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]))
 }
 
 pub fn probe_health(
