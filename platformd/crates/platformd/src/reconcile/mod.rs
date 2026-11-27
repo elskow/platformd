@@ -21,9 +21,6 @@ pub struct Reconcile {
     dry_run: bool,
 }
 
-/// One lock for every read-modify-write of `state.json` in this process:
-/// the daemon's tick, the fast status sampler, and the console's backup
-/// button all go through it.
 static STATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {
@@ -74,7 +71,6 @@ impl Reconcile {
             return Ok(report);
         }
 
-        // Everything from here mutates the state file; one lock for the tick.
         let _guard = lock_state();
 
         Ports::append(&self.ports_path(), &new_ports)?;
@@ -347,9 +343,6 @@ fn desired_units(report: &Report) -> Vec<Name> {
 }
 
 pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
-    // A unit that hit StartLimitBurst stays latched in the failed state and
-    // refuses to start until its failure counter is cleared. Retry means "try
-    // again from scratch", so clear it before reconciling.
     let _ = activation::reset_failed(name);
     let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
     Ok(report

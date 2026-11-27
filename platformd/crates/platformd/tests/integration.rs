@@ -21,7 +21,6 @@ fn have(binary: &str) -> bool {
     {
         return true;
     }
-    // nginx ships in /usr/sbin, which is not on an unprivileged PATH.
     ["/usr/sbin", "/usr/local/sbin", "/sbin"]
         .iter()
         .any(|dir| Path::new(dir).join(binary).is_file())
@@ -59,10 +58,6 @@ struct E2e {
     port: u16,
 }
 
-/// `systemd --user` fixes its unit search path when the session starts, so a
-/// temporary `HOME` is invisible to it. Tests therefore install into the real
-/// unit directories, but only ever touch units named `app-e2e-*`, and `Drop`
-/// removes them.
 fn system_home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").expect("HOME"))
 }
@@ -155,10 +150,6 @@ fn e2e_image() -> String {
     format!("{raw}@{digest}")
 }
 
-/// Points `HOME` at the test's throwaway directory for the duration of the
-/// closure. Restores it through `Drop`, so a failing test cannot leave the
-/// process with a deleted `HOME` and break every test that follows.
-
 fn unit_state(unit: &str) -> String {
     let out = Command::new("systemctl")
         .args(["--user", "is-active", unit])
@@ -177,8 +168,6 @@ fn wait_for(unit: &str, want: &str, budget: std::time::Duration) -> bool {
     }
     false
 }
-
-// ------------------------------------------------------------- the tests ---
 
 #[test]
 fn units_land_on_disk_with_the_content_systemd_accepts() {
@@ -257,8 +246,6 @@ fn the_container_unit_is_generated_by_quadlet() {
             e2e.name,
             String::from_utf8_lossy(&generated.stderr)
         );
-        // 64 MiB is rendered as `MemoryMax=64M`; read systemd's own view of
-        // the property so the assertion is about behaviour, not text.
         let applied = Command::new("systemctl")
             .args([
                 "--user",
@@ -398,7 +385,6 @@ fn a_real_nginx_accepts_the_published_configuration() {
     let bootstrap = std::fs::read_to_string(live.join("bootstrap.conf")).expect("bootstrap.conf");
     let default = std::fs::read_to_string(live.join("default.conf")).expect("default.conf");
 
-    // nginx -t needs a top-level context, so wrap what was published.
     let wrapped = format!("events {{}}\nhttp {{\n{default}\n{config}\n{bootstrap}\n}}\n");
     let path = root.join("probe.conf");
     std::fs::write(&path, wrapped).unwrap();
@@ -467,9 +453,6 @@ fn the_helper_serves_and_publishes_through_a_real_socket() {
     let _ = child.wait();
 }
 
-/// Locates the helper binary by looking for it beside the test executable.
-/// `CARGO_BIN_EXE_` only works inside the crate that defines the binary, and
-/// the daemon must not depend on the root-side helper crate.
 fn spawn_helper(socket: &Path, root: &Path) -> Option<std::process::Child> {
     let helper = helper_binary()?;
     Command::new(helper)
@@ -484,9 +467,6 @@ fn spawn_helper(socket: &Path, root: &Path) -> Option<std::process::Child> {
         .ok()
 }
 
-/// The helper is a separate crate, so `CARGO_BIN_EXE_` is not defined here.
-/// Cargo puts every workspace binary in the same `target/<profile>/` directory
-/// as the test executable's parent, so look for it there.
 fn helper_binary() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let mut dir = exe.parent()?.to_path_buf();

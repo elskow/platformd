@@ -20,8 +20,6 @@ pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
     accept_loop(listener, api, route)
 }
 
-/// Accepts exactly one connection and answers it, then returns. Lets the socket
-/// layer be tested over a real loopback socket instead of a mocked stream.
 pub fn serve_once(listener: TcpListener, api: Arc<Api>, route: Router) -> std::io::Result<()> {
     listener.set_nonblocking(false)?;
     if let Ok(stream) = listener.accept() {

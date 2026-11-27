@@ -34,8 +34,6 @@ pub fn owner_csrf(api: &Api, request: &Request) -> Result<Session, Response> {
     Ok(current)
 }
 
-/// Resolves a permission check into a session, or returns the refusal response.
-/// Handlers stay `-> Response`, so a plain `?` is not available to them.
 #[macro_export]
 macro_rules! session {
     ($check:expr) => {

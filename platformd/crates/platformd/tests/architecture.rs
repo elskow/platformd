@@ -142,13 +142,6 @@ fn every_top_level_module_is_registered() {
 
 #[test]
 fn the_layering_has_no_cycle() {
-    // Layer 0 is the most primitive. Each module may import only from its own
-    // layer or lower, so a cycle would require an arrow pointing down.
-    //   views     (pure presentation, imports state only)
-    //   context   (Api + Session; imports auth, config, views)
-    //   transport (Request/Response + socket loop; imports context; takes a
-    //              Router fn, so it never names handler)
-    //   handler   (request logic; imports everything below)
     let root = src();
     let rank = |module: &str| -> Option<u8> {
         match module {

@@ -1,10 +1,5 @@
 use std::fmt;
 
-/// Why an apps.yaml edit was refused, or how it failed after being accepted.
-///
-/// The console has to say something different for each of these: "that name is
-/// taken, edit it instead" is not the same failure as "git rejected the push".
-/// Carrying one `String` loses that distinction and the UI can only echo it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
     Invalid(String),

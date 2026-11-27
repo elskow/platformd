@@ -3,9 +3,6 @@ use platformd::transport::{Request, Response};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Each test records what the router saw in its own file. `exchange` answers on
-/// a spawned thread and the harness runs tests in parallel, so a shared static
-/// would race between tests.
 fn recorder(tag: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
         "platform-transport-{tag}-{}.body",
@@ -23,9 +20,6 @@ fn recorded(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// Sends raw bytes at a real listener and returns the raw response bytes.
-/// Exercising the socket loop is the point: header parsing, Content-Length
-/// handling and the response encoder are invisible to `route()` tests.
 fn exchange(
     route: impl Fn(&Request, &Api) -> Response + Send + Sync + 'static,
     raw: &[u8],
@@ -142,7 +136,6 @@ fn a_cookie_survives_the_response_encoder() {
 
 #[test]
 fn a_peer_that_disconnects_before_sending_is_dropped() {
-    // The reader must notice EOF instead of blocking a thread on a dead socket.
     let out = exchange_with(echo, b"", true);
     assert!(out.is_empty(), "nothing to answer, nothing written: {out}");
 }

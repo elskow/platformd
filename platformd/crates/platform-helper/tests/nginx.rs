@@ -193,8 +193,6 @@ fn publish_rewrites_the_waking_page_on_change() {
 
 #[test]
 fn the_catch_all_serves_404_not_a_welcome_page() {
-    // Bug on the node: an unknown Host fell through to Debian's
-    // sites-enabled/default and returned 200 with the nginx welcome page.
     let block = nginx::bootstrap::default_server_block();
     assert!(block.contains("default_server"), "{block}");
     assert!(block.contains("return 404"), "{block}");
@@ -202,8 +200,6 @@ fn the_catch_all_serves_404_not_a_welcome_page() {
 
 #[test]
 fn the_waking_page_is_not_cacheable() {
-    // Cloudflare fronts the node; a cached 503 would pin visitors to the
-    // waking page long after the app is up.
     let config = nginx::render(&[route("go-hello", 8101)]);
     assert!(config.contains("Cache-Control \"no-store\""), "{config}");
     assert!(config.contains("Retry-After 2"), "{config}");
@@ -211,8 +207,6 @@ fn the_waking_page_is_not_cacheable() {
 
 #[test]
 fn client_ip_from_the_edge_is_forwarded() {
-    // Behind a tunnel every request arrives from 127.0.0.1 unless the edge
-    // header is passed through, which would also break any IP-based logging.
     let config = nginx::render(&[route("go-hello", 8101)]);
     assert!(config.contains("$http_cf_connecting_ip"), "{config}");
     assert!(config.contains("X-Forwarded-Proto"), "{config}");
@@ -220,8 +214,6 @@ fn client_ip_from_the_edge_is_forwarded() {
 
 #[test]
 fn the_rendered_host_is_the_one_it_was_given() {
-    // Bug: the helper used to derive `name + ".apps.invalid"` itself, so it
-    // could disagree with the daemon about a workload's address.
     let config = nginx::render(&[route("go-hello", 8101)]);
     assert!(
         config.contains("server_name go-hello.example.test;"),

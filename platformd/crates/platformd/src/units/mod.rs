@@ -65,10 +65,6 @@ fn container_unit(app: &App, header: &str) -> String {
     unit.section("[Unit]");
     unit.field("BindsTo", &format!("app-{}-bridge.service", app.name));
     unit.field("After", &format!("app-{}-bridge.service", app.name));
-    // A socket-triggered wake is a normal part of running here: stop and start
-    // alternate every idle period. Counting those against StartLimitBurst
-    // latches the unit permanently after three idle cycles, so the limit is off;
-    // crash-loop policy belongs to platformd, which watches NRestarts.
     unit.field("StartLimitIntervalSec", "0");
 
     unit.section("[Container]");

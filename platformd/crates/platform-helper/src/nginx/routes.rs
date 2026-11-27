@@ -55,7 +55,6 @@ pub fn publish(publication: &Publication<'_>) -> Result<PathBuf, String> {
     Ok(publication.layout.live())
 }
 
-/// nginx installs to sbin, which is not on a normal user PATH on Debian.
 fn nginx_binary() -> Option<std::path::PathBuf> {
     for candidate in ["/usr/sbin/nginx", "/sbin/nginx", "/usr/bin/nginx"] {
         let path = std::path::Path::new(candidate);

@@ -1,12 +1,6 @@
 use crate::state::{State, StateError};
 use std::path::Path;
 
-/// Serialises every read-modify-write of `state.json`.
-///
-/// The reconciler, the fast status sampler and the console's backup button all
-/// mutate the same file. Two of them could read the same snapshot and the later
-/// write would silently drop the other's transition. One lock around the whole
-/// operation makes the file single-writer by construction.
 pub struct StateStore {
     _private: (),
 }

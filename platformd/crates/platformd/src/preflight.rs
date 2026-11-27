@@ -109,10 +109,6 @@ pub fn check_tools(tools: &[(&'static str, Need, &'static str)]) -> Report {
     }
 }
 
-/// Where admin binaries live on systems that keep them out of a user PATH.
-/// systemd and nginx both install to sbin, and a normal user session on Debian
-/// does not include it, so a plain `Command::new("nginx")` reports a false
-/// negative on a machine where nginx is running.
 const SBIN_DIRS: [&str; 2] = ["/usr/sbin", "/sbin"];
 
 pub fn resolve(name: &str) -> Option<std::path::PathBuf> {
@@ -158,8 +154,6 @@ fn version_of(name: &str) -> Option<String> {
         text = String::from_utf8_lossy(&output.stderr).trim().to_string();
     }
     if text.is_empty() {
-        // Binary exists but would not report a version: treat that as present
-        // so a quirky install does not block startup.
         return Some("present".into());
     }
     Some(text.lines().next().unwrap_or_default().to_string())
@@ -251,8 +245,6 @@ mod tests {
 
     #[test]
     fn a_tool_in_sbin_is_found_even_when_path_omits_it() {
-        // nginx and systemd live in /usr/sbin on Debian; a user PATH is
-        // /usr/local/bin:/usr/bin:/bin, so a PATH-only lookup is a false negative.
         let resolved = resolve("sh");
         assert!(resolved.is_some(), "sh must resolve");
         let fake = resolve("definitely-not-a-real-binary-xyz");
