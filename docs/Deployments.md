@@ -78,9 +78,19 @@ Rules:
 - `links` may not cross a deployment boundary (`Violation::CrossDeploymentLink`).
   An ungrouped workload is its own namespace.
 - A member renders `PartOf=deployment-<name>.target`.
-- The target renders `Requires=` and `After=` for every member.
-- Stopping a deployment disables its members' sockets, so nothing can wake it
-  by traffic. The stop is recorded in `state.json` and survives a reconcile.
+- The target renders `Requires=` and `After=` for its **always-on** members
+  only. A sleeping member stays out: starting it from the target starts its
+  bridge without a socket fd and `systemd-socket-proxyd` exits with
+  `Didn't get any sockets passed in`. Sleeping members come up when their
+  socket fires.
+- Start is **arm, then start the target**; Stop is **stop the target, then
+  disarm**. A member carries `PartOf=`, so stopping one member while the
+  target is up tears the whole deployment down. Arming a socket also stops
+  its bridge first, because systemd refuses to listen while the triggered
+  service is already active.
+- Stopping a deployment stops its members' sockets and bridges. A request then
+  gets `503` from nginx and never reaches a container; nothing wakes it. The
+  stop is recorded in `state.json` and survives a reconcile.
 
 ## Lifecycle
 
