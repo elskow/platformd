@@ -59,7 +59,7 @@ fn api_with_owner() -> platformd::context::Api {
 
 fn build_api(auth: AuthState) -> platformd::context::Api {
     platformd::context::Api::new(
-        platformd::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
+        platform_runtime::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
         std::env::temp_dir(),
         Arc::new(AtomicBool::new(false)),
         auth,
@@ -299,7 +299,7 @@ fn created_users_are_written_to_disk() {
     let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = platformd::context::Api::new(
-        platformd::config::Config::parse(
+        platform_runtime::config::Config::parse(
             "[paths]\nstate = \"state.json\"\naccounts = \"accounts.json\"\nsessions = \"sessions.json\"\n",
         )
         .unwrap(),

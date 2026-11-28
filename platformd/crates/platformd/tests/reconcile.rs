@@ -1,5 +1,5 @@
 use platform_core::Name;
-use platformd::config::Config;
+use platform_runtime::config::Config;
 use platformd::reconcile::Reconcile;
 use platformd::state::{Lifecycle, State};
 use std::os::unix::fs::PermissionsExt;

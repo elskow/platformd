@@ -1,8 +1,8 @@
 #![cfg(target_os = "linux")]
 
 use platform_core::{App, Name};
-use platformd::install::{install, uninstall, InstallDirs};
-use platformd::units::render;
+use platform_runtime::install::{install, uninstall, InstallDirs};
+use platform_runtime::units::render;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -369,14 +369,16 @@ fn a_real_nginx_accepts_the_published_configuration() {
         host: platform_core::Host::new(format!("{}.example.test", e2e.name)).unwrap(),
         port: platform_core::Port::new(e2e.port).unwrap(),
     };
-    let outcome = platformd::helper::HelperClient::at(&socket)
-        .send(&platformd::routes::RouteTable::for_test(vec![route]), 1);
+    let outcome = platform_runtime::helper::HelperClient::at(&socket).send(
+        &platform_runtime::routes::RouteTable::for_test(vec![route]),
+        1,
+    );
     let _ = child.kill();
     let _ = child.wait();
 
     assert_eq!(
         outcome,
-        platformd::helper::ApplyOutcome::Applied,
+        platform_runtime::helper::ApplyOutcome::Applied,
         "the helper must publish"
     );
 
@@ -427,11 +429,14 @@ fn the_helper_serves_and_publishes_through_a_real_socket() {
         host: platform_core::Host::new(format!("{}.example.test", e2e.name)).unwrap(),
         port: platform_core::Port::new(e2e.port).unwrap(),
     };
-    let client = platformd::helper::HelperClient::at(&socket);
-    let outcome = client.send(&platformd::routes::RouteTable::for_test(vec![route]), 1);
+    let client = platform_runtime::helper::HelperClient::at(&socket);
+    let outcome = client.send(
+        &platform_runtime::routes::RouteTable::for_test(vec![route]),
+        1,
+    );
     assert_eq!(
         outcome,
-        platformd::helper::ApplyOutcome::Applied,
+        platform_runtime::helper::ApplyOutcome::Applied,
         "the helper must accept a published table"
     );
 

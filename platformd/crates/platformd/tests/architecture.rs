@@ -169,3 +169,34 @@ fn the_layering_has_no_cycle() {
         }
     }
 }
+
+/// The crate boundary is only real if `platform-core` cannot reach the machine.
+/// If this fails, a filesystem read or a process spawn leaked back into the
+/// domain crate — move it to `platform-runtime` instead of relaxing the rule.
+#[test]
+fn platform_core_stays_pure() {
+    let core = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates dir")
+        .join("platform-core/src");
+    let forbidden = ["std::fs", "std::process", "std::os::unix", "std::net"];
+    let mut offenders = Vec::new();
+    for file in source_files(&core) {
+        let Ok(raw) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for needle in forbidden {
+            if raw.contains(needle) {
+                offenders.push(format!(
+                    "{} uses {needle}",
+                    file.strip_prefix(&core).unwrap_or(&file).display()
+                ));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "platform-core must not touch the machine:\n{}",
+        offenders.join("\n")
+    );
+}

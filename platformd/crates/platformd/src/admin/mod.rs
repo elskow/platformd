@@ -2,8 +2,8 @@ pub mod detail;
 
 pub use detail::Detail;
 
-use crate::config::Config;
 use crate::reconcile::{Reconcile, TickError};
+use platform_runtime::config::Config;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -54,9 +54,10 @@ pub fn reconcile_now(config: &Config, home: &Path) -> Result<TickSummary, TickEr
             .iter()
             .map(|transition| transition.name.to_string())
             .collect(),
-        routes_applied: report.route_outcome == Some(crate::helper::ApplyOutcome::Applied),
+        routes_applied: report.route_outcome
+            == Some(platform_runtime::helper::ApplyOutcome::Applied),
         routes_error: match &report.route_outcome {
-            Some(crate::helper::ApplyOutcome::Applied) | None => None,
+            Some(platform_runtime::helper::ApplyOutcome::Applied) | None => None,
             Some(outcome) => Some(format!("{outcome:?}")),
         },
     })

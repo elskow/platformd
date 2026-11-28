@@ -26,18 +26,28 @@ fn job() -> App {
 
 #[test]
 fn only_web_renders_a_socket_and_bridge() {
-    assert!(platformd::units::render(&web(), "c").socket.is_some());
-    assert!(platformd::units::render(&web(), "c").bridge.is_some());
-    assert!(platformd::units::render(&service(), "c").socket.is_none());
-    assert!(platformd::units::render(&service(), "c").bridge.is_none());
-    assert!(platformd::units::render(&job(), "c").socket.is_none());
+    assert!(platform_runtime::units::render(&web(), "c")
+        .socket
+        .is_some());
+    assert!(platform_runtime::units::render(&web(), "c")
+        .bridge
+        .is_some());
+    assert!(platform_runtime::units::render(&service(), "c")
+        .socket
+        .is_none());
+    assert!(platform_runtime::units::render(&service(), "c")
+        .bridge
+        .is_none());
+    assert!(platform_runtime::units::render(&job(), "c")
+        .socket
+        .is_none());
 }
 
 #[test]
 fn web_publishes_to_the_host_but_services_do_not() {
-    let web_unit = platformd::units::render(&web(), "c").container;
+    let web_unit = platform_runtime::units::render(&web(), "c").container;
     assert!(web_unit.contains("PublishPort=127.0.0.1:9101:9101"));
-    let service_unit = platformd::units::render(&service(), "c").container;
+    let service_unit = platform_runtime::units::render(&service(), "c").container;
     assert!(
         !service_unit.contains("PublishPort"),
         "internal services need no host port:\n{service_unit}"
@@ -46,26 +56,26 @@ fn web_publishes_to_the_host_but_services_do_not() {
 
 #[test]
 fn a_service_joins_the_shared_network_with_its_name_as_alias() {
-    let unit = platformd::units::render(&service(), "c").container;
+    let unit = platform_runtime::units::render(&service(), "c").container;
     assert!(unit.contains("Network=app-network"));
     assert!(unit.contains("NetworkAlias=db-1"));
 }
 
 #[test]
 fn a_web_workload_also_joins_the_network() {
-    let unit = platformd::units::render(&web(), "c").container;
+    let unit = platform_runtime::units::render(&web(), "c").container;
     assert!(unit.contains("Network=app-network"));
 }
 
 #[test]
 fn a_job_never_restarts() {
-    let unit = platformd::units::render(&job(), "c").container;
+    let unit = platform_runtime::units::render(&job(), "c").container;
     assert!(unit.contains("Restart=no"), "{unit}");
 }
 
 #[test]
 fn a_service_restarts_on_failure() {
-    let unit = platformd::units::render(&service(), "c").container;
+    let unit = platform_runtime::units::render(&service(), "c").container;
     assert!(unit.contains("Restart=on-failure"), "{unit}");
 }
 
@@ -80,7 +90,7 @@ fn a_service_starts_when_installed_rather_than_waiting_for_traffic() {
 fn a_link_becomes_a_host_environment_variable() {
     let mut app = web();
     app.links = vec![platform_core::Name::new("db-1").unwrap()];
-    let unit = platformd::units::render(&app, "c").container;
+    let unit = platform_runtime::units::render(&app, "c").container;
     assert!(unit.contains("Environment=DB_1_HOST=db-1"), "{unit}");
 }
 
@@ -92,7 +102,7 @@ fn a_service_targeting_port_5432_keeps_the_port() {
 
 #[test]
 fn the_network_unit_declares_the_shared_bridge() {
-    let unit = platformd::units::network_unit("c");
+    let unit = platform_runtime::units::network_unit("c");
     assert!(unit.contains("NetworkName=app-network"));
     assert!(unit.contains("Driver=bridge"));
 }

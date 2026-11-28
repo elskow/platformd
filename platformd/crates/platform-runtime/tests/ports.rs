@@ -1,4 +1,5 @@
-use platform_core::{Name, Port, Ports};
+use platform_core::{Name, Port};
+use platform_runtime::Ports;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

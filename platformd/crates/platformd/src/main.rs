@@ -1,5 +1,5 @@
+use platform_runtime::config::Config;
 use platformd::auth::{Accounts, AuthState, Sessions};
-use platformd::config::Config;
 use platformd::context::Api;
 use platformd::reconcile::Reconcile;
 use platformd::transport::{serve, Router};
@@ -30,11 +30,11 @@ fn main() {
         .unwrap_or_else(|| home().join(".config/platformd/config.toml"));
 
     if args.iter().any(|arg| arg == "--check") {
-        let report = platformd::preflight::check_all();
+        let report = platform_runtime::preflight::check_all();
         for check in &report.checks {
             let mark = if check.present {
                 "ok"
-            } else if check.need == platformd::preflight::Need::Optional {
+            } else if check.need == platform_runtime::preflight::Need::Optional {
                 "missing (optional)"
             } else {
                 "MISSING"
@@ -47,7 +47,7 @@ fn main() {
                 println!("{:<12} → {}", "", check.remedy);
             }
         }
-        match platformd::preflight::systemd_user_ready() {
+        match platform_runtime::preflight::systemd_user_ready() {
             Ok(()) => println!(
                 "{:<12} ok                 user manager reachable",
                 "systemd-user"
@@ -55,7 +55,7 @@ fn main() {
             Err(e) => println!("{:<12} MISSING            {e}", "systemd-user"),
         }
         if let Ok(user) = std::env::var("USER") {
-            if platformd::preflight::linger_enabled(&user) == Some(false) {
+            if platform_runtime::preflight::linger_enabled(&user) == Some(false) {
                 println!(
                     "linger       WARN               services stop when you log out; run: loginctl enable-linger {user}"
                 );
@@ -83,7 +83,7 @@ fn main() {
 }
 
 fn run_daemon(config: Config) {
-    let preflight = platformd::preflight::check_all();
+    let preflight = platform_runtime::preflight::check_all();
     if !preflight.is_healthy() {
         eprintln!("platformd: {}", preflight.summary());
         for check in preflight.blocking() {
@@ -92,12 +92,12 @@ fn run_daemon(config: Config) {
         eprintln!("run `platformd --check` for the full report; refusing to start");
         std::process::exit(1);
     }
-    if let Err(e) = platformd::preflight::systemd_user_ready() {
+    if let Err(e) = platform_runtime::preflight::systemd_user_ready() {
         eprintln!("platformd: {e}");
         eprintln!("  start a user systemd session, or run the daemon from a login shell");
         std::process::exit(1);
     }
-    if let Err(e) = platformd::preflight::podman_can_run() {
+    if let Err(e) = platform_runtime::preflight::podman_can_run() {
         eprintln!("platformd: {e}");
         eprintln!(
             "  check `podman info` as this user; rootless podman needs subuid/subgid mappings"
@@ -200,8 +200,8 @@ fn sample(
     history: &mut platformd::history::History,
     last_requests: &mut u64,
 ) {
-    let mut sample = platformd::metrics::read();
-    sample.nginx = platformd::metrics::fetch_nginx_status(&config.paths.nginx_status);
+    let mut sample = platform_runtime::metrics::read();
+    sample.nginx = platform_runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
     let now = platformd::unix_now();
     let point = platformd::history::sample_point(&sample, *last_requests, now);
     if let Some(nginx) = sample.nginx {

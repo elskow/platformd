@@ -1,4 +1,4 @@
-use crate::metrics::Sample;
+use platform_runtime::metrics::Sample;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 

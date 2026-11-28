@@ -17,7 +17,7 @@ fn app(deployment: Option<&str>) -> App {
 
 #[test]
 fn a_service_carries_its_deployment_into_the_unit() {
-    let unit = platformd::units::render(&app(Some("shop")), "c").container;
+    let unit = platform_runtime::units::render(&app(Some("shop")), "c").container;
     assert!(
         unit.contains("PartOf=deployment-shop.target"),
         "a member must follow its deployment's lifecycle:\n{unit}"
@@ -26,7 +26,7 @@ fn a_service_carries_its_deployment_into_the_unit() {
 
 #[test]
 fn an_ungrouped_workload_has_no_partof() {
-    let unit = platformd::units::render(&app(None), "c").container;
+    let unit = platform_runtime::units::render(&app(None), "c").container;
     assert!(!unit.contains("PartOf"), "{unit}");
 }
 
@@ -34,7 +34,7 @@ fn an_ungrouped_workload_has_no_partof() {
 fn the_target_requires_its_always_on_members() {
     let db = app(Some("shop"));
     let members = vec![&db];
-    let unit = platformd::units::deployment_target("c", "shop", &members);
+    let unit = platform_runtime::units::deployment_target("c", "shop", &members);
     assert!(unit.contains("Requires=app-shop-db.service"));
     assert!(unit.contains("After=app-shop-db.service"));
     assert!(unit.contains("Description=Deployment shop"));
@@ -55,7 +55,7 @@ fn the_target_leaves_sleeping_members_to_the_socket() {
     let db = app(Some("shop"));
     let web = web_app(Some("shop"));
     let members = vec![&db, &web];
-    let unit = platformd::units::deployment_target("c", "shop", &members);
+    let unit = platform_runtime::units::deployment_target("c", "shop", &members);
     assert!(
         !unit.contains("app-shop-web"),
         "a web member started by the target gets a bridge without a socket fd:\n{unit}"

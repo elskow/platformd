@@ -1,6 +1,6 @@
-use crate::helper::ApplyOutcome;
 use crate::state::Transition;
 use platform_core::Name;
+use platform_runtime::helper::ApplyOutcome;
 use std::fmt;
 
 #[derive(Debug, Default, PartialEq)]

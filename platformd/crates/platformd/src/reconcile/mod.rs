@@ -1,19 +1,16 @@
-pub mod activation;
-pub mod activation_heal;
 pub mod report;
-pub mod service_status;
 
-use crate::config::Config;
-use crate::git::{self, Sources};
-use crate::helper::HelperClient;
-use crate::install::{install, orphans as install_orphans, uninstall, InstallDirs};
-use crate::routes::RouteTable;
-use crate::snapshot;
 use crate::state::{State, StateError};
 use crate::store::lock_state;
-use crate::units;
-use activation as systemd;
-use platform_core::{EnvFiles, LoadError, Name, Ports};
+use platform_core::{LoadError, Name};
+use platform_runtime::activation::{self as systemd};
+use platform_runtime::config::Config;
+use platform_runtime::git::{self, Sources};
+use platform_runtime::helper::HelperClient;
+use platform_runtime::install::{install, orphans as install_orphans, uninstall, InstallDirs};
+use platform_runtime::routes::RouteTable;
+use platform_runtime::snapshot;
+use platform_runtime::{service_status, units, Ports};
 use report::Report;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -43,8 +40,11 @@ impl Reconcile {
 
     pub fn tick(&self) -> Result<Report, TickError> {
         let sources = self.sources()?;
-        let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
-        let desired = platform_core::load_with(&sources.yaml, &env_files, self.config.budget_mib)?;
+        let desired = platform_runtime::load_with(
+            &sources.yaml,
+            &self.home.join(&self.config.paths.env_files),
+            self.config.budget_mib,
+        )?;
 
         let ports = Ports::load(&self.ports_path())?;
         let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
@@ -147,15 +147,15 @@ impl Reconcile {
             self.refresh_running_bridges(&reinstalled, &mut report);
         }
         if self.config.manage_systemd {
-            if let Err(e) = crate::install::install_network(&dirs, &commit) {
+            if let Err(e) = platform_runtime::install::install_network(&dirs, &commit) {
                 report.activation_errors.push(format!("network unit: {e}"));
             }
             let deployed: Vec<platform_core::App> = desired.deployed().cloned().collect();
             let live = platform_core::deployment::groups(&deployed);
             for (deployment, members) in &live {
-                if let Err(e) =
-                    crate::install::install_deployment(&dirs, &commit, deployment, members)
-                {
+                if let Err(e) = platform_runtime::install::install_deployment(
+                    &dirs, &commit, deployment, members,
+                ) {
                     report
                         .activation_errors
                         .push(format!("deployment {deployment}: {e}"));
@@ -172,7 +172,7 @@ impl Reconcile {
                         continue;
                     };
                     if !live.contains_key(deployment) {
-                        let _ = crate::install::remove_deployment(&dirs, deployment);
+                        let _ = platform_runtime::install::remove_deployment(&dirs, deployment);
                         report
                             .orphans_swept
                             .push(format!("deployment-{deployment}.target"));
@@ -180,7 +180,13 @@ impl Reconcile {
                 }
             }
             self.observe_failures(&desired, &mut state, &mut report, now);
-            activation_heal::heal(&desired, &state, &mut report, self.config.manage_systemd);
+            report
+                .activation_errors
+                .extend(platform_runtime::activation_heal::heal(
+                    &desired,
+                    &state.stopped_deployments,
+                    self.config.manage_systemd,
+                ));
         }
 
         self.run_backups(&desired, &mut state, &mut report, now);
@@ -190,7 +196,10 @@ impl Reconcile {
         report.route_outcome = Some(client.send(&routes, state.generation));
 
         state.store(&self.state_path())?;
-        snapshot::write(&self.home.join(&self.config.paths.snapshot), &state)?;
+        platform_runtime::snapshot::write(
+            &self.home.join(&self.config.paths.snapshot),
+            &state.snapshot(),
+        )?;
         report.generation = state.generation;
         Ok(report)
     }
@@ -230,7 +239,7 @@ impl Reconcile {
             .map(|checked| checked.app.name.clone())
             .collect();
         for name in install_orphans(&dirs, &live) {
-            let removed = crate::install::remove_lastgood(&name, &dirs);
+            let removed = platform_runtime::install::remove_lastgood(&name, &dirs);
             if !removed.is_empty() {
                 report
                     .orphans_swept
@@ -298,7 +307,7 @@ impl Reconcile {
             return;
         }
         let budget = app.cold_start_budget.secs_value();
-        match activation::probe_health(app.port.container(), &app.health_path, budget) {
+        match systemd::probe_health(app.port.container(), &app.health_path, budget) {
             Ok(elapsed) => {
                 report
                     .warm_ups
@@ -360,16 +369,18 @@ impl Reconcile {
             return Ok(Vec::new());
         }
         state.store(&self.state_path())?;
-        snapshot::write(&self.home.join(&self.config.paths.snapshot), &state)?;
+        platform_runtime::snapshot::write(
+            &self.home.join(&self.config.paths.snapshot),
+            &state.snapshot(),
+        )?;
         Ok(observed)
     }
 
     pub fn read_desired(&self) -> Result<platform_core::DesiredState, TickError> {
         let sources = self.sources()?;
-        let env_files = EnvFiles::at(self.home.join(&self.config.paths.env_files));
-        Ok(platform_core::load_with(
+        Ok(platform_runtime::load_with(
             &sources.yaml,
-            &env_files,
+            &self.home.join(&self.config.paths.env_files),
             self.config.budget_mib,
         )?)
     }
@@ -385,7 +396,7 @@ impl Reconcile {
     }
 }
 
-fn units_match(rendered: &units::Units, paths: &crate::install::UnitPaths) -> bool {
+fn units_match(rendered: &units::Units, paths: &platform_runtime::install::UnitPaths) -> bool {
     if let Some(socket) = &rendered.socket {
         if !std::fs::read_to_string(&paths.socket).is_ok_and(|have| &have == socket) {
             return false;
@@ -409,7 +420,7 @@ fn desired_units(report: &Report) -> Vec<Name> {
 }
 
 pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
-    let _ = activation::reset_failed(name);
+    let _ = systemd::reset_failed(name);
     let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
     Ok(report
         .transitions
@@ -426,12 +437,13 @@ pub fn restore_units(
     if !dirs.lastgood_dir(name).is_dir() {
         return Err(format!("no last-good units recorded for {name}"));
     }
-    let restored = crate::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
+    let restored =
+        platform_runtime::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
     if restored.is_empty() {
         return Err(format!("last-good directory for {name} is empty"));
     }
     if config.manage_systemd {
-        let _ = crate::reconcile::activation::daemon_reload();
+        let _ = platform_runtime::activation::daemon_reload();
     }
     Ok(restored)
 }
@@ -450,13 +462,13 @@ pub enum TickError {
     #[error(transparent)]
     Load(#[from] LoadError),
     #[error(transparent)]
-    Ports(#[from] platform_core::PortError),
+    Ports(#[from] platform_runtime::PortError),
     #[error(transparent)]
-    Install(#[from] crate::install::InstallError),
+    Install(#[from] platform_runtime::install::InstallError),
     #[error(transparent)]
     State(#[from] StateError),
     #[error(transparent)]
     Snapshot(#[from] snapshot::SnapshotError),
     #[error(transparent)]
-    Routes(#[from] crate::routes::RouteError),
+    Routes(#[from] platform_runtime::routes::RouteError),
 }

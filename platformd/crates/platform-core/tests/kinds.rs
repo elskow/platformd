@@ -123,28 +123,3 @@ fn a_hyphenated_link_becomes_an_underscored_key() {
     .expect("valid");
     assert!(apps[0].link_env().contains_key("MSG_BROKER"));
 }
-
-#[test]
-fn a_workload_without_an_env_file_is_ready() {
-    use platform_core::{EnvFiles, Readiness};
-    let apps = parse(&yaml(&web("web-app", 8101, ""))).expect("valid");
-    let env = EnvFiles::at(std::env::temp_dir());
-    assert!(
-        matches!(env.inspect(&apps[0]), Readiness::Ready),
-        "an app that declares no env_file must not be held back"
-    );
-}
-
-#[test]
-fn a_declared_env_file_still_gates_readiness() {
-    use platform_core::{EnvFiles, Readiness};
-    let spec = format!(
-        "  - name: web-app\n    kind: web\n    profile: go\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: 8101\n    env_file: web-app.env\n"
-    );
-    let apps = parse(&yaml(&spec)).expect("valid");
-    let env = EnvFiles::at(std::env::temp_dir().join("definitely-missing"));
-    assert!(matches!(
-        env.inspect(&apps[0]),
-        Readiness::MissingEnvFile { .. }
-    ));
-}

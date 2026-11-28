@@ -21,7 +21,7 @@ fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
     // whole deployment down. Order matters: arm, then start.
     let (notice, error) = if started {
         match arm_sockets(&members, true).and_then(|()| {
-            crate::reconcile::activation::control_deployment(&unit, action)
+            platform_runtime::activation::control_deployment(&unit, action)
                 .map_err(|e| e.to_string())
         }) {
             Ok(()) => match record_stop(api, name, false) {
@@ -31,7 +31,7 @@ fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
             Err(e) => (None, Some(format!("{name}: {e}"))),
         }
     } else {
-        match crate::reconcile::activation::control_deployment(&unit, action)
+        match platform_runtime::activation::control_deployment(&unit, action)
             .map_err(|e| e.to_string())
             .and_then(|()| arm_sockets(&members, false))
         {
@@ -88,9 +88,9 @@ fn record_stop(api: &Api, name: &str, stopped: bool) -> Result<(), String> {
 fn arm_sockets(members: &[platform_core::Name], armed: bool) -> Result<(), String> {
     for member in members {
         let outcome = if armed {
-            crate::reconcile::activation::enable_socket(member)
+            platform_runtime::activation::enable_socket(member)
         } else {
-            crate::reconcile::activation::disable_socket(member)
+            platform_runtime::activation::disable_socket(member)
         };
         outcome.map_err(|e| format!("{member}: {e}"))?;
     }

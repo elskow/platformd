@@ -1,4 +1,4 @@
-use platformd::snapshot::{self, Snapshot};
+use platform_runtime::snapshot;
 use platformd::state::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
 
@@ -36,7 +36,7 @@ fn sample() -> State {
 
 #[test]
 fn exposes_typed_fields() {
-    let view = Snapshot::from_state(&sample());
+    let view = sample().snapshot();
     assert_eq!(view.generation, 3);
     assert_eq!(view.apps.len(), 2);
     let go_hello = view.apps.iter().find(|app| app.name == "go-hello").unwrap();
@@ -48,7 +48,7 @@ fn exposes_typed_fields() {
 #[test]
 fn serialises_to_valid_json() {
     let parsed: serde_json::Value =
-        serde_json::from_str(&Snapshot::from_state(&sample()).to_json()).expect("valid JSON");
+        serde_json::from_str(&sample().snapshot().to_json()).expect("valid JSON");
     assert_eq!(parsed["generation"], 3);
     assert_eq!(parsed["apps"][0]["name"], "go-hello");
     assert_eq!(parsed["apps"][1]["name"], "quote\"app");
@@ -62,7 +62,7 @@ fn writes_the_snapshot_with_a_trailing_newline() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("status.json");
 
-    snapshot::write(&path, &sample()).unwrap();
+    snapshot::write(&path, &sample().snapshot()).unwrap();
     let written = std::fs::read_to_string(&path).unwrap();
     assert!(
         written.ends_with("}\n"),
@@ -83,10 +83,10 @@ fn overwrites_atomically() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("status.json");
 
-    snapshot::write(&path, &sample()).unwrap();
+    snapshot::write(&path, &sample().snapshot()).unwrap();
     let mut changed = sample();
     changed.generation = 4;
-    snapshot::write(&path, &changed).unwrap();
+    snapshot::write(&path, &changed.snapshot()).unwrap();
 
     let parsed: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -95,11 +95,11 @@ fn overwrites_atomically() {
 
 #[test]
 fn empty_state_serialises_as_an_empty_list() {
-    let view = Snapshot::from_state(&State {
+    let view = State {
         generation: 0,
         workloads: BTreeMap::new(),
         backups: Default::default(),
         stopped_deployments: Default::default(),
-    });
-    assert_eq!(view.to_json(), "{\"generation\":0,\"apps\":[]}");
+    };
+    assert_eq!(view.snapshot().to_json(), "{\"generation\":0,\"apps\":[]}");
 }

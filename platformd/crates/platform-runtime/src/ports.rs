@@ -1,5 +1,5 @@
-use crate::name::Name;
-use crate::port::Port;
+use platform_core::Name;
+use platform_core::Port;
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
@@ -70,7 +70,7 @@ impl Ports {
 
     pub fn enforce<'a>(
         &self,
-        apps: impl IntoIterator<Item = &'a crate::app::App>,
+        apps: impl IntoIterator<Item = &'a platform_core::App>,
     ) -> Result<Vec<(Name, Port)>, PortError> {
         let mut new_entries = Vec::new();
         for app in apps {

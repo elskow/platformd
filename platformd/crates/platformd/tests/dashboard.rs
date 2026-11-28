@@ -1,6 +1,6 @@
 use askama::Template;
+use platform_runtime::metrics::{Load, Memory, Nginx, Uptime};
 use platformd::history::{History, Point};
-use platformd::metrics::{Load, Memory, Nginx, Uptime};
 use platformd::state::{Lifecycle, State, WorkloadState};
 use platformd::views::{Chart, Nav};
 use std::collections::BTreeMap;

@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/platform-core", "crates/platformd", "crates/platform-helper"]
+members = [
+    "crates/platform-core",
+    "crates/platform-runtime",
+    "crates/platformd",
+    "crates/platform-helper",
+]
 
 [workspace.package]
 edition = "2021"

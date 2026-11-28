@@ -238,12 +238,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "platform-runtime"
+version = "0.1.0"
+dependencies = [
+ "platform-core",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "platformd"
 version = "0.1.0"
 dependencies = [
  "argon2",
  "askama",
  "platform-core",
+ "platform-runtime",
  "rand",
  "serde",
  "serde_json",

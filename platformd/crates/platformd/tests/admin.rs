@@ -1,6 +1,6 @@
 use platform_core::Name;
+use platform_runtime::config::Config;
 use platformd::admin::{reconcile_now, Detail};
-use platformd::config::Config;
 use platformd::state::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;

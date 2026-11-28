@@ -1,4 +1,4 @@
-use platformd::reconcile::activation;
+use platform_runtime::activation;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 

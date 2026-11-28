@@ -1,5 +1,5 @@
 use platform_core::App;
-use platformd::units::render;
+use platform_runtime::units::render;
 
 fn app(extra: &str) -> App {
     let body: String = extra
@@ -142,7 +142,7 @@ fn the_hostname_comes_from_config_not_a_constant() {
 
 #[test]
 fn a_publish_that_did_not_land_is_reported_as_a_failure() {
-    use platformd::helper::ApplyOutcome;
+    use platform_runtime::helper::ApplyOutcome;
     let unavailable = ApplyOutcome::HelperUnavailable("connection refused".into());
     let rejected = ApplyOutcome::HelperRejected("reload failed".into());
 
@@ -164,7 +164,7 @@ fn one_csrf_token_per_session_does_not_grow() {
 
 #[test]
 fn retiring_a_workload_leaves_no_last_good_behind() {
-    use platformd::install::{install, uninstall, InstallDirs};
+    use platform_runtime::install::{install, uninstall, InstallDirs};
 
     let home = std::env::temp_dir().join(format!("platform-regress-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
@@ -184,7 +184,7 @@ fn retiring_a_workload_leaves_no_last_good_behind() {
 
 #[test]
 fn a_retired_workloads_last_good_is_detected_as_an_orphan() {
-    use platformd::install::{install, orphans, InstallDirs};
+    use platform_runtime::install::{install, orphans, InstallDirs};
 
     let home = std::env::temp_dir().join(format!("platform-regress-orphan-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
@@ -206,7 +206,7 @@ fn a_retired_workloads_last_good_is_detected_as_an_orphan() {
 
 #[test]
 fn restore_brings_back_the_recorded_units() {
-    use platformd::install::{install, restore_lastgood, uninstall, InstallDirs};
+    use platform_runtime::install::{install, restore_lastgood, uninstall, InstallDirs};
 
     let home =
         std::env::temp_dir().join(format!("platform-regress-restore-{}", std::process::id()));

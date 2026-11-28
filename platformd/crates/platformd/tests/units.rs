@@ -1,5 +1,5 @@
 use platform_core::App;
-use platformd::units::{render, Units};
+use platform_runtime::units::{render, Units};
 use std::path::PathBuf;
 
 fn parse(extra: &str) -> App {
@@ -153,7 +153,7 @@ fn unit_file_names_match_the_layout() {
 
 #[test]
 fn installs_and_uninstalls_with_lastgood_copies() {
-    use platformd::install::{install, uninstall, InstallDirs};
+    use platform_runtime::install::{install, uninstall, InstallDirs};
 
     let dir = temp_dir("install");
     let dirs = InstallDirs::under_home(&dir);
@@ -193,7 +193,7 @@ fn container_port_is_exposed_to_the_workload() {
 
 #[test]
 fn uninstall_removes_last_good_copies() {
-    use platformd::install::{install, uninstall, InstallDirs};
+    use platform_runtime::install::{install, uninstall, InstallDirs};
 
     let dir = temp_dir("lastgood-clean");
     let dirs = InstallDirs::under_home(&dir);
@@ -211,7 +211,7 @@ fn uninstall_removes_last_good_copies() {
 
 #[test]
 fn restore_puts_last_good_units_back() {
-    use platformd::install::{install, restore_lastgood, uninstall, InstallDirs};
+    use platform_runtime::install::{install, restore_lastgood, uninstall, InstallDirs};
 
     let dir = temp_dir("restore");
     let dirs = InstallDirs::under_home(&dir);
@@ -235,7 +235,7 @@ fn restore_puts_last_good_units_back() {
 
 #[test]
 fn orphan_detection_sees_directories_without_a_live_workload() {
-    use platformd::install::{install, orphans, InstallDirs};
+    use platform_runtime::install::{install, orphans, InstallDirs};
 
     let dir = temp_dir("orphans");
     let dirs = InstallDirs::under_home(&dir);

@@ -54,8 +54,8 @@ fn exchange_with(
 }
 
 fn test_api() -> Api {
+    use platform_runtime::config::Config;
     use platformd::auth::{Accounts, AuthState, Sessions};
-    use platformd::config::Config;
     let config = Config::parse("").expect("default config");
     Api::new(
         config,

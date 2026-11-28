@@ -276,10 +276,10 @@ fn memory_band(history: &crate::history::History) -> (f32, f32) {
 pub fn summarise(
     state: &crate::state::State,
     history: &crate::history::History,
-    nginx: Option<crate::metrics::Nginx>,
-    memory: crate::metrics::Memory,
-    load: crate::metrics::Load,
-    uptime: crate::metrics::Uptime,
+    nginx: Option<platform_runtime::metrics::Nginx>,
+    memory: platform_runtime::metrics::Memory,
+    load: platform_runtime::metrics::Load,
+    uptime: platform_runtime::metrics::Uptime,
 ) -> Summary {
     use crate::state::Lifecycle;
     let count = |lifecycle: Lifecycle| {

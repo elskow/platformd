@@ -135,7 +135,7 @@ pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, String>
 
 pub fn env_file_path(
     home: &Path,
-    config: &crate::config::Config,
+    config: &platform_runtime::config::Config,
     name: &str,
 ) -> std::path::PathBuf {
     home.join(&config.paths.env_files)

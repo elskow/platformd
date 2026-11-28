@@ -267,6 +267,21 @@ impl State {
             .get(name.as_str())
             .and_then(|w| Port::new(w.port).ok())
     }
+
+    pub fn snapshot(&self) -> platform_runtime::snapshot::Snapshot {
+        platform_runtime::snapshot::Snapshot::new(
+            self.generation,
+            self.workloads
+                .iter()
+                .map(|(name, workload)| platform_runtime::snapshot::SnapshotApp {
+                    name: name.clone(),
+                    lifecycle: workload.lifecycle.as_str().to_string(),
+                    port: workload.port,
+                    since: workload.since,
+                })
+                .collect(),
+        )
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

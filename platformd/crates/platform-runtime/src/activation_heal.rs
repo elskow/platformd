@@ -1,19 +1,27 @@
-use crate::reconcile::{activation as systemd, report::Report};
-use crate::state::State;
+use crate::activation as systemd;
 use platform_core::{App, DesiredState, Kind};
+use std::collections::BTreeSet;
 
 /// Activation is not drift-checked the way unit files are: a workload whose
 /// unit is active while its container is down, or whose socket was left
 /// unarmed, stays down across ticks with no error. Everything declared and
 /// not deliberately stopped belongs up, so re-assert it each tick.
-pub fn heal(desired: &DesiredState, state: &State, report: &mut Report, manage_systemd: bool) {
+///
+/// The stopped deployments are passed in as data and failures are returned, so
+/// this stays independent of platformd's state file and report.
+pub fn heal(
+    desired: &DesiredState,
+    stopped: &BTreeSet<String>,
+    manage_systemd: bool,
+) -> Vec<String> {
+    let mut errors = Vec::new();
     if !manage_systemd {
-        return;
+        return errors;
     }
     for app in desired.deployed() {
         if app
             .deployment_name()
-            .is_some_and(|group| state.stopped_deployments.contains(group))
+            .is_some_and(|group| stopped.contains(group))
         {
             continue;
         }
@@ -25,7 +33,7 @@ pub fn heal(desired: &DesiredState, state: &State, report: &mut Report, manage_s
             systemd::start_unit(&app.name)
         };
         if let Err(e) = activation {
-            report.activation_errors.push(format!("{}: {e}", app.name));
+            errors.push(format!("{}: {e}", app.name));
         }
     }
     // A target that is down while its members run makes Stop a no-op and
@@ -34,12 +42,13 @@ pub fn heal(desired: &DesiredState, state: &State, report: &mut Report, manage_s
     // in without a socket fd.
     let deployed: Vec<App> = desired.deployed().cloned().collect();
     for deployment in platform_core::deployment::groups(&deployed).into_keys() {
-        if state.stopped_deployments.contains(&deployment) {
+        if stopped.contains(&deployment) {
             continue;
         }
         let unit = format!("deployment-{deployment}.target");
         if let Err(e) = systemd::control_deployment(&unit, "start") {
-            report.activation_errors.push(format!("{deployment}: {e}"));
+            errors.push(format!("{deployment}: {e}"));
         }
     }
+    errors
 }

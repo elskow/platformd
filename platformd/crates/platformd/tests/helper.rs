@@ -1,5 +1,5 @@
 use platform_core::{Name, Port, Request, Response, Route};
-use platformd::helper::{ApplyOutcome, HelperClient};
+use platform_runtime::helper::{ApplyOutcome, HelperClient};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::sync::mpsc;

@@ -8,6 +8,7 @@ description = "Control plane daemon for the stupid platform"
 
 [dependencies]
 platform-core = { path = "../platform-core" }
+platform-runtime = { path = "../platform-runtime" }
 argon2 = { workspace = true }
 askama = { workspace = true }
 rand = { workspace = true }

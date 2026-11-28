@@ -1,7 +1,6 @@
 use platform_core::{
-    load, parse, EnvFiles, Kind, Mem, Name, Port, Profile, Readiness, Violation, BUDGET_LIMIT_MIB,
+    parse, validate_with, Kind, Mem, Name, Port, Profile, Violation, BUDGET_LIMIT_MIB,
 };
-use std::os::unix::fs::PermissionsExt;
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -11,24 +10,8 @@ fn yaml(extra: &str) -> String {
     )
 }
 
-fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("platform-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn env_files(dir: &std::path::Path) -> EnvFiles {
-    let path = dir.join("envs");
-    std::fs::create_dir_all(&path).unwrap();
-    EnvFiles::at(path)
-}
-
-fn write_env(dir: &std::path::Path, name: &str, mode: u32) {
-    let path = dir.join("envs").join(format!("{name}.env"));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "K=v").unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+fn load(raw: &str) -> Result<Vec<platform_core::App>, platform_core::LoadError> {
+    Ok(validate_with(parse(raw)?, BUDGET_LIMIT_MIB)?)
 }
 
 #[test]
@@ -64,7 +47,6 @@ fn rejects_unpinned_images_and_out_of_range_ports() {
 
 #[test]
 fn budget_admits_the_measured_number_of_floor_workloads() {
-    let tmp = temp_dir("budget");
     let floor_apps = |count: usize| {
         let mut document = String::from("apps:\n");
         for index in 0..count {
@@ -82,22 +64,21 @@ fn budget_admits_the_measured_number_of_floor_workloads() {
         "1536 MiB / (64 MiB floor + 16 MiB measured overhead) admits 19 web workloads"
     );
 
-    let accepted = load(&floor_apps(fits), &env_files(&tmp)).expect("budget admits these");
-    assert_eq!(accepted.apps.len(), fits);
+    let accepted = load(&floor_apps(fits)).expect("budget admits these");
+    assert_eq!(accepted.len(), fits);
 
-    let err = load(&floor_apps(fits + 1), &env_files(&tmp)).unwrap_err();
+    let err = load(&floor_apps(fits + 1)).unwrap_err();
     assert!(err.to_string().contains("memory budget"), "{err}");
 }
 
 #[test]
 fn rejects_duplicate_names_and_ports() {
-    let tmp = temp_dir("dups");
     let same_name = format!(
         "{}{}",
         yaml(""),
         "  - name: go-hello\n    profile: go\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 8102\n"
     );
-    let err = load(&same_name, &env_files(&tmp)).unwrap_err();
+    let err = load(&same_name).unwrap_err();
     assert!(err.to_string().contains("duplicate name"), "{err}");
 
     let same_port = format!(
@@ -105,13 +86,12 @@ fn rejects_duplicate_names_and_ports() {
         yaml(""),
         "  - name: other-app\n    profile: go\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 8101\n"
     );
-    let err = load(&same_port, &env_files(&tmp)).unwrap_err();
+    let err = load(&same_port).unwrap_err();
     assert!(err.to_string().contains("duplicate port"), "{err}");
 }
 
 #[test]
 fn rejects_per_app_rule_violations() {
-    let tmp = temp_dir("rules");
     for extra in [
         "    mem: 32MiB\n",
         "    cpu: 0\n",
@@ -128,7 +108,7 @@ fn rejects_per_app_rule_violations() {
         "    backup: { hour: 24, keep: 7 }\n",
         "    backup: { hour: 3, keep: 0 }\n",
     ] {
-        let err = load(&yaml(extra), &env_files(&tmp)).unwrap_err();
+        let err = load(&yaml(extra)).unwrap_err();
         assert!(
             matches!(err, platform_core::LoadError::Violation(_)),
             "{extra:?} should violate a rule, got {err}"
@@ -142,33 +122,6 @@ fn rejects_unknown_keys_and_oversized_documents() {
     let mut huge = yaml("");
     huge.push_str(&"x".repeat(64 * 1024));
     assert!(parse(&huge).is_err());
-}
-
-#[test]
-fn readiness_requires_the_named_env_file_with_mode_0600() {
-    let tmp = temp_dir("ready");
-    let envs = env_files(&tmp);
-
-    let missing = load(&yaml("    env_file: go-hello.env\n"), &envs).unwrap();
-    assert_eq!(missing.unconfigured().count(), 1);
-
-    write_env(&tmp, "go-hello", 0o644);
-    let loose = load(&yaml("    env_file: go-hello.env\n"), &envs).unwrap();
-    assert_eq!(loose.unconfigured().count(), 1);
-
-    write_env(&tmp, "go-hello", 0o600);
-    let ready = load(&yaml("    env_file: go-hello.env\n"), &envs).unwrap();
-    assert_eq!(ready.routed().count(), 1);
-}
-
-#[test]
-fn readiness_failure_is_not_structural() {
-    let tmp = temp_dir("soft");
-    let state = load(&yaml("    env_file: go-hello.env\n"), &env_files(&tmp)).expect("admitted");
-    assert!(matches!(
-        state.apps[0].readiness,
-        Readiness::MissingEnvFile { .. }
-    ));
 }
 
 #[test]

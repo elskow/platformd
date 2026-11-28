@@ -7,7 +7,6 @@ use crate::handler::auth::{
 };
 use crate::handler::{audit, users, viewer};
 use crate::reconcile::retry;
-use crate::snapshot::Snapshot;
 use crate::state::State;
 use crate::transport::{Request, Response};
 use crate::views::Dashboard;
@@ -284,11 +283,11 @@ pub(crate) fn dashboard(
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    let lastgood = crate::install::InstallDirs::under_home(&api.home);
+    let lastgood = platform_runtime::install::InstallDirs::under_home(&api.home);
     let history_path = api.home.join(&api.config.paths.history);
     let history = crate::history::History::load(&history_path);
-    let mut metrics = crate::metrics::read();
-    metrics.nginx = crate::metrics::fetch_nginx_status(&api.config.paths.nginx_status);
+    let mut metrics = platform_runtime::metrics::read();
+    metrics.nginx = platform_runtime::metrics::fetch_nginx_status(&api.config.paths.nginx_status);
     let summary = crate::views::summarise(
         &state,
         &history,
@@ -382,7 +381,7 @@ fn reconcile_api(api: &Api) -> Response {
 
 fn list_apps(api: &Api) -> Response {
     match State::load(&api.state_path()) {
-        Ok(state) => Response::json(200, Snapshot::from_state(&state).to_json()),
+        Ok(state) => Response::json(200, state.snapshot().to_json()),
         Err(e) => Response::server_error(e),
     }
 }
