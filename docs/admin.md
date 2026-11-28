@@ -308,7 +308,7 @@ instead of three: the units plus their cached copies.
 
 ## Integration tests
 
-`crates/platformd/tests/integration.rs` drives real systemd user units, a real
+`crates/platform-control/tests/integration.rs` drives real systemd user units, a real
 rootless container and a real nginx. Nothing is mocked.
 
 ```console

@@ -1,4 +1,4 @@
-use platformd::appform::{self, AppForm, YamlApp};
+use platform_control::appform::{self, AppForm, YamlApp};
 
 #[test]
 fn form_round_trips_through_yaml() {

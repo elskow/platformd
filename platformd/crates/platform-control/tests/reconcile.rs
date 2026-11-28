@@ -1,7 +1,7 @@
+use platform_control::reconcile::Reconcile;
 use platform_core::Name;
 use platform_runtime::config::Config;
 use platform_runtime::workloads::{Lifecycle, State};
-use platformd::reconcile::Reconcile;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -39,13 +39,13 @@ impl Fixture {
         Config::load(&self.config_path).unwrap()
     }
 
-    fn tick(&self) -> platformd::reconcile::report::Report {
+    fn tick(&self) -> platform_control::reconcile::report::Report {
         Reconcile::new(self.config(), self.home.clone(), false)
             .tick()
             .expect("tick")
     }
 
-    fn dry_tick(&self) -> platformd::reconcile::report::Report {
+    fn dry_tick(&self) -> platform_control::reconcile::report::Report {
         Reconcile::new(self.config(), self.home.clone(), true)
             .tick()
             .expect("dry tick")

@@ -67,7 +67,7 @@ impl E2e {
         let state = std::env::temp_dir().join(format!(
             "platform-e2e-{tag}-{}-{}",
             std::process::id(),
-            platformd::unix_now()
+            platform_control::unix_now()
         ));
         let _ = std::fs::remove_dir_all(&state);
         std::fs::create_dir_all(&state).unwrap();

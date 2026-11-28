@@ -18,7 +18,7 @@ Tests: 4510 lines across 18 files in `platformd/tests`, 2 in `platform-core/test
 
 ### What is actually enforced
 
-`crates/platformd/tests/architecture.rs` encodes exactly four ranks:
+`crates/platform-control/tests/architecture.rs` encodes exactly four ranks:
 
 ```
 views = 0   context = 1   transport = 2   handler = 3
@@ -122,7 +122,7 @@ Deployment/workload state has **six homes**:
 | Unit rendering (`PartOf=`, `Requires=`) | `units/mod.rs` |
 | Unit files on disk | `install.rs` |
 
-One more concept, the app itself, has **two models**: `platform_core::App` (validated, typed) and `platformd::appform::YamlApp` (a second YAML codec with its own `from_yaml`/`to_yaml_app`/`render_yaml`). Editing an app round-trips through both.
+One more concept, the app itself, has **two models**: `platform_core::App` (validated, typed) and `platform_control::appform::YamlApp` (a second YAML codec with its own `from_yaml`/`to_yaml_app`/`render_yaml`). Editing an app round-trips through both.
 
 ### How a write travels today
 

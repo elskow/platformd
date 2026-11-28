@@ -1,6 +1,6 @@
-use platformd::auth::{Accounts, AuthState, LoginOutcome, Role, Sessions};
-use platformd::handler::route;
-use platformd::transport::{Request, Response};
+use platform_control::auth::{Accounts, AuthState, LoginOutcome, Role, Sessions};
+use platform_control::handler::route;
+use platform_control::transport::{Request, Response};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -50,15 +50,19 @@ fn session_of(outcome: LoginOutcome) -> String {
     }
 }
 
-fn api_with_owner() -> platformd::context::Api {
+fn api_with_owner() -> platform_control::context::Api {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .expect("bootstrap");
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .expect("bootstrap");
     build_api(auth)
 }
 
-fn build_api(auth: AuthState) -> platformd::context::Api {
-    platformd::context::Api::new(
+fn build_api(auth: AuthState) -> platform_control::context::Api {
+    platform_control::context::Api::new(
         platform_runtime::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
         std::env::temp_dir(),
         Arc::new(AtomicBool::new(false)),
@@ -146,7 +150,7 @@ fn a_valid_session_reaches_the_api() {
     let session = session_of(api.auth.lock().unwrap().login(
         "owner",
         "correct-horse-battery",
-        platformd::unix_now(),
+        platform_control::unix_now(),
     ));
     let response = route(&request_with_cookie("GET", "/api/apps", &session), &api);
     assert_ne!(response.status, 401);
@@ -155,17 +159,21 @@ fn a_valid_session_reaches_the_api() {
 #[test]
 fn viewer_cannot_operate() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
     auth.accounts
         .register(
             "viewer",
             "viewer-password",
             Role::Viewer,
-            platformd::unix_now(),
+            platform_control::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("viewer", "viewer-password", platformd::unix_now()));
+    let session = session_of(auth.login("viewer", "viewer-password", platform_control::unix_now()));
     let api = build_api(auth);
 
     let read = route(&request_with_cookie("GET", "/api/apps", &session), &api);
@@ -181,17 +189,25 @@ fn viewer_cannot_operate() {
 #[test]
 fn only_owners_can_open_user_administration() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
     auth.accounts
         .register(
             "operator",
             "operator-password",
             Role::Operator,
-            platformd::unix_now(),
+            platform_control::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("operator", "operator-password", platformd::unix_now()));
+    let session = session_of(auth.login(
+        "operator",
+        "operator-password",
+        platform_control::unix_now(),
+    ));
     let api = build_api(auth);
 
     let response = route(&request_with_cookie("GET", "/admin/users", &session), &api);
@@ -230,9 +246,12 @@ fn logout_clears_the_cookie() {
     let api = api_with_owner();
     let (session, csrf) = {
         let mut auth = api.auth.lock().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
-        let csrf = auth.issue_csrf(&session, platformd::unix_now());
+        let session = session_of(auth.login(
+            "owner",
+            "correct-horse-battery",
+            platform_control::unix_now(),
+        ));
+        let csrf = auth.issue_csrf(&session, platform_control::unix_now());
         (session, csrf)
     };
     let response = route(
@@ -294,11 +313,19 @@ fn created_users_are_written_to_disk() {
     std::fs::create_dir_all(&home).unwrap();
 
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
-    let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
-    let csrf = auth.issue_csrf(&session, platformd::unix_now());
-    let api = platformd::context::Api::new(
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
+    let session = session_of(auth.login(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    ));
+    let csrf = auth.issue_csrf(&session, platform_control::unix_now());
+    let api = platform_control::context::Api::new(
         platform_runtime::config::Config::parse(
             "[paths]\nstate = \"state.json\"\naccounts = \"accounts.json\"\nsessions = \"sessions.json\"\n",
         )
@@ -338,10 +365,14 @@ fn created_users_are_written_to_disk() {
     }
 }
 
-fn session_and_csrf(api: &platformd::context::Api) -> (String, String) {
+fn session_and_csrf(api: &platform_control::context::Api) -> (String, String) {
     let mut auth = api.auth.lock().unwrap();
-    let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
-    let csrf = auth.issue_csrf(&session, platformd::unix_now());
+    let session = session_of(auth.login(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    ));
+    let csrf = auth.issue_csrf(&session, platform_control::unix_now());
     (session, csrf)
 }
 
@@ -381,7 +412,7 @@ fn a_foreign_csrf_token_is_refused() {
 #[test]
 fn repeated_failures_lock_the_account() {
     let api = api_with_owner();
-    for _ in 0..platformd::auth::limiter::MAX_ATTEMPTS {
+    for _ in 0..platform_control::auth::limiter::MAX_ATTEMPTS {
         route(
             &request_with_form("POST", "/auth/login", "username=owner&password=wrong"),
             &api,
@@ -435,17 +466,25 @@ fn account_page_requires_sign_in() {
 #[test]
 fn audit_page_is_owner_only() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
     auth.accounts
         .register(
             "operator",
             "operator-password",
             Role::Operator,
-            platformd::unix_now(),
+            platform_control::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("operator", "operator-password", platformd::unix_now()));
+    let session = session_of(auth.login(
+        "operator",
+        "operator-password",
+        platform_control::unix_now(),
+    ));
     let api = build_api(auth);
     let response = route(&request_with_cookie("GET", "/admin/audit", &session), &api);
     assert_eq!(response.status, 403);
@@ -471,18 +510,26 @@ fn dashboard_reconcile_action_renders_a_notice() {
 #[test]
 fn dashboard_retry_action_requires_operator() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
     auth.accounts
         .register(
             "vieweruser",
             "viewer-password",
             Role::Viewer,
-            platformd::unix_now(),
+            platform_control::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("vieweruser", "viewer-password", platformd::unix_now()));
-    let csrf = auth.issue_csrf(&session, platformd::unix_now());
+    let session = session_of(auth.login(
+        "vieweruser",
+        "viewer-password",
+        platform_control::unix_now(),
+    ));
+    let csrf = auth.issue_csrf(&session, platform_control::unix_now());
     let api = build_api(auth);
 
     let response = route(

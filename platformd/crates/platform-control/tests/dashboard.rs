@@ -1,8 +1,8 @@
 use askama::Template;
+use platform_control::history::{History, Point};
+use platform_control::views::{Chart, Nav};
 use platform_runtime::metrics::{Load, Memory, Nginx, Uptime};
 use platform_runtime::workloads::{Lifecycle, State, WorkloadState};
-use platformd::history::{History, Point};
-use platformd::views::{Chart, Nav};
 use std::collections::BTreeMap;
 
 fn nav() -> Nav {
@@ -18,7 +18,7 @@ fn nav() -> Nav {
 }
 
 fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
-    let now = platformd::unix_now();
+    let now = platform_control::unix_now();
     State {
         generation: 7,
         backups: Default::default(),
@@ -47,7 +47,7 @@ fn render(state: &State, can_operate: bool) -> String {
 }
 
 fn render_with(state: &State, can_operate: bool, history: History, nginx: Option<Nginx>) -> String {
-    let summary = platformd::views::summarise(
+    let summary = platform_control::views::summarise(
         state,
         &history,
         nginx,
@@ -62,7 +62,7 @@ fn render_with(state: &State, can_operate: bool, history: History, nginx: Option
         },
         Uptime { seconds: 90_061 },
     );
-    platformd::views::Dashboard::build(
+    platform_control::views::Dashboard::build(
         nav(),
         state,
         std::path::Path::new("/nonexistent-lastgood"),

@@ -58,5 +58,5 @@ Phase 2 (landed, `f58138d`):
 point: the boundary is enforced, not documented.
 
 Cost accepted: ~107 `platform_core::` references in `platformd/src` and 59 in tests change
-import paths; 106 `platformd::` test references change when modules move. Mechanical, one pass,
+import paths; 106 `platform_control::` test references change when modules move. Mechanical, one pass,
 no behaviour change.

@@ -152,7 +152,7 @@ fn a_publish_that_did_not_land_is_reported_as_a_failure() {
 
 #[test]
 fn one_csrf_token_per_session_does_not_grow() {
-    use platformd::auth::CsrfTokens;
+    use platform_control::auth::CsrfTokens;
     let mut store = CsrfTokens::default();
     let first = store.issue("session-a", 100, 3600);
     for tick in 0..5_000 {
@@ -230,7 +230,7 @@ fn restore_brings_back_the_recorded_units() {
 
 #[test]
 fn a_csrf_token_is_bound_to_its_session() {
-    use platformd::auth::CsrfTokens;
+    use platform_control::auth::CsrfTokens;
     let mut store = CsrfTokens::default();
     let token = store.issue("session-a", 100, 3600);
     assert!(store.is_valid(&token, "session-a", 3600, 100));

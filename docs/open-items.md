@@ -272,7 +272,7 @@ So each defect now has a test that pins the exact failure. They are pure — no
 systemd, podman, nginx or network — because the bug in every case was in what we
 *generate* or how we *interpret output*, which is checkable without the host.
 
-`crates/platformd/tests/regressions.rs` and
+`crates/platform-control/tests/regressions.rs` and
 `crates/platform-helper/tests/nginx.rs` hold them.
 
 ## Proven to bite

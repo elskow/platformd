@@ -1,8 +1,8 @@
+use platform_control::auth::{Accounts, AuthState, Sessions};
+use platform_control::context::Api;
+use platform_control::reconcile::Reconcile;
+use platform_control::transport::{serve, Router};
 use platform_runtime::config::Config;
-use platformd::auth::{Accounts, AuthState, Sessions};
-use platformd::context::Api;
-use platformd::reconcile::Reconcile;
-use platformd::transport::{serve, Router};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -120,13 +120,13 @@ fn run_daemon(config: Config) {
         Accounts::load(&accounts_path).unwrap_or_else(|e| fail(&e.to_string())),
         Sessions::load(&sessions_path).unwrap_or_else(|e| fail(&e.to_string())),
     );
-    auth.audit =
-        platformd::auth::AuditLog::load(&audit_path).unwrap_or_else(|e| fail(&e.to_string()));
+    auth.audit = platform_control::auth::AuditLog::load(&audit_path)
+        .unwrap_or_else(|e| fail(&e.to_string()));
     auth.allow_registration = config.api.allow_registration;
     if let Some(ttl) = config.api.session_ttl_secs {
         auth.session_ttl_secs = ttl;
     }
-    let pruned = auth.sessions.prune(platformd::unix_now());
+    let pruned = auth.sessions.prune(platform_control::unix_now());
     if pruned > 0 {
         let _ = auth.sessions.store(&sessions_path);
     }
@@ -135,7 +135,7 @@ fn run_daemon(config: Config) {
     let api_handle = std::sync::Arc::new(api);
     {
         let api = api_handle.clone();
-        let route: Router = platformd::transport::router(platformd::handler::route);
+        let route: Router = platform_control::transport::router(platform_control::handler::route);
         std::thread::spawn(move || {
             if let Err(e) = serve(api, route) {
                 eprintln!("platformd api stopped: {e}");
@@ -146,7 +146,7 @@ fn run_daemon(config: Config) {
     let reconcile = Reconcile::new(config.clone(), home.clone(), false);
     let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
     let history_path = home.join(&config.paths.history);
-    let mut history = platformd::history::History::load(&history_path);
+    let mut history = platform_control::history::History::load(&history_path);
     let mut last_requests = history
         .latest()
         .map(|point| point.nginx_requests)
@@ -197,13 +197,13 @@ fn run_daemon(config: Config) {
 fn sample(
     config: &Config,
     history_path: &std::path::Path,
-    history: &mut platformd::history::History,
+    history: &mut platform_control::history::History,
     last_requests: &mut u64,
 ) {
     let mut sample = platform_runtime::metrics::read();
     sample.nginx = platform_runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
-    let now = platformd::unix_now();
-    let point = platformd::history::sample_point(&sample, *last_requests, now);
+    let now = platform_control::unix_now();
+    let point = platform_control::history::sample_point(&sample, *last_requests, now);
     if let Some(nginx) = sample.nginx {
         *last_requests = nginx.requests;
     }
@@ -214,7 +214,7 @@ fn sample(
 }
 
 fn sweep(api: &Api) {
-    let now = platformd::unix_now();
+    let now = platform_control::unix_now();
     let (report, changed) = match api.auth.lock() {
         Ok(mut auth) => {
             let report = auth.housekeeping(now);
@@ -224,7 +224,7 @@ fn sweep(api: &Api) {
     };
     if changed {
         if let Ok(auth) = api.auth.lock() {
-            platformd::handler::auth::persist_locked(api, &auth);
+            platform_control::handler::auth::persist_locked(api, &auth);
         }
         println!(
             "housekeeping: {} sessions, {} tokens, {} login records dropped",

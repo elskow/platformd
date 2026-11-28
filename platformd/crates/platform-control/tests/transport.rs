@@ -1,5 +1,5 @@
-use platformd::context::Api;
-use platformd::transport::{Request, Response};
+use platform_control::context::Api;
+use platform_control::transport::{Request, Response};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -38,9 +38,9 @@ fn exchange_with(
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
     let api = Arc::new(test_api());
-    let route: platformd::transport::Router = Arc::new(route);
+    let route: platform_control::transport::Router = Arc::new(route);
     std::thread::spawn(move || {
-        let _ = platformd::transport::serve_once(listener, api, route);
+        let _ = platform_control::transport::serve_once(listener, api, route);
     });
 
     let mut stream = std::net::TcpStream::connect(addr).expect("connect");
@@ -54,8 +54,8 @@ fn exchange_with(
 }
 
 fn test_api() -> Api {
+    use platform_control::auth::{Accounts, AuthState, Sessions};
     use platform_runtime::config::Config;
-    use platformd::auth::{Accounts, AuthState, Sessions};
     let config = Config::parse("").expect("default config");
     Api::new(
         config,
@@ -96,7 +96,7 @@ fn a_post_body_reaches_the_router() {
 fn an_oversized_body_is_capped_at_the_limit() {
     let path = recorder("oversized");
     let sink = path.clone();
-    let body = "x".repeat(platformd::transport::MAX_BODY_BYTES + 32);
+    let body = "x".repeat(platform_control::transport::MAX_BODY_BYTES + 32);
     let raw = format!(
         "POST /apps/create HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
@@ -110,7 +110,7 @@ fn an_oversized_body_is_capped_at_the_limit() {
     );
     assert_eq!(
         recorded(&path).len(),
-        platformd::transport::MAX_BODY_BYTES,
+        platform_control::transport::MAX_BODY_BYTES,
         "the reader must stop at MAX_BODY_BYTES"
     );
 }

@@ -1,5 +1,5 @@
+use platform_control::views::dashboard::{DeploymentRow, WorkloadRow};
 use platform_core::{App, Kind};
-use platformd::views::dashboard::{DeploymentRow, WorkloadRow};
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
