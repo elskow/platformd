@@ -50,7 +50,6 @@ fn rejects_bad_name() {
 
 #[test]
 fn rejects_an_invalid_link_name() {
-    // The old form passed link strings through and let the reconciler fail.
     let mut form = valid_form();
     form.links = "Bad Link!".into();
     assert!(form.to_app().is_err());
@@ -58,8 +57,6 @@ fn rejects_an_invalid_link_name() {
 
 #[test]
 fn rejects_a_zero_backup_keep() {
-    // The old form parsed `keep: 0` and rendered it; the reconciler rejected
-    // it on the tick. Failing here keeps the bad value out of git.
     let mut form = valid_form();
     form.backup_hour = "3".into();
     form.backup_keep = "0".into();

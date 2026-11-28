@@ -1,11 +1,3 @@
-//! The apps.yaml writer: the only serializer for the spec file, so the
-//! console and the hand editor share exact bytes.
-//!
-//! The rendered shape keeps the historical field order and omissions (default
-//! kind and health stay out), and scalar values normalize through their parsed
-//! forms — `10m` renders as `600s`, `1GiB` as `1024MiB` — because the renderer
-//! sees typed values, not the original strings.
-
 use crate::{App, Name};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -85,8 +77,6 @@ pub fn render(apps: &[App]) -> String {
     serde_yaml::to_string(&document).expect("App renders to YAML")
 }
 
-/// Replace the app with the same name, or append it. Console saves must not
-/// lose fields the form does not edit, so the caller copies `env` forward.
 pub fn upsert(apps: &mut Vec<App>, app: App) {
     if let Some(existing) = apps.iter_mut().find(|other| other.name == app.name) {
         *existing = app;
@@ -112,8 +102,6 @@ mod tests {
     fn render_matches_the_historical_bytes() {
         let apps = parse(SPEC).expect("fixture parses");
         let out = render(&apps);
-        // A full app renders byte-identical to the old codec: same order,
-        // same skips, same nested blocks.
         let web = out
             .split("- name: shop-db")
             .next()
@@ -122,13 +110,10 @@ mod tests {
             web,
             "apps:\n- name: shop-web\n  links:\n  - shop-db\n  deployment: shop\n  profile: go\n  image: ghcr.io/x/alpha@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8101\n  mem: 128MiB\n  cpu: 0.5\n  idle_timeout: 600s\n  cold_start_budget: 20s\n  health_path: /healthz\n  env_file: shop-web.env\n  env:\n    DIRECT: '1'\n  volumes:\n  - name: data\n    path: /var/lib/data\n  backup:\n    hour: 3\n    keep: 7\n"
         );
-        // A minimal app gains its defaults, exactly as the old form plus
-        // render did on save: the form filled them, the renderer wrote them.
         assert!(
             out.contains("- name: shop-db\n  kind: service\n  health: tcp\n  deployment: shop\n  profile: generic\n  image: ghcr.io/x/beta@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  port: 5432\n  mem: 64MiB\n  cpu: 0.25\n  idle_timeout: 600s\n  cold_start_budget: 15s\n  health_path: /healthz\n"),
             "minimal apps expand to full form:\n{out}"
         );
-        // And rendering is stable: a second pass changes nothing.
         let reparsed = parse(&out).expect("rendered output re-parses");
         assert_eq!(render(&reparsed), out, "render must be idempotent");
     }
@@ -153,8 +138,6 @@ mod tests {
 
     #[test]
     fn render_keeps_an_explicit_default() {
-        // cpu is always a number downstream, so it always renders; an app that
-        // never set one still reads back the same value.
         let apps = parse(
             "apps:\n- name: alpha
   profile: go\n  image: ghcr.io/x/alpha@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8101\n",

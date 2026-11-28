@@ -1,7 +1,3 @@
-//! Journal reads for the detail view. The only log source is the user
-//! journal, so a missing binary or a dead unit reads as "no logs", never as
-//! an error that breaks the page.
-
 use platform_core::Name;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

@@ -1,10 +1,3 @@
-//! The port every node interaction goes through.
-//!
-//! Production uses [`Systemd`]; tests use [`Recording`], which records the call
-//! order instead of spawning `systemctl`. The ordering rules that caused real
-//! outages (arm before start, disarm after stop) are therefore asserted in a
-//! plain unit test, with no systemd, podman or home directory.
-
 use platform_core::{Name, UnitStatus};
 use std::time::Duration;
 
@@ -24,17 +17,10 @@ pub trait Activation {
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError>;
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError>;
     fn reset_failed(&self, name: &Name) -> Result<(), ActivationError>;
-    /// Arm the socket. A no-op when it is already armed, or when the bridge is
-    /// already serving.
     fn enable_socket(&self, name: &Name) -> Result<(), ActivationError>;
-    /// Stop the socket and its bridge, so no request can wake the workload.
     fn disable_socket(&self, name: &Name) -> Result<(), ActivationError>;
-    /// Heal primitive: arm an unarmed socket without disturbing a serving
-    /// bridge.
     fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError>;
     fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError>;
-    /// Stop the socket only. Used when a workload leaves the spec; the unit
-    /// files are removed right after.
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError>;
     fn control_deployment(&self, unit: &str, action: &str) -> Result<(), ActivationError>;
     fn inspect(&self, name: &Name) -> Result<UnitStatus, String>;
@@ -47,7 +33,6 @@ pub trait Activation {
     ) -> Result<Duration, ActivationError>;
 }
 
-/// One recorded fact: what was asked of the node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
     DaemonReload,
@@ -64,8 +49,6 @@ pub enum Call {
     ProbeHealth { port: u16 },
 }
 
-/// Records calls instead of touching the node. A failing call can be injected
-/// to prove that a partial failure does not silently continue.
 #[derive(Debug, Default)]
 pub struct Recording {
     pub calls: std::sync::Mutex<Vec<Call>>,

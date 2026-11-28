@@ -1,7 +1,3 @@
-//! The observable state of one workload's systemd units, and the rules that
-//! read it. Pure: it takes strings and returns decisions, so the lifecycle
-//! transitions are testable with no systemd, no podman and no home directory.
-
 use crate::Kind;
 
 pub const FAILURE_WINDOW_SECS: u64 = 300;
@@ -16,14 +12,10 @@ pub struct UnitStatus {
 }
 
 impl UnitStatus {
-    /// Only web workloads get a bridge unit, so only they need one to serve.
-    /// A service or job is serving once its container is active.
     pub fn serving(&self, kind: Kind) -> bool {
         self.active && (self.bridge_active || !kind.sleeps())
     }
 
-    /// Parse `systemctl is-active` for the unit, `systemctl is-active` for the
-    /// bridge, and `systemctl show --property=NRestarts`.
     pub fn parse(unit: &str, bridge: &str, restarts: &str) -> Self {
         let unit = unit.trim();
         UnitStatus {

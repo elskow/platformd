@@ -1,9 +1,3 @@
-//! What counts as up: the health and summary rules for the console.
-//!
-//! The badge on a deployment card and the numbers under it are computed here,
-//! over typed values. Views render the result and own no rules, which is what
-//! keeps the badge and the count from contradicting each other.
-
 use super::lifecycle::Lifecycle;
 use platform_core::Kind;
 
@@ -51,10 +45,6 @@ impl DeploymentStatus {
     }
 }
 
-/// One summary per deployment, sorted by name. A sleeping web member is up
-/// while its deployment is, so a card whose members are all healthy reads
-/// `running`; nothing is up in a `stopped` deployment even if a member reads
-/// `asleep`.
 pub fn deployments(
     members: impl IntoIterator<Item = (String, Lifecycle, Kind)>,
 ) -> Vec<DeploymentStatus> {
@@ -85,9 +75,6 @@ fn summarize(name: String, members: &[(Lifecycle, Kind)]) -> DeploymentStatus {
     let state = if healthy == total {
         DeploymentState::Running
     } else if running == 0 && members.iter().all(|(lifecycle, _)| is_idle(*lifecycle)) {
-        // A sleeping web member is up only while its socket is armed.
-        // With the deployment stopped that is not the case, so the
-        // count has to follow the badge down.
         healthy = 0;
         DeploymentState::Stopped
     } else {

@@ -1,8 +1,3 @@
-//! The workload detail behind `/api/apps/:name`: the recorded facts plus the
-//! operator's next step and, for workloads that can produce output, recent
-//! journal lines. Whether logs attach is decided from the typed lifecycle at
-//! build time, never by comparing display strings afterwards.
-
 use platform_core::Name;
 use platform_runtime::workloads::{State, WorkloadState};
 use serde::Serialize;

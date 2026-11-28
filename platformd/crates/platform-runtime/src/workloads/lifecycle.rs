@@ -35,10 +35,6 @@ pub struct Transition {
 }
 
 impl State {
-    /// Transitions the spec alone demands: new workloads appear, removed ones
-    /// retire, readiness moves. Deliberate states (`Stopped`, `Asleep`,
-    /// `Waking`, `Running`) are left for `observe` and `heal` to manage, so a
-    /// reconcile can never restart something the operator stopped.
     pub fn transitions(&self, spec: &[CheckedApp]) -> Vec<Transition> {
         let mut out = Vec::new();
 
@@ -84,8 +80,6 @@ impl State {
         out
     }
 
-    /// Fields that follow the spec without a transition: kind, deployment and
-    /// port move freely because no unit decision depends on the old value.
     pub fn sync_metadata(&mut self, spec: &[CheckedApp]) {
         for checked in spec {
             let app = &checked.app;
@@ -139,9 +133,6 @@ impl State {
         self.generation += 1;
     }
 
-    /// The node says what a workload is actually doing; the recorded lifecycle
-    /// follows. A flapping unit latches to `Failed` and stays there until it
-    /// serves again — it is the only transition that can leave `Failed`.
     pub fn observe(&mut self, name: &Name, status: &UnitStatus, now: u64) -> Vec<Transition> {
         let Some(workload) = self.workloads.get(name.as_str()) else {
             return Vec::new();

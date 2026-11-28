@@ -49,8 +49,6 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
         let Some(existing) = apps.iter().find(|a| a.name.as_str() == name) else {
             return Err(EditError::NotDeclared(name.to_string()));
         };
-        // The form has no env editor; the map comes only from hand edits and
-        // must survive a console save.
         app.env = existing.env.clone();
         upsert(&mut apps, app.clone());
         write_commit(

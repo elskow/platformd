@@ -2,13 +2,6 @@ use crate::activation::Activation;
 use platform_core::{App, DesiredState, Kind};
 use std::collections::BTreeSet;
 
-/// Activation is not drift-checked the way unit files are: a workload whose
-/// unit is active while its container is down, or whose socket was left
-/// unarmed, stays down across ticks with no error. Everything declared and
-/// not deliberately stopped belongs up, so re-assert it each tick.
-///
-/// The stopped deployments are passed in as data and failures are returned, so
-/// this stays independent of platformd's state file and report.
 pub fn heal(
     node: &dyn Activation,
     desired: &DesiredState,
@@ -37,10 +30,6 @@ pub fn heal(
             errors.push(format!("{}: {e}", app.name));
         }
     }
-    // A target that is down while its members run makes Stop a no-op and
-    // leaves the card's own control out of sync, so re-assert it as well.
-    // Sleeping members are not in the target, so this never drags a bridge
-    // in without a socket fd.
     let deployed: Vec<App> = desired.deployed().cloned().collect();
     for deployment in platform_core::deployment::groups(&deployed).into_keys() {
         if stopped.contains(&deployment) {
@@ -54,12 +43,6 @@ pub fn heal(
     errors
 }
 
-/// Start or stop one deployment, in the only order that works.
-///
-/// A member carries `PartOf=deployment-NAME.target` and arming a socket stops
-/// its bridge, so stopping a member while the target is up tears the whole
-/// deployment down. That means Start must arm first and then start the target,
-/// and Stop must stop the target first and then disarm.
 pub fn control_deployment(
     node: &dyn Activation,
     name: &str,

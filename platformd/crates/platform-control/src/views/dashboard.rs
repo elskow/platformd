@@ -57,15 +57,10 @@ pub struct DeploymentRow {
     pub running: usize,
     pub total: usize,
     pub target_unit: String,
-    /// Members count as up when they are serving or, for a web workload,
-    /// asleep: the badge and the count must agree.
     pub healthy: usize,
     pub state: &'static str,
 }
 
-/// Groups display rows by deployment and attaches the badge and counts that
-/// `workloads::deployments` already computed from the same state. Grouping is
-/// all views may do here: any rule about what is up lives in `workloads`.
 pub fn deployment_rows(
     workloads: &[WorkloadRow],
     statuses: &[platform_runtime::workloads::DeploymentStatus],

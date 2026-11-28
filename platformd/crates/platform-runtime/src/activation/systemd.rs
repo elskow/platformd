@@ -1,13 +1,9 @@
-//! The production [`Activation`]: every `systemctl` spawn in the workspace
-//! lives in this file.
-
 use super::port::{Activation, ActivationError};
 use platform_core::{Name, UnitStatus};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-/// The one implementation that talks to systemd.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Systemd;
 
@@ -47,14 +43,6 @@ impl Activation for Systemd {
         ]))
     }
 
-    /// The socket units are rendered and therefore `static`; systemd refuses
-    /// `enable` on those. Starting it is what arms the socket.
-    ///
-    /// systemd refuses to listen while the triggered service is already active
-    /// ("Socket service app-NAME-bridge.service already active, refusing"), so a
-    /// bridge that is already up is stopped first and comes back
-    /// socket-activated. An armed socket is left alone, which keeps this a no-op
-    /// on a running workload.
     fn enable_socket(&self, name: &Name) -> Result<(), ActivationError> {
         let socket = format!("app-{name}.socket");
         if is_active(&socket) {
@@ -93,10 +81,6 @@ impl Activation for Systemd {
         ]))
     }
 
-    /// Rendered socket units are `static`; `stop` is the only lever. With the
-    /// socket stopped, a request to the bridge gets a connection refused and no
-    /// cold start is triggered. The unit files are removed right after by
-    /// `install::uninstall`, so there is nothing left to disable.
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError> {
         run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]))
     }
@@ -133,9 +117,6 @@ impl Activation for Systemd {
     }
 }
 
-/// A request is served or cold-starts the workload when its socket is armed or
-/// its bridge is already up. While awake, the bridge has consumed the socket,
-/// so the socket alone is not evidence of health.
 pub fn wake_path_ready(name: &Name) -> bool {
     is_active(&format!("app-{name}.socket")) || is_active(&format!("app-{name}-bridge.service"))
 }

@@ -16,9 +16,6 @@ use report::Report;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The node is the only thing that touches systemd. Routing every call through
-/// this handle means the reconciler's decisions can be replayed with a
-/// recording fake in tests.
 const NODE: Systemd = Systemd;
 
 pub struct Reconcile {

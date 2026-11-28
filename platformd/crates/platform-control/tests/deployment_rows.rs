@@ -1,8 +1,3 @@
-//! Rendering tests only: rows group by deployment and carry the badge that
-//! `workloads` computed. The rules themselves (what is healthy, what state a
-//! deployment reads as) live in `platform-runtime`'s health tests; these tests
-//! prove the wiring passes them through untouched.
-
 use platform_control::views::dashboard::{deployment_rows, WorkloadRow};
 use platform_core::Kind;
 use platform_runtime::workloads::{deployments as compute, DeploymentStatus, Lifecycle};

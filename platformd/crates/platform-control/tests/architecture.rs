@@ -170,9 +170,6 @@ fn the_layering_has_no_cycle() {
     }
 }
 
-/// The crate boundary is only real if `platform-core` cannot reach the machine.
-/// If this fails, a filesystem read or a process spawn leaked back into the
-/// domain crate — move it to `platform-runtime` instead of relaxing the rule.
 #[test]
 fn platform_core_stays_pure() {
     let core = Path::new(env!("CARGO_MANIFEST_DIR"))

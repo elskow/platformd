@@ -2,9 +2,6 @@ use super::state::{State, StateError};
 use std::path::Path;
 use std::sync::Mutex;
 
-/// One lock for the whole `state.json` lifecycle. It lives here, next to the
-/// only type that loads and stores it, so no feature module has to own the
-/// coordination primitive.
 static STATE_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {

@@ -1,7 +1,3 @@
-//! Operator commands: the things the console asks for by name — tick now,
-//! retry a workload, restore its units. Each runs a bounded piece of work and
-//! returns its own answer; the daemon loop in `super` never calls these.
-
 use super::{Reconcile, TickError};
 use platform_core::Name;
 use platform_runtime::activation::{Activation, Systemd};

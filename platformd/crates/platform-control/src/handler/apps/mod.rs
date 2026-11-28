@@ -131,8 +131,6 @@ fn write_commit(
     message: &str,
     budget_mib: u32,
 ) -> Result<(), EditError> {
-    // The whole document is valid before anything is committed, so the repo
-    // never holds a spec the reconciler would reject.
     platform_core::validate_with(apps.to_vec(), budget_mib)
         .map_err(|e| EditError::Invalid(e.to_string()))?;
     write_yaml(repo, &render(apps)).map_err(|e| EditError::Repo(e.to_string()))?;

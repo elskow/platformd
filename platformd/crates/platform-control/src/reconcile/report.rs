@@ -67,8 +67,6 @@ impl fmt::Display for Report {
     }
 }
 
-/// The slim projection of a [`Report`] that the console and the JSON API show
-/// after an on-demand tick. It carries counts and names, never the units.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TickSummary {
     pub generation: u64,

@@ -1,7 +1,3 @@
-//! The persisted shape of the world: what each workload is recorded as, plus
-//! the deployment records the operator changes. Mutable policy (transitions,
-//! observation) lives in [`lifecycle`]; this file only remembers.
-
 use super::lifecycle::Lifecycle;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

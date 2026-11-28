@@ -31,7 +31,6 @@ fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
     };
     let mut loaded = State::load(&api.state_path());
     if loaded.is_ok() {
-        // systemd has already changed; fold the new unit states in before rendering.
         let _ = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone(), false)
             .refresh_status();
         loaded = State::load(&api.state_path());

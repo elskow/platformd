@@ -1,10 +1,3 @@
-//! The apps.yaml form: HTML strings in, a validated [`App`] out.
-//!
-//! This module owns string parsing only — one field at a time, with a message
-//! that names the field. Every rule lives in `platform_core::validation` and
-//! is enforced by running it on the built app, so the form can never accept
-//! something the reconciler would reject.
-
 use platform_core::{
     check_app, parse, App, Backup, DeclaredPort, Duration, Health, Image, Kind, Mem, Name, Profile,
     Volume,
