@@ -6,7 +6,7 @@ use crate::handler::auth::{
     register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf,
 };
 use crate::handler::{audit, users, viewer};
-use crate::reconcile::retry;
+use crate::reconcile::commands::retry;
 use crate::transport::{Request, Response};
 use crate::views::Dashboard;
 use askama::Template;
@@ -123,7 +123,7 @@ fn workload_action(request: &Request, api: &Api) -> Option<Response> {
         return Some(operate(
             api,
             request,
-            |_| match crate::admin::reconcile_now(&api.config, &api.home) {
+            |_| match crate::reconcile::commands::tick_now(&api.config, &api.home) {
                 Ok(summary) => match summary.outcome_message() {
                     Ok(notice) => dashboard(api, request, Some(notice), None),
                     Err(error) => dashboard(api, request, None, Some(error)),
@@ -215,7 +215,7 @@ fn restore_workload(api: &Api, request: &Request, name: &str) -> Response {
         Ok(parsed) => parsed,
         Err(e) => return dashboard(api, request, None, Some(e.to_string())),
     };
-    match crate::reconcile::restore_units(&api.config, &api.home, &parsed) {
+    match crate::reconcile::commands::restore_units(&api.config, &api.home, &parsed) {
         Ok(files) => dashboard(
             api,
             request,
@@ -366,14 +366,14 @@ fn detail_api(raw_name: &str, api: &Api) -> Response {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    match crate::admin::Detail::find(&state, &name) {
+    match super::detail::Detail::find(&state, &name) {
         Some(detail) => Response::json(200, detail.with_logs(50).to_json()),
         None => Response::error(404, &format!("unknown workload {name}")),
     }
 }
 
 fn reconcile_api(api: &Api) -> Response {
-    match crate::admin::reconcile_now(&api.config, &api.home) {
+    match crate::reconcile::commands::tick_now(&api.config, &api.home) {
         Ok(summary) => Response::json(200, summary.to_json()),
         Err(e) => Response::server_error(e),
     }

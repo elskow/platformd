@@ -11,10 +11,11 @@ mod name;
 mod port;
 mod profile;
 mod quantity;
+pub mod render;
 mod spec;
 mod validation;
 
-pub use app::{App, Backup, Volume};
+pub use app::{App, Backup, Volume, DEFAULT_CPU};
 pub use declared_port::{DeclaredPort, DeclaredPortError};
 pub use host::{Host, HostError};
 pub use hpl::{DecodeError, EncodeError, Request, Response, Route, SOCKET_PATH};
@@ -24,6 +25,7 @@ pub use name::{Name, NameError};
 pub use port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
 pub use profile::Profile;
 pub use quantity::{Duration, DurationError, Mem, MemError};
+pub use render::{remove as remove_app, render, upsert};
 pub use spec::{parse, CheckedApp, DesiredState, LoadError, ParseError, Readiness};
 pub use unit_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD, FAILURE_WINDOW_SECS};
 pub use validation::{

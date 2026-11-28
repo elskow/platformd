@@ -1,4 +1,3 @@
-pub mod admin;
 pub mod appform;
 pub mod auth;
 pub mod backup;
@@ -7,8 +6,8 @@ pub mod guidance;
 pub mod handler;
 pub mod history;
 pub mod reconcile;
-pub mod routes_paths;
 pub mod transport;
+pub mod urls;
 pub mod views;
 
 pub fn unix_now() -> u64 {

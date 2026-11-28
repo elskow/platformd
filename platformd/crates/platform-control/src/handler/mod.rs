@@ -2,6 +2,7 @@ pub mod apps;
 pub mod audit;
 pub mod auth;
 pub mod deployments;
+pub mod detail;
 pub mod extract;
 pub mod router;
 pub mod users;

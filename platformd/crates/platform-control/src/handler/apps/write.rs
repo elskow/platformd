@@ -2,20 +2,25 @@ use super::*;
 
 pub fn create(api: &Api, request: &Request) -> Response {
     mutate(api, request, |api, current, form, _raw| {
-        let app = form.to_yaml_app()?;
+        let app = form.to_app()?;
         let repo = Repo::open(&api.config, &api.home).map_err(|e| e.to_string())?;
         let raw = repo.read().map_err(|e| e.to_string())?;
         let mut apps = parse_apps(&raw)?;
         if apps.iter().any(|a| a.name == app.name) {
             return Err(EditError::AlreadyExists(app.name.to_string()));
         }
-        apps.push(app.clone());
-        write_commit(&repo, &apps, &format!("add {}", app.name))?;
+        upsert(&mut apps, app.clone());
+        write_commit(
+            &repo,
+            &apps,
+            &format!("add {}", app.name),
+            api.config.budget_mib,
+        )?;
         audit_record(
             api,
             &current.account.username,
             "declared app",
-            &app.name,
+            app.name.as_str(),
             None,
         );
         let applied = reconcile_and_report(api);
@@ -31,8 +36,8 @@ pub fn create(api: &Api, request: &Request) -> Response {
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
     mutate(api, request, |api, current, form, _raw| {
-        let app = form.to_yaml_app()?;
-        if app.name != name {
+        let mut app = form.to_app()?;
+        if app.name.as_str() != name {
             return Err(EditError::RenameUnsupported {
                 from: name.to_string(),
                 to: app.name.to_string(),
@@ -41,11 +46,19 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
         let repo = Repo::open(&api.config, &api.home).map_err(|e| e.to_string())?;
         let raw = repo.read().map_err(|e| e.to_string())?;
         let mut apps = parse_apps(&raw)?;
-        if !apps.iter().any(|a| a.name == name) {
+        let Some(existing) = apps.iter().find(|a| a.name.as_str() == name) else {
             return Err(EditError::NotDeclared(name.to_string()));
-        }
-        replace_or_insert(&mut apps, app.clone());
-        write_commit(&repo, &apps, &format!("update {name}"))?;
+        };
+        // The form has no env editor; the map comes only from hand edits and
+        // must survive a console save.
+        app.env = existing.env.clone();
+        upsert(&mut apps, app.clone());
+        write_commit(
+            &repo,
+            &apps,
+            &format!("update {name}"),
+            api.config.budget_mib,
+        )?;
         audit_record(api, &current.account.username, "updated app", name, None);
         let applied = reconcile_and_report(api);
         Ok(match applied {
@@ -59,21 +72,24 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
 
 pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
     mutate(api, request, |api, current, _form, _raw| {
-        if platform_core::Name::new(name).is_err() {
-            return Err(EditError::Invalid(format!(
-                "invalid workload name {name:?}"
-            )));
-        }
+        let target = match platform_core::Name::new(name) {
+            Ok(target) => target,
+            Err(_) => {
+                return Err(EditError::Invalid(format!(
+                    "invalid workload name {name:?}"
+                )))
+            }
+        };
         let repo = Repo::open(&api.config, &api.home).map_err(|e| e.to_string())?;
         let raw = repo.read().map_err(|e| e.to_string())?;
         let mut apps = parse_apps(&raw)?;
-        if apps.len() == 1 && apps[0].name == name {
+        if apps.len() == 1 && apps[0].name == target {
             return Err(EditError::LastWorkloadStopped);
         }
         let dependents = apps
             .iter()
-            .filter(|app| app.links.iter().any(|link| link == name))
-            .map(|app| app.name.clone())
+            .filter(|app| app.links.iter().any(|link| link == &target))
+            .map(|app| app.name.to_string())
             .collect::<Vec<_>>();
         if !dependents.is_empty() {
             return Err(EditError::LinkedBy {
@@ -81,10 +97,15 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
                 dependents,
             });
         }
-        if !remove_named(&mut apps, name) {
+        if !remove_app(&mut apps, &target) {
             return Err(EditError::NotDeclared(name.to_string()));
         }
-        write_commit(&repo, &apps, &format!("remove {name}"))?;
+        write_commit(
+            &repo,
+            &apps,
+            &format!("remove {name}"),
+            api.config.budget_mib,
+        )?;
         audit_record(api, &current.account.username, "removed app", name, None);
         let applied = reconcile_and_report(api);
         Ok(match applied {

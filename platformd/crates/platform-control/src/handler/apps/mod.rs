@@ -1,8 +1,6 @@
 use std::path::Path;
 
-use crate::appform::{
-    remove_named, render_yaml, replace_or_insert, AppForm, YamlApp, YamlDocument,
-};
+use crate::appform::AppForm;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::{nav_for, operator, operator_csrf, verify_csrf, viewer};
@@ -10,6 +8,7 @@ use crate::transport::{Request, Response};
 use crate::views::Nav;
 use crate::views::{env_file_path, list_rows, AppFormPage, AppsPage};
 use askama::Template;
+use platform_core::{remove_app, render, upsert, App};
 use platform_runtime::repo::{write_yaml, Repo};
 
 mod error;
@@ -94,7 +93,7 @@ fn mutate(
         Ok(notice) => render_list(api, &current, Some(notice), None, nav),
         Err(message) => edit_error_page(
             form,
-            crate::routes_paths::APPS_CREATE.into(),
+            crate::urls::APPS_CREATE.into(),
             nav,
             message.to_string(),
         ),
@@ -122,21 +121,28 @@ fn read_volumes(request: &Request) -> Vec<crate::appform::VolumeForm> {
     volumes
 }
 
-fn parse_apps(raw: &str) -> Result<Vec<YamlApp>, EditError> {
-    let document: YamlDocument = serde_yaml::from_str(raw)
-        .map_err(|e| EditError::Invalid(format!("apps.yaml is not valid YAML: {e}")))?;
-    Ok(document.apps)
+fn parse_apps(raw: &str) -> Result<Vec<App>, EditError> {
+    platform_core::parse(raw).map_err(|e| EditError::Invalid(e.to_string()))
 }
 
-fn write_commit(repo: &Repo, apps: &[YamlApp], message: &str) -> Result<(), EditError> {
-    write_yaml(repo, &render_yaml(apps)).map_err(|e| EditError::Repo(e.to_string()))?;
+fn write_commit(
+    repo: &Repo,
+    apps: &[App],
+    message: &str,
+    budget_mib: u32,
+) -> Result<(), EditError> {
+    // The whole document is valid before anything is committed, so the repo
+    // never holds a spec the reconciler would reject.
+    platform_core::validate_with(apps.to_vec(), budget_mib)
+        .map_err(|e| EditError::Invalid(e.to_string()))?;
+    write_yaml(repo, &render(apps)).map_err(|e| EditError::Repo(e.to_string()))?;
     repo.commit(message)
         .map_err(|e| EditError::Repo(e.to_string()))?;
     Ok(())
 }
 
 fn reconcile_and_report(api: &Api) -> Result<String, EditError> {
-    match crate::admin::reconcile_now(&api.config, &api.home) {
+    match crate::reconcile::commands::tick_now(&api.config, &api.home) {
         Ok(summary) => match summary.outcome_message() {
             Ok(notice) => Ok(notice),
             Err(error) => Err(EditError::Apply(error)),

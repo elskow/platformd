@@ -199,13 +199,13 @@ The structure is not *wrong*; it is *unowned*. Nothing in it was decided against
 
 ## 4. What was decided
 
-Accepted in `docs/ADR-001-crates.md`, landed in three commits:
+Accepted in `docs/ADR-001-crates.md`, all landed:
 
 1. **One owner per concept.** Done: `platform-runtime::workloads` owns lifecycle, health, control and heal. `views` renders the computed status and owns no rules; `reconcile` orchestrates.
-2. **State behind one store with one writer.** Done: `lock_state()` lives in `store`, `state` imports nothing from `platformd`, and `UnitStatus` moved to `platform-core`.
-3. **Crates by boundary, not by binary.** Done: `platform-core` pure (test-guarded), `platform-runtime` (systemd units, install, nginx routes, git, ports, snapshots, metrics, activation, workloads), `platformd` (HTTP, auth, views, templates, reconcile orchestration). The compiler enforces the seam.
+2. **State behind one store with one writer.** Done: `lock_state()` lives in `store`, `state` imports nothing from the daemon, and `UnitStatus` moved to `platform-core`.
+3. **Crates by boundary, not by binary.** Done: `platform-core` pure (test-guarded), `platform-runtime` (systemd units, install, nginx routes, git, ports, snapshots, metrics, activation, workloads), `platformd` renamed to `platform-control` (HTTP, auth, views, templates, reconcile orchestration). The binary keeps the name `platformd`; the lib no longer stutters. The compiler enforces the seam.
 4. **Activation behind one port.** Done: trait `Activation`, `Systemd` impl, `Recording` fake. The deployment ordering lives in `workloads::control`, called by both reconciler and handler.
-5. **Delete the collision.** Open: `routes_paths` → `urls`; `snapshot/view` → fold into `snapshot` (the file is the view); `admin` → fold into `handler`; `appform` → merge with `platform-core::App`'s YAML codec (it is an adapter, and it duplicates `App`).
+5. **Delete the collision.** Done: `routes_paths` → `urls`; `snapshot/view` folded into `snapshot`; `admin` split into `reconcile::commands` + `handler::detail` + `runtime::logs` (dead `ports_in_use` deleted); `appform` merged into one YAML codec in `platform-core::render` with pre-commit validation, so the console can no longer commit a spec the reconciler would reject.
 
 ## 5. Honest limits of this review
 

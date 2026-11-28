@@ -3,6 +3,7 @@ pub mod config;
 pub mod git;
 pub mod helper;
 pub mod install;
+pub mod logs;
 pub mod metrics;
 pub mod ports;
 pub mod preflight;

@@ -336,3 +336,15 @@ fn git_mode_follows_commits() {
     assert_eq!(second.apps_seen, 2);
     assert_eq!(second.routes, 2);
 }
+
+#[test]
+fn tick_now_reports_the_summary() {
+    let fixture = Fixture::new("tick-now");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    let summary = platform_control::reconcile::commands::tick_now(&fixture.config(), &fixture.home)
+        .expect("tick");
+    assert_eq!(summary.apps_seen, 1);
+    assert_eq!(summary.configured, 0);
+    assert_eq!(summary.unconfigured, vec!["go-hello".to_string()]);
+    assert_eq!(summary.transitioned, vec!["go-hello".to_string()]);
+}

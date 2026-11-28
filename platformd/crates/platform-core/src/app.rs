@@ -4,7 +4,7 @@ use crate::kind::{Health, Kind};
 use crate::name::Name;
 use crate::profile::Profile;
 use crate::quantity::{Duration, Mem};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const DEFAULT_MEM_MIB: u32 = 64;
@@ -80,14 +80,14 @@ impl App {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Volume {
     pub name: String,
     pub path: String,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Backup {
     pub hour: u8,

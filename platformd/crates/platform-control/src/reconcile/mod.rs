@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod report;
 
 use platform_core::{LoadError, Name};
@@ -425,35 +426,6 @@ fn desired_units(report: &Report) -> Vec<Name> {
         .chain(report.reinstalled.iter())
         .cloned()
         .collect()
-}
-
-pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
-    let _ = NODE.reset_failed(name);
-    let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
-    Ok(report
-        .transitions
-        .iter()
-        .any(|transition| &transition.name == name && transition.to.is_some()))
-}
-
-pub fn restore_units(
-    config: &Config,
-    home: &Path,
-    name: &Name,
-) -> Result<Vec<std::path::PathBuf>, String> {
-    let dirs = InstallDirs::under_home(home);
-    if !dirs.lastgood_dir(name).is_dir() {
-        return Err(format!("no last-good units recorded for {name}"));
-    }
-    let restored =
-        platform_runtime::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
-    if restored.is_empty() {
-        return Err(format!("last-good directory for {name} is empty"));
-    }
-    if config.manage_systemd {
-        let _ = NODE.daemon_reload();
-    }
-    Ok(restored)
 }
 
 fn unix_now() -> u64 {

@@ -62,23 +62,18 @@ pub fn new_form(api: &Api, request: &Request) -> Response {
 pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
     let current = crate::session!(operator(api, request));
     with_repo_yaml(api, &current, |raw, nav| {
-        let mut apps = match parse_apps(raw) {
+        let apps = match parse_apps(raw) {
             Ok(apps) => apps,
             Err(e) => {
-                return AppFormPage::new(
-                    nav,
-                    AppForm::blank(),
-                    crate::routes_paths::APPS_CREATE.into(),
-                )
-                .with_error(e.to_string())
+                return AppFormPage::new(nav, AppForm::blank(), crate::urls::APPS_CREATE.into())
+                    .with_error(e.to_string())
             }
         };
-        match apps.iter().position(|a| a.name == name) {
+        match apps.iter().position(|a| a.name.as_str() == name) {
             None => AppFormPage::new(nav, AppForm::blank(), "/apps/create".into())
                 .with_error(format!("{name} is not declared")),
             Some(index) => {
-                let app = apps.remove(index);
-                let form = AppForm::from_yaml_app(app);
+                let form = AppForm::from_app(&apps[index]);
                 AppFormPage::edit(
                     nav,
                     form,

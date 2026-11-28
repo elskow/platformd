@@ -119,16 +119,16 @@ impl AppFormPage {
 }
 
 pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, String> {
-    let forms = crate::appform::AppForm::from_yaml(raw)?;
-    Ok(forms
+    let apps = platform_core::parse(raw).map_err(|e| e.to_string())?;
+    Ok(apps
         .into_iter()
-        .map(|(name, form)| AppListRow {
-            public_url: format!("https://{name}.{dns_suffix}"),
-            name,
-            profile: form.profile,
-            port: form.port,
-            image: form.image,
-            has_backup: !form.backup_hour.is_empty(),
+        .map(|app| AppListRow {
+            public_url: format!("https://{}.{dns_suffix}", app.name),
+            name: app.name.to_string(),
+            profile: app.profile.label().to_string(),
+            port: app.port.get().to_string(),
+            image: app.image.as_str().to_string(),
+            has_backup: app.backup.is_some(),
         })
         .collect())
 }

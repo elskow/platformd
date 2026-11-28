@@ -1,5 +1,14 @@
-use platform_core::{Duration, Mem, Name, Profile};
-use serde::{Deserialize, Serialize};
+//! The apps.yaml form: HTML strings in, a validated [`App`] out.
+//!
+//! This module owns string parsing only — one field at a time, with a message
+//! that names the field. Every rule lives in `platform_core::validation` and
+//! is enforced by running it on the built app, so the form can never accept
+//! something the reconciler would reject.
+
+use platform_core::{
+    check_app, parse, App, Backup, DeclaredPort, Duration, Health, Image, Kind, Mem, Name, Profile,
+    Volume,
+};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AppForm {
@@ -28,59 +37,6 @@ pub struct VolumeForm {
     pub path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct YamlApp {
-    pub name: String,
-    #[serde(skip_serializing_if = "is_default_kind", default = "default_kind")]
-    pub kind: String,
-    #[serde(default = "default_health", skip_serializing_if = "is_default_health")]
-    pub health: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub links: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub deployment: Option<String>,
-    pub profile: String,
-    pub image: String,
-    pub port: u16,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mem: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "deserialize_f32"
-    )]
-    pub cpu: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub idle_timeout: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cold_start_budget: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub health_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub env_file: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub volumes: Vec<YamlVolume>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub backup: Option<YamlBackup>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct YamlVolume {
-    pub name: String,
-    pub path: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct YamlBackup {
-    pub hour: u8,
-    pub keep: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct YamlDocument {
-    pub apps: Vec<YamlApp>,
-}
-
 impl AppForm {
     pub fn blank() -> Self {
         AppForm {
@@ -100,43 +56,44 @@ impl AppForm {
     }
 
     pub fn from_yaml(raw: &str) -> Result<Vec<(String, AppForm)>, String> {
-        let document: YamlDocument = serde_yaml::from_str(raw).map_err(|e| e.to_string())?;
-        Ok(document
-            .apps
+        let apps = parse(raw).map_err(|e| e.to_string())?;
+        Ok(apps
             .into_iter()
-            .map(|app| (app.name.clone(), AppForm::from_yaml_app(app)))
+            .map(|app| (app.name.to_string(), AppForm::from_app(&app)))
             .collect())
     }
 
-    pub fn from_yaml_app(app: YamlApp) -> AppForm {
-        let (hour, keep) = match app.backup {
+    pub fn from_app(app: &App) -> AppForm {
+        let (hour, keep) = match &app.backup {
             Some(backup) => (backup.hour.to_string(), backup.keep.to_string()),
             None => (String::new(), String::new()),
         };
         AppForm {
-            name: app.name,
-            kind: app.kind,
-            health: app.health,
-            links: app.links.join(", "),
-            deployment: app.deployment.unwrap_or_default(),
-            profile: app.profile,
-            image: app.image,
-            port: app.port.to_string(),
-            mem: app.mem.unwrap_or_else(|| "64MiB".into()),
-            cpu: app
-                .cpu
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "0.25".into()),
-            idle_timeout: app.idle_timeout.unwrap_or_else(|| "600s".into()),
-            cold_start_budget: app.cold_start_budget.unwrap_or_else(|| "15s".into()),
-            health_path: app.health_path.unwrap_or_else(|| "/healthz".into()),
+            name: app.name.to_string(),
+            kind: app.kind.label().into(),
+            health: app.health.label().into(),
+            links: app
+                .links
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            deployment: app.deployment_name().unwrap_or_default().into(),
+            profile: app.profile.label().into(),
+            image: app.image.as_str().into(),
+            port: app.port.get().to_string(),
+            mem: app.mem.to_string(),
+            cpu: app.cpu.to_string(),
+            idle_timeout: app.idle_timeout.to_string(),
+            cold_start_budget: app.cold_start_budget.to_string(),
+            health_path: app.health_path.clone(),
             env_file: app.env_file.is_some(),
             volumes: app
                 .volumes
-                .into_iter()
+                .iter()
                 .map(|v| VolumeForm {
-                    name: v.name,
-                    path: v.path,
+                    name: v.name.clone(),
+                    path: v.path.clone(),
                 })
                 .collect(),
             backup_hour: hour,
@@ -144,28 +101,32 @@ impl AppForm {
         }
     }
 
-    pub fn to_yaml_app(&self) -> Result<YamlApp, String> {
+    pub fn to_app(&self) -> Result<App, String> {
         let name = Name::new(self.name.clone()).map_err(|e| e.to_string())?;
-        if !Profile::ALL.iter().any(|p| p.label() == self.profile) {
-            return Err(format!(
-                "profile must be one of: {}",
-                Profile::ALL
-                    .iter()
-                    .map(|p| p.label())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        }
+        let profile = Profile::ALL
+            .iter()
+            .find(|p| p.label() == self.profile)
+            .copied()
+            .ok_or_else(|| {
+                format!(
+                    "profile must be one of: {}",
+                    Profile::ALL
+                        .iter()
+                        .map(|p| p.label())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?;
         let kind = match self.kind.as_str() {
-            "web" => platform_core::Kind::Web,
-            "service" => platform_core::Kind::Service,
-            "job" => platform_core::Kind::Job,
+            "web" => Kind::Web,
+            "service" => Kind::Service,
+            "job" => Kind::Job,
             other => return Err(format!("kind must be web, service or job, got {other:?}")),
         };
         let health = match self.health.as_str() {
-            "http" => platform_core::Health::Http,
-            "tcp" => platform_core::Health::Tcp,
-            "none" => platform_core::Health::None,
+            "http" => Health::Http,
+            "tcp" => Health::Tcp,
+            "none" => Health::None,
             other => return Err(format!("health must be http, tcp or none, got {other:?}")),
         };
         let port: u16 = self
@@ -173,7 +134,7 @@ impl AppForm {
             .trim()
             .parse()
             .map_err(|_| format!("port must be a number, got {:?}", self.port))?;
-        let declared = platform_core::DeclaredPort::new(port).map_err(|e| e.to_string())?;
+        let declared = DeclaredPort::new(port).map_err(|e| e.to_string())?;
         if !declared.fits(kind) {
             return Err(format!(
                 "port {port} does not suit a {} workload: {}",
@@ -181,45 +142,45 @@ impl AppForm {
                 declared.range_hint(kind)
             ));
         }
-        if !matches!(
-            (kind, health),
-            (platform_core::Kind::Web, platform_core::Health::Http)
-                | (platform_core::Kind::Service, platform_core::Health::Tcp)
-                | (platform_core::Kind::Service, platform_core::Health::None)
-                | (platform_core::Kind::Job, platform_core::Health::None)
-        ) {
-            return Err(format!(
-                "a {} workload cannot use {} health",
-                kind.label(),
-                health.label()
-            ));
-        }
-        if platform_core::Image::new(self.image.clone()).is_err() {
-            return Err(format!(
+        let image = Image::new(self.image.trim().to_string()).map_err(|_| {
+            format!(
                 "image {:?} must be pinned by a sha256 digest, e.g. repo/app:tag@sha256:...",
                 self.image
-            ));
-        }
-        let mem_raw = self.mem.trim();
-        if !mem_raw.is_empty() {
-            Mem::parse(mem_raw).map_err(|e| e.to_string())?;
-        }
-        if !self.cpu.trim().is_empty() {
-            let cpu: f32 = self
-                .cpu
+            )
+        })?;
+        let links = self
+            .links
+            .split(',')
+            .map(str::trim)
+            .filter(|link| !link.is_empty())
+            .map(|link| {
+                Name::new(link.to_string())
+                    .map_err(|e| format!("link {link:?} is not a valid name: {e}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let deployment = {
+            let trimmed = self.deployment.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(
+                    Name::new(trimmed.to_string())
+                        .map_err(|e| format!("deployment {trimmed:?} is not a valid name: {e}"))?,
+                )
+            }
+        };
+        let mem = Mem::parse(self.mem.trim()).map_err(|e| e.to_string())?;
+        let cpu = if self.cpu.trim().is_empty() {
+            platform_core::DEFAULT_CPU
+        } else {
+            self.cpu
                 .trim()
                 .parse()
-                .map_err(|_| format!("cpu must be a number, got {:?}", self.cpu))?;
-            if cpu <= 0.0 || cpu > platform_core::MAX_CPU {
-                return Err(format!("cpu must be > 0 and <= {}", platform_core::MAX_CPU));
-            }
-        }
-        if !self.idle_timeout.trim().is_empty() {
-            Duration::parse(self.idle_timeout.trim()).map_err(|e| e.to_string())?;
-        }
-        if !self.cold_start_budget.trim().is_empty() {
+                .map_err(|_| format!("cpu must be a number, got {:?}", self.cpu))?
+        };
+        let idle_timeout = Duration::parse(self.idle_timeout.trim()).map_err(|e| e.to_string())?;
+        let cold_start_budget =
             Duration::parse(self.cold_start_budget.trim()).map_err(|e| e.to_string())?;
-        }
         let hour: u8 = if self.backup_hour.trim().is_empty() {
             0
         } else {
@@ -240,38 +201,26 @@ impl AppForm {
             .volumes
             .iter()
             .filter(|v| !v.name.trim().is_empty() || !v.path.trim().is_empty())
-            .map(|v| YamlVolume {
+            .map(|v| Volume {
                 name: v.name.trim().to_string(),
                 path: v.path.trim().to_string(),
             })
             .collect();
-        Ok(YamlApp {
-            name: name.to_string(),
-            kind: self.kind.clone(),
-            health: self.health.clone(),
-            links: self
-                .links
-                .split(',')
-                .map(str::trim)
-                .filter(|link| !link.is_empty())
-                .map(str::to_string)
-                .collect(),
-            deployment: {
-                let trimmed = self.deployment.trim();
-                if trimmed.is_empty() {
-                    None
-                } else {
-                    Some(trimmed.to_string())
-                }
-            },
-            profile: self.profile.clone(),
-            image: self.image.trim().to_string(),
-            port,
-            mem: Some(mem_raw.to_string()),
-            cpu: self.cpu.trim().parse::<f32>().ok(),
-            idle_timeout: Some(self.idle_timeout.trim().to_string()),
-            cold_start_budget: Some(self.cold_start_budget.trim().to_string()),
-            health_path: Some(self.health_path.trim().to_string()),
+        let app = App {
+            name,
+            kind,
+            health,
+            links,
+            deployment,
+            profile,
+            image,
+            port: declared,
+            mem,
+            cpu,
+            idle_timeout,
+            cold_start_budget,
+            health_path: self.health_path.trim().to_string(),
+            env: std::collections::BTreeMap::new(),
             env_file: if self.env_file {
                 Some(format!("{}.env", self.name))
             } else {
@@ -281,59 +230,10 @@ impl AppForm {
             backup: if self.backup_hour.trim().is_empty() && self.backup_keep.trim().is_empty() {
                 None
             } else {
-                Some(YamlBackup { hour, keep })
+                Some(Backup { hour, keep })
             },
-        })
+        };
+        check_app(&app).map_err(|e| e.to_string())?;
+        Ok(app)
     }
-}
-
-pub fn render_yaml(apps: &[YamlApp]) -> String {
-    let document = YamlDocument {
-        apps: apps.to_vec(),
-    };
-    serde_yaml::to_string(&document).expect("yaml")
-}
-
-fn default_kind() -> String {
-    "web".into()
-}
-
-fn is_default_kind(kind: &String) -> bool {
-    kind == "web"
-}
-
-fn default_health() -> String {
-    "http".into()
-}
-
-fn is_default_health(health: &String) -> bool {
-    health == "http"
-}
-
-fn deserialize_f32<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<f32>, D::Error> {
-    let raw = Option::<String>::deserialize(deserializer)?;
-    match raw.as_deref() {
-        None => Ok(None),
-        Some(text) => text
-            .trim()
-            .parse::<f32>()
-            .map(Some)
-            .map_err(serde::de::Error::custom),
-    }
-}
-
-pub fn replace_or_insert(apps: &mut Vec<YamlApp>, app: YamlApp) {
-    if let Some(existing) = apps.iter_mut().find(|a| a.name == app.name) {
-        *existing = app;
-    } else {
-        apps.push(app);
-    }
-}
-
-pub fn remove_named(apps: &mut Vec<YamlApp>, name: &str) -> bool {
-    let before = apps.len();
-    apps.retain(|a| a.name != name);
-    apps.len() != before
 }

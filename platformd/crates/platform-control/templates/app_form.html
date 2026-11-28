@@ -163,12 +163,13 @@
           <a class="btn" href="/apps">Cancel</a>
           <button type="submit" class="primary">{% if is_new %}Declare workload{% else %}Save changes{% endif %}</button>
         </div>
-{%- if !delete_action.is_empty() %}
-        <form method="post" action="{{ delete_action }}">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <button type="submit" class="danger">Delete workload</button>
-        </form>
-{%- endif %}
       </div>
     </form>
+{%- if !delete_action.is_empty() %}
+    <form method="post" action="{{ delete_action }}" class="split" style="margin-top:.25rem">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span></span>
+      <button type="submit" class="danger">Delete workload</button>
+    </form>
+{%- endif %}
 {% endblock %}

@@ -1,10 +1,7 @@
-use platform_control::admin::{reconcile_now, Detail};
+use platform_control::handler::detail::Detail;
 use platform_core::Name;
-use platform_runtime::config::Config;
 use platform_runtime::workloads::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
 
 fn state_with(workloads: &[(&str, Lifecycle, Option<&str>)]) -> State {
     State {
@@ -81,64 +78,6 @@ fn all_details_cover_every_workload() {
     let all = Detail::all(&state);
     assert_eq!(all.len(), 2);
     assert!(all.iter().any(|d| d.name == "py-worker"));
-}
-
-fn fixture(tag: &str) -> (PathBuf, Config) {
-    let home = std::env::temp_dir().join(format!("platform-admin-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join("envs")).unwrap();
-    std::fs::write(
-        home.join("apps.yaml"),
-        format!(
-            "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/a@sha256:{}\n    port: 8101\n    env_file: go-hello.env\n",
-            "a".repeat(64)
-        ),
-    )
-    .unwrap();
-    let config = Config::parse(
-        "manage_systemd = false\n[git]\napps_yaml_path = \"apps.yaml\"\n[paths]\nenv_files = \"envs\"\nstate = \"state.json\"\nsnapshot = \"status.json\"\nports_tbl = \"ports.tbl\"\n",
-    )
-    .expect("config");
-    (home, config)
-}
-
-#[test]
-fn reconcile_now_reports_what_it_did() {
-    let (home, config) = fixture("reconcile");
-    let summary = reconcile_now(&config, &home).expect("tick");
-    assert_eq!(summary.apps_seen, 1);
-    assert_eq!(summary.configured, 0);
-    assert_eq!(summary.unconfigured, vec!["go-hello".to_string()]);
-    assert_eq!(summary.transitioned, vec!["go-hello".to_string()]);
-}
-
-#[test]
-fn reconcile_now_is_idempotent_without_changes() {
-    let (home, config) = fixture("idempotent");
-    reconcile_now(&config, &home).expect("first");
-    let second = reconcile_now(&config, &home).expect("second");
-    assert!(second.transitioned.is_empty(), "no work on the second pass");
-}
-
-#[test]
-fn reconcile_now_promotes_once_the_env_file_appears() {
-    let (home, config) = fixture("promote");
-    reconcile_now(&config, &home).expect("first");
-
-    let env = home.join("envs/go-hello.env");
-    std::fs::write(&env, "K=v").unwrap();
-    std::fs::set_permissions(&env, std::fs::Permissions::from_mode(0o600)).unwrap();
-
-    let summary = reconcile_now(&config, &home).expect("second");
-    assert_eq!(summary.configured, 1);
-    assert!(summary.unconfigured.is_empty());
-}
-
-#[test]
-fn reconcile_now_surfaces_a_structural_rejection() {
-    let (home, config) = fixture("reject");
-    std::fs::write(home.join("apps.yaml"), "apps:\n  - name: BAD NAME\n").unwrap();
-    assert!(reconcile_now(&config, &home).is_err());
 }
 
 #[test]
