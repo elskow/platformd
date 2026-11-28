@@ -33,11 +33,12 @@ Phase 1 (this pass):
    `lock_state()` moved to `store` (the only writer). `state` now imports nothing from
    `platformd`.
 
-Phase 2 (deliberately not in this pass):
-5. `Activation` becomes a trait in `platform-runtime` with a `Systemd` impl and a recording fake.
-   Order matters: do the crate cut first, because a trait threaded through the daemon before the
-   crate boundary exists only adds indirection to the hot path without removing a dependency.
-   The trait's payoff arrives once `platform-runtime` owns every `systemctl` call site.
+Phase 2 (landed, `f58138d`):
+5. `Activation` is a trait in `platform-runtime` with a `Systemd` impl and a `Recording` fake.
+   `Systemd` owns 14 of the 16 `systemctl` spawns (metrics keeps one read);
+   `platformd` owns none. The deployment ordering (arm-then-start, stop-then-disarm) is
+   encoded once in `activation_heal::control_deployment`, called by both the reconciler and
+   the console handler, and covered by six tests with no systemd in the loop.
 
 ## Rejected alternatives
 
