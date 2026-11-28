@@ -83,14 +83,17 @@ fn stage(publication: &Publication<'_>) -> Result<(), String> {
     }
     std::fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
 
-    write(staging.join("routes.conf"), &publication.config)?;
-    write(staging.join("routes.tbl"), render_table(publication.routes))?;
-    write(staging.join("bootstrap.conf"), &publication.bootstrap)?;
-    write(staging.join("default.conf"), &publication.default_server)
+    write(&staging.join("routes.conf"), &publication.config)?;
+    write(
+        &staging.join("routes.tbl"),
+        render_table(publication.routes),
+    )?;
+    write(&staging.join("bootstrap.conf"), &publication.bootstrap)?;
+    write(&staging.join("default.conf"), &publication.default_server)
 }
 
-fn write(path: PathBuf, contents: impl AsRef<[u8]>) -> Result<(), String> {
-    std::fs::write(&path, contents).map_err(|e| format!("{}: {e}", path.display()))
+fn write(path: &std::path::Path, contents: impl AsRef<[u8]>) -> Result<(), String> {
+    std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn render_table(routes: &[Route]) -> String {
@@ -108,7 +111,7 @@ fn validate(layout: &Layout) -> Result<(), String> {
         "events {{}}\nhttp {{\n  include {staging}/routes.conf;\n  include {staging}/bootstrap.conf;\n}}\n",
         staging = layout.staging().display()
     );
-    write(probe.clone(), contents)?;
+    write(&probe, contents)?;
     let result = nginx_binary()
         .ok_or_else(|| "nginx is not installed; cannot validate routes".to_string())
         .and_then(|binary| {

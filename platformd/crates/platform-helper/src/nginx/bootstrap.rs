@@ -14,7 +14,7 @@ pub fn default_server_block() -> String {
 
 pub fn bootstrap_block(live_dir: &std::path::Path, waking_root: &std::path::Path) -> String {
     format!(
-        r#"server {{
+        r"server {{
   listen 127.0.0.1:{BOOTSTRAP_PORT};
   server_name _;
   location = /_platform/gen {{
@@ -26,7 +26,7 @@ pub fn bootstrap_block(live_dir: &std::path::Path, waking_root: &std::path::Path
     try_files /index.html =404;
   }}
 }}
-"#,
+",
         live_dir = live_dir.display(),
         waking_root = waking_root.display()
     )

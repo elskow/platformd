@@ -29,7 +29,7 @@ pub fn sync(config: &crate::config::Git, workdir: &Path) -> Result<Sources, GitE
         let target = workdir.to_string_lossy().into_owned();
         git(
             None,
-            vec![
+            &[
                 "clone",
                 "--quiet",
                 "--branch",
@@ -40,16 +40,13 @@ pub fn sync(config: &crate::config::Git, workdir: &Path) -> Result<Sources, GitE
         )?;
     }
 
-    git(Some(workdir), vec!["rev-parse", "HEAD"])?;
+    git(Some(workdir), &["rev-parse", "HEAD"])?;
     git(
         Some(workdir),
-        vec!["fetch", "--quiet", "origin", &config.branch],
+        &["fetch", "--quiet", "origin", &config.branch],
     )?;
-    git(
-        Some(workdir),
-        vec!["reset", "--quiet", "--hard", "FETCH_HEAD"],
-    )?;
-    let after = git(Some(workdir), vec!["rev-parse", "HEAD"])?;
+    git(Some(workdir), &["reset", "--quiet", "--hard", "FETCH_HEAD"])?;
+    let after = git(Some(workdir), &["rev-parse", "HEAD"])?;
 
     let yaml_path = workdir.join(&config.apps_yaml_path);
     let yaml = std::fs::read_to_string(&yaml_path).map_err(|source| GitError::Io {
@@ -63,20 +60,20 @@ pub fn sync(config: &crate::config::Git, workdir: &Path) -> Result<Sources, GitE
     })
 }
 
-fn git(cwd: Option<&Path>, args: Vec<&str>) -> Result<String, GitError> {
+fn git(cwd: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
     let binary = crate::preflight::resolve("git").ok_or(GitError::Missing)?;
     let mut command = Command::new(binary);
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
     let output = command
-        .args(&args)
+        .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
         .map_err(GitError::Spawn)?;
     if !output.status.success() {
         return Err(GitError::Failed {
-            args: args.iter().map(|s| s.to_string()).collect(),
+            args: args.iter().map(ToString::to_string).collect(),
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
         });
     }

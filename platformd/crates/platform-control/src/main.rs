@@ -74,7 +74,11 @@ fn main() {
     if daemon {
         run_daemon(config);
     } else {
-        let reconcile = Reconcile::new(config, home(), dry_run);
+        let reconcile = if dry_run {
+            Reconcile::dry_run(config, home())
+        } else {
+            Reconcile::new(config, home())
+        };
         match reconcile.tick() {
             Ok(report) => println!("{report}"),
             Err(e) => fail(&e.to_string()),
@@ -105,6 +109,8 @@ fn run_daemon(config: Config) {
         std::process::exit(1);
     }
 
+    // SAFETY: the handler only stores to an AtomicBool, which is
+    // async-signal-safe, and registration happens once before threads spawn.
     unsafe {
         signal(SIGINT, on_signal);
         signal(SIGTERM, on_signal);
@@ -143,7 +149,7 @@ fn run_daemon(config: Config) {
         });
     }
 
-    let reconcile = Reconcile::new(config.clone(), home.clone(), false);
+    let reconcile = Reconcile::new(config.clone(), home.clone());
     let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
     let history_path = home.join(&config.paths.history);
     let mut history = platform_control::history::History::load(&history_path);

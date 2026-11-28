@@ -116,11 +116,11 @@ mod tests {
             fn control_deployment(
                 &self,
                 _: &str,
-                _: &str,
+                _: crate::activation::DeploymentAction,
             ) -> Result<(), crate::activation::ActivationError> {
                 Ok(())
             }
-            fn inspect(&self, _: &Name) -> Result<UnitStatus, String> {
+            fn inspect(&self, _: &Name) -> Result<UnitStatus, crate::activation::ActivationError> {
                 Ok(UnitStatus {
                     active: true,
                     activating: false,
@@ -128,14 +128,17 @@ mod tests {
                     restart_count: 0,
                 })
             }
-            fn bridge_is_active(&self, _: &Name) -> Result<bool, String> {
+            fn bridge_is_active(
+                &self,
+                _: &Name,
+            ) -> Result<bool, crate::activation::ActivationError> {
                 Ok(true)
             }
             fn probe_health(
                 &self,
                 _: u16,
                 _: &str,
-                _: u64,
+                _: std::time::Duration,
             ) -> Result<std::time::Duration, crate::activation::ActivationError> {
                 Ok(std::time::Duration::from_millis(1))
             }

@@ -136,14 +136,11 @@ pub fn resolve(name: &str) -> Option<std::path::PathBuf> {
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path)
-        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
 fn version_of(name: &str) -> Option<String> {
     let flag = match name {
-        "systemctl" | "journalctl" => "--version",
-        "podman" => "--version",
         "nginx" => "-v",
         _ => "--version",
     };

@@ -1,4 +1,4 @@
-use crate::activation::Activation;
+use crate::activation::{Activation, DeploymentAction, OperationError};
 use platform_core::{App, DesiredState, Kind, Name};
 use std::collections::BTreeSet;
 
@@ -6,12 +6,8 @@ pub fn heal(
     node: &dyn Activation,
     desired: &DesiredState,
     stopped: &BTreeSet<String>,
-    manage_systemd: bool,
-) -> Vec<String> {
+) -> Vec<OperationError> {
     let mut errors = Vec::new();
-    if !manage_systemd {
-        return errors;
-    }
     for app in desired.deployed() {
         if app
             .deployment_name()
@@ -26,8 +22,11 @@ pub fn heal(
         } else {
             node.start_unit(&app.name)
         };
-        if let Err(e) = activation {
-            errors.push(format!("{}: {e}", app.name));
+        if let Err(source) = activation {
+            errors.push(OperationError {
+                target: app.name.to_string(),
+                source,
+            });
         }
     }
     let deployed: Vec<App> = desired.deployed().cloned().collect();
@@ -36,8 +35,11 @@ pub fn heal(
             continue;
         }
         let unit = format!("deployment-{deployment}.target");
-        if let Err(e) = node.control_deployment(&unit, "start") {
-            errors.push(format!("{deployment}: {e}"));
+        if let Err(source) = node.control_deployment(&unit, DeploymentAction::Start) {
+            errors.push(OperationError {
+                target: deployment,
+                source,
+            });
         }
     }
     errors
@@ -46,25 +48,29 @@ pub fn heal(
 pub fn control_deployment(
     node: &dyn Activation,
     name: &str,
-    members: &[platform_core::Name],
-    start: bool,
-) -> Result<(), String> {
+    members: &[Name],
+    action: DeploymentAction,
+) -> Result<(), OperationError> {
     let unit = format!("deployment-{name}.target");
-    if start {
-        for member in members {
-            node.enable_socket(member)
-                .map_err(|e| format!("{member}: {e}"))?;
+    let failed = |target: String| move |source| OperationError { target, source };
+    match action {
+        DeploymentAction::Start => {
+            for member in members {
+                node.enable_socket(member)
+                    .map_err(failed(member.to_string()))?;
+            }
+            node.control_deployment(&unit, action)
+                .map_err(failed(name.to_string()))
         }
-        node.control_deployment(&unit, "start")
-            .map_err(|e| e.to_string())
-    } else {
-        node.control_deployment(&unit, "stop")
-            .map_err(|e| e.to_string())?;
-        for member in members {
-            node.disable_socket(member)
-                .map_err(|e| format!("{member}: {e}"))?;
+        DeploymentAction::Stop => {
+            node.control_deployment(&unit, action)
+                .map_err(failed(name.to_string()))?;
+            for member in members {
+                node.disable_socket(member)
+                    .map_err(failed(member.to_string()))?;
+            }
+            Ok(())
         }
-        Ok(())
     }
 }
 
@@ -72,18 +78,23 @@ pub fn activate(
     node: &dyn Activation,
     installed: &[(Name, Kind, Option<String>)],
     stopped: &BTreeSet<String>,
-    manage_systemd: bool,
-) -> Vec<String> {
+) -> Vec<OperationError> {
     let mut errors = Vec::new();
-    if installed.is_empty() || !manage_systemd {
+    if installed.is_empty() {
         return errors;
     }
-    if let Err(e) = node.daemon_reload() {
-        errors.push(e.to_string());
+    if let Err(source) = node.daemon_reload() {
+        errors.push(OperationError {
+            target: "daemon-reload".into(),
+            source,
+        });
         return errors;
     }
-    if let Err(e) = node.ensure_network() {
-        errors.push(format!("network: {e}"));
+    if let Err(source) = node.ensure_network() {
+        errors.push(OperationError {
+            target: "network".into(),
+            source,
+        });
     }
     for (name, kind, deployment) in installed {
         if deployment
@@ -92,59 +103,60 @@ pub fn activate(
         {
             continue;
         }
-        if kind.sleeps() {
-            if let Err(e) = node.enable_socket(name) {
-                errors.push(format!("{name}: {e}"));
-            }
-        } else if let Err(e) = node.start_unit(name) {
-            errors.push(format!("{name}: {e}"));
+        let outcome = if kind.sleeps() {
+            node.enable_socket(name)
+        } else {
+            node.start_unit(name)
+        };
+        if let Err(source) = outcome {
+            errors.push(OperationError {
+                target: name.to_string(),
+                source,
+            });
         }
     }
     errors
 }
 
-pub fn refresh_bridges(
-    node: &dyn Activation,
-    changed: &[Name],
-    manage_systemd: bool,
-) -> Vec<String> {
-    let mut errors = Vec::new();
-    if changed.is_empty() || !manage_systemd {
-        return errors;
-    }
+#[derive(Debug)]
+pub enum BridgeRefresh {
+    Restarted(Name),
+    Failed(OperationError),
+}
+
+pub fn refresh_bridges(node: &dyn Activation, changed: &[Name]) -> Vec<BridgeRefresh> {
+    let mut out = Vec::new();
     for name in changed {
         match node.bridge_is_active(name) {
-            Ok(true) => {
-                if let Err(e) = node.restart_bridge(name) {
-                    errors.push(format!("{name}: {e}"));
-                } else {
-                    errors.push(format!("{name}: bridge restarted for new config"));
-                }
-            }
+            Ok(true) => match node.restart_bridge(name) {
+                Ok(()) => out.push(BridgeRefresh::Restarted(name.clone())),
+                Err(source) => out.push(BridgeRefresh::Failed(OperationError {
+                    target: name.to_string(),
+                    source,
+                })),
+            },
             Ok(false) => {}
-            Err(e) => errors.push(format!("{name}: {e}")),
+            Err(source) => out.push(BridgeRefresh::Failed(OperationError {
+                target: name.to_string(),
+                source,
+            })),
         }
     }
-    errors
+    out
 }
 
-pub fn warm_up(node: &dyn Activation, app: &App, manage_systemd: bool) -> Option<String> {
-    if !manage_systemd {
-        return None;
+pub fn warm_up(node: &dyn Activation, app: &App) -> String {
+    let budget = std::time::Duration::from_secs(app.cold_start_budget.secs_value());
+    match node.probe_health(app.port.container(), &app.health_path, budget) {
+        Ok(elapsed) => format!("{} ready in {}ms", app.name, elapsed.as_millis()),
+        Err(e) => format!("{} did not warm up: {e}", app.name),
     }
-    let budget = app.cold_start_budget.secs_value();
-    Some(
-        match node.probe_health(app.port.container(), &app.health_path, budget) {
-            Ok(elapsed) => format!("{} ready in {}ms", app.name, elapsed.as_millis()),
-            Err(e) => format!("{} did not warm up: {e}", app.name),
-        },
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activation::{Call, Recording};
+    use crate::activation::{Call, DeploymentAction, Noop, Recording};
     use platform_core::Name;
 
     fn names(raw: &[&str]) -> Vec<Name> {
@@ -155,7 +167,7 @@ mod tests {
     fn start_arms_every_member_before_the_target() {
         let node = Recording::new();
         let members = names(&["shop-db", "shop-web"]);
-        control_deployment(&node, "shop", &members, true).expect("start");
+        control_deployment(&node, "shop", &members, DeploymentAction::Start).expect("start");
         let calls = node.calls();
         assert_eq!(
             calls,
@@ -164,7 +176,7 @@ mod tests {
                 Call::EnableSocket(members[1].clone()),
                 Call::ControlDeployment {
                     unit: "deployment-shop.target".into(),
-                    action: "start".into()
+                    action: DeploymentAction::Start
                 },
             ],
             "arming after the target would tear the deployment down through PartOf="
@@ -175,13 +187,13 @@ mod tests {
     fn stop_stops_the_target_before_disarming() {
         let node = Recording::new();
         let members = names(&["shop-db", "shop-web"]);
-        control_deployment(&node, "shop", &members, false).expect("stop");
+        control_deployment(&node, "shop", &members, DeploymentAction::Stop).expect("stop");
         let calls = node.calls();
         assert_eq!(
             calls[0],
             Call::ControlDeployment {
                 unit: "deployment-shop.target".into(),
-                action: "stop".into()
+                action: DeploymentAction::Stop
             },
             "disarming first stops a member, which stops the target anyway"
         );
@@ -193,12 +205,13 @@ mod tests {
     fn a_failing_arm_stops_the_start() {
         let node = Recording::failing(Call::EnableSocket(Name::new("shop-db").expect("name")));
         let members = names(&["shop-db", "shop-web"]);
-        let outcome = control_deployment(&node, "shop", &members, true);
-        assert!(outcome.is_err(), "a partial arm must not report success");
+        let outcome = control_deployment(&node, "shop", &members, DeploymentAction::Start);
+        let error = outcome.expect_err("a partial arm must not report success");
+        assert_eq!(error.target, "shop-db");
         assert!(
             !node.calls().iter().any(|call| matches!(
                 call,
-                Call::ControlDeployment { action, .. } if action == "start"
+                Call::ControlDeployment { action, .. } if *action == DeploymentAction::Start
             )),
             "the target must not start when a member's socket is unarmed"
         );
@@ -221,7 +234,7 @@ mod tests {
                 .collect(),
         };
         let stopped = std::collections::BTreeSet::from(["shop".to_string()]);
-        let errors = heal(&node, &desired, &stopped, true);
+        let errors = heal(&node, &desired, &stopped);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(
             node.calls(),
@@ -247,7 +260,7 @@ mod tests {
                 .collect(),
         };
         let empty = std::collections::BTreeSet::new();
-        heal(&node, &desired, &empty, true);
+        heal(&node, &desired, &empty);
         let calls = node.calls();
         assert!(
             calls.contains(&Call::EnsureSocket(Name::new("shop-web").expect("name"))),
@@ -267,19 +280,18 @@ mod tests {
     }
 
     #[test]
-    fn heal_does_nothing_when_systemd_is_unmanaged() {
-        let node = Recording::new();
+    fn heal_against_noop_is_a_noop() {
+        let node = Noop;
         let desired = platform_core::DesiredState { apps: Vec::new() };
         let empty = std::collections::BTreeSet::new();
-        heal(&node, &desired, &empty, false);
-        assert!(node.calls().is_empty());
+        assert!(heal(&node, &desired, &empty).is_empty());
     }
 }
 
 #[cfg(test)]
 mod activation_tests {
     use super::*;
-    use crate::activation::{Call, Recording};
+    use crate::activation::{Call, Noop, Recording};
     use platform_core::Name;
 
     fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<(Name, Kind, Option<String>)> {
@@ -301,7 +313,7 @@ mod activation_tests {
             ("shop-web", Kind::Web, None),
             ("shop-db", Kind::Service, None),
         ]);
-        let errors = activate(&node, &members, &Default::default(), true);
+        let errors = activate(&node, &members, &BTreeSet::new());
         assert!(errors.is_empty(), "{errors:?}");
         let calls = node.calls();
         assert_eq!(calls[0], Call::DaemonReload);
@@ -321,7 +333,7 @@ mod activation_tests {
         let node = Recording::new();
         let members = installed(&[("shop-web", Kind::Web, Some("shop"))]);
         let stopped = std::collections::BTreeSet::from(["shop".to_string()]);
-        activate(&node, &members, &stopped, true);
+        activate(&node, &members, &stopped);
         assert!(
             !node
                 .calls()
@@ -332,18 +344,17 @@ mod activation_tests {
     }
 
     #[test]
-    fn activate_does_nothing_when_systemd_is_unmanaged() {
-        let node = Recording::new();
+    fn activate_against_noop_makes_no_calls() {
         let members = installed(&[("shop-web", Kind::Web, None)]);
-        activate(&node, &members, &Default::default(), false);
-        assert!(node.calls().is_empty());
+        let errors = activate(&Noop, &members, &BTreeSet::new());
+        assert!(errors.is_empty());
     }
 
     #[test]
     fn bridges_restart_only_when_active() {
         let node = Recording::new();
         let names = vec![Name::new("shop-web").unwrap()];
-        refresh_bridges(&node, &names, true);
+        refresh_bridges(&node, &names);
         assert!(
             !node
                 .calls()
@@ -355,13 +366,18 @@ mod activation_tests {
     }
 
     #[test]
-    fn warm_up_is_skipped_without_systemd() {
+    fn warm_up_reports_the_probe_outcome() {
         let node = Recording::new();
         let app: App = serde_yaml::from_str(
             "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
         )
         .expect("app");
-        assert!(warm_up(&node, &app, false).is_none());
-        assert!(node.calls().is_empty());
+        let message = warm_up(&node, &app);
+        assert!(message.contains("shop-web"), "{message}");
+        assert_eq!(
+            node.calls(),
+            vec![Call::ProbeHealth { port: 9101 }],
+            "warming up probes the published container port exactly once"
+        );
     }
 }

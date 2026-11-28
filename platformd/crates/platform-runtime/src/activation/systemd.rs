@@ -1,6 +1,5 @@
-use super::port::{Activation, ActivationError};
+use super::port::{Activation, ActivationError, DeploymentAction};
 use platform_core::{Name, UnitStatus};
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -85,11 +84,15 @@ impl Activation for Systemd {
         run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]))
     }
 
-    fn control_deployment(&self, unit: &str, action: &str) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", action, unit]))
+    fn control_deployment(
+        &self,
+        unit: &str,
+        action: DeploymentAction,
+    ) -> Result<(), ActivationError> {
+        run(Command::new("systemctl").args(["--user", action.as_systemctl(), unit]))
     }
 
-    fn inspect(&self, name: &Name) -> Result<UnitStatus, String> {
+    fn inspect(&self, name: &Name) -> Result<UnitStatus, ActivationError> {
         let state = run_output(&["--user", "is-active", &format!("app-{name}.service")])?;
         let bridge = run_output(&["--user", "is-active", &format!("app-{name}-bridge.service")])?;
         let restarts = run_output(&[
@@ -102,7 +105,7 @@ impl Activation for Systemd {
         Ok(UnitStatus::parse(&state, &bridge, &restarts))
     }
 
-    fn bridge_is_active(&self, name: &Name) -> Result<bool, String> {
+    fn bridge_is_active(&self, name: &Name) -> Result<bool, ActivationError> {
         let output = run_output(&["--user", "is-active", &format!("app-{name}-bridge.service")])?;
         Ok(output.trim() == "active")
     }
@@ -111,17 +114,17 @@ impl Activation for Systemd {
         &self,
         container_port: u16,
         path: &str,
-        budget_secs: u64,
+        budget: Duration,
     ) -> Result<Duration, ActivationError> {
-        probe_health(container_port, path, budget_secs)
+        probe_health(container_port, path, budget.as_secs())
     }
 }
 
-pub fn wake_path_ready(name: &Name) -> bool {
+fn wake_path_ready(name: &Name) -> bool {
     is_active(&format!("app-{name}.socket")) || is_active(&format!("app-{name}-bridge.service"))
 }
 
-pub fn probe_health(
+fn probe_health(
     container_port: u16,
     path: &str,
     budget_secs: u64,
@@ -170,16 +173,14 @@ fn parse_status(response: &str) -> Option<u16> {
 }
 
 fn is_active(unit: &str) -> bool {
-    run_output(&["--user", "is-active", unit])
-        .map(|out| out.trim() == "active")
-        .unwrap_or(false)
+    run_output(&["--user", "is-active", unit]).is_ok_and(|out| out.trim() == "active")
 }
 
-fn run_output(args: &[&str]) -> Result<String, String> {
+fn run_output(args: &[&str]) -> Result<String, ActivationError> {
     let output = Command::new("systemctl")
         .args(args)
         .output()
-        .map_err(|e| format!("systemctl: {e}"))?;
+        .map_err(ActivationError::Spawn)?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
@@ -191,8 +192,4 @@ fn run(command: &mut Command) -> Result<(), ActivationError> {
     Err(ActivationError::Failed {
         stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
     })
-}
-
-pub fn unit_dir(home: &std::path::Path) -> PathBuf {
-    home.join(".config/systemd/user")
 }

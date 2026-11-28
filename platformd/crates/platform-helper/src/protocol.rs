@@ -60,6 +60,8 @@ fn expose_to_platform_uid(path: &str) -> Result<(), String> {
         return Ok(());
     };
     let c_path = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+    // SAFETY: c_path is a valid NUL-terminated string that outlives the call;
+    // (uid_t)-1 leaves the owner unchanged; the return value is checked.
     let result = unsafe { chown(c_path.as_ptr(), u32::MAX, gid) };
     if result != 0 {
         return Err(format!(

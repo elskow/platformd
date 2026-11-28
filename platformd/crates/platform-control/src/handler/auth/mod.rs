@@ -142,7 +142,7 @@ pub fn persist(api: &Api) {
     }
 }
 
-fn render(form: AuthForm) -> Response {
+fn render(form: &AuthForm) -> Response {
     use askama::Template as _;
     match form.render() {
         Ok(html) => Response::html(html),

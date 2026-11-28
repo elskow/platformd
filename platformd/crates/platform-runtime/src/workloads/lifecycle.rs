@@ -26,7 +26,7 @@ impl Lifecycle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transition {
     pub name: Name,
     pub from: Option<Lifecycle>,
@@ -65,16 +65,19 @@ impl State {
             }
         }
 
-        for name in self.workloads.keys() {
-            if !spec.iter().any(|v| v.app.name.as_str() == name) {
-                let from = self.workloads[name].lifecycle;
-                out.push(Transition {
-                    name: Name::new(name.clone()).expect("state names were validated on write"),
-                    from: Some(from),
-                    to: None,
-                    reason: "removed from apps.yaml".into(),
-                });
+        for (name, workload) in &self.workloads {
+            if spec.iter().any(|v| v.app.name.as_str() == name) {
+                continue;
             }
+            let Ok(valid) = Name::new(name.clone()) else {
+                continue;
+            };
+            out.push(Transition {
+                name: valid,
+                from: Some(workload.lifecycle),
+                to: None,
+                reason: "removed from apps.yaml".into(),
+            });
         }
 
         out

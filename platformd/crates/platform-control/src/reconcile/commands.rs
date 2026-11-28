@@ -8,7 +8,7 @@ use std::path::Path;
 const NODE: Systemd = Systemd;
 
 pub fn tick_now(config: &Config, home: &Path) -> Result<super::report::TickSummary, TickError> {
-    let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
+    let report = Reconcile::new(config.clone(), home.to_path_buf()).tick()?;
     Ok(super::report::TickSummary {
         generation: report.generation,
         commit: report.commit,
@@ -36,7 +36,7 @@ pub fn tick_now(config: &Config, home: &Path) -> Result<super::report::TickSumma
 
 pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
     let _ = NODE.reset_failed(name);
-    let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
+    let report = Reconcile::new(config.clone(), home.to_path_buf()).tick()?;
     Ok(report
         .transitions
         .iter()

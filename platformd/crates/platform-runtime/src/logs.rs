@@ -6,7 +6,15 @@ pub struct LogLine {
     pub message: String,
 }
 
-pub fn recent(name: &Name, lines: usize) -> Result<Vec<LogLine>, String> {
+#[derive(Debug, thiserror::Error)]
+pub enum LogsError {
+    #[error("cannot run journalctl: {0}")]
+    Spawn(#[source] std::io::Error),
+    #[error("journalctl failed: {0}")]
+    Failed(String),
+}
+
+pub fn recent(name: &Name, lines: usize) -> Result<Vec<LogLine>, LogsError> {
     let unit = format!("app-{name}.service");
     let output = std::process::Command::new("journalctl")
         .args([
@@ -20,10 +28,12 @@ pub fn recent(name: &Name, lines: usize) -> Result<Vec<LogLine>, String> {
             "short-iso",
         ])
         .output()
-        .map_err(|e| e.to_string())?;
+        .map_err(LogsError::Spawn)?;
 
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        return Err(LogsError::Failed(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
     }
 
     Ok(String::from_utf8_lossy(&output.stdout)

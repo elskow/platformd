@@ -2,20 +2,20 @@ pub mod commands;
 pub mod report;
 
 use platform_core::LoadError;
-use platform_runtime::activation::{Activation, Systemd};
+use platform_runtime::activation::{Activation, Noop, Systemd};
 use platform_runtime::config::Config;
 use platform_runtime::git::{self, Sources};
 use platform_runtime::helper::HelperClient;
 use platform_runtime::install::{install, uninstall, InstallDirs};
 use platform_runtime::routes::RouteTable;
 use platform_runtime::snapshot;
-use platform_runtime::workloads::lock_state;
-use platform_runtime::workloads::{State, StateError};
+use platform_runtime::workloads::{State, StateError, StateStore};
 use platform_runtime::Ports;
 use report::Report;
 use std::path::{Path, PathBuf};
 
 const NODE: Systemd = Systemd;
+const NOOP: Noop = Noop;
 
 pub struct Reconcile {
     config: Config,
@@ -24,11 +24,19 @@ pub struct Reconcile {
 }
 
 impl Reconcile {
-    pub fn new(config: Config, home: impl Into<PathBuf>, dry_run: bool) -> Self {
+    pub fn new(config: Config, home: impl Into<PathBuf>) -> Self {
         Reconcile {
             config,
             home: home.into(),
-            dry_run,
+            dry_run: false,
+        }
+    }
+
+    pub fn dry_run(config: Config, home: impl Into<PathBuf>) -> Self {
+        Reconcile {
+            config,
+            home: home.into(),
+            dry_run: true,
         }
     }
 
@@ -50,151 +58,165 @@ impl Reconcile {
 
         let ports = Ports::load(&self.ports_path())?;
         let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
-
-        let mut state = State::load(&self.state_path())?;
-        state.sync_metadata(&desired.apps);
-        let transitions = state.transitions(&desired.apps);
-
         let routes = RouteTable::build(&desired, &self.config.dns.suffix)?;
-        let mut report = Report::from_desired(&desired, sources.commit, transitions, routes.len());
 
         if self.dry_run {
-            report.generation = state.generation;
-            return Ok(report);
+            return StateStore::new()
+                .read(&self.state_path(), |state| {
+                    let mut report = Report::from_desired(
+                        &desired,
+                        sources.commit.clone(),
+                        state.transitions(&desired.apps),
+                        routes.len(),
+                    );
+                    report.generation = state.generation;
+                    report
+                })
+                .map_err(TickError::from);
         }
 
-        let _guard = lock_state();
+        StateStore::new().update(&self.state_path(), |state| {
+            state.sync_metadata(&desired.apps);
+            let transitions = state.transitions(&desired.apps);
+            let mut report =
+                Report::from_desired(&desired, sources.commit.clone(), transitions, routes.len());
 
-        Ports::append(&self.ports_path(), &new_ports)?;
+            Ports::append(&self.ports_path(), &new_ports)?;
 
-        let commit = report.commit.clone().unwrap_or_else(|| "local".into());
-        let dirs = InstallDirs::under_home(&self.home);
-        let now = crate::unix_now();
-        let mut touched = false;
+            let commit = report.commit.clone().unwrap_or_else(|| "local".into());
+            let dirs = InstallDirs::under_home(&self.home);
+            let now = crate::unix_now();
+            let mut touched = false;
+            let node: &dyn Activation = if self.config.manage_systemd {
+                &NODE
+            } else {
+                &NOOP
+            };
 
-        let transitions = report.transitions.clone();
-        for transition in &transitions {
-            let checked = desired
-                .apps
-                .iter()
-                .find(|checked| checked.app.name == transition.name);
-            let app = checked.map(|checked| &checked.app);
+            let transitions = report.transitions.clone();
+            for transition in &transitions {
+                let checked = desired
+                    .apps
+                    .iter()
+                    .find(|checked| checked.app.name == transition.name);
+                let app = checked.map(|checked| &checked.app);
 
-            match (transition.to, app) {
-                (Some(_), Some(app)) => {
-                    install(app, &dirs, &commit)?;
-                    report.installed.push(app.name.clone());
-                    touched = true;
-                    if let Some(message) =
-                        platform_runtime::workloads::warm_up(&NODE, app, self.config.manage_systemd)
-                    {
-                        report.warm_ups.push(message);
+                match (transition.to, app) {
+                    (Some(_), Some(app)) => {
+                        install(app, &dirs, &commit)?;
+                        report.installed.push(app.name.clone());
+                        touched = true;
+                        if self.config.manage_systemd {
+                            report
+                                .warm_ups
+                                .push(platform_runtime::workloads::warm_up(node, app));
+                        }
                     }
-                }
-                (None, _) => {
-                    if self.config.manage_systemd {
-                        if let Err(e) = NODE.stop_and_disable(&transition.name) {
+                    (None, _) => {
+                        if let Err(e) = node.stop_and_disable(&transition.name) {
                             report
                                 .activation_errors
                                 .push(format!("{}: {e}", transition.name));
                         }
+                        let removed = uninstall(&transition.name, &dirs)?;
+                        report.uninstalled.extend(removed);
+                        touched = true;
                     }
-                    let removed = uninstall(&transition.name, &dirs)?;
-                    report.uninstalled.extend(removed);
+                    (Some(_), None) => {}
+                }
+                state.apply(
+                    transition,
+                    app,
+                    checked.map(|checked| &checked.readiness),
+                    now,
+                );
+            }
+
+            for app in desired.deployed() {
+                let drifted = platform_runtime::units::render(app, &commit);
+                let dirs_for_app = dirs.paths_for(&app.name);
+                if !platform_runtime::install::is_current(&drifted, &dirs_for_app) {
+                    install(app, &dirs, &commit)?;
+                    report.reinstalled.push(app.name.clone());
                     touched = true;
                 }
-                (Some(_), None) => {}
             }
-            state.apply(
-                transition,
-                app,
-                checked.map(|checked| &checked.readiness),
-                now,
-            );
-        }
 
-        for app in desired.deployed() {
-            let drifted = platform_runtime::units::render(app, &commit);
-            let dirs_for_app = dirs.paths_for(&app.name);
-            if !platform_runtime::install::is_current(&drifted, &dirs_for_app) {
-                install(app, &dirs, &commit)?;
-                report.reinstalled.push(app.name.clone());
-                touched = true;
-            }
-        }
-
-        if touched {
-            let installed = report
-                .changed_units()
-                .iter()
-                .map(|name| {
-                    (
-                        name.clone(),
-                        report.kinds.get(name).copied().unwrap_or_default(),
-                        report.deployments.get(name).cloned(),
+            if touched {
+                let installed = report
+                    .changed_units()
+                    .iter()
+                    .map(|name| {
+                        (
+                            name.clone(),
+                            report.kinds.get(name).copied().unwrap_or_default(),
+                            report.deployments.get(name).cloned(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                report.activation_errors.extend(
+                    platform_runtime::workloads::activate(
+                        node,
+                        &installed,
+                        &state.stopped_deployments,
                     )
-                })
+                    .into_iter()
+                    .map(|error| error.to_string()),
+                );
+                let reinstalled = report.reinstalled.clone();
+                for outcome in platform_runtime::workloads::refresh_bridges(node, &reinstalled) {
+                    match outcome {
+                        platform_runtime::workloads::BridgeRefresh::Restarted(name) => {
+                            report
+                                .activation_errors
+                                .push(format!("{name}: bridge restarted for new config"));
+                        }
+                        platform_runtime::workloads::BridgeRefresh::Failed(error) => {
+                            report.activation_errors.push(error.to_string());
+                        }
+                    }
+                }
+            }
+            if self.config.manage_systemd {
+                let deployed: Vec<platform_core::App> = desired.deployed().cloned().collect();
+                let live = platform_core::deployment::groups(&deployed);
+                let (errors, swept) =
+                    platform_runtime::install::sync_deployments(&dirs, &commit, &live);
+                report.activation_errors.extend(errors);
+                report.orphans_swept.extend(swept);
+                let observed =
+                    platform_runtime::workloads::observe_deployed(node, &desired, &mut *state, now);
+                report.transitions.extend(observed);
+                report.activation_errors.extend(
+                    platform_runtime::workloads::heal(node, &desired, &state.stopped_deployments)
+                        .into_iter()
+                        .map(|error| error.to_string()),
+                );
+            }
+
+            self.run_backups(&desired, &mut *state, &mut report, now);
+            let live_names = desired
+                .apps
+                .iter()
+                .map(|checked| checked.app.name.clone())
                 .collect::<Vec<_>>();
             report
-                .activation_errors
-                .extend(platform_runtime::workloads::activate(
-                    &NODE,
-                    &installed,
-                    &state.stopped_deployments,
-                    self.config.manage_systemd,
+                .orphans_swept
+                .extend(platform_runtime::install::sweep_orphaned_lastgood(
+                    &dirs,
+                    &live_names,
                 ));
-            let reinstalled = report.reinstalled.clone();
-            report
-                .activation_errors
-                .extend(platform_runtime::workloads::refresh_bridges(
-                    &NODE,
-                    &reinstalled,
-                    self.config.manage_systemd,
-                ));
-        }
-        if self.config.manage_systemd {
-            let deployed: Vec<platform_core::App> = desired.deployed().cloned().collect();
-            let live = platform_core::deployment::groups(&deployed);
-            let (errors, swept) =
-                platform_runtime::install::sync_deployments(&dirs, &commit, &live);
-            report.activation_errors.extend(errors);
-            report.orphans_swept.extend(swept);
-            let observed =
-                platform_runtime::workloads::observe_deployed(&NODE, &desired, &mut state, now);
-            report.transitions.extend(observed);
-            report
-                .activation_errors
-                .extend(platform_runtime::workloads::heal(
-                    &NODE,
-                    &desired,
-                    &state.stopped_deployments,
-                    self.config.manage_systemd,
-                ));
-        }
 
-        self.run_backups(&desired, &mut state, &mut report, now);
-        let live_names = desired
-            .apps
-            .iter()
-            .map(|checked| checked.app.name.clone())
-            .collect::<Vec<_>>();
-        report
-            .orphans_swept
-            .extend(platform_runtime::install::sweep_orphaned_lastgood(
-                &dirs,
-                &live_names,
-            ));
+            let client = HelperClient::at(&self.config.paths.helper_socket);
+            report.route_outcome = Some(client.send(&routes, state.generation));
 
-        let client = HelperClient::at(&self.config.paths.helper_socket);
-        report.route_outcome = Some(client.send(&routes, state.generation));
-
-        state.store(&self.state_path())?;
-        platform_runtime::snapshot::write(
-            &self.home.join(&self.config.paths.snapshot),
-            &state.snapshot(),
-        )?;
-        report.generation = state.generation;
-        Ok(report)
+            platform_runtime::snapshot::write(
+                &self.home.join(&self.config.paths.snapshot),
+                &state.snapshot(),
+            )?;
+            report.generation = state.generation;
+            Ok(report)
+        })
     }
 
     fn run_backups(
@@ -240,18 +262,18 @@ impl Reconcile {
         if !self.config.manage_systemd {
             return Ok(Vec::new());
         }
-        let _guard = lock_state();
-        let mut state = State::load(&self.state_path())?;
-        let now = crate::unix_now();
-        let observed = platform_runtime::workloads::observe_recorded(&NODE, &mut state, now);
+        let (observed, snapshot) = StateStore::new().update(&self.state_path(), |state| {
+            let observed = platform_runtime::workloads::observe_recorded(
+                &NODE,
+                &mut *state,
+                crate::unix_now(),
+            );
+            Ok::<_, TickError>((observed, state.snapshot()))
+        })?;
         if observed.is_empty() {
             return Ok(Vec::new());
         }
-        state.store(&self.state_path())?;
-        platform_runtime::snapshot::write(
-            &self.home.join(&self.config.paths.snapshot),
-            &state.snapshot(),
-        )?;
+        platform_runtime::snapshot::write(&self.home.join(&self.config.paths.snapshot), &snapshot)?;
         Ok(observed)
     }
 

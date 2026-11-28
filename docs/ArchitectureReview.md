@@ -213,3 +213,41 @@ Accepted in `docs/ADR-001-crates.md`, all landed:
 - `platform-helper` and the HPL/1 socket are correctly separated; nothing here argues against them.
 - Line counts are a proxy, not a metric of quality. They are used here only where the separation decision itself was line-count-driven.
 - No benchmarks were run; "scales" in §3 means feature and contributor scale, which is what the complaint was about.
+
+## 6. Rust idiom review (2026-11-29)
+
+Second pass, per `rust-review` skill: application code (four binaries + libs, single node), edition 2021, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --all-targets` all green at the end. Every mechanical finding below was fixed in the tree unless marked KEPT, with the reason. Pedantic lints that don't matter for this code were skipped per the skill §2.
+
+### Fixed
+
+- **Needless pass-by-value** (`clippy::needless_pass_by_value`): `git()`/`git_with_identity()`/`Repo::git()` took `Vec<&str>`; now `&[&str]` (`platform-runtime/src/git.rs`, `repo.rs`). `nginx/routes.rs:write()` took `PathBuf`; now `&Path`, which also deleted a `probe.clone()`. `handler/auth:render()` took `AuthForm`; now `&AuthForm`.
+- **Glob re-exports** (skill §3, Idiom): `handler/apps/mod.rs` re-exported `page::*`/`write::*`; now the eight names the router uses.
+- **Dead code**: uncalled `router.rs:unused()` deleted; stale duplicate unit-name module deleted earlier in the session.
+- **Combinators over match-then-unwrap** (`clippy::map_unwrap_or`, skill §3): `is_active`/`is_executable` now `is_ok_and`; `Image::digest` now `map_or`; deployment test now `map_or_default`; `Default::default()` now `BTreeMap::new()`/`BTreeSet::new()` at three test sites.
+- **Redundant closures** (`clippy::redundant_closure_for_method_calls`): `|s| s.to_string()` → `ToString::to_string` in `git.rs`.
+- **Unused self** (`clippy::unused_self`): `EnvFiles::inspect_file` is now an associated function.
+- **String building in loops** (`clippy::format_push_string`): the `%XX` encoder (`urls.rs`) and the SVG chart path builder (`views/dashboard.rs`) now `write!` into the buffer instead of allocating a `String` per byte/point.
+- **Match simplifications** (`clippy::match_same_arms`, `clippy::unnested_or_patterns`): `version_of` collapsed three identical `"--version"` arms; `("GET", "/") | ("GET", "/dashboard")` nested.
+- **Raw string hashes** (`clippy::needless_raw_string_hashes`): `bootstrap.rs` and the waking page use one `#` fewer.
+- **Reborrows** (`clippy::needless_borrow`, default lint, broke `ci` under `-D warnings`): three `&mut state` → `&mut *state` in `reconcile/mod.rs` plus two unneeded `mut` on closures. Note clippy's machine suggestion (`state`) would have moved the borrow and broken later uses; `&mut *state` preserves the reborrow.
+- **Stale probe-port test**: `warm_up_reports_the_probe_outcome` expected the probe on the YAML routing port (8101). `PublishPort` publishes `127.0.0.1:9101:9101` (`units/mod.rs:128`) and the `Activation` parameter is named `container_port`, so probing 9101 is correct and the expectation was stale from before the port split. Updated to 9101.
+
+### Deliberately kept
+
+- **`match_same_arms` in the decision tables** (`workloads/lifecycle.rs`, `validation/rules.rs`, `profile.rs`): merging arms with equal bodies would destroy the one-arm-per-case matrix layout. The repetition is the documentation.
+- **`cast_*` in `metrics.rs`**: float/int casts in pixel and percentage math; precision loss is immaterial and checked conversions would obscure the arithmetic.
+- **`similar_names` in `metrics.rs`**: `reading`/`writing`/`waiting` are the `/proc/diskstats` field names; renaming hurts domain clarity.
+- **`format_push_string` in `transport/mod.rs`**: one tiny `String` per response header; the `write!` fix would need a second `Write` trait import next to `std::io::Write`, which is worse than the allocation.
+- **`assert_is_empty` in tests**: the lint's suggestion (`assert_eq!(x, [] as [T; 0])`) is less readable than `assert!(x.is_empty())` for stability-table checks.
+- **`missing_errors_doc` / `missing_panics_doc` / `must_use_candidate` (384 sites)**: the project writes comment-free code by convention, doc comments included; public error enums already carry `Display` + `std::error::Error`.
+- **`needless_pass_by_value` on `run_daemon`/`serve`/`main` owners**: single move into a long-lived owner is optimal; borrowing would add lifetime noise for zero gain.
+
+### Suggested lints config
+
+Per skill §5: this tree has no `[lints]` table. Consider the BeautifulRust lints config (https://github.com/morganlinton/BeautifulRust). It would have caught mechanically: the `Vec<&str>`/`PathBuf`/owned-form arguments above, the `map(_).unwrap_or(false)` sites, and the per-byte/per-point `push_str(&format!(...))` allocations. Not installed here: `ci` runs clippy with `-D warnings`, so any table must be verified green against this tree first, including explicit allows for the KEPT list above.
+
+### What's already good
+
+- All four `unsafe` blocks carry `// SAFETY:` comments stating the invariant (signal handler, `chown`, `getsockopt`, `getpeereid`); there are no `unsafe fn`s.
+- The port model is consistent end to end: YAML port routes, `PORT`/published port serves, and the probe target matches `PublishPort`.
+- Default clippy is silent across all targets, and the test suite covers the lifecycle transition table arm by arm.

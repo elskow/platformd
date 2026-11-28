@@ -1,39 +1,43 @@
 use crate::context::Api;
 use crate::handler::extract::operator_csrf;
 use crate::transport::{Request, Response};
-use platform_runtime::workloads::State;
+use platform_runtime::activation::DeploymentAction;
+use platform_runtime::workloads::StateError;
 
 pub fn start(api: &Api, request: &Request, name: &str) -> Response {
-    operate(api, request, name, "start")
+    operate(api, request, name, DeploymentAction::Start)
 }
 
 pub fn stop(api: &Api, request: &Request, name: &str) -> Response {
-    operate(api, request, name, "stop")
+    operate(api, request, name, DeploymentAction::Stop)
 }
 
-fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
+fn operate(api: &Api, request: &Request, name: &str, action: DeploymentAction) -> Response {
     let _current = crate::session!(operator_csrf(api, request));
     let members = deployment_members(api, name);
-    let started = action == "start";
     let node = platform_runtime::activation::Systemd;
-    let outcome = platform_runtime::workloads::control_deployment(&node, name, &members, started)
-        .and_then(|()| record_stop(api, name, !started));
+    let outcome = platform_runtime::workloads::control_deployment(&node, name, &members, action)
+        .map_err(|e| e.to_string())
+        .and_then(|()| record_stop(api, name, matches!(action, DeploymentAction::Stop)));
     let (notice, error) = match outcome {
         Ok(()) => (
-            Some(if started {
-                format!("Started deployment {name}.")
-            } else {
-                format!("Stopped deployment {name}.")
+            Some(match action {
+                DeploymentAction::Start => {
+                    format!("Started deployment {name}.")
+                }
+                DeploymentAction::Stop => {
+                    format!("Stopped deployment {name}.")
+                }
             }),
             None,
         ),
         Err(e) => (None, Some(format!("{name}: {e}"))),
     };
-    let mut loaded = State::load(&api.state_path());
+    let mut loaded = api.store.load(&api.state_path());
     if loaded.is_ok() {
-        let _ = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone(), false)
-            .refresh_status();
-        loaded = State::load(&api.state_path());
+        let _ =
+            crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone()).refresh_status();
+        loaded = api.store.load(&api.state_path());
     }
     if let Err(e) = loaded {
         return Response::server_error(e);
@@ -42,7 +46,7 @@ fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
 }
 
 fn deployment_members(api: &Api, name: &str) -> Vec<platform_core::Name> {
-    let Ok(state) = State::load(&api.state_path()) else {
+    let Ok(state) = api.store.load(&api.state_path()) else {
         return Vec::new();
     };
     state
@@ -66,7 +70,7 @@ fn record_stop(api: &Api, name: &str, stopped: bool) -> Result<(), String> {
             } else {
                 state.stopped_deployments.remove(name);
             }
-            Ok(())
+            Ok::<(), StateError>(())
         })
         .map_err(|e| e.to_string())
 }

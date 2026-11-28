@@ -25,11 +25,11 @@ impl EnvFiles {
                 path: self.root.join(&expected),
                 reason: format!("env_file must be {expected}"),
             },
-            Some(_) => self.inspect_file(&self.root.join(expected)),
+            Some(_) => Self::inspect_file(&self.root.join(expected)),
         }
     }
 
-    fn inspect_file(&self, path: &Path) -> Readiness {
+    fn inspect_file(path: &Path) -> Readiness {
         let Ok(metadata) = std::fs::metadata(path) else {
             return Readiness::MissingEnvFile {
                 path: path.to_path_buf(),

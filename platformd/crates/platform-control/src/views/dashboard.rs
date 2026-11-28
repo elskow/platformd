@@ -211,14 +211,15 @@ impl Chart {
         };
         let span = (max - min).max(0.0001);
         let step = width / (points.len() - 1) as f32;
+        use std::fmt::Write as _;
         let mut path = String::new();
         for (index, value) in points.iter().enumerate() {
             let x = index as f32 * step;
             let y = height - ((value - min) / span) * height;
             if index == 0 {
-                path.push_str(&format!("M{x:.1},{y:.1}"));
+                let _ = write!(path, "M{x:.1},{y:.1}");
             } else {
-                path.push_str(&format!(" L{x:.1},{y:.1}"));
+                let _ = write!(path, " L{x:.1},{y:.1}");
             }
         }
         let area = format!("{path} L{width:.1},{height:.1} L0,{height:.1} Z");

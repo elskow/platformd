@@ -62,13 +62,16 @@ pub fn user_password(name: &str) -> String {
 }
 
 fn encode(raw: &str) -> String {
+    use std::fmt::Write as _;
     let mut out = String::with_capacity(raw.len());
     for byte in raw.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
                 out.push(byte as char)
             }
-            _ => out.push_str(&format!("%{byte:02X}")),
+            _ => {
+                let _ = write!(out, "%{byte:02X}");
+            }
         }
     }
     out

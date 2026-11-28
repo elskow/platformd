@@ -11,7 +11,7 @@ use crate::transport::{Request, Response};
 use crate::views::Dashboard;
 use askama::Template;
 use platform_core::Name;
-use platform_runtime::workloads::State;
+use platform_runtime::workloads::StateError;
 
 pub fn route(request: &Request, api: &Api) -> Response {
     if let Some(response) = auth_routes(request, api) {
@@ -72,7 +72,7 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
 
 fn page_routes(request: &Request, api: &Api) -> Option<Response> {
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/") | ("GET", "/dashboard") => Some(dashboard(api, request, None, None)),
+        ("GET", "/" | "/dashboard") => Some(dashboard(api, request, None, None)),
         ("GET", "/account") => Some(account_page(api, request)),
         ("GET", "/backups") => Some(backups_page(api, request, None, None)),
         ("POST", "/account/password") => Some(account_password(api, request)),
@@ -183,7 +183,7 @@ fn backups_page(
         Ok(plans) => plans,
         Err(e) => return Response::server_error(e),
     };
-    let state = match State::load(&api.state_path()) {
+    let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
@@ -203,7 +203,7 @@ fn backups_page(
 }
 
 fn load_plans(api: &Api) -> Result<Vec<crate::backup::BackupPlan>, String> {
-    let reconcile = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone(), false);
+    let reconcile = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone());
     let desired = reconcile.read_desired().map_err(|e| e.to_string())?;
     Ok(crate::backup::plans(
         desired.apps.iter().map(|checked| checked.app.clone()),
@@ -250,7 +250,7 @@ fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
         (Some(archive), _) => {
             let stored = api.store.update(&api.state_path(), |state| {
                 state.backups.insert(plan.name.clone(), crate::unix_now());
-                Ok(())
+                Ok::<(), StateError>(())
             });
             if let Err(e) = stored {
                 return backups_page(api, request, None, Some(e.to_string()));
@@ -279,7 +279,7 @@ pub(crate) fn dashboard(
     error: Option<String>,
 ) -> Response {
     let current = crate::session!(viewer(api, request));
-    let state = match State::load(&api.state_path()) {
+    let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
@@ -362,7 +362,7 @@ fn detail_api(raw_name: &str, api: &Api) -> Response {
         Ok(name) => name,
         Err(e) => return Response::error(400, &e.to_string()),
     };
-    let state = match State::load(&api.state_path()) {
+    let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
@@ -380,7 +380,7 @@ fn reconcile_api(api: &Api) -> Response {
 }
 
 fn list_apps(api: &Api) -> Response {
-    match State::load(&api.state_path()) {
+    match api.store.load(&api.state_path()) {
         Ok(state) => Response::json(200, state.snapshot().to_json()),
         Err(e) => Response::server_error(e),
     }
@@ -399,6 +399,3 @@ fn retry_api(raw_name: &str, api: &Api) -> Response {
         Err(e) => Response::server_error(e),
     }
 }
-
-#[allow(dead_code)]
-fn unused(_: Option<Session>) {}

@@ -12,9 +12,9 @@ use platform_runtime::repo::{write_yaml, Repo};
 mod error;
 mod page;
 pub use error::EditError;
-pub use page::*;
+pub use page::{edit_form, env_page, new_form, page};
 mod write;
-pub use write::*;
+pub use write::{create, delete, env_save, update};
 
 fn render_list(
     api: &Api,

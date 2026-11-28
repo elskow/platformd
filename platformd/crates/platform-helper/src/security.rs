@@ -47,6 +47,9 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
 
     let mut credentials = PeerCredentials::default();
     let mut length = std::mem::size_of::<PeerCredentials>() as u32;
+    // SAFETY: PeerCredentials matches struct ucred (i32, u32, u32) with
+    // #[repr(C)]; both out-pointers are valid for the call; fd is open;
+    // credentials is read only after a zero return.
     let result = unsafe {
         getsockopt(
             stream.as_raw_fd(),
@@ -75,6 +78,8 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
 
     let mut uid: u32 = 0;
     let mut gid: u32 = 0;
+    // SAFETY: both out-pointers are valid stack slots; fd is open; values
+    // are read only after a zero return.
     let result = unsafe { getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
     if result != 0 {
         return Err(format!(

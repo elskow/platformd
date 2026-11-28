@@ -61,9 +61,10 @@ mod tests {
             } else {
                 9002
             },
-            deployment
-                .map(|group| format!("deployment: {group}\n"))
-                .unwrap_or_default()
+            deployment.map_or_default(|group| format!(
+                "deployment: {group}
+"
+            ))
         );
         let mut app: App = serde_yaml::from_str(&yaml).expect("app");
         if deployment.is_some() {

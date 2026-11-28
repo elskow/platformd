@@ -165,3 +165,24 @@ fn metadata_changes_are_synced_without_a_transition() {
     state.sync_metadata(&ungrouped_spec);
     assert_eq!(state.workloads["go-hello"].deployment, None);
 }
+
+#[test]
+fn corrupt_state_names_are_skipped_not_panicked_on() {
+    let mut state = State::default();
+    state.workloads.insert(
+        "BAD NAME!!".to_string(),
+        platform_runtime::workloads::WorkloadState {
+            lifecycle: Lifecycle::Running,
+            port: 8101,
+            kind: platform_core::Kind::Web,
+            deployment: None,
+            missing_env_file: None,
+            since: 0,
+        },
+    );
+    let transitions = state.transitions(&[]);
+    assert!(
+        transitions.is_empty(),
+        "an unparseable state entry must not produce transitions, let alone panic"
+    );
+}

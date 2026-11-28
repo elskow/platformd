@@ -4,8 +4,8 @@ use std::sync::Mutex;
 
 static STATE_LOCK: Mutex<()> = Mutex::new(());
 
-pub fn lock_state() -> std::sync::MutexGuard<'static, ()> {
-    STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+    STATE_LOCK.lock().expect("state lock poisoned")
 }
 
 pub struct StateStore {
@@ -17,16 +17,24 @@ impl StateStore {
         StateStore { _private: () }
     }
 
-    pub fn update<T>(
+    pub fn update<T, E>(
         &self,
         path: &Path,
-        f: impl FnOnce(&mut State) -> Result<T, StateError>,
-    ) -> Result<T, StateError> {
+        f: impl FnOnce(&mut State) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<StateError>,
+    {
         let _guard = lock_state();
         let mut state = State::load(path)?;
         let out = f(&mut state)?;
         state.store(path)?;
         Ok(out)
+    }
+
+    pub fn load(&self, path: &Path) -> Result<State, StateError> {
+        let _guard = lock_state();
+        State::load(path)
     }
 
     pub fn read<T>(&self, path: &Path, f: impl FnOnce(&State) -> T) -> Result<T, StateError> {
@@ -80,7 +88,7 @@ mod tests {
                         state
                             .workloads
                             .insert(format!("app-{index}"), workload(Lifecycle::Asleep));
-                        Ok(())
+                        Ok::<(), StateError>(())
                     })
                     .unwrap();
             }));
@@ -101,7 +109,7 @@ mod tests {
                 state
                     .workloads
                     .insert("go-hello".into(), workload(Lifecycle::Running));
-                Ok(())
+                Ok::<(), StateError>(())
             })
             .unwrap();
         let _: Result<(), StateError> = store.update(&p, |state| {

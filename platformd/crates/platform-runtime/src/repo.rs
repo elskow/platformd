@@ -56,40 +56,40 @@ impl Repo {
         if !self.workdir.join(".git").exists() {
             return Ok(false);
         }
-        let out = self.git(vec!["status", "--porcelain"])?;
+        let out = self.git(&["status", "--porcelain"])?;
         Ok(!out.is_empty())
     }
 
     pub fn commit(&self, message: &str) -> Result<String, RepoError> {
-        if self.git(vec!["status", "--porcelain"])?.is_empty() {
+        if self.git(&["status", "--porcelain"])?.is_empty() {
             return Ok(self.head());
         }
-        self.git(vec!["add", "apps.yaml"])?;
-        self.git_with_identity(vec!["commit", "-q", "-m", message])?;
+        self.git(&["add", "apps.yaml"])?;
+        self.git_with_identity(&["commit", "-q", "-m", message])?;
         self.push()
     }
 
     pub fn push(&self) -> Result<String, RepoError> {
         let head = self.head();
         if self.workdir.join(".git").exists() {
-            let remote = self.git(vec!["remote"]).unwrap_or_default();
+            let remote = self.git(&["remote"]).unwrap_or_default();
             if !remote.trim().is_empty() {
-                self.git(vec!["push", "-q", "origin", &self.branch])?;
+                self.git(&["push", "-q", "origin", &self.branch])?;
             }
         }
         Ok(head)
     }
 
     pub fn head(&self) -> String {
-        self.git(vec!["rev-parse", "--short", "HEAD"])
+        self.git(&["rev-parse", "--short", "HEAD"])
             .unwrap_or_default()
     }
 
-    fn git_with_identity(&self, args: Vec<&str>) -> Result<String, RepoError> {
+    fn git_with_identity(&self, args: &[&str]) -> Result<String, RepoError> {
         let binary = crate::preflight::resolve("git").ok_or(RepoError::Missing)?;
         let output = std::process::Command::new(binary)
             .current_dir(&self.workdir)
-            .args(&args)
+            .args(args)
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_AUTHOR_NAME", "platformd")
             .env("GIT_AUTHOR_EMAIL", "platformd@console")
@@ -106,7 +106,7 @@ impl Repo {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
-    fn git(&self, args: Vec<&str>) -> Result<String, RepoError> {
+    fn git(&self, args: &[&str]) -> Result<String, RepoError> {
         self.git_with_identity(args)
     }
 }
@@ -131,10 +131,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let repo = Repo::at(dir.join("repo"), "main");
         std::fs::create_dir_all(repo.yaml_path().parent().unwrap()).unwrap();
-        repo.git(vec!["init", "-q"]).unwrap();
+        repo.git(&["init", "-q"]).unwrap();
         std::fs::write(repo.yaml_path(), "apps: []\n").unwrap();
-        repo.git(vec!["add", "."]).unwrap();
-        repo.git_with_identity(vec!["commit", "-q", "-m", "init"])
+        repo.git(&["add", "."]).unwrap();
+        repo.git_with_identity(&["commit", "-q", "-m", "init"])
             .unwrap();
         repo
     }

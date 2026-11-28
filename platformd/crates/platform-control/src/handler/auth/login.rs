@@ -8,11 +8,12 @@ pub fn login_page(api: &Api, request: &Request) -> Response {
         if auth.accounts.is_empty() {
             return Response::redirect("/auth/setup");
         }
-        render(AuthForm::login(
-            safe_next(request),
-            None,
-            auth.allow_registration,
-        ))
+        let form = if auth.allow_registration {
+            AuthForm::login_offering_register(safe_next(request), None)
+        } else {
+            AuthForm::login(safe_next(request), None)
+        };
+        render(&form)
     })
 }
 
@@ -37,18 +38,16 @@ pub fn login_submit(api: &Api, request: &Request) -> Response {
         LoginOutcome::Session(id) => {
             Response::redirect(&next).with_cookie(session_cookie(&id, api.secure_cookies))
         }
-        LoginOutcome::Locked { retry_after_secs } => render(AuthForm::login(
+        LoginOutcome::Locked { retry_after_secs } => render(&AuthForm::login(
             next,
             Some(format!(
                 "Too many attempts. Try again in {} seconds.",
                 retry_after_secs
             )),
-            false,
         )),
-        LoginOutcome::Rejected => render(AuthForm::login(
+        LoginOutcome::Rejected => render(&AuthForm::login(
             next,
             Some("Invalid username or password.".into()),
-            false,
         )),
     }
 }

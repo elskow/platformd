@@ -29,7 +29,7 @@ fn server_block(route: &platform_core::Route) -> String {
 const UPGRADE_MAP: &str =
     "map $http_upgrade $connection_upgrade {\n  default upgrade;\n  ''      close;\n}\n\n";
 
-pub const WAKING_PAGE: &str = r##"<!doctype html>
+pub const WAKING_PAGE: &str = r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Waking up</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -76,4 +76,4 @@ async function poll() {
   setTimeout(poll, delay);
 }
 setTimeout(poll, delay);
-</script></body></html>"##;
+</script></body></html>"#;

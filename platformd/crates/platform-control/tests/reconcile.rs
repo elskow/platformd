@@ -40,13 +40,13 @@ impl Fixture {
     }
 
     fn tick(&self) -> platform_control::reconcile::report::Report {
-        Reconcile::new(self.config(), self.home.clone(), false)
+        Reconcile::new(self.config(), self.home.clone())
             .tick()
             .expect("tick")
     }
 
     fn dry_tick(&self) -> platform_control::reconcile::report::Report {
-        Reconcile::new(self.config(), self.home.clone(), true)
+        Reconcile::dry_run(self.config(), self.home.clone())
             .tick()
             .expect("dry tick")
     }
@@ -207,7 +207,7 @@ fn port_for_life_blocks_a_moved_port() {
     fixture.tick();
 
     fixture.write_apps(&single_app("go-hello", 8105, "go-hello.env"));
-    let err = Reconcile::new(fixture.config(), fixture.home.clone(), false)
+    let err = Reconcile::new(fixture.config(), fixture.home.clone())
         .tick()
         .unwrap_err();
     assert!(err.to_string().contains("port for life"), "{err}");
@@ -254,11 +254,9 @@ fn structural_rejection_leaves_everything_untouched() {
     let before = fixture.snapshot();
 
     fixture.write_apps("apps:\n  - name: BAD NAME\n    profile: go\n    image: x\n    port: 1\n");
-    assert!(
-        Reconcile::new(fixture.config(), fixture.home.clone(), false)
-            .tick()
-            .is_err()
-    );
+    assert!(Reconcile::new(fixture.config(), fixture.home.clone())
+        .tick()
+        .is_err());
     assert_eq!(
         fixture.snapshot(),
         before,

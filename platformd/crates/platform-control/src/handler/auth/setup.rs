@@ -5,7 +5,7 @@ pub fn setup_page(api: &Api, request: &Request) -> Response {
         if !auth.accounts.is_empty() {
             return Response::redirect("/auth/login");
         }
-        render(AuthForm::setup(safe_next(request), None))
+        render(&AuthForm::setup(safe_next(request), None))
     })
 }
 
@@ -16,7 +16,7 @@ pub fn setup_submit(api: &Api, request: &Request) -> Response {
     let next = safe_next(request);
 
     if password != confirm {
-        return render(AuthForm::setup(
+        return render(&AuthForm::setup(
             next,
             Some("The two passwords do not match.".into()),
         ));
@@ -45,7 +45,7 @@ pub fn setup_submit(api: &Api, request: &Request) -> Response {
         Ok(session_id) => {
             Response::redirect(&next).with_cookie(session_cookie(&session_id, api.secure_cookies))
         }
-        Err(message) => render(AuthForm::setup(next, Some(message))),
+        Err(message) => render(&AuthForm::setup(next, Some(message))),
     }
 }
 
@@ -58,7 +58,7 @@ pub fn register_page(api: &Api, request: &Request) -> Response {
                 "Ask an owner to create an account for you.",
             );
         }
-        render(AuthForm::register(safe_next(request), None))
+        render(&AuthForm::register(safe_next(request), None))
     })
 }
 
@@ -69,7 +69,7 @@ pub fn register_submit(api: &Api, request: &Request) -> Response {
     let next = safe_next(request);
 
     if password != confirm {
-        return render(AuthForm::register(
+        return render(&AuthForm::register(
             next,
             Some("The two passwords do not match.".into()),
         ));
@@ -102,6 +102,6 @@ pub fn register_submit(api: &Api, request: &Request) -> Response {
         Ok(session_id) => {
             Response::redirect(&next).with_cookie(session_cookie(&session_id, api.secure_cookies))
         }
-        Err(message) => render(AuthForm::register(next, Some(message))),
+        Err(message) => render(&AuthForm::register(next, Some(message))),
     }
 }

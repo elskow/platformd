@@ -31,10 +31,7 @@ impl Image {
     }
 
     pub fn digest(&self) -> &str {
-        self.0
-            .rsplit_once('@')
-            .map(|(_, digest)| digest)
-            .unwrap_or_default()
+        self.0.rsplit_once('@').map_or("", |(_, digest)| digest)
     }
 }
 

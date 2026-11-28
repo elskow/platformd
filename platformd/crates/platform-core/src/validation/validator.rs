@@ -138,7 +138,7 @@ mod tests {
             idle_timeout: crate::Duration::secs(600),
             cold_start_budget: crate::Duration::secs(15),
             health_path: "/healthz".into(),
-            env: Default::default(),
+            env: std::collections::BTreeMap::new(),
             env_file: None,
             volumes: Vec::new(),
             backup: None,

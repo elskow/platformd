@@ -11,6 +11,29 @@ pub enum ActivationError {
     Timeout(u64),
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("{target}: {source}")]
+pub struct OperationError {
+    pub target: String,
+    #[source]
+    pub source: ActivationError,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeploymentAction {
+    Start,
+    Stop,
+}
+
+impl DeploymentAction {
+    pub fn as_systemctl(&self) -> &'static str {
+        match self {
+            DeploymentAction::Start => "start",
+            DeploymentAction::Stop => "stop",
+        }
+    }
+}
+
 pub trait Activation {
     fn daemon_reload(&self) -> Result<(), ActivationError>;
     fn ensure_network(&self) -> Result<(), ActivationError>;
@@ -22,14 +45,18 @@ pub trait Activation {
     fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError>;
     fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError>;
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError>;
-    fn control_deployment(&self, unit: &str, action: &str) -> Result<(), ActivationError>;
-    fn inspect(&self, name: &Name) -> Result<UnitStatus, String>;
-    fn bridge_is_active(&self, name: &Name) -> Result<bool, String>;
+    fn control_deployment(
+        &self,
+        unit: &str,
+        action: DeploymentAction,
+    ) -> Result<(), ActivationError>;
+    fn inspect(&self, name: &Name) -> Result<UnitStatus, ActivationError>;
+    fn bridge_is_active(&self, name: &Name) -> Result<bool, ActivationError>;
     fn probe_health(
         &self,
         container_port: u16,
         path: &str,
-        budget_secs: u64,
+        budget: Duration,
     ) -> Result<Duration, ActivationError>;
 }
 
@@ -45,8 +72,13 @@ pub enum Call {
     EnsureSocket(Name),
     RestartBridge(Name),
     StopAndDisable(Name),
-    ControlDeployment { unit: String, action: String },
-    ProbeHealth { port: u16 },
+    ControlDeployment {
+        unit: String,
+        action: DeploymentAction,
+    },
+    ProbeHealth {
+        port: u16,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -68,15 +100,12 @@ impl Recording {
     }
 
     pub fn calls(&self) -> Vec<Call> {
-        self.calls.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.calls.lock().expect("call log poisoned").clone()
     }
 
     fn record(&self, call: Call) -> Result<(), ActivationError> {
         let failing = self.fail_on.as_ref().is_some_and(|f| f == &call);
-        self.calls
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(call);
+        self.calls.lock().expect("call log poisoned").push(call);
         if failing {
             return Err(ActivationError::Failed {
                 stderr: "injected failure".into(),
@@ -127,18 +156,22 @@ impl Activation for Recording {
         self.record(Call::StopAndDisable(name.clone()))
     }
 
-    fn control_deployment(&self, unit: &str, action: &str) -> Result<(), ActivationError> {
+    fn control_deployment(
+        &self,
+        unit: &str,
+        action: DeploymentAction,
+    ) -> Result<(), ActivationError> {
         self.record(Call::ControlDeployment {
             unit: unit.to_string(),
-            action: action.to_string(),
+            action,
         })
     }
 
-    fn inspect(&self, _name: &Name) -> Result<UnitStatus, String> {
+    fn inspect(&self, _name: &Name) -> Result<UnitStatus, ActivationError> {
         Ok(UnitStatus::default())
     }
 
-    fn bridge_is_active(&self, _name: &Name) -> Result<bool, String> {
+    fn bridge_is_active(&self, _name: &Name) -> Result<bool, ActivationError> {
         Ok(false)
     }
 
@@ -146,11 +179,80 @@ impl Activation for Recording {
         &self,
         container_port: u16,
         _path: &str,
-        _budget_secs: u64,
+        _budget: Duration,
     ) -> Result<Duration, ActivationError> {
         self.record(Call::ProbeHealth {
             port: container_port,
         })?;
         Ok(Duration::from_millis(1))
+    }
+}
+
+pub struct Noop;
+
+impl Activation for Noop {
+    fn daemon_reload(&self) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn ensure_network(&self) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn start_unit(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn stop_unit(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn reset_failed(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn enable_socket(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn disable_socket(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn ensure_socket(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn restart_bridge(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn stop_and_disable(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn control_deployment(
+        &self,
+        _unit: &str,
+        _action: DeploymentAction,
+    ) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn inspect(&self, _name: &Name) -> Result<UnitStatus, ActivationError> {
+        Ok(UnitStatus::default())
+    }
+
+    fn bridge_is_active(&self, _name: &Name) -> Result<bool, ActivationError> {
+        Ok(false)
+    }
+
+    fn probe_health(
+        &self,
+        _container_port: u16,
+        _path: &str,
+        _budget: Duration,
+    ) -> Result<Duration, ActivationError> {
+        Ok(Duration::ZERO)
     }
 }
