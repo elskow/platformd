@@ -1,5 +1,6 @@
 pub mod activation;
 pub mod config;
+pub mod envfiles;
 pub mod git;
 pub mod helper;
 pub mod install;

@@ -197,6 +197,63 @@ pub fn orphans(dirs: &InstallDirs, live: &[Name]) -> Vec<Name> {
         .collect()
 }
 
+pub fn is_current(rendered: &crate::units::Units, paths: &UnitPaths) -> bool {
+    if let Some(socket) = &rendered.socket {
+        if !std::fs::read_to_string(&paths.socket).is_ok_and(|have| &have == socket) {
+            return false;
+        }
+    }
+    if let Some(bridge) = &rendered.bridge {
+        if !std::fs::read_to_string(&paths.bridge).is_ok_and(|have| &have == bridge) {
+            return false;
+        }
+    }
+    std::fs::read_to_string(&paths.container).is_ok_and(|have| have == rendered.container)
+}
+
+pub fn sync_deployments(
+    dirs: &InstallDirs,
+    commit: &str,
+    live: &std::collections::BTreeMap<String, Vec<&App>>,
+) -> (Vec<String>, Vec<String>) {
+    let mut errors = Vec::new();
+    let mut swept = Vec::new();
+    if let Err(e) = install_network(dirs, commit) {
+        errors.push(format!("network unit: {e}"));
+    }
+    for (deployment, members) in live {
+        if let Err(e) = install_deployment(dirs, commit, deployment, members) {
+            errors.push(format!("deployment {deployment}: {e}"));
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&dirs.user_units) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(deployment) = name
+                .strip_prefix("deployment-")
+                .and_then(|rest| rest.strip_suffix(".target"))
+            else {
+                continue;
+            };
+            if !live.contains_key(deployment) {
+                let _ = remove_deployment(dirs, deployment);
+                swept.push(format!("deployment-{deployment}.target"));
+            }
+        }
+    }
+    (errors, swept)
+}
+
+pub fn sweep_orphaned_lastgood(dirs: &InstallDirs, live: &[Name]) -> Vec<String> {
+    orphans(dirs, live)
+        .iter()
+        .filter_map(|name| {
+            let removed = remove_lastgood(name, dirs);
+            (!removed.is_empty()).then(|| format!("{name} ({} files)", removed.len()))
+        })
+        .collect()
+}
+
 fn write_file(path: &Path, content: &str) -> Result<(), InstallError> {
     std::fs::write(path, content).map_err(|source| InstallError::Io {
         path: path.to_path_buf(),
@@ -212,4 +269,70 @@ pub enum InstallError {
         #[source]
         source: std::io::Error,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use platform_core::Name;
+
+    fn dirs(tag: &str) -> InstallDirs {
+        let home =
+            std::env::temp_dir().join(format!("platform-install-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        InstallDirs::under_home(&home)
+    }
+
+    fn app() -> App {
+        serde_yaml::from_str(
+            "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
+        )
+        .expect("app")
+    }
+
+    #[test]
+    fn current_means_every_rendered_file_matches() {
+        let dirs = dirs("current");
+        let app = app();
+        let rendered = crate::units::render(&app, "c0ffee");
+        let paths = dirs.paths_for(&app.name);
+        assert!(!is_current(&rendered, &paths), "nothing installed yet");
+        install(&app, &dirs, "c0ffee").expect("install");
+        assert!(is_current(&rendered, &paths));
+        std::fs::write(&paths.container, "drifted").unwrap();
+        assert!(!is_current(&rendered, &paths), "drift must be detected");
+    }
+
+    #[test]
+    fn sync_installs_live_targets_and_sweeps_dead_ones() {
+        let dirs = dirs("sync");
+        let app = app();
+        install_deployment(&dirs, "c0ffee", "dead", &[&app]).expect("dead target");
+        let live = [(String::from("shop"), vec![&app])]
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let (errors, swept) = sync_deployments(&dirs, "c0ffee", &live);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(swept, vec!["deployment-dead.target".to_string()]);
+        assert!(dirs.deployment_target_path("shop").is_file());
+        assert!(!dirs.deployment_target_path("dead").exists());
+        assert!(dirs.network_unit_path().is_file());
+    }
+
+    #[test]
+    fn sweep_removes_only_orphaned_lastgood() {
+        let dirs = dirs("sweep");
+        let live = Name::new("shop-web").unwrap();
+        let dead = Name::new("retired").unwrap();
+        for name in [&live, &dead] {
+            let dir = dirs.lastgood_dir(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("app-x.container"), "unit").unwrap();
+        }
+        let swept = sweep_orphaned_lastgood(&dirs, std::slice::from_ref(&live));
+        assert_eq!(swept.len(), 1);
+        assert!(swept[0].starts_with("retired "), "{swept:?}");
+        assert!(dirs.lastgood_dir(&live).is_dir());
+        assert!(!dirs.lastgood_dir(&dead).join("app-x.container").exists());
+    }
 }

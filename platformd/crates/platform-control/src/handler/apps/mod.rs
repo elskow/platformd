@@ -1,12 +1,10 @@
-use std::path::Path;
-
 use crate::appform::AppForm;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::{nav_for, operator, operator_csrf, verify_csrf, viewer};
 use crate::transport::{Request, Response};
 use crate::views::Nav;
-use crate::views::{env_file_path, list_rows, AppFormPage, AppsPage};
+use crate::views::{list_rows, AppFormPage, AppsPage};
 use askama::Template;
 use platform_core::{remove_app, render, upsert, App};
 use platform_runtime::repo::{write_yaml, Repo};
@@ -17,8 +15,6 @@ pub use error::EditError;
 pub use page::*;
 mod write;
 pub use write::*;
-
-const ENV_MODE: u32 = 0o600;
 
 fn render_list(
     api: &Api,
@@ -48,11 +44,6 @@ fn render_list(
         error,
     };
     respond_html(page)
-}
-
-fn set_mode_0600(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(ENV_MODE))
 }
 
 fn mutate(

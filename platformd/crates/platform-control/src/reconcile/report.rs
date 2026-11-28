@@ -24,6 +24,48 @@ pub struct Report {
     pub orphans_swept: Vec<String>,
 }
 
+impl Report {
+    pub fn from_desired(
+        desired: &platform_core::DesiredState,
+        commit: Option<String>,
+        transitions: Vec<Transition>,
+        routes: usize,
+    ) -> Self {
+        Report {
+            kinds: desired
+                .apps
+                .iter()
+                .map(|checked| (checked.app.name.clone(), checked.app.kind))
+                .collect(),
+            deployments: desired
+                .apps
+                .iter()
+                .filter_map(|checked| {
+                    checked
+                        .app
+                        .deployment_name()
+                        .map(|group| (checked.app.name.clone(), group.to_string()))
+                })
+                .collect(),
+            commit,
+            apps_seen: desired.apps.len(),
+            configured: desired.configured_count(),
+            unconfigured: desired.unconfigured_names().cloned().collect(),
+            transitions,
+            routes,
+            ..Report::default()
+        }
+    }
+
+    pub fn changed_units(&self) -> Vec<Name> {
+        self.installed
+            .iter()
+            .chain(self.reinstalled.iter())
+            .cloned()
+            .collect()
+    }
+}
+
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -152,5 +194,51 @@ mod tests {
     fn a_missing_error_still_names_the_problem() {
         let message = summary(false, None).outcome_message().expect_err("error");
         assert!(message.contains("helper did not confirm"), "{message}");
+    }
+}
+
+#[cfg(test)]
+mod from_desired_tests {
+    use super::*;
+
+    fn desired() -> platform_core::DesiredState {
+        let apps = platform_core::parse(
+            "apps:\n- name: shop-web\n  profile: go\n  image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8101\n  deployment: shop\n- name: loose\n  profile: go\n  image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  port: 8102\n",
+        )
+        .expect("spec");
+        platform_core::DesiredState {
+            apps: apps
+                .into_iter()
+                .map(|app| platform_core::CheckedApp {
+                    app,
+                    readiness: platform_core::Readiness::Ready,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn report_indexes_kinds_and_deployments() {
+        let desired = desired();
+        let report = Report::from_desired(&desired, Some("abc123".into()), Vec::new(), 2);
+        assert_eq!(report.apps_seen, 2);
+        assert_eq!(report.configured, 2);
+        assert_eq!(report.routes, 2);
+        assert_eq!(report.commit.as_deref(), Some("abc123"));
+        assert_eq!(report.kinds.len(), 2);
+        assert_eq!(report.deployments.len(), 1, "only shop-web is grouped");
+        let web = platform_core::Name::new("shop-web").unwrap();
+        assert_eq!(report.deployments[&web], "shop");
+    }
+
+    #[test]
+    fn changed_units_covers_installed_and_reinstalled() {
+        let desired = desired();
+        let mut report = Report::from_desired(&desired, None, Vec::new(), 0);
+        let web = platform_core::Name::new("shop-web").unwrap();
+        let loose = platform_core::Name::new("loose").unwrap();
+        report.installed.push(web.clone());
+        report.reinstalled.push(loose.clone());
+        assert_eq!(report.changed_units(), vec![web, loose]);
     }
 }

@@ -39,6 +39,10 @@ impl Api {
         self.home.join(&self.config.paths.state)
     }
 
+    pub fn env_root(&self) -> PathBuf {
+        self.home.join(&self.config.paths.env_files)
+    }
+
     pub fn home(&self) -> &Path {
         &self.home
     }

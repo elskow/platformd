@@ -87,8 +87,7 @@ pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
 
 pub fn env_page(api: &Api, request: &Request, name: &str) -> Response {
     let current = crate::session!(operator(api, request));
-    let path = env_file_path(&api.home, &api.config, name);
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let content = platform_runtime::envfiles::read(&api.env_root(), name);
     let page = EnvFormPage::build(nav_for(&current, "apps"), name, &content, None);
     respond_html(page)
 }

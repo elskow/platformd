@@ -1,5 +1,4 @@
 use askama::Template;
-use std::path::Path;
 
 use crate::views::Nav;
 
@@ -131,13 +130,4 @@ pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, String>
             has_backup: app.backup.is_some(),
         })
         .collect())
-}
-
-pub fn env_file_path(
-    home: &Path,
-    config: &platform_runtime::config::Config,
-    name: &str,
-) -> std::path::PathBuf {
-    home.join(&config.paths.env_files)
-        .join(format!("{name}.env"))
 }

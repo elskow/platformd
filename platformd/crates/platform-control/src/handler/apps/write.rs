@@ -124,19 +124,10 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
         return Response::error(400, &format!("invalid workload name {name:?}"));
     }
     let content = request.form("content").unwrap_or_default();
-    let path = env_file_path(&api.home, &api.config, name);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Err(e) = std::fs::write(&path, content.as_bytes()) {
-        return Response::error(500, &format!("cannot write {}: {e}", path.display()));
-    }
-    if let Err(e) = set_mode_0600(&path) {
-        return Response::error(
-            500,
-            &format!("cannot set mode 0600 on {}: {e}", path.display()),
-        );
-    }
+    let path = match platform_runtime::envfiles::write(&api.env_root(), name, &content) {
+        Ok(path) => path,
+        Err(e) => return Response::error(500, &e.to_string()),
+    };
     audit_record(
         api,
         &current.account.username,

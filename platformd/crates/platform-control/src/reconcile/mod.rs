@@ -1,19 +1,18 @@
 pub mod commands;
 pub mod report;
 
-use platform_core::{LoadError, Name};
+use platform_core::LoadError;
 use platform_runtime::activation::{Activation, Systemd};
 use platform_runtime::config::Config;
 use platform_runtime::git::{self, Sources};
 use platform_runtime::helper::HelperClient;
-use platform_runtime::install::{install, orphans as install_orphans, uninstall, InstallDirs};
+use platform_runtime::install::{install, uninstall, InstallDirs};
 use platform_runtime::routes::RouteTable;
 use platform_runtime::snapshot;
 use platform_runtime::workloads::lock_state;
 use platform_runtime::workloads::{State, StateError};
-use platform_runtime::{units, Ports};
+use platform_runtime::Ports;
 use report::Report;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const NODE: Systemd = Systemd;
@@ -56,31 +55,8 @@ impl Reconcile {
         state.sync_metadata(&desired.apps);
         let transitions = state.transitions(&desired.apps);
 
-        let mut report = Report {
-            kinds: desired
-                .apps
-                .iter()
-                .map(|checked| (checked.app.name.clone(), checked.app.kind))
-                .collect(),
-            deployments: desired
-                .apps
-                .iter()
-                .filter_map(|checked| {
-                    checked
-                        .app
-                        .deployment_name()
-                        .map(|group| (checked.app.name.clone(), group.to_string()))
-                })
-                .collect(),
-            commit: sources.commit,
-            apps_seen: desired.apps.len(),
-            configured: desired.configured_count(),
-            unconfigured: desired.unconfigured_names().cloned().collect(),
-            transitions,
-            ..Report::default()
-        };
         let routes = RouteTable::build(&desired, &self.config.dns.suffix)?;
-        report.routes = routes.len();
+        let mut report = Report::from_desired(&desired, sources.commit, transitions, routes.len());
 
         if self.dry_run {
             report.generation = state.generation;
@@ -93,7 +69,7 @@ impl Reconcile {
 
         let commit = report.commit.clone().unwrap_or_else(|| "local".into());
         let dirs = InstallDirs::under_home(&self.home);
-        let now = unix_now();
+        let now = crate::unix_now();
         let mut touched = false;
 
         let transitions = report.transitions.clone();
@@ -109,7 +85,11 @@ impl Reconcile {
                     install(app, &dirs, &commit)?;
                     report.installed.push(app.name.clone());
                     touched = true;
-                    self.warm_up(app, &mut report);
+                    if let Some(message) =
+                        platform_runtime::workloads::warm_up(&NODE, app, self.config.manage_systemd)
+                    {
+                        report.warm_ups.push(message);
+                    }
                 }
                 (None, _) => {
                     if self.config.manage_systemd {
@@ -134,9 +114,9 @@ impl Reconcile {
         }
 
         for app in desired.deployed() {
-            let drifted = units::render(app, &commit);
+            let drifted = platform_runtime::units::render(app, &commit);
             let dirs_for_app = dirs.paths_for(&app.name);
-            if !units_match(&drifted, &dirs_for_app) {
+            if !platform_runtime::install::is_current(&drifted, &dirs_for_app) {
                 install(app, &dirs, &commit)?;
                 report.reinstalled.push(app.name.clone());
                 touched = true;
@@ -144,45 +124,44 @@ impl Reconcile {
         }
 
         if touched {
-            let stopped = state.stopped_deployments.clone();
-            self.activate(desired_units(&report).as_slice(), &mut report, &stopped);
+            let installed = report
+                .changed_units()
+                .iter()
+                .map(|name| {
+                    (
+                        name.clone(),
+                        report.kinds.get(name).copied().unwrap_or_default(),
+                        report.deployments.get(name).cloned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            report
+                .activation_errors
+                .extend(platform_runtime::workloads::activate(
+                    &NODE,
+                    &installed,
+                    &state.stopped_deployments,
+                    self.config.manage_systemd,
+                ));
             let reinstalled = report.reinstalled.clone();
-            self.refresh_running_bridges(&reinstalled, &mut report);
+            report
+                .activation_errors
+                .extend(platform_runtime::workloads::refresh_bridges(
+                    &NODE,
+                    &reinstalled,
+                    self.config.manage_systemd,
+                ));
         }
         if self.config.manage_systemd {
-            if let Err(e) = platform_runtime::install::install_network(&dirs, &commit) {
-                report.activation_errors.push(format!("network unit: {e}"));
-            }
             let deployed: Vec<platform_core::App> = desired.deployed().cloned().collect();
             let live = platform_core::deployment::groups(&deployed);
-            for (deployment, members) in &live {
-                if let Err(e) = platform_runtime::install::install_deployment(
-                    &dirs, &commit, deployment, members,
-                ) {
-                    report
-                        .activation_errors
-                        .push(format!("deployment {deployment}: {e}"));
-                }
-            }
-            if let Ok(entries) = std::fs::read_dir(&dirs.user_units) {
-                for entry in entries.flatten() {
-                    let name = entry.file_name();
-                    let name = name.to_string_lossy();
-                    let Some(deployment) = name
-                        .strip_prefix("deployment-")
-                        .and_then(|rest| rest.strip_suffix(".target"))
-                    else {
-                        continue;
-                    };
-                    if !live.contains_key(deployment) {
-                        let _ = platform_runtime::install::remove_deployment(&dirs, deployment);
-                        report
-                            .orphans_swept
-                            .push(format!("deployment-{deployment}.target"));
-                    }
-                }
-            }
-            self.observe_failures(&desired, &mut state, &mut report, now);
+            let (errors, swept) =
+                platform_runtime::install::sync_deployments(&dirs, &commit, &live);
+            report.activation_errors.extend(errors);
+            report.orphans_swept.extend(swept);
+            let observed =
+                platform_runtime::workloads::observe_deployed(&NODE, &desired, &mut state, now);
+            report.transitions.extend(observed);
             report
                 .activation_errors
                 .extend(platform_runtime::workloads::heal(
@@ -194,7 +173,17 @@ impl Reconcile {
         }
 
         self.run_backups(&desired, &mut state, &mut report, now);
-        self.sweep_orphans(&desired, &mut report);
+        let live_names = desired
+            .apps
+            .iter()
+            .map(|checked| checked.app.name.clone())
+            .collect::<Vec<_>>();
+        report
+            .orphans_swept
+            .extend(platform_runtime::install::sweep_orphaned_lastgood(
+                &dirs,
+                &live_names,
+            ));
 
         let client = HelperClient::at(&self.config.paths.helper_socket);
         report.route_outcome = Some(client.send(&routes, state.generation));
@@ -206,50 +195,6 @@ impl Reconcile {
         )?;
         report.generation = state.generation;
         Ok(report)
-    }
-
-    fn activate(&self, installed: &[Name], report: &mut Report, stopped: &BTreeSet<String>) {
-        if installed.is_empty() || !self.config.manage_systemd {
-            return;
-        }
-        if let Err(e) = NODE.daemon_reload() {
-            report.activation_errors.push(e.to_string());
-            return;
-        }
-        if let Err(e) = NODE.ensure_network() {
-            report.activation_errors.push(format!("network: {e}"));
-        }
-        for name in installed {
-            let kind = report.kinds.get(name).copied().unwrap_or_default();
-            let deployment = report.deployments.get(name);
-            if deployment.is_some_and(|group| stopped.contains(group)) {
-                continue;
-            }
-            if kind.sleeps() {
-                if let Err(e) = NODE.enable_socket(name) {
-                    report.activation_errors.push(format!("{name}: {e}"));
-                }
-            } else if let Err(e) = NODE.start_unit(name) {
-                report.activation_errors.push(format!("{name}: {e}"));
-            }
-        }
-    }
-
-    fn sweep_orphans(&self, desired: &platform_core::DesiredState, report: &mut Report) {
-        let dirs = InstallDirs::under_home(&self.home);
-        let live: Vec<Name> = desired
-            .apps
-            .iter()
-            .map(|checked| checked.app.name.clone())
-            .collect();
-        for name in install_orphans(&dirs, &live) {
-            let removed = platform_runtime::install::remove_lastgood(&name, &dirs);
-            if !removed.is_empty() {
-                report
-                    .orphans_swept
-                    .push(format!("{name} ({} files)", removed.len()));
-            }
-        }
     }
 
     fn run_backups(
@@ -285,63 +230,6 @@ impl Reconcile {
         }
     }
 
-    fn refresh_running_bridges(&self, changed: &[Name], report: &mut Report) {
-        if changed.is_empty() || !self.config.manage_systemd {
-            return;
-        }
-        for name in changed {
-            match NODE.bridge_is_active(name) {
-                Ok(true) => {
-                    if let Err(e) = NODE.restart_bridge(name) {
-                        report.activation_errors.push(format!("{name}: {e}"));
-                    } else {
-                        report
-                            .activation_errors
-                            .push(format!("{name}: bridge restarted for new config"));
-                    }
-                }
-                Ok(false) => {}
-                Err(e) => report.activation_errors.push(format!("{name}: {e}")),
-            }
-        }
-    }
-
-    fn warm_up(&self, app: &platform_core::App, report: &mut Report) {
-        if !self.config.manage_systemd {
-            return;
-        }
-        let budget = app.cold_start_budget.secs_value();
-        match NODE.probe_health(app.port.container(), &app.health_path, budget) {
-            Ok(elapsed) => {
-                report
-                    .warm_ups
-                    .push(format!("{} ready in {}ms", app.name, elapsed.as_millis()))
-            }
-            Err(e) => report
-                .warm_ups
-                .push(format!("{} did not warm up: {e}", app.name)),
-        }
-    }
-
-    fn observe_failures(
-        &self,
-        desired: &platform_core::DesiredState,
-        state: &mut State,
-        report: &mut Report,
-        now: u64,
-    ) {
-        for app in desired.deployed() {
-            let Ok(status) = NODE.inspect(&app.name) else {
-                continue;
-            };
-            for transition in state.observe(&app.name, &status, now) {
-                if transition.to.is_some() {
-                    report.transitions.push(transition);
-                }
-            }
-        }
-    }
-
     fn ports_path(&self) -> PathBuf {
         self.home.join(&self.config.paths.ports_tbl)
     }
@@ -354,23 +242,8 @@ impl Reconcile {
         }
         let _guard = lock_state();
         let mut state = State::load(&self.state_path())?;
-        let now = unix_now();
-        let names = state
-            .workloads
-            .keys()
-            .filter_map(|name| platform_core::Name::new(name.clone()).ok())
-            .collect::<Vec<_>>();
-        let mut observed = Vec::new();
-        for name in names {
-            let Ok(status) = NODE.inspect(&name) else {
-                continue;
-            };
-            for transition in state.observe(&name, &status, now) {
-                if transition.to.is_some() {
-                    observed.push(transition);
-                }
-            }
-        }
+        let now = crate::unix_now();
+        let observed = platform_runtime::workloads::observe_recorded(&NODE, &mut state, now);
         if observed.is_empty() {
             return Ok(Vec::new());
         }
@@ -400,36 +273,6 @@ impl Reconcile {
         }
         Ok(git::sync(&self.config.git, &git::checkout_dir(&self.home))?)
     }
-}
-
-fn units_match(rendered: &units::Units, paths: &platform_runtime::install::UnitPaths) -> bool {
-    if let Some(socket) = &rendered.socket {
-        if !std::fs::read_to_string(&paths.socket).is_ok_and(|have| &have == socket) {
-            return false;
-        }
-    }
-    if let Some(bridge) = &rendered.bridge {
-        if !std::fs::read_to_string(&paths.bridge).is_ok_and(|have| &have == bridge) {
-            return false;
-        }
-    }
-    std::fs::read_to_string(&paths.container).is_ok_and(|have| have == rendered.container)
-}
-
-fn desired_units(report: &Report) -> Vec<Name> {
-    report
-        .installed
-        .iter()
-        .chain(report.reinstalled.iter())
-        .cloned()
-        .collect()
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 #[derive(Debug, thiserror::Error)]
