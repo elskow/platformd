@@ -13,34 +13,22 @@ pub fn stop(api: &Api, request: &Request, name: &str) -> Response {
 
 fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
     let _current = crate::session!(operator_csrf(api, request));
-    let unit = format!("deployment-{name}.target");
     let members = deployment_members(api, name);
     let started = action == "start";
-    // Arming a socket stops its bridge first, and a member carries
-    // PartOf=deployment-NAME.target, so a stop while the target is up tears the
-    // whole deployment down. Order matters: arm, then start.
-    let (notice, error) = if started {
-        match arm_sockets(&members, true).and_then(|()| {
-            platform_runtime::activation::control_deployment(&unit, action)
-                .map_err(|e| e.to_string())
-        }) {
-            Ok(()) => match record_stop(api, name, false) {
-                Ok(()) => (Some(format!("Started deployment {name}.")), None),
-                Err(e) => (None, Some(format!("{name}: {e}"))),
-            },
-            Err(e) => (None, Some(format!("{name}: {e}"))),
-        }
-    } else {
-        match platform_runtime::activation::control_deployment(&unit, action)
-            .map_err(|e| e.to_string())
-            .and_then(|()| arm_sockets(&members, false))
-        {
-            Ok(()) => match record_stop(api, name, true) {
-                Ok(()) => (Some(format!("Stopped deployment {name}.")), None),
-                Err(e) => (None, Some(format!("{name}: {e}"))),
-            },
-            Err(e) => (None, Some(format!("{name}: {e}"))),
-        }
+    let node = platform_runtime::activation::Systemd;
+    let outcome =
+        platform_runtime::activation_heal::control_deployment(&node, name, &members, started)
+            .and_then(|()| record_stop(api, name, !started));
+    let (notice, error) = match outcome {
+        Ok(()) => (
+            Some(if started {
+                format!("Started deployment {name}.")
+            } else {
+                format!("Stopped deployment {name}.")
+            }),
+            None,
+        ),
+        Err(e) => (None, Some(format!("{name}: {e}"))),
     };
     let mut loaded = State::load(&api.state_path());
     if loaded.is_ok() {
@@ -83,18 +71,6 @@ fn record_stop(api: &Api, name: &str, stopped: bool) -> Result<(), String> {
             Ok(())
         })
         .map_err(|e| e.to_string())
-}
-
-fn arm_sockets(members: &[platform_core::Name], armed: bool) -> Result<(), String> {
-    for member in members {
-        let outcome = if armed {
-            platform_runtime::activation::enable_socket(member)
-        } else {
-            platform_runtime::activation::disable_socket(member)
-        };
-        outcome.map_err(|e| format!("{member}: {e}"))?;
-    }
-    Ok(())
 }
 
 pub fn target(request: &Request) -> Option<(String, &'static str)> {

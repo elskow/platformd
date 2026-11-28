@@ -3,17 +3,22 @@ pub mod report;
 use crate::state::{State, StateError};
 use crate::store::lock_state;
 use platform_core::{LoadError, Name};
-use platform_runtime::activation::{self as systemd};
+use platform_runtime::activation::{Activation, Systemd};
 use platform_runtime::config::Config;
 use platform_runtime::git::{self, Sources};
 use platform_runtime::helper::HelperClient;
 use platform_runtime::install::{install, orphans as install_orphans, uninstall, InstallDirs};
 use platform_runtime::routes::RouteTable;
 use platform_runtime::snapshot;
-use platform_runtime::{service_status, units, Ports};
+use platform_runtime::{units, Ports};
 use report::Report;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+/// The node is the only thing that touches systemd. Routing every call through
+/// this handle means the reconciler's decisions can be replayed with a
+/// recording fake in tests.
+const NODE: Systemd = Systemd;
 
 pub struct Reconcile {
     config: Config,
@@ -110,7 +115,7 @@ impl Reconcile {
                 }
                 (None, _) => {
                     if self.config.manage_systemd {
-                        if let Err(e) = systemd::stop_and_disable(&transition.name) {
+                        if let Err(e) = NODE.stop_and_disable(&transition.name) {
                             report
                                 .activation_errors
                                 .push(format!("{}: {e}", transition.name));
@@ -183,6 +188,7 @@ impl Reconcile {
             report
                 .activation_errors
                 .extend(platform_runtime::activation_heal::heal(
+                    &NODE,
                     &desired,
                     &state.stopped_deployments,
                     self.config.manage_systemd,
@@ -208,11 +214,11 @@ impl Reconcile {
         if installed.is_empty() || !self.config.manage_systemd {
             return;
         }
-        if let Err(e) = systemd::daemon_reload() {
+        if let Err(e) = NODE.daemon_reload() {
             report.activation_errors.push(e.to_string());
             return;
         }
-        if let Err(e) = systemd::ensure_network() {
+        if let Err(e) = NODE.ensure_network() {
             report.activation_errors.push(format!("network: {e}"));
         }
         for name in installed {
@@ -222,10 +228,10 @@ impl Reconcile {
                 continue;
             }
             if kind.sleeps() {
-                if let Err(e) = systemd::enable_socket(name) {
+                if let Err(e) = NODE.enable_socket(name) {
                     report.activation_errors.push(format!("{name}: {e}"));
                 }
-            } else if let Err(e) = systemd::start_unit(name) {
+            } else if let Err(e) = NODE.start_unit(name) {
                 report.activation_errors.push(format!("{name}: {e}"));
             }
         }
@@ -286,9 +292,9 @@ impl Reconcile {
             return;
         }
         for name in changed {
-            match service_status::bridge_is_active(name) {
+            match NODE.bridge_is_active(name) {
                 Ok(true) => {
-                    if let Err(e) = systemd::restart_bridge(name) {
+                    if let Err(e) = NODE.restart_bridge(name) {
                         report.activation_errors.push(format!("{name}: {e}"));
                     } else {
                         report
@@ -307,7 +313,7 @@ impl Reconcile {
             return;
         }
         let budget = app.cold_start_budget.secs_value();
-        match systemd::probe_health(app.port.container(), &app.health_path, budget) {
+        match NODE.probe_health(app.port.container(), &app.health_path, budget) {
             Ok(elapsed) => {
                 report
                     .warm_ups
@@ -327,7 +333,7 @@ impl Reconcile {
         now: u64,
     ) {
         for app in desired.deployed() {
-            let Ok(status) = service_status::inspect(&app.name) else {
+            let Ok(status) = NODE.inspect(&app.name) else {
                 continue;
             };
             for transition in state.observe(&app.name, &status, now) {
@@ -356,7 +362,7 @@ impl Reconcile {
             .collect::<Vec<_>>();
         let mut observed = Vec::new();
         for name in names {
-            let Ok(status) = service_status::inspect(&name) else {
+            let Ok(status) = NODE.inspect(&name) else {
                 continue;
             };
             for transition in state.observe(&name, &status, now) {
@@ -420,7 +426,7 @@ fn desired_units(report: &Report) -> Vec<Name> {
 }
 
 pub fn retry(config: &Config, home: &Path, name: &Name) -> Result<bool, TickError> {
-    let _ = systemd::reset_failed(name);
+    let _ = NODE.reset_failed(name);
     let report = Reconcile::new(config.clone(), home.to_path_buf(), false).tick()?;
     Ok(report
         .transitions
@@ -443,7 +449,7 @@ pub fn restore_units(
         return Err(format!("last-good directory for {name} is empty"));
     }
     if config.manage_systemd {
-        let _ = platform_runtime::activation::daemon_reload();
+        let _ = NODE.daemon_reload();
     }
     Ok(restored)
 }

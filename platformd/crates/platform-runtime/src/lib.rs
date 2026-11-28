@@ -9,7 +9,7 @@ pub mod ports;
 pub mod preflight;
 pub mod repo;
 pub mod routes;
-pub mod service_status;
+
 pub mod snapshot;
 pub mod spec;
 pub mod units;
