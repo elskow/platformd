@@ -215,22 +215,3 @@ fn run(command: &mut Command) -> Result<(), ActivationError> {
 pub fn unit_dir(home: &std::path::Path) -> PathBuf {
     home.join(".config/systemd/user")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_serving_unit_is_healthy_without_a_socket() {
-        // The bridge consumed the socket while awake, so an asleep-looking
-        // socket next to an active bridge is still a working workload.
-        let status = UnitStatus::parse("active\n", "active\n", "0");
-        assert!(status.serving(platform_core::Kind::Web));
-    }
-
-    #[test]
-    fn an_inactive_unit_is_not_serving() {
-        let status = UnitStatus::parse("inactive\n", "inactive\n", "0");
-        assert!(!status.serving(platform_core::Kind::Service));
-    }
-}

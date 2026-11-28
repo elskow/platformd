@@ -1,7 +1,6 @@
-use platform_core::{App, CheckedApp, Name, Port, Readiness};
+use super::state::State;
+use platform_core::{has_flapped, App, CheckedApp, Name, Port, Readiness, UnitStatus};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::Path;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -27,29 +26,6 @@ impl Lifecycle {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct WorkloadState {
-    pub lifecycle: Lifecycle,
-    pub port: u16,
-    #[serde(default)]
-    pub kind: platform_core::Kind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub deployment: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub missing_env_file: Option<String>,
-    pub since: u64,
-}
-
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct State {
-    pub generation: u64,
-    pub workloads: BTreeMap<String, WorkloadState>,
-    #[serde(default)]
-    pub backups: BTreeMap<String, u64>,
-    #[serde(default)]
-    pub stopped_deployments: std::collections::BTreeSet<String>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
     pub name: Name,
@@ -59,49 +35,10 @@ pub struct Transition {
 }
 
 impl State {
-    pub fn load(path: &Path) -> Result<Self, StateError> {
-        let raw = match std::fs::read_to_string(path) {
-            Ok(raw) => raw,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::default()),
-            Err(source) => {
-                return Err(StateError::Io {
-                    path: path.into(),
-                    source,
-                })
-            }
-        };
-        serde_json::from_str(&raw).map_err(|source| StateError::Json {
-            path: path.into(),
-            source,
-        })
-    }
-
-    pub fn store(&self, path: &Path) -> Result<(), StateError> {
-        self.write_atomic(path)
-    }
-
-    fn write_atomic(&self, path: &Path) -> Result<(), StateError> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| StateError::Io {
-                path: parent.into(),
-                source,
-            })?;
-        }
-        let raw = serde_json::to_string_pretty(self).map_err(|source| StateError::Json {
-            path: path.into(),
-            source,
-        })?;
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, raw).map_err(|source| StateError::Io {
-            path: tmp.clone(),
-            source,
-        })?;
-        std::fs::rename(&tmp, path).map_err(|source| StateError::Io {
-            path: path.into(),
-            source,
-        })
-    }
-
+    /// Transitions the spec alone demands: new workloads appear, removed ones
+    /// retire, readiness moves. Deliberate states (`Stopped`, `Asleep`,
+    /// `Waking`, `Running`) are left for `observe` and `heal` to manage, so a
+    /// reconcile can never restart something the operator stopped.
     pub fn transitions(&self, spec: &[CheckedApp]) -> Vec<Transition> {
         let mut out = Vec::new();
 
@@ -147,6 +84,8 @@ impl State {
         out
     }
 
+    /// Fields that follow the spec without a transition: kind, deployment and
+    /// port move freely because no unit decision depends on the old value.
     pub fn sync_metadata(&mut self, spec: &[CheckedApp]) {
         for checked in spec {
             let app = &checked.app;
@@ -183,7 +122,7 @@ impl State {
                 };
                 self.workloads.insert(
                     app.name.to_string(),
-                    WorkloadState {
+                    super::state::WorkloadState {
                         lifecycle,
                         port: app.port.get(),
                         kind: app.kind,
@@ -200,18 +139,16 @@ impl State {
         self.generation += 1;
     }
 
-    pub fn observe(
-        &mut self,
-        name: &Name,
-        status: &platform_core::UnitStatus,
-        now: u64,
-    ) -> Vec<Transition> {
+    /// The node says what a workload is actually doing; the recorded lifecycle
+    /// follows. A flapping unit latches to `Failed` and stays there until it
+    /// serves again — it is the only transition that can leave `Failed`.
+    pub fn observe(&mut self, name: &Name, status: &UnitStatus, now: u64) -> Vec<Transition> {
         let Some(workload) = self.workloads.get(name.as_str()) else {
             return Vec::new();
         };
         let current = workload.lifecycle;
         let kind = workload.kind;
-        let target = if platform_core::has_flapped(status) {
+        let target = if has_flapped(status) {
             match current {
                 Lifecycle::Failed => None,
                 _ => Some(Lifecycle::Failed),
@@ -267,35 +204,4 @@ impl State {
             .get(name.as_str())
             .and_then(|w| Port::new(w.port).ok())
     }
-
-    pub fn snapshot(&self) -> platform_runtime::snapshot::Snapshot {
-        platform_runtime::snapshot::Snapshot::new(
-            self.generation,
-            self.workloads
-                .iter()
-                .map(|(name, workload)| platform_runtime::snapshot::SnapshotApp {
-                    name: name.clone(),
-                    lifecycle: workload.lifecycle.as_str().to_string(),
-                    port: workload.port,
-                    since: workload.since,
-                })
-                .collect(),
-        )
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum StateError {
-    #[error("{}: {source}", path.display())]
-    Io {
-        path: std::path::PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("{}: {source}", path.display())]
-    Json {
-        path: std::path::PathBuf,
-        #[source]
-        source: serde_json::Error,
-    },
 }

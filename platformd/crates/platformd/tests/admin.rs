@@ -1,7 +1,7 @@
 use platform_core::Name;
 use platform_runtime::config::Config;
+use platform_runtime::workloads::{Lifecycle, State, WorkloadState};
 use platformd::admin::{reconcile_now, Detail};
-use platformd::state::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

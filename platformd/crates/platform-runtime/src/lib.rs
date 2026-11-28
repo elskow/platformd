@@ -1,5 +1,4 @@
 pub mod activation;
-pub mod activation_heal;
 pub mod config;
 pub mod git;
 pub mod helper;
@@ -13,6 +12,7 @@ pub mod routes;
 pub mod snapshot;
 pub mod spec;
 pub mod units;
+pub mod workloads;
 
 pub use ports::{PortError, Ports};
 pub use spec::{load, load_with, EnvFiles, ENV_FILE_MODE};

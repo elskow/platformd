@@ -63,19 +63,13 @@ pub struct DeploymentRow {
     pub state: &'static str,
 }
 
-fn is_healthy(row: &WorkloadRow) -> bool {
-    match row.lifecycle {
-        "running" => true,
-        "asleep" => row.kind == "web",
-        _ => false,
-    }
-}
-
-fn is_idle(row: &WorkloadRow) -> bool {
-    matches!(row.lifecycle, "stopped" | "asleep")
-}
-
-pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
+/// Groups display rows by deployment and attaches the badge and counts that
+/// `workloads::deployments` already computed from the same state. Grouping is
+/// all views may do here: any rule about what is up lives in `workloads`.
+pub fn deployment_rows(
+    workloads: &[WorkloadRow],
+    statuses: &[platform_runtime::workloads::DeploymentStatus],
+) -> Vec<DeploymentRow> {
     let mut grouped: std::collections::BTreeMap<String, Vec<WorkloadRow>> =
         std::collections::BTreeMap::new();
     for row in workloads {
@@ -86,31 +80,18 @@ pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
     grouped
         .into_iter()
         .map(|(name, members)| {
-            let running = members
+            let status = statuses
                 .iter()
-                .filter(|row| row.lifecycle == "running")
-                .count();
-            let mut healthy = members.iter().filter(|row| is_healthy(row)).count();
-            let total = members.len();
-            let state = if healthy == total {
-                "running"
-            } else if running == 0 && members.iter().all(is_idle) {
-                // A sleeping web member is up only while its socket is armed.
-                // With the deployment stopped that is not the case, so the
-                // count has to follow the badge down.
-                healthy = 0;
-                "stopped"
-            } else {
-                "partial"
-            };
+                .find(|status| status.name == name)
+                .expect("statuses and rows come from the same state in the same pass");
             DeploymentRow {
-                target_unit: format!("deployment-{name}.target"),
+                target_unit: status.target_unit(),
                 name,
                 members,
-                running,
-                healthy,
-                total,
-                state,
+                running: status.running,
+                healthy: status.healthy,
+                total: status.total,
+                state: status.state.as_str(),
             }
         })
         .collect()
@@ -119,15 +100,23 @@ pub fn deployment_rows(workloads: &[WorkloadRow]) -> Vec<DeploymentRow> {
 impl Dashboard {
     pub fn build(
         nav: Nav,
-        state: &crate::state::State,
+        state: &platform_runtime::workloads::State,
         lastgood: &std::path::Path,
         can_operate: bool,
         notice: Option<String>,
         error: Option<String>,
     ) -> Self {
         let summary = Summary::default();
+        let statuses = platform_runtime::workloads::deployments(
+            state.workloads.values().filter_map(|workload| {
+                workload
+                    .deployment
+                    .clone()
+                    .map(|deployment| (deployment, workload.lifecycle, workload.kind))
+            }),
+        );
         let workloads = rows(state, lastgood);
-        let deployments = deployment_rows(&workloads);
+        let deployments = deployment_rows(&workloads, &statuses);
         Dashboard {
             viewer: nav.viewer,
             viewer_initial: nav.viewer_initial,
@@ -274,21 +263,14 @@ fn memory_band(history: &crate::history::History) -> (f32, f32) {
 }
 
 pub fn summarise(
-    state: &crate::state::State,
+    state: &platform_runtime::workloads::State,
     history: &crate::history::History,
     nginx: Option<platform_runtime::metrics::Nginx>,
     memory: platform_runtime::metrics::Memory,
     load: platform_runtime::metrics::Load,
     uptime: platform_runtime::metrics::Uptime,
 ) -> Summary {
-    use crate::state::Lifecycle;
-    let count = |lifecycle: Lifecycle| {
-        state
-            .workloads
-            .values()
-            .filter(|workload| workload.lifecycle == lifecycle)
-            .count()
-    };
+    let counts = platform_runtime::workloads::count_lifecycles(state.lifecycles());
     let recent = history.points().iter().rev().take(10).collect::<Vec<_>>();
     let requests_recent = recent.iter().map(|point| point.requests_delta).sum::<u64>();
     let span_secs = match (recent.last(), recent.first()) {
@@ -303,11 +285,11 @@ pub fn summarise(
         format!("{}m", span_secs / 60)
     };
     Summary {
-        running: count(Lifecycle::Running),
-        asleep: count(Lifecycle::Asleep),
-        failed: count(Lifecycle::Failed),
-        unconfigured: count(Lifecycle::Unconfigured),
-        total: state.workloads.len(),
+        running: counts.running,
+        asleep: counts.asleep,
+        failed: counts.failed,
+        unconfigured: counts.unconfigured,
+        total: counts.total,
         memory_used: format_mib(memory.used_kib()),
         memory_total: format_mib(memory.total_kib),
         memory_percent: format!("{:.0}%", memory.used_percent()),
@@ -382,7 +364,10 @@ pub struct WorkloadRow {
     pub deployment: Option<String>,
 }
 
-fn rows(state: &crate::state::State, lastgood: &std::path::Path) -> Vec<WorkloadRow> {
+fn rows(
+    state: &platform_runtime::workloads::State,
+    lastgood: &std::path::Path,
+) -> Vec<WorkloadRow> {
     state
         .workloads
         .iter()

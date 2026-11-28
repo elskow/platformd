@@ -1,7 +1,7 @@
 use crate::context::Api;
 use crate::handler::extract::operator_csrf;
-use crate::state::State;
 use crate::transport::{Request, Response};
+use platform_runtime::workloads::State;
 
 pub fn start(api: &Api, request: &Request, name: &str) -> Response {
     operate(api, request, name, "start")
@@ -16,9 +16,8 @@ fn operate(api: &Api, request: &Request, name: &str, action: &str) -> Response {
     let members = deployment_members(api, name);
     let started = action == "start";
     let node = platform_runtime::activation::Systemd;
-    let outcome =
-        platform_runtime::activation_heal::control_deployment(&node, name, &members, started)
-            .and_then(|()| record_stop(api, name, !started));
+    let outcome = platform_runtime::workloads::control_deployment(&node, name, &members, started)
+        .and_then(|()| record_stop(api, name, !started));
     let (notice, error) = match outcome {
         Ok(()) => (
             Some(if started {

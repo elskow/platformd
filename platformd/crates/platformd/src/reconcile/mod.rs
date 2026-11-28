@@ -1,7 +1,5 @@
 pub mod report;
 
-use crate::state::{State, StateError};
-use crate::store::lock_state;
 use platform_core::{LoadError, Name};
 use platform_runtime::activation::{Activation, Systemd};
 use platform_runtime::config::Config;
@@ -10,6 +8,8 @@ use platform_runtime::helper::HelperClient;
 use platform_runtime::install::{install, orphans as install_orphans, uninstall, InstallDirs};
 use platform_runtime::routes::RouteTable;
 use platform_runtime::snapshot;
+use platform_runtime::workloads::lock_state;
+use platform_runtime::workloads::{State, StateError};
 use platform_runtime::{units, Ports};
 use report::Report;
 use std::collections::BTreeSet;
@@ -187,7 +187,7 @@ impl Reconcile {
             self.observe_failures(&desired, &mut state, &mut report, now);
             report
                 .activation_errors
-                .extend(platform_runtime::activation_heal::heal(
+                .extend(platform_runtime::workloads::heal(
                     &NODE,
                     &desired,
                     &state.stopped_deployments,
@@ -348,7 +348,9 @@ impl Reconcile {
         self.home.join(&self.config.paths.ports_tbl)
     }
 
-    pub fn refresh_status(&self) -> Result<Vec<crate::state::Transition>, TickError> {
+    pub fn refresh_status(
+        &self,
+    ) -> Result<Vec<platform_runtime::workloads::Transition>, TickError> {
         if !self.config.manage_systemd {
             return Ok(Vec::new());
         }

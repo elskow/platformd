@@ -1,7 +1,7 @@
 use crate::auth::{Account, AuthState};
-use crate::store::StateStore;
 use crate::views::Nav;
 use platform_runtime::config::Config;
+use platform_runtime::workloads::StateStore;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};

@@ -1,4 +1,4 @@
-use crate::state::{Lifecycle, WorkloadState};
+use platform_runtime::workloads::{Lifecycle, WorkloadState};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Guidance {

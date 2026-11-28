@@ -1,4 +1,4 @@
-use crate::state::{State, StateError};
+use super::state::{State, StateError};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -48,7 +48,7 @@ impl Default for StateStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Lifecycle, WorkloadState};
+    use crate::workloads::{lifecycle::Lifecycle, state::WorkloadState};
 
     fn path(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("platform-store-{tag}-{}", std::process::id()));

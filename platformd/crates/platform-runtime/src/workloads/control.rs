@@ -1,4 +1,4 @@
-use crate::activation::{Activation, Call};
+use crate::activation::Activation;
 use platform_core::{App, DesiredState, Kind};
 use std::collections::BTreeSet;
 
@@ -84,17 +84,10 @@ pub fn control_deployment(
         Ok(())
     }
 }
-
-/// The deployment starts by arming, so a socket-only member is ready before
-/// the target pulls in its always-on siblings.
-pub fn start_order(members: &[platform_core::Name]) -> Vec<Call> {
-    members.iter().cloned().map(Call::EnableSocket).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activation::Recording;
+    use crate::activation::{Call, Recording};
     use platform_core::Name;
 
     fn names(raw: &[&str]) -> Vec<Name> {

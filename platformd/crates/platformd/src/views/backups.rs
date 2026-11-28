@@ -28,7 +28,7 @@ impl BackupsPage {
     pub fn build(
         nav: crate::views::Nav,
         plans: &[crate::backup::BackupPlan],
-        state: &crate::state::State,
+        state: &platform_runtime::workloads::State,
         root: &std::path::Path,
         can_operate: bool,
         notice: Option<String>,

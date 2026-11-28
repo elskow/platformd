@@ -1,3 +1,10 @@
+//! Rendering tests only: rows group by deployment and carry the badge that
+//! `workloads` computed. The rules themselves (what is healthy, what state a
+//! deployment reads as) live in `platform-runtime`'s health tests; these tests
+//! prove the wiring passes them through untouched.
+
+use platform_core::Kind;
+use platform_runtime::workloads::{deployments as compute, DeploymentStatus, Lifecycle};
 use platformd::views::dashboard::{deployment_rows, WorkloadRow};
 
 fn row(name: &str, lifecycle: &'static str, deployment: Option<&str>) -> WorkloadRow {
@@ -14,6 +21,14 @@ fn row(name: &str, lifecycle: &'static str, deployment: Option<&str>) -> Workloa
     }
 }
 
+fn statuses(members: &[(&str, Lifecycle, Kind)]) -> Vec<DeploymentStatus> {
+    compute(
+        members
+            .iter()
+            .map(|(deployment, lifecycle, kind)| (deployment.to_string(), *lifecycle, *kind)),
+    )
+}
+
 #[test]
 fn workloads_sharing_a_deployment_become_one_row() {
     let rows = vec![
@@ -21,7 +36,11 @@ fn workloads_sharing_a_deployment_become_one_row() {
         row("shop-cache", "running", Some("shop")),
         row("loose-web", "running", None),
     ];
-    let deployments = deployment_rows(&rows);
+    let computed = statuses(&[
+        ("shop", Lifecycle::Running, Kind::Service),
+        ("shop", Lifecycle::Running, Kind::Service),
+    ]);
+    let deployments = deployment_rows(&rows, &computed);
     assert_eq!(
         deployments.len(),
         1,
@@ -29,48 +48,26 @@ fn workloads_sharing_a_deployment_become_one_row() {
     );
     assert_eq!(deployments[0].name, "shop");
     assert_eq!(deployments[0].total, 2);
+    assert_eq!(
+        deployments[0].members.len(),
+        2,
+        "the card keeps the member rows for display"
+    );
 }
 
 #[test]
-fn a_service_asleep_is_not_healthy() {
+fn the_badge_comes_from_the_computed_status() {
     let rows = vec![
         row("shop-db", "running", Some("shop")),
-        row("shop-cache", "asleep", Some("shop")),
+        row("shop-cache", "stopped", Some("shop")),
     ];
-    let deployments = deployment_rows(&rows);
-    assert_eq!(
-        deployments[0].state, "partial",
-        "a sleeping service is a fault; only web workloads sleep by design"
-    );
-}
-
-#[test]
-fn a_web_workload_asleep_is_still_healthy() {
-    let mut web = row("shop-web", "asleep", Some("shop"));
-    web.kind = "web";
-    let rows = vec![row("shop-db", "running", Some("shop")), web];
-    let deployments = deployment_rows(&rows);
-    assert_eq!(
-        deployments[0].state, "running",
-        "scale-to-zero is normal for a web workload"
-    );
-}
-
-#[test]
-fn a_stopped_deployment_says_stopped() {
-    let rows = vec![
-        row("shop-db", "asleep", Some("shop")),
-        row("shop-cache", "asleep", Some("shop")),
-    ];
-    let deployments = deployment_rows(&rows);
-    assert_eq!(deployments[0].state, "stopped");
-}
-
-#[test]
-fn a_deployment_row_points_at_its_target_unit() {
-    let rows = vec![row("shop-db", "running", Some("shop"))];
-    let deployments = deployment_rows(&rows);
-    assert_eq!(deployments[0].target_unit, "deployment-shop.target");
+    let computed = statuses(&[
+        ("shop", Lifecycle::Running, Kind::Service),
+        ("shop", Lifecycle::Failed, Kind::Service),
+    ]);
+    let deployments = deployment_rows(&rows, &computed);
+    assert_eq!(deployments[0].state, "partial");
+    assert_eq!(deployments[0].healthy, 1);
 }
 
 #[test]
@@ -79,23 +76,22 @@ fn a_fully_stopped_deployment_reads_as_stopped() {
         row("shop-db", "stopped", Some("shop")),
         row("shop-web", "asleep", Some("shop")),
     ];
-    let deployments = deployment_rows(&rows);
-    assert_eq!(
-        deployments[0].state, "stopped",
-        "an operator stop plus an idle web workload is a stopped deployment"
-    );
-}
-
-#[test]
-fn a_stopped_deployment_counts_nothing_up() {
-    let rows = vec![
-        row("shop-db", "stopped", Some("shop")),
-        row("shop-web", "asleep", Some("shop")),
-    ];
-    let deployments = deployment_rows(&rows);
+    let computed = statuses(&[
+        ("shop", Lifecycle::Stopped, Kind::Service),
+        ("shop", Lifecycle::Asleep, Kind::Web),
+    ]);
+    let deployments = deployment_rows(&rows, &computed);
     assert_eq!(deployments[0].state, "stopped");
     assert_eq!(
         deployments[0].healthy, 0,
         "the count must agree with the badge: a disarmed socket is not up"
     );
+}
+
+#[test]
+fn a_deployment_row_points_at_its_target_unit() {
+    let rows = vec![row("shop-db", "running", Some("shop"))];
+    let computed = statuses(&[("shop", Lifecycle::Running, Kind::Service)]);
+    let deployments = deployment_rows(&rows, &computed);
+    assert_eq!(deployments[0].target_unit, "deployment-shop.target");
 }

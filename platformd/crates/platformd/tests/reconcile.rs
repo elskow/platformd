@@ -1,7 +1,7 @@
 use platform_core::Name;
 use platform_runtime::config::Config;
+use platform_runtime::workloads::{Lifecycle, State};
 use platformd::reconcile::Reconcile;
-use platformd::state::{Lifecycle, State};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;

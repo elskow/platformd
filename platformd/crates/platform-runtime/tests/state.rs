@@ -1,5 +1,5 @@
 use platform_core::{App, CheckedApp, Readiness};
-use platformd::state::{Lifecycle, State};
+use platform_runtime::workloads::{Lifecycle, State};
 use std::path::PathBuf;
 
 fn app(name: &str, port: u16) -> App {
@@ -81,7 +81,7 @@ fn removed_apps_retire_and_drop_from_state() {
 fn running_workloads_are_not_disturbed() {
     let mut state = State::default();
     state.apply(
-        &platformd::state::Transition {
+        &platform_runtime::workloads::Transition {
             name: platform_core::Name::new("go-hello").unwrap(),
             from: None,
             to: Some(Lifecycle::Running),

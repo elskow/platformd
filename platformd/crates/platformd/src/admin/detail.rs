@@ -1,5 +1,5 @@
-use crate::state::{State, WorkloadState};
 use platform_core::{Name, Port};
+use platform_runtime::workloads::{State, WorkloadState};
 use serde::Serialize;
 use std::collections::BTreeMap;
 

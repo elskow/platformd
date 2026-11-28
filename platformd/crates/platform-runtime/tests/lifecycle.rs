@@ -1,5 +1,5 @@
 use platform_core::{has_flapped, UnitStatus, FAILURE_THRESHOLD};
-use platformd::state::{Lifecycle, State};
+use platform_runtime::workloads::{Lifecycle, State};
 
 fn serving() -> UnitStatus {
     UnitStatus {
@@ -50,7 +50,7 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
     let mut state = State::default();
     state.workloads.insert(
         name.to_string(),
-        platformd::state::WorkloadState {
+        platform_runtime::workloads::WorkloadState {
             lifecycle,
             port: 8101,
             kind: platform_core::Kind::Web,

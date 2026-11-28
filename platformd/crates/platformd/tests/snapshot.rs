@@ -1,5 +1,5 @@
 use platform_runtime::snapshot;
-use platformd::state::{Lifecycle, State, WorkloadState};
+use platform_runtime::workloads::{Lifecycle, State, WorkloadState};
 use std::collections::BTreeMap;
 
 fn sample() -> State {

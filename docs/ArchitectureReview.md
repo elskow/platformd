@@ -199,15 +199,13 @@ The structure is not *wrong*; it is *unowned*. Nothing in it was decided against
 
 ## 4. What was decided
 
-Accepted in `docs/ADR-001-crates.md`. Five moves, each with a reason that can be written down:
+Accepted in `docs/ADR-001-crates.md`, landed in three commits:
 
-1. **One owner per concept.** `deployments` (or `workloads`) owns lifecycle, health, control and heal. `views` renders strings from it and owns no rules. `reconcile` becomes an orchestrator that calls it.
-2. **State behind one store with one writer.** Done: `lock_state()` now lives in `store`, `state` imports nothing from `platformd`, and `UnitStatus` moved to `platform-core`.
-3. **Crates by boundary, not by binary.** `platform-core` (pure: spec, validation, HPL types, `UnitStatus`), `platform-runtime` (systemd units, install, nginx routes, git, ports, snapshots, metrics, activation), `platformd` (HTTP, auth, views, templates, reconcile orchestration). The compiler then enforces the seam the architecture test currently fakes.
-4. **Activation behind one port.** One trait (`Activation`), one `Systemd` impl, one recording fake. Deliberately **after** the crate cut: a trait threaded through the daemon before the boundary exists adds indirection without removing a dependency.
-5. **Delete the collision.** `routes_paths` → `urls`; `snapshot/view` → `snapshot` (the file is the view); `admin` → `service` (or fold into `handler`); `appform` → `views/apps/form` (it is an adapter, and it duplicates `App`).
-
-Each of those is a real technical decision with a stated trade-off, which is the thing the current layout lacks.
+1. **One owner per concept.** Done: `platform-runtime::workloads` owns lifecycle, health, control and heal. `views` renders the computed status and owns no rules; `reconcile` orchestrates.
+2. **State behind one store with one writer.** Done: `lock_state()` lives in `store`, `state` imports nothing from `platformd`, and `UnitStatus` moved to `platform-core`.
+3. **Crates by boundary, not by binary.** Done: `platform-core` pure (test-guarded), `platform-runtime` (systemd units, install, nginx routes, git, ports, snapshots, metrics, activation, workloads), `platformd` (HTTP, auth, views, templates, reconcile orchestration). The compiler enforces the seam.
+4. **Activation behind one port.** Done: trait `Activation`, `Systemd` impl, `Recording` fake. The deployment ordering lives in `workloads::control`, called by both reconciler and handler.
+5. **Delete the collision.** Open: `routes_paths` → `urls`; `snapshot/view` → fold into `snapshot` (the file is the view); `admin` → fold into `handler`; `appform` → merge with `platform-core::App`'s YAML codec (it is an adapter, and it duplicates `App`).
 
 ## 5. Honest limits of this review
 
