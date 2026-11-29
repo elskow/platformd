@@ -12,6 +12,7 @@ fn request(method: &str, path: &str) -> Request {
         query: BTreeMap::new(),
         headers: BTreeMap::new(),
         body: String::new(),
+        client_ip: None,
     }
 }
 
@@ -500,8 +501,7 @@ fn dashboard_reconcile_action_renders_a_notice() {
     );
     assert_eq!(response.status, 200, "body: {}", response.body);
     assert!(
-        response.body.contains("Reconciled to generation")
-            || response.body.contains("class=\"error\""),
+        response.body.contains("Reconciled") || response.body.contains("toast-error"),
         "the action must report an outcome: {}",
         response.body
     );
@@ -542,4 +542,1306 @@ fn dashboard_retry_action_requires_operator() {
         &api,
     );
     assert_eq!(response.status, 403);
+}
+
+#[test]
+fn serves_vendored_htmx_with_immutable_caching() {
+    let api = api_with_owner();
+    let response = route(&request("GET", platform_control::urls::STATIC_HTMX), &api);
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.content_type,
+        "application/javascript; charset=utf-8"
+    );
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "Cache-Control"
+                && value == "public, max-age=31536000, immutable"),
+        "version-pinned assets cache forever: {:?}",
+        response.headers
+    );
+    assert!(
+        response.body.len() > 10 * 1024,
+        "the htmx bundle is vendored whole"
+    );
+}
+
+#[test]
+fn serves_console_script_without_a_session() {
+    let api = api_with_owner();
+    let response = route(
+        &request("GET", platform_control::urls::STATIC_CONSOLE),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("menu-toggle"));
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "Cache-Control" && value == "no-cache"),
+        "first-party script must revalidate: {:?}",
+        response.headers
+    );
+}
+
+fn wizard_home(tag: &str) -> std::path::PathBuf {
+    let home = std::env::temp_dir().join(format!("platform-wizard-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(&home)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    std::fs::write(home.join("apps.yaml"), "apps: []\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "first"]);
+    home
+}
+
+fn wizard_api(home: &std::path::Path) -> platform_control::context::Api {
+    let mut auth = AuthState::new(Accounts::default(), Sessions::default());
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .expect("bootstrap");
+    platform_control::context::Api::new(
+        platform_runtime::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
+        home,
+        Arc::new(AtomicBool::new(false)),
+        auth,
+    )
+}
+
+fn wizard_body(csrf: &str, db_port: &str) -> String {
+    let digest = "sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5";
+    format!(
+        "csrf={csrf}&deployment=shop\
+        &members[0][preset]=\
+        &members[0][name]=shop-web&members[0][kind]=web&members[0][health]=http&members[0][profile]=go\
+        &members[0][image]=example.com/shop/web:1@{digest}&members[0][port]=8101&members[0][mem]=64MiB\
+        &members[0][cpu]=0.25&members[0][idle_timeout]=10m&members[0][cold_start_budget]=15s\
+        &members[0][health_path]=/healthz&members[0][links]=shop-db\
+        &members[1][preset]=postgres\
+        &members[1][name]=shop-db&members[1][kind]=service&members[1][health]=tcp&members[1][profile]=generic\
+        &members[1][image]=example.com/shop/db:1@{digest}&members[1][port]={db_port}&members[1][mem]=256MiB\
+        &members[1][cpu]=0.25&members[1][idle_timeout]=10m&members[1][cold_start_budget]=15s\
+        &members[1][health_path]=/healthz&members[1][volume_name_0]=pgdata&members[1][volume_path_0]=/var/lib/postgresql/data"
+    )
+}
+
+#[test]
+fn wizard_renders_web_plus_picked_services() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("name".into(), "shop".into());
+    request
+        .query
+        .insert("services".into(), "postgres,redis".into());
+    request.query.insert("extra".into(), "1".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    for index in 0..4 {
+        assert!(
+            response.body.contains(&format!("members[{index}][name]")),
+            "member {index} renders"
+        );
+    }
+    assert!(!response.body.contains("members[4][name]"));
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+    assert!(response.body.contains("value=\"shop-cache\""));
+    assert!(response.body.contains("value=\"shop-svc-1\""));
+    assert!(response
+        .body
+        .contains("value=\"shop-db, shop-cache, shop-svc-1\""));
+    assert!(response.body.contains("PostgreSQL"));
+    assert!(response.body.contains("Service 1"));
+}
+
+#[test]
+fn wizard_creates_a_deployment_in_one_commit() {
+    let home = wizard_home("create");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &wizard_body(&csrf, "5432"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("add deployment shop (2 workloads)"));
+    let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
+    let apps = platform_core::parse(&raw).expect("committed yaml parses");
+    assert_eq!(apps.len(), 2);
+    assert!(apps.iter().all(|app| app
+        .deployment
+        .as_ref()
+        .is_some_and(|name| name.as_str() == "shop")));
+}
+
+#[test]
+fn wizard_rerenders_indexed_errors_with_input_preserved() {
+    let home = wizard_home("dup");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &wizard_body(&csrf, "8101"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("does not suit a service workload"));
+    assert!(response
+        .body
+        .contains("aria-describedby=\"member-1-port-error\""));
+    assert!(response.body.contains("id=\"member-1-port-error\""));
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+    assert!(!response.body.contains("add deployment shop"));
+    let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
+    assert_eq!(platform_core::parse(&raw).unwrap().len(), 0);
+}
+
+fn palette_api() -> platform_control::context::Api {
+    let home = std::env::temp_dir().join(format!("platform-palette-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let mut auth = AuthState::new(Accounts::default(), Sessions::default());
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
+    auth.accounts
+        .register(
+            "viewer",
+            "viewer-password",
+            Role::Viewer,
+            platform_control::unix_now(),
+        )
+        .unwrap();
+    let api = platform_control::context::Api::new(
+        platform_runtime::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
+        &home,
+        Arc::new(AtomicBool::new(false)),
+        auth,
+    );
+    api.store
+        .update(&api.state_path(), |state| {
+            for (name, deployment, port) in [
+                ("shop-web", "shop", 8101),
+                ("shop-db", "shop", 5432),
+                ("other-app", "", 8102),
+            ] {
+                state.workloads.insert(
+                    name.to_string(),
+                    platform_runtime::workloads::WorkloadState {
+                        kind: platform_core::Kind::Web,
+                        deployment: if deployment.is_empty() {
+                            None
+                        } else {
+                            Some(deployment.to_string())
+                        },
+                        lifecycle: platform_runtime::workloads::Lifecycle::Running,
+                        port,
+                        missing_env_file: None,
+                        since: platform_control::unix_now(),
+                    },
+                );
+            }
+            Ok::<(), platform_runtime::workloads::StateError>(())
+        })
+        .unwrap();
+    api
+}
+
+#[test]
+fn palette_returns_matching_workloads_for_viewers() {
+    let api = palette_api();
+    let session = session_of(api.auth.lock().unwrap().login(
+        "viewer",
+        "viewer-password",
+        platform_control::unix_now(),
+    ));
+    let mut request = request_with_cookie("GET", "/palette", &session);
+    request.query.insert("q".into(), "shop".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("/apps/shop-web/edit"));
+    assert!(response.body.contains("/apps/shop-db/edit"));
+    assert!(response.body.contains("/#deploy-shop"));
+    assert!(!response.body.contains("other-app"));
+    let unfiltered = route(&request_with_cookie("GET", "/palette", &session), &api);
+    assert!(unfiltered.body.contains("<span>Apps</span>"));
+    assert!(!unfiltered.body.contains("Users"));
+}
+
+#[test]
+fn palette_without_a_query_lists_pages_first() {
+    let api = palette_api();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/palette", &session), &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("/deployments/new"));
+    assert!(response.body.contains("shop-web"));
+    assert!(!response.body.contains("<html"));
+}
+
+#[test]
+fn palette_redirects_anonymous_visitors_to_login() {
+    let api = api_with_owner();
+    let response = route(&request("GET", "/palette"), &api);
+    assert_eq!(response.status, 303);
+    let location = response
+        .headers
+        .iter()
+        .find(|(name, _)| name == "Location")
+        .map(|(_, value)| value.clone())
+        .expect("Location header");
+    assert!(location.starts_with("/auth/login"), "{location}");
+}
+
+fn refresh_body(csrf: &str, with_redis: bool) -> String {
+    format!(
+        "csrf={csrf}&name=shop&services_postgres=1{}&extra=1\
+        &members[0][preset]=\
+        &members[0][name]=shop-web&members[0][image]=filled-by-hand\
+        &members[1][preset]=postgres&members[1][name]=shop-db\
+        &members[2][preset]=redis&members[2][name]=shop-cache",
+        if with_redis { "&services_redis=1" } else { "" }
+    )
+}
+
+#[test]
+fn wizard_refresh_preserves_typed_input() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/members",
+            &session,
+            &refresh_body(&csrf, false),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("<html"), "no-JS gets a full page");
+    assert!(response.body.contains("value=\"filled-by-hand\""));
+    assert!(response.body.contains("PostgreSQL"));
+    assert!(response.body.contains("Service 1"));
+    assert!(response.body.contains("Creates 3 workloads at once."));
+    assert!(!response.body.contains("shop-cache"));
+}
+
+#[test]
+fn wizard_refresh_keeps_selected_preset_rows() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/members",
+            &session,
+            &refresh_body(&csrf, true),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"shop-cache\""));
+    assert!(response.body.contains("Creates 4 workloads at once."));
+}
+
+#[test]
+fn workload_delete_asks_first() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie("GET", "/apps/shop-web/delete", &session),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Delete shop-web?"));
+    assert!(response.body.contains("action=\"/apps/shop-web/delete\""));
+    assert!(response.body.contains("href=\"/apps/shop-web/edit\""));
+}
+
+#[test]
+fn user_delete_asks_first() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie("GET", "/admin/users/bob/delete", &session),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Delete bob?"));
+    assert!(response.body.contains("action=\"/admin/users/bob/delete\""));
+    assert!(response.body.contains("href=\"/admin/users\""));
+}
+
+#[test]
+fn form_controls_are_programmatically_labeled() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let form = route(&request_with_cookie("GET", "/apps/new", &session), &api);
+    assert_eq!(form.status, 200);
+    assert!(form.body.contains("for=\"volume-name-0\""));
+    assert!(form.body.contains("id=\"volume-name-0\""));
+    assert!(form.body.contains("data-url-name"));
+    assert!(form.body.contains("data-floor=\"512\""));
+    let users = route(&request_with_cookie("GET", "/admin/users", &session), &api);
+    assert_eq!(users.status, 200);
+    assert!(users.body.contains("aria-label=\"Role for owner\""));
+    let env = route(
+        &request_with_cookie("GET", "/apps/shop-web/env", &session),
+        &api,
+    );
+    assert_eq!(env.status, 200);
+    assert!(env
+        .body
+        .contains("aria-label=\"Environment file contents\""));
+}
+
+#[test]
+fn wizard_refresh_names_blank_rows_from_the_deployment() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&name=shop&prev_name=&services_postgres=1&extra=0\
+        &members[0][preset]=&members[0][name]=\
+        &members[1][preset]=postgres&members[1][name]="
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/members", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response
+        .body
+        .contains("name=\"members[0][links]\" value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_refresh_keeps_custom_names_on_rename() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&name=store&prev_name=shop&services_postgres=1&extra=0\
+        &members[0][preset]=&members[0][name]=frontend&members[0][image]=x\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/members", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"frontend\""));
+    assert!(response.body.contains("value=\"store-db\""));
+    assert!(!response.body.contains("value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_picker_posts_for_live_refresh() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("name".into(), "shop".into());
+    request.query.insert("services".into(), "postgres".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("action=\"/deployments/members\""));
+    assert!(!response.body.contains("hx-post=\"/deployments/members\""));
+    assert!(response.body.contains("name=\"prev_name\""));
+    assert!(response.body.contains("id=\"members-update\""));
+    assert!(response.body.contains("class=\"sub-head\""));
+    assert!(response.body.contains("1 · Web"));
+    assert!(response.body.contains("Extra workloads"));
+    assert!(response.body.contains("data-floor=\"128\""));
+    assert!(response.body.contains("data-link-picks"));
+    assert!(response.body.contains(">5432<"));
+}
+
+#[test]
+fn image_resolve_passes_pinned_input_through() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let pinned = "redis:7@sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5";
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/images/resolve",
+            &session,
+            &format!("csrf={csrf}&image={pinned}"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains(pinned));
+}
+
+#[test]
+fn image_resolve_rejects_garbage_without_fetching() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/images/resolve",
+            &session,
+            &format!("csrf={csrf}&image=not%20an%20image"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 422);
+    assert!(response.body.contains("not an image reference"));
+}
+
+#[test]
+fn html_pages_opt_out_of_caching() {
+    let api = api_with_owner();
+    let response = route(&request("GET", "/auth/login"), &api);
+    assert_eq!(response.status, 200);
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "Cache-Control" && value == "no-cache"),
+        "authenticated pages must revalidate: {:?}",
+        response.headers
+    );
+}
+
+fn api_with_home(home: std::path::PathBuf) -> platform_control::context::Api {
+    std::fs::create_dir_all(&home).expect("home");
+    let mut auth = AuthState::new(Accounts::default(), Sessions::default());
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .expect("bootstrap");
+    platform_control::context::Api::new(
+        platform_runtime::config::Config::parse("[paths]\nstate = \"state.json\"\n").unwrap(),
+        home,
+        Arc::new(AtomicBool::new(false)),
+        auth,
+    )
+}
+
+fn unique_home(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("platformd-test-{}-{tag}", std::process::id()))
+}
+
+#[test]
+fn validate_reports_one_field_error_as_text() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&field=image&image=redis:7");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        !response.body.is_empty(),
+        "expected the image error as text"
+    );
+}
+
+#[test]
+fn validate_returns_empty_for_clean_field() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&field=port&port=8100&image=redis:7");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.is_empty(),
+        "clean port must clear: {:?}",
+        response.body
+    );
+}
+
+#[test]
+fn validate_rejects_unknown_field() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&field=bogus");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 400);
+}
+
+#[test]
+fn validate_refuses_anonymous_calls() {
+    let api = api_with_owner();
+    let response = route(
+        &request_with_form("POST", "/apps/validate", "field=port&port=8100"),
+        &api,
+    );
+    assert!(
+        response.status == 303 || response.status == 401 || response.status == 403,
+        "anonymous validate must not succeed: {}",
+        response.status
+    );
+}
+
+#[test]
+fn backups_renders_empty_without_repo() {
+    let api = api_with_home(unique_home("backups-missing"));
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/backups", &session), &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.to_lowercase().contains("backup"));
+}
+
+#[test]
+fn backups_still_500s_on_corrupt_spec() {
+    let home = unique_home("backups-corrupt");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::write(home.join("apps.yaml"), "{{{\n").expect("garbage");
+    let api = api_with_home(home);
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/backups", &session), &api);
+    assert_eq!(response.status, 500);
+}
+
+#[test]
+fn wizard_validate_reports_member_field_error() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body =
+        format!("csrf={csrf}&deployment=shop&field=members[1][image]&members[1][image]=redis:7");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/validate", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(!response.body.is_empty(), "expected the member image error");
+}
+
+#[test]
+fn wizard_validate_clears_clean_member_field() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&field=members[1][port]&members[1][port]=8100&members[1][image]=redis:7"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/validate", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.is_empty(),
+        "clean member port must clear: {:?}",
+        response.body
+    );
+}
+
+#[test]
+fn wizard_validate_rejects_bad_shapes() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    for field in [
+        "members[9][port]",
+        "members[x][port]",
+        "port",
+        "members[1][bogus]",
+    ] {
+        let body = format!("csrf={csrf}&deployment=shop&field={field}");
+        let response = route(
+            &request_with_cookie_and_form("POST", "/deployments/validate", &session, &body),
+            &api,
+        );
+        assert_eq!((field, response.status), (field, 400));
+    }
+}
+
+#[test]
+fn wizard_validate_refuses_anonymous_calls() {
+    let api = api_with_owner();
+    let response = route(
+        &request_with_form("POST", "/deployments/validate", "field=members[0][port]"),
+        &api,
+    );
+    assert!(
+        response.status == 303 || response.status == 401 || response.status == 403,
+        "anonymous wizard validate must not succeed: {}",
+        response.status
+    );
+}
+
+#[test]
+fn registries_page_shows_empty_state() {
+    let api = api_with_home(unique_home("registries-empty"));
+    let (session, _) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie("GET", "/admin/registries", &session),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("No private registries yet"));
+}
+
+#[test]
+fn registries_add_stores_owner_only_without_verify() {
+    let home = unique_home("registries-add");
+    let api = api_with_home(home.clone());
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&host=reg.example.com&username=deploy&password=s3cret");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/admin/registries/add", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response
+            .body
+            .contains("Saved credentials for reg.example.com"),
+        "{}",
+        response.body
+    );
+    let path = home.join(".config/containers/auth.json");
+    let raw = std::fs::read_to_string(&path).expect("auth.json");
+    assert!(raw.contains("reg.example.com"), "{raw}");
+    assert!(raw.contains("ZGVwbG95OnMzY3JldA=="), "{raw}");
+    assert!(
+        !raw.contains("s3cret"),
+        "password must not be stored in cleartext"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+}
+
+#[test]
+fn registries_add_validates_input() {
+    let api = api_with_home(unique_home("registries-bad"));
+    let (session, csrf) = session_and_csrf(&api);
+    for (host, username, password, want) in [
+        ("", "u", "p", "all required"),
+        ("not a host", "u", "p", "not a registry host"),
+        ("https://x.io", "u", "p", "not a registry host"),
+    ] {
+        let body = format!("csrf={csrf}&host={host}&username={username}&password={password}");
+        let response = route(
+            &request_with_cookie_and_form("POST", "/admin/registries/add", &session, &body),
+            &api,
+        );
+        assert_eq!(response.status, 200);
+        assert!(response.body.contains(want), "{host}: {}", response.body);
+    }
+}
+
+#[test]
+fn registries_remove_clears_the_entry() {
+    let api = api_with_home(unique_home("registries-remove"));
+    let (session, csrf) = session_and_csrf(&api);
+    let add = format!("csrf={csrf}&host=reg.example.com&username=u&password=p");
+    let added = route(
+        &request_with_cookie_and_form("POST", "/admin/registries/add", &session, &add),
+        &api,
+    );
+    assert_eq!(added.status, 200);
+    let body = format!("csrf={csrf}&host=reg.example.com");
+    let removed = route(
+        &request_with_cookie_and_form("POST", "/admin/registries/remove", &session, &body),
+        &api,
+    );
+    assert!(
+        removed
+            .body
+            .contains("Removed credentials for reg.example.com"),
+        "{}",
+        removed.body
+    );
+    let again = route(
+        &request_with_cookie_and_form("POST", "/admin/registries/remove", &session, &body),
+        &api,
+    );
+    assert!(
+        again
+            .body
+            .contains("No credentials stored for reg.example.com"),
+        "{}",
+        again.body
+    );
+}
+
+#[test]
+fn registries_docker_io_stores_the_api_alias() {
+    let home = unique_home("registries-alias");
+    let api = api_with_home(home.clone());
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&host=docker.io&username=u&password=p");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/admin/registries/add", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    let raw =
+        std::fs::read_to_string(home.join(".config/containers/auth.json")).expect("auth.json");
+    assert!(raw.contains("registry-1.docker.io"), "{raw}");
+}
+
+#[test]
+fn registries_reject_anonymous_calls() {
+    let api = api_with_owner();
+    let page = route(&request("GET", "/admin/registries"), &api);
+    assert!(
+        page.status == 303 || page.status == 401 || page.status == 403,
+        "{}",
+        page.status
+    );
+    let add = route(
+        &request_with_form(
+            "POST",
+            "/admin/registries/add",
+            "host=x.io&username=u&password=p",
+        ),
+        &api,
+    );
+    assert!(
+        add.status == 303 || add.status == 401 || add.status == 403,
+        "{}",
+        add.status
+    );
+}
+
+#[test]
+fn wizard_renders_member_url_previews() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("name".into(), "shop".into());
+    request.query.insert("services".into(), "postgres".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("data-domain"),
+        "web member needs a live preview"
+    );
+    assert!(
+        response.body.contains("Live at"),
+        "web member shows its URL"
+    );
+    assert!(
+        response
+            .body
+            .contains("No public URL for service workloads."),
+        "service member says so without JS"
+    );
+}
+
+fn api_with_bob(tag: &str) -> platform_control::context::Api {
+    let api = api_with_home(unique_home(tag));
+    api.auth
+        .lock()
+        .unwrap()
+        .accounts
+        .register(
+            "bob",
+            "bob-password-1",
+            Role::Viewer,
+            platform_control::unix_now(),
+        )
+        .unwrap();
+    api
+}
+
+fn bob_role(api: &platform_control::context::Api) -> Role {
+    api.auth.lock().unwrap().accounts.get("bob").unwrap().role
+}
+
+const TEST_DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn create_body(csrf: &str, name: &str, port: u16) -> String {
+    format!(
+        "csrf={csrf}&name={name}&kind=web&health=http&profile=go&image=example.com/a:1@sha256:{TEST_DIGEST}&port={port}&mem=64MiB&cpu=0.25&idle_timeout=10m&cold_start_budget=15s&health_path=/healthz"
+    )
+}
+
+fn repo_app_count(api: &platform_control::context::Api) -> usize {
+    let home = api.home.clone();
+    let repo = platform_runtime::repo::Repo::open(&api.config, &home).expect("repo");
+    platform_core::parse(&repo.read().expect("read"))
+        .expect("parse")
+        .len()
+}
+
+#[test]
+fn owner_promotes_viewer_to_operator() {
+    let api = api_with_bob("role-promote");
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/role",
+            &session,
+            &format!("csrf={csrf}&role=operator"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("bob is now operator."),
+        "{}",
+        response.body
+    );
+    assert_eq!(bob_role(&api), Role::Operator);
+}
+
+#[test]
+fn owner_cannot_change_own_role() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/owner/role",
+            &session,
+            &format!("csrf={csrf}&role=viewer"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("You cannot change your own role."),
+        "{}",
+        response.body
+    );
+    assert_eq!(
+        api.auth.lock().unwrap().accounts.get("owner").unwrap().role,
+        Role::Owner
+    );
+}
+
+#[test]
+fn set_role_rejects_unknown_role() {
+    let api = api_with_bob("role-bogus");
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/role",
+            &session,
+            &format!("csrf={csrf}&role=bogus"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(!response.body.contains("is now"), "{}", response.body);
+    assert_eq!(bob_role(&api), Role::Viewer);
+}
+
+#[test]
+fn operator_cannot_change_roles() {
+    let api = api_with_bob("role-operator");
+    api.auth
+        .lock()
+        .unwrap()
+        .accounts
+        .register(
+            "odi",
+            "odi-password-1",
+            Role::Operator,
+            platform_control::unix_now(),
+        )
+        .unwrap();
+    let mut guard = api.auth.lock().unwrap();
+    let session = session_of(guard.login("odi", "odi-password-1", platform_control::unix_now()));
+    let csrf = guard.issue_csrf(&session, platform_control::unix_now());
+    drop(guard);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/role",
+            &session,
+            &format!("csrf={csrf}&role=operator"),
+        ),
+        &api,
+    );
+    assert!(
+        response.status == 303 || response.status == 403,
+        "{}",
+        response.status
+    );
+    assert_eq!(bob_role(&api), Role::Viewer);
+}
+
+#[test]
+fn set_role_requires_csrf() {
+    let api = api_with_bob("role-csrf");
+    let (session, _) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form("POST", "/admin/users/bob/role", &session, "role=operator"),
+        &api,
+    );
+    assert_eq!(response.status, 403);
+    assert_eq!(bob_role(&api), Role::Viewer);
+}
+
+#[test]
+fn reset_password_revokes_sessions_and_sets_new_secret() {
+    let api = api_with_bob("role-reset");
+    let mut guard = api.auth.lock().unwrap();
+    let bob_session =
+        session_of(guard.login("bob", "bob-password-1", platform_control::unix_now()));
+    drop(guard);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/password",
+            &session,
+            &format!("csrf={csrf}&password=new-secret-2"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("sessions were signed out"),
+        "{}",
+        response.body
+    );
+    let stale = route(&request_with_cookie("GET", "/api/apps", &bob_session), &api);
+    assert_eq!(stale.status, 401);
+    let mut guard = api.auth.lock().unwrap();
+    assert!(matches!(
+        guard.login("bob", "new-secret-2", platform_control::unix_now()),
+        LoginOutcome::Session(_)
+    ));
+}
+
+#[test]
+fn owner_deletes_user() {
+    let api = api_with_bob("user-delete");
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/delete",
+            &session,
+            &format!("csrf={csrf}"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Deleted bob."), "{}", response.body);
+    assert!(api.auth.lock().unwrap().accounts.get("bob").is_none());
+}
+
+#[test]
+fn owner_cannot_delete_self() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/owner/delete",
+            &session,
+            &format!("csrf={csrf}"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("You cannot delete yourself."),
+        "{}",
+        response.body
+    );
+    assert!(api.auth.lock().unwrap().accounts.get("owner").is_some());
+}
+
+#[test]
+fn workload_create_then_delete_leaves_the_repo_smaller() {
+    let home = wizard_home("app-delete");
+    let api = api_with_home(home);
+    let (session, csrf) = session_and_csrf(&api);
+    for (name, port) in [("web-one", 8101), ("web-two", 8102)] {
+        let created = route(
+            &request_with_cookie_and_form(
+                "POST",
+                "/apps/create",
+                &session,
+                &create_body(&csrf, name, port),
+            ),
+            &api,
+        );
+        assert_eq!((name, created.status), (name, 200));
+    }
+    assert_eq!(repo_app_count(&api), 2);
+    let deleted = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/apps/web-one/delete",
+            &session,
+            &format!("csrf={csrf}"),
+        ),
+        &api,
+    );
+    assert_eq!(deleted.status, 200);
+    assert!(deleted.body.contains("Deleted web-one"), "{}", deleted.body);
+    assert_eq!(repo_app_count(&api), 1);
+    let last = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/apps/web-two/delete",
+            &session,
+            &format!("csrf={csrf}"),
+        ),
+        &api,
+    );
+    assert_eq!(last.status, 200);
+    assert_eq!(repo_app_count(&api), 1, "the last workload is protected");
+}
+
+#[test]
+fn login_redirect_rejects_crlf_in_next() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/auth/login", &session);
+    request
+        .query
+        .insert("next".into(), "/\r\nSet-Cookie: evil=x".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 303);
+    let location = response
+        .headers
+        .iter()
+        .find(|(name, _)| name == "Location")
+        .map(|(_, value)| value.clone())
+        .expect("Location header");
+    assert_eq!(location, "/");
+}
+
+#[test]
+fn env_page_rejects_traversal_names() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    for path in [
+        "/apps/../../secret/env",
+        "/apps//etc/x/env",
+        "/apps/%2e%2e/env",
+    ] {
+        let response = route(&request_with_cookie("GET", path, &session), &api);
+        assert_eq!((path, response.status), (path, 400));
+    }
+}
+
+#[test]
+fn password_reset_persists_revoked_sessions_to_disk() {
+    let home = unique_home("role-reset-disk");
+    let api = api_with_home(home.clone());
+    api.auth
+        .lock()
+        .unwrap()
+        .accounts
+        .register(
+            "bob",
+            "bob-password-1",
+            Role::Viewer,
+            platform_control::unix_now(),
+        )
+        .unwrap();
+    let mut guard = api.auth.lock().unwrap();
+    let bob_session =
+        session_of(guard.login("bob", "bob-password-1", platform_control::unix_now()));
+    drop(guard);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/admin/users/bob/password",
+            &session,
+            &format!("csrf={csrf}&password=new-secret-2"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    let sessions_path = home.join(".local/state/platformd/sessions.json");
+    let raw = std::fs::read_to_string(&sessions_path).expect("sessions persisted");
+    assert!(
+        !raw.contains(&bob_session),
+        "revoked session must not reload after restart"
+    );
+}
+
+#[test]
+fn deployment_start_rejects_evil_names() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    for path in [
+        "/deployments/../../x/start",
+        "/deployments//stop",
+        "/deployments/a%20b/stop",
+    ] {
+        let response = route(
+            &request_with_cookie_and_form("POST", path, &session, &format!("csrf={csrf}")),
+            &api,
+        );
+        assert_eq!((path, response.status), (path, 404));
+    }
+}
+
+#[test]
+fn api_rejects_cross_origin_posts() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut evil = request_with_cookie("POST", "/api/reconcile", &session);
+    evil.headers.insert("host".into(), "127.0.0.1:8200".into());
+    evil.headers
+        .insert("origin".into(), "http://evil.example".into());
+    assert_eq!(route(&evil, &api).status, 403);
+
+    let mut legit = request_with_cookie("POST", "/api/reconcile", &session);
+    legit.headers.insert("host".into(), "127.0.0.1:8200".into());
+    legit
+        .headers
+        .insert("origin".into(), "http://127.0.0.1:8200".into());
+    assert_ne!(route(&legit, &api).status, 403);
+
+    let scripted = request_with_cookie("POST", "/api/reconcile", &session);
+    assert_ne!(route(&scripted, &api).status, 403);
+}
+
+#[test]
+fn lockout_from_one_client_does_not_block_another() {
+    let mut auth = AuthState::new(Accounts::default(), Sessions::default());
+    auth.bootstrap_owner(
+        "owner",
+        "correct-horse-battery",
+        platform_control::unix_now(),
+    )
+    .unwrap();
+    let attacker: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+    let owner_ip: std::net::IpAddr = "198.51.100.9".parse().unwrap();
+    for _ in 0..8 {
+        assert!(matches!(
+            auth.login_from(
+                "owner",
+                "wrong",
+                platform_control::unix_now(),
+                Some(attacker)
+            ),
+            LoginOutcome::Rejected
+        ));
+    }
+    assert!(matches!(
+        auth.login_from(
+            "owner",
+            "wrong",
+            platform_control::unix_now(),
+            Some(attacker)
+        ),
+        LoginOutcome::Locked { .. }
+    ));
+    assert!(matches!(
+        auth.login_from(
+            "owner",
+            "correct-horse-battery",
+            platform_control::unix_now(),
+            Some(owner_ip)
+        ),
+        LoginOutcome::Session(_)
+    ));
+}
+
+#[test]
+fn single_create_names_a_missing_repo_file() {
+    let api = api_with_home(unique_home("repo-missing-single"));
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/apps/create",
+            &session,
+            &format!("csrf={csrf}&name=x"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("is missing"), "{}", response.body);
+}
+
+#[test]
+fn wizard_create_names_a_missing_repo_file() {
+    let api = api_with_home(unique_home("repo-missing-wizard"));
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &format!("csrf={csrf}&deployment=shop"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("is missing"), "{}", response.body);
+}
+
+#[test]
+fn edit_page_shows_recent_logs_section() {
+    let home = wizard_home("edit-logs");
+    let api = api_with_home(home);
+    let (session, csrf) = session_and_csrf(&api);
+    let created = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/apps/create",
+            &session,
+            &create_body(&csrf, "web-one", 8101),
+        ),
+        &api,
+    );
+    assert_eq!(created.status, 200);
+    let edit = route(
+        &request_with_cookie("GET", "/apps/web-one/edit", &session),
+        &api,
+    );
+    assert_eq!(edit.status, 200);
+    assert!(edit.body.contains("id=\"logs\""), "edit page carries logs");
+    assert!(edit.body.contains("No log lines yet"), "quiet units say so");
+    let fresh = route(&request_with_cookie("GET", "/apps/new", &session), &api);
+    assert!(!fresh.body.contains("id=\"logs\""), "new form has no logs");
 }

@@ -1,0 +1,6 @@
+{%- for row in rows %}
+<a role="option" href="{{ row.url }}" aria-selected="false" class="palette-row"><span>{{ row.label }}</span><span class="dim">{{ row.hint }}</span></a>
+{%- endfor %}
+{%- if rows.is_empty() %}
+<p class="palette-empty">No matches for this search.</p>
+{%- endif %}

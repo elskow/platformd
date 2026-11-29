@@ -8,6 +8,7 @@ pub mod logs;
 pub mod metrics;
 pub mod ports;
 pub mod preflight;
+pub mod registry_auth;
 pub mod repo;
 pub mod routes;
 

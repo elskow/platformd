@@ -11,6 +11,11 @@ pub const MAX_HEALTH_PATH_BYTES: usize = 128;
 pub const MAX_CPU: f32 = 4.0;
 pub const SECRET_KEY_HINTS: [&str; 4] = ["token", "secret", "key", "pass"];
 
+/// True when a value smuggles bytes that break line-oriented sinks (unit
+/// files, HTTP request lines): ASCII controls, whitespace, or DEL.
+pub fn has_control_chars(value: &str) -> bool {
+    value.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
+}
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum Violation {
     #[error("spec exceeds {MAX_SPEC_BYTES} bytes (V13)")]
@@ -54,6 +59,12 @@ pub enum Violation {
     RelativeVolumePath { name: String, path: String },
     #[error("{name}: volume path {path} must not be under /run (V11)")]
     ReservedVolumePath { name: String, path: String },
+    #[error("{name}: volume {what} {value:?} contains control characters (V11)")]
+    BadVolumeChars {
+        name: String,
+        what: &'static str,
+        value: String,
+    },
     #[error("{name}: backup.hour must be 0-23 (V14)")]
     BackupHourOutOfRange { name: String },
     #[error("{name}: backup.keep must be >= 1 (V14)")]

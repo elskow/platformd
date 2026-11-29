@@ -27,7 +27,7 @@ pub fn login_submit(api: &Api, request: &Request) -> Response {
             Ok(guard) => guard,
             Err(_) => return Response::error(500, "auth state unavailable"),
         };
-        let outcome = guard.login(&username, &password, crate::unix_now());
+        let outcome = guard.login_from(&username, &password, crate::unix_now(), request.client_ip);
         if matches!(outcome, LoginOutcome::Session(_)) {
             persist_locked(api, &guard);
         }

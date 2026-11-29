@@ -56,6 +56,14 @@ pub fn set_role(api: &Api, request: &Request, target: &str) -> Response {
     if let Err(response) = verify_csrf(api, request, &actor) {
         return response;
     }
+    if actor.account.username == target {
+        return render(
+            api,
+            &actor,
+            None,
+            Some("You cannot change your own role.".into()),
+        );
+    }
     let raw = request.form("role").unwrap_or_default();
     let role = match raw.parse::<Role>() {
         Ok(role) => role,
@@ -240,6 +248,10 @@ fn mutate<T>(
         if let Err(e) = guard.audit.store(&audit_path) {
             eprintln!("platformd: cannot store audit log: {e}");
         }
+        let sessions_path = api.home.join(&api.config.paths.sessions);
+        if let Err(e) = guard.sessions.store(&sessions_path) {
+            eprintln!("platformd: cannot store sessions: {e}");
+        }
     }
     result
 }
@@ -259,5 +271,24 @@ fn render(api: &Api, actor: &Session, notice: Option<String>, error: Option<Stri
     match page.render() {
         Ok(html) => Response::html(html),
         Err(e) => Response::server_error(e),
+    }
+}
+
+pub fn delete_confirm(api: &Api, request: &Request, target: &str) -> Response {
+    let actor = match require_page(api, request, Role::Owner) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let page = crate::views::ConfirmPage::build(
+        nav_for(&actor, "users"),
+        format!("Delete {target}?"),
+        format!("This removes {target}'s account and signs them out."),
+        "Delete user".to_string(),
+        crate::urls::user_delete(target),
+        crate::urls::USERS.to_string(),
+    );
+    match page.render() {
+        Ok(html) => Response::html(html),
+        Err(error) => Response::server_error(error),
     }
 }

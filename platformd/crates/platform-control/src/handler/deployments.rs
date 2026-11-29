@@ -78,6 +78,7 @@ fn record_stop(api: &Api, name: &str, stopped: bool) -> Result<(), String> {
 pub fn target(request: &Request) -> Option<(String, &'static str)> {
     let rest = request.path.strip_prefix("/deployments/")?;
     let (name, action) = rest.rsplit_once('/')?;
+    let name = platform_core::Name::new(name).ok()?;
     match action {
         "start" => Some((name.to_string(), "start")),
         "stop" => Some((name.to_string(), "stop")),

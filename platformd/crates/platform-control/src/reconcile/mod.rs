@@ -56,6 +56,10 @@ impl Reconcile {
             self.config.budget_mib,
         )?;
 
+        platform_runtime::registry_auth::ensure_secure(
+            &self.home.join(&self.config.paths.registry_auth),
+        )?;
+
         let ports = Ports::load(&self.ports_path())?;
         let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
         let routes = RouteTable::build(&desired, &self.config.dns.suffix)?;
@@ -313,4 +317,6 @@ pub enum TickError {
     Snapshot(#[from] snapshot::SnapshotError),
     #[error(transparent)]
     Routes(#[from] platform_runtime::routes::RouteError),
+    #[error(transparent)]
+    RegistryAuth(#[from] platform_runtime::registry_auth::AuthError),
 }

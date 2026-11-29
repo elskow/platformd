@@ -15,6 +15,48 @@ pub struct AccountPage {
     pub notice: Option<String>,
     pub error: Option<String>,
 }
+#[derive(Template)]
+#[template(path = "confirm.html")]
+pub struct ConfirmPage {
+    pub viewer: Option<String>,
+    pub viewer_initial: String,
+    pub csrf: String,
+    pub active: &'static str,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub title: String,
+    pub message: String,
+    pub confirm_label: String,
+    pub action: String,
+    pub cancel_href: String,
+}
+
+impl ConfirmPage {
+    pub fn build(
+        nav: crate::views::Nav,
+        title: String,
+        message: String,
+        confirm_label: String,
+        action: String,
+        cancel_href: String,
+    ) -> Self {
+        ConfirmPage {
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            viewer_initial: nav.viewer_initial.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            title,
+            message,
+            confirm_label,
+            action,
+            cancel_href,
+        }
+    }
+}
 
 #[derive(Template)]
 #[template(path = "error.html")]

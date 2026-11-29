@@ -33,7 +33,7 @@ pub fn setup_submit(api: &Api, request: &Request) -> Response {
 
     let outcome = with_auth_mut(api, |auth| {
         auth.bootstrap_owner(&username, &password, crate::unix_now())?;
-        match auth.login(&username, &password, crate::unix_now()) {
+        match auth.login_from(&username, &password, crate::unix_now(), request.client_ip) {
             LoginOutcome::Session(id) => Ok(id),
             LoginOutcome::Rejected | LoginOutcome::Locked { .. } => {
                 Err("account created but sign-in failed".to_string())
@@ -92,7 +92,7 @@ pub fn register_submit(api: &Api, request: &Request) -> Response {
             None,
             crate::unix_now(),
         );
-        match auth.login(&username, &password, crate::unix_now()) {
+        match auth.login_from(&username, &password, crate::unix_now(), request.client_ip) {
             LoginOutcome::Session(id) => Ok(id),
             _ => Err("account created but sign-in failed".to_string()),
         }

@@ -7,11 +7,23 @@ pub const ACCOUNT_PASSWORD: &str = "/account/password";
 pub const APPS: &str = "/apps";
 pub const APPS_NEW: &str = "/apps/new";
 pub const APPS_CREATE: &str = "/apps/create";
+pub const APPS_VALIDATE: &str = "/apps/validate";
+pub const DEPLOYMENTS_NEW: &str = "/deployments/new";
+pub const DEPLOYMENTS_CREATE: &str = "/deployments/create";
+pub const DEPLOYMENTS_MEMBERS: &str = "/deployments/members";
+pub const DEPLOYMENTS_VALIDATE: &str = "/deployments/validate";
 pub const BACKUPS: &str = "/backups";
 pub const AUDIT: &str = "/admin/audit";
 pub const USERS: &str = "/admin/users";
 pub const USERS_CREATE: &str = "/admin/users/create";
+pub const REGISTRIES: &str = "/admin/registries";
+pub const REGISTRIES_ADD: &str = "/admin/registries/add";
+pub const REGISTRIES_REMOVE: &str = "/admin/registries/remove";
 pub const RECONCILE: &str = "/reconcile";
+pub const PALETTE: &str = "/palette";
+pub const STATIC_HTMX: &str = "/static/htmx-2.0.11.min.js";
+pub const STATIC_CONSOLE: &str = "/static/console-v2.js";
+pub const IMAGES_RESOLVE: &str = "/images/resolve";
 
 pub fn login_with_next(path: &str) -> String {
     format!("{LOGIN}?next={}", encode(path))

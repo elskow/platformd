@@ -1,0 +1,206 @@
+{% extends "layout.html" %}
+{% block title %}New deployment · platformd{% endblock %}
+{% block content %}
+    <div class="page-head">
+      <div>
+        <h1>New deployment</h1>
+        <p class="page-sub">Name the deployment, pick services, fill in each workload. Everything is created together in one commit.</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn btn-ghost" href="/apps">Back</a>
+      </div>
+    </div>
+    <div id="toasts" aria-live="polite">
+{%- if let Some(error) = error %}
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
+{%- endif %}
+    </div>
+    <div id="wizard" class="stack">
+      <form method="post" action="/deployments/members">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="prev_name" value="{{ deployment }}">
+        <div class="section">
+          <div class="section-head">Deployment</div>
+          <div class="section-body">
+            <div class="field">
+              <label for="wizard-name">Name *</label>
+              <input id="wizard-name" name="name" value="{{ deployment }}" {% if deployment_error.is_some() %}class="input-error"{% endif %} placeholder="shop">
+              {% if let Some(e) = deployment_error %}<p class="field-error">{{ e }}</p>{% endif %}
+              <p class="hint">Member names default to <code>&lt;name&gt;-web</code>, <code>&lt;name&gt;-db</code>, and so on.</p>
+            </div>
+            <div class="field">
+              <label>Backing services</label>
+{%- for preset in presets %}
+              <label class="check">
+                <input type="checkbox" name="services_{{ preset.id }}" value="1" {% if preset.checked %}checked{% endif %}>
+                <span>{{ preset.label }}</span>
+                <span class="muted">{{ preset.port }}</span>
+              </label>
+{%- endfor %}
+            </div>
+            <div class="field narrow">
+              <label for="wizard-extra">Extra workloads</label>
+              <select id="wizard-extra" name="extra">
+                <option value="0" {% if extra == 0 %}selected{% endif %}>0</option>
+                <option value="1" {% if extra == 1 %}selected{% endif %}>1</option>
+                <option value="2" {% if extra == 2 %}selected{% endif %}>2</option>
+              </select>
+              <p class="hint">Empty rows beyond the presets, to fill in below.</p>
+            </div>
+          </div>
+        </div>
+        <div class="form-foot">
+          <button type="submit" id="members-update">Update members</button>
+        </div>
+      </form>
+
+      <form method="post" action="/deployments/create" class="stack" id="create-form" data-validate="/deployments/validate">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="deployment" value="{{ deployment }}">
+        <div id="members" class="stack">
+{%- for member in members %}
+        <div class="section">
+          <div class="section-head">{{ member.index + 1 }} · {{ member.title }}</div>
+          <div class="section-body">
+            <input type="hidden" name="members[{{ member.index }}][preset]" value="{{ member.preset }}">
+            <div class="sub-head">Source</div>
+            <div class="field">
+              <label for="member-{{ member.index }}-name">Name *</label>
+              <input id="member-{{ member.index }}-name" name="members[{{ member.index }}][name]" data-domain="{{ domain }}" value="{{ member.form.name }}" {% if member.errors.contains_key("name") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-name-error"{% endif %} required>
+              {% if let Some(e) = member.errors.get("name") %}<p class="field-error" id="member-{{ member.index }}-name-error">{{ e }}</p>{% endif %}
+              <p class="hint">{% if member.form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if member.form.name.is_empty() %}&lt;name&gt;{% else %}{{ member.form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix></span>{% else %}<span data-url-prefix>No public URL for {{ member.form.kind }} workloads.</span><code hidden><span data-url-name>{{ member.form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden></span>{% endif %}</p>
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-kind">Kind</label>
+              <select id="member-{{ member.index }}-kind" name="members[{{ member.index }}][kind]" {% if member.errors.contains_key("kind") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-kind-error"{% endif %}>
+{%- for kind in kinds %}
+                <option value="{{ kind }}" {% if member.form.kind == *kind %}selected{% endif %}>{{ kind }}</option>
+{%- endfor %}
+              </select>
+              {% if let Some(e) = member.errors.get("kind") %}<p class="field-error" id="member-{{ member.index }}-kind-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-health">Health</label>
+              <select id="member-{{ member.index }}-health" name="members[{{ member.index }}][health]" {% if member.errors.contains_key("health") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-health-error"{% endif %}>
+{%- for probe in healths %}
+                <option value="{{ probe }}" {% if member.form.health == *probe %}selected{% endif %}>{{ probe }}</option>
+{%- endfor %}
+              </select>
+              {% if let Some(e) = member.errors.get("health") %}<p class="field-error" id="member-{{ member.index }}-health-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field">
+              <label for="member-{{ member.index }}-profile">Runtime</label>
+              <select id="member-{{ member.index }}-profile" name="members[{{ member.index }}][profile]" {% if member.errors.contains_key("profile") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-profile-error"{% endif %}>
+{%- for profile in profiles %}
+                <option value="{{ profile.label }}" data-floor="{{ profile.floor }}" {% if member.form.profile == profile.label %}selected{% endif %}>{{ profile.label }}</option>
+{%- endfor %}
+              </select>
+              {% if let Some(e) = member.errors.get("profile") %}<p class="field-error" id="member-{{ member.index }}-profile-error">{{ e }}</p>{% endif %}
+              <p class="hint">Runtime preset. Sets the minimum memory.</p>
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-port">Port *</label>
+              <input id="member-{{ member.index }}-port" name="members[{{ member.index }}][port]" value="{{ member.form.port }}" {% if member.errors.contains_key("port") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-port-error"{% endif %} required inputmode="numeric">
+              {% if let Some(e) = member.errors.get("port") %}<p class="field-error" id="member-{{ member.index }}-port-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field">
+              <label for="member-{{ member.index }}-health-path">Health path</label>
+              <input id="member-{{ member.index }}-health-path" name="members[{{ member.index }}][health_path]" value="{{ member.form.health_path }}" {% if member.errors.contains_key("health_path") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-health_path-error"{% endif %}>
+              {% if let Some(e) = member.errors.get("health_path") %}<p class="field-error" id="member-{{ member.index }}-health_path-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field wide">
+              <label for="member-{{ member.index }}-image">Image * <span class="muted light">(digest-pinned)</span></label>
+              <input id="member-{{ member.index }}-image" name="members[{{ member.index }}][image]" value="{{ member.form.image }}" {% if member.errors.contains_key("image") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-image-error"{% endif %} placeholder="{{ member.image_hint }}" required>
+              {% if let Some(e) = member.errors.get("image") %}<p class="field-error" id="member-{{ member.index }}-image-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field wide">
+              <label for="member-{{ member.index }}-links">Links</label>
+              <input id="member-{{ member.index }}-links" name="members[{{ member.index }}][links]" value="{{ member.form.links }}" {% if member.errors.contains_key("links") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-links-error"{% endif %} placeholder="db, cache">
+              {% if let Some(e) = member.errors.get("links") %}<p class="field-error" id="member-{{ member.index }}-links-error">{{ e }}</p>{% endif %}
+              <p class="hint">Workloads in this deployment, comma-separated.</p>
+              <div class="link-picks" data-link-picks hidden>
+{%- for other in members %}
+{%- if other.index != member.index && !other.form.name.is_empty() %}
+                <label class="check">
+                  <input type="checkbox" data-link-pick value="{{ other.form.name }}">
+                  <span>{{ other.form.name }}</span>
+                </label>
+{%- endif %}
+{%- endfor %}
+              </div>
+            </div>
+            <div class="sub-head">Resources</div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-mem">Memory</label>
+              <input id="member-{{ member.index }}-mem" name="members[{{ member.index }}][mem]" value="{{ member.form.mem }}" {% if member.errors.contains_key("mem") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-mem-error"{% endif %}>
+              {% if let Some(e) = member.errors.get("mem") %}<p class="field-error" id="member-{{ member.index }}-mem-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-cpu">CPU (cores)</label>
+              <input id="member-{{ member.index }}-cpu" name="members[{{ member.index }}][cpu]" value="{{ member.form.cpu }}" {% if member.errors.contains_key("cpu") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-cpu-error"{% endif %}>
+              {% if let Some(e) = member.errors.get("cpu") %}<p class="field-error" id="member-{{ member.index }}-cpu-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-idle">Idle timeout</label>
+              <input id="member-{{ member.index }}-idle" name="members[{{ member.index }}][idle_timeout]" value="{{ member.form.idle_timeout }}" {% if member.errors.contains_key("idle_timeout") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-idle_timeout-error"{% endif %}>
+              {% if let Some(e) = member.errors.get("idle_timeout") %}<p class="field-error" id="member-{{ member.index }}-idle_timeout-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-budget">Cold-start budget</label>
+              <input id="member-{{ member.index }}-budget" name="members[{{ member.index }}][cold_start_budget]" value="{{ member.form.cold_start_budget }}" {% if member.errors.contains_key("cold_start_budget") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-cold_start_budget-error"{% endif %}>
+              {% if let Some(e) = member.errors.get("cold_start_budget") %}<p class="field-error" id="member-{{ member.index }}-cold_start_budget-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="sub-head">Environment</div>
+            <label class="check wide">
+              <input type="checkbox" name="members[{{ member.index }}][env_file]" value="1" {% if member.form.env_file %}checked{% endif %}>
+              <span>Needs an env file (<code>&lt;name&gt;.env</code>, owner-only)</span>
+            </label>
+            <div class="sub-head">Volumes</div>
+{% if let Some(e) = member.errors.get("volumes") %}<p class="field-error wide" id="member-{{ member.index }}-volumes-error">{{ e }}</p>{% endif %}
+{%- for volume in member.form.volumes %}
+            <div class="vol-pair">
+              <div class="field">
+                <label for="member-{{ member.index }}-volname-{{ loop.index0 }}">Volume name</label>
+                <input id="member-{{ member.index }}-volname-{{ loop.index0 }}" name="members[{{ member.index }}][volume_name_{{ loop.index0 }}]" value="{{ volume.name }}" placeholder="data" {% if member.errors.contains_key("volumes") %}aria-describedby="member-{{ member.index }}-volumes-error"{% endif %}>
+              </div>
+              <div class="field">
+                <label for="member-{{ member.index }}-volpath-{{ loop.index0 }}">Container path</label>
+                <input id="member-{{ member.index }}-volpath-{{ loop.index0 }}" name="members[{{ member.index }}][volume_path_{{ loop.index0 }}]" value="{{ volume.path }}" placeholder="/data" {% if member.errors.contains_key("volumes") %}aria-describedby="member-{{ member.index }}-volumes-error"{% endif %}>
+              </div>
+            </div>
+{%- endfor %}
+            <div class="vol-pair">
+              <div class="field">
+                <label for="member-{{ member.index }}-volname-{{ member.form.volumes.len() }}">Volume name</label>
+                <input id="member-{{ member.index }}-volname-{{ member.form.volumes.len() }}" name="members[{{ member.index }}][volume_name_{{ member.form.volumes.len() }}]" placeholder="data" {% if member.errors.contains_key("volumes") %}aria-describedby="member-{{ member.index }}-volumes-error"{% endif %}>
+              </div>
+              <div class="field">
+                <label for="member-{{ member.index }}-volpath-{{ member.form.volumes.len() }}">Container path</label>
+                <input id="member-{{ member.index }}-volpath-{{ member.form.volumes.len() }}" name="members[{{ member.index }}][volume_path_{{ member.form.volumes.len() }}]" placeholder="/data" {% if member.errors.contains_key("volumes") %}aria-describedby="member-{{ member.index }}-volumes-error"{% endif %}>
+              </div>
+            </div>
+            <div class="sub-head">Backups</div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-hour">Backup hour (0–23)</label>
+              <input id="member-{{ member.index }}-hour" name="members[{{ member.index }}][backup_hour]" value="{{ member.form.backup_hour }}" {% if member.errors.contains_key("backup_hour") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-backup_hour-error"{% endif %} inputmode="numeric">
+              {% if let Some(e) = member.errors.get("backup_hour") %}<p class="field-error" id="member-{{ member.index }}-backup_hour-error">{{ e }}</p>{% endif %}
+            </div>
+            <div class="field narrow">
+              <label for="member-{{ member.index }}-keep">Backup keep</label>
+              <input id="member-{{ member.index }}-keep" name="members[{{ member.index }}][backup_keep]" value="{{ member.form.backup_keep }}" {% if member.errors.contains_key("backup_keep") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-backup_keep-error"{% endif %} inputmode="numeric">
+              {% if let Some(e) = member.errors.get("backup_keep") %}<p class="field-error" id="member-{{ member.index }}-backup_keep-error">{{ e }}</p>{% endif %}
+            </div>
+          </div>
+        </div>
+{%- endfor %}
+          <p class="muted">Creates {{ members.len() }} workload{% if members.len() != 1 %}s{% endif %} at once.</p>
+        </div>
+        <div class="split">
+          <div class="form-foot">
+            <a class="btn" href="/apps">Cancel</a>
+            <button type="submit" class="primary">Create deployment</button>
+          </div>
+        </div>
+      </form>
+    </div>
+{% endblock %}

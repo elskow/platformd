@@ -39,21 +39,35 @@ impl AuthState {
     }
 
     pub fn login(&mut self, username: &str, provided: &str, now: u64) -> LoginOutcome {
-        let key = username.trim().to_ascii_lowercase();
-        if let Verdict::Locked { retry_after_secs } = self.limiter.check(&key, now) {
+        self.login_from(username, provided, now, None)
+    }
+
+    pub fn login_from(
+        &mut self,
+        username: &str,
+        provided: &str,
+        now: u64,
+        client: Option<std::net::IpAddr>,
+    ) -> LoginOutcome {
+        let user = username.trim().to_ascii_lowercase();
+        let limit_key = match client {
+            Some(ip) => format!("{ip}|{user}"),
+            None => user.clone(),
+        };
+        if let Verdict::Locked { retry_after_secs } = self.limiter.check(&limit_key, now) {
             return LoginOutcome::Locked { retry_after_secs };
         }
-        match self.accounts.authenticate(&key, provided) {
+        match self.accounts.authenticate(&user, provided) {
             Some(account) => {
                 let username = account.username.clone();
-                self.limiter.record_success(&key);
+                self.limiter.record_success(&limit_key);
                 let id = self.sessions.create(&username, now, self.session_ttl_secs);
                 self.audit.record(&username, "signed in", None, None, now);
                 LoginOutcome::Session(id)
             }
             None => {
-                self.limiter.record_failure(&key, now);
-                self.audit.record(&key, "failed sign-in", None, None, now);
+                self.limiter.record_failure(&limit_key, now);
+                self.audit.record(&user, "failed sign-in", None, None, now);
                 LoginOutcome::Rejected
             }
         }

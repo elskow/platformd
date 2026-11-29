@@ -71,12 +71,27 @@ impl Response {
             length = self.body.len()
         );
         for (name, value) in &self.headers {
-            head.push_str(&format!("{name}: {value}\r\n"));
+            head.push_str(&format!(
+                "{}: {}\r\n",
+                header_value(name),
+                header_value(value)
+            ));
         }
         head.push_str("\r\n");
         stream.write_all(head.as_bytes())?;
         stream.write_all(self.body.as_bytes())?;
         stream.flush()
+    }
+}
+
+fn header_value(value: &str) -> std::borrow::Cow<'_, str> {
+    if value
+        .bytes()
+        .any(|byte| byte == b'\r' || byte == b'\n' || byte == 0)
+    {
+        std::borrow::Cow::Owned(value.replace(['\r', '\n', '\0'], ""))
+    } else {
+        std::borrow::Cow::Borrowed(value)
     }
 }
 
@@ -92,5 +107,21 @@ fn reason(status: u16) -> &'static str {
         413 => "Payload Too Large",
         500 => "Internal Server Error",
         _ => "Error",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_value_strips_crlf_and_nul() {
+        assert_eq!(header_value("plain"), "plain");
+        assert!(matches!(
+            header_value("plain"),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert_eq!(header_value("a\r\nB: c"), "aB: c");
+        assert_eq!(header_value("a\0b"), "ab");
     }
 }

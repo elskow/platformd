@@ -5,7 +5,7 @@ use crate::handler::auth::{
     account_page, account_password, login_page, login_submit, logout, nav_for, register_page,
     register_submit, require_api, require_page, setup_page, setup_submit, verify_csrf,
 };
-use crate::handler::{audit, users, viewer};
+use crate::handler::{audit, registries, users, viewer};
 use crate::reconcile::commands::retry;
 use crate::transport::{Request, Response};
 use crate::views::Dashboard;
@@ -13,7 +13,27 @@ use askama::Template;
 use platform_core::Name;
 use platform_runtime::workloads::StateError;
 
+const HTMX: &str = include_str!("../../static/htmx-2.0.11.min.js");
+const CONSOLE: &str = include_str!("../../static/console-v2.js");
+
+fn static_routes(request: &Request) -> Option<Response> {
+    let (body, cache) = match (request.method.as_str(), request.path.as_str()) {
+        ("GET", crate::urls::STATIC_HTMX) => (HTMX, "public, max-age=31536000, immutable"),
+        ("GET", crate::urls::STATIC_CONSOLE) => (CONSOLE, "no-cache"),
+        _ => return None,
+    };
+    Some(Response {
+        status: 200,
+        content_type: "application/javascript; charset=utf-8",
+        body: body.to_string(),
+        headers: vec![("Cache-Control".to_string(), cache.to_string())],
+    })
+}
+
 pub fn route(request: &Request, api: &Api) -> Response {
+    if let Some(response) = static_routes(request) {
+        return response;
+    }
     if let Some(response) = auth_routes(request, api) {
         return response;
     }
@@ -47,11 +67,22 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
             _ => Response::error(405, "method not allowed"),
         });
     }
+    if let Some(response) = registries_routes(request, api) {
+        return Some(response);
+    }
     if !path.starts_with("/admin/users") {
         return None;
     }
     if request.method == "GET" && (path == "/admin/users" || path == "/admin/users/") {
         return Some(users::page(api, request));
+    }
+    if request.method == "GET" {
+        let rest = path.strip_prefix("/admin/users/")?;
+        let (target, action) = rest.rsplit_once('/')?;
+        if action == "delete" {
+            return Some(users::delete_confirm(api, request, target));
+        }
+        return Some(Response::error(405, "method not allowed"));
     }
     if request.method != "POST" {
         return Some(Response::error(405, "method not allowed"));
@@ -70,18 +101,44 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
     })
 }
 
+fn registries_routes(request: &Request, api: &Api) -> Option<Response> {
+    let path = request.path.as_str();
+    if path == "/admin/registries" || path == "/admin/registries/" {
+        return Some(match request.method.as_str() {
+            "GET" => registries::page(api, request),
+            _ => Response::error(405, "method not allowed"),
+        });
+    }
+    if path == "/admin/registries/add" {
+        if request.method != "POST" {
+            return Some(Response::error(405, "method not allowed"));
+        }
+        return Some(registries::add(api, request));
+    }
+    if path == "/admin/registries/remove" {
+        if request.method != "POST" {
+            return Some(Response::error(405, "method not allowed"));
+        }
+        return Some(registries::remove(api, request));
+    }
+    None
+}
+
 fn page_routes(request: &Request, api: &Api) -> Option<Response> {
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/" | "/dashboard") => Some(dashboard(api, request, None, None)),
         ("GET", "/account") => Some(account_page(api, request)),
         ("GET", "/backups") => Some(backups_page(api, request, None, None)),
+        ("GET", "/palette") => Some(crate::handler::palette::rows(api, request)),
         ("POST", "/account/password") => Some(account_password(api, request)),
+        ("POST", "/images/resolve") => Some(crate::handler::images::resolve(api, request)),
         _ => apps_routes(request, api).or_else(|| workload_action(request, api)),
     }
 }
 
 fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
     use crate::handler::apps;
+    use crate::handler::deploy_wizard;
     let path = request.path.as_str();
     if let Some((name, action)) = crate::handler::deployments::target(request) {
         if request.method == "POST" {
@@ -95,6 +152,11 @@ fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
         ("GET", "/apps") => Some(apps::page(api, request)),
         ("GET", "/apps/new") => Some(apps::new_form(api, request)),
         ("POST", "/apps/create") => Some(apps::create(api, request)),
+        ("POST", "/apps/validate") => Some(apps::validate(api, request)),
+        ("GET", "/deployments/new") => Some(deploy_wizard::new_form(api, request)),
+        ("POST", "/deployments/create") => Some(deploy_wizard::create(api, request)),
+        ("POST", "/deployments/members") => Some(deploy_wizard::refresh(api, request)),
+        ("POST", "/deployments/validate") => Some(deploy_wizard::validate(api, request)),
         _ => {
             let rest = path.strip_prefix("/apps/")?;
             let (name, action) = rest.rsplit_once('/')?;
@@ -106,6 +168,7 @@ fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
                 ("GET", "edit") => Some(apps::edit_form(api, request, name)),
                 ("POST", "update") => Some(apps::update(api, request, name)),
                 ("POST", "delete") => Some(apps::delete(api, request, name)),
+                ("GET", "delete") => Some(apps::delete_confirm(api, request, name)),
                 ("GET", "env") => Some(apps::env_page(api, request, name)),
                 ("POST", "env") => Some(apps::env_save(api, request, name)),
                 _ => None,
@@ -204,7 +267,14 @@ fn backups_page(
 
 fn load_plans(api: &Api) -> Result<Vec<crate::backup::BackupPlan>, String> {
     let reconcile = crate::reconcile::Reconcile::new(api.config.clone(), api.home.clone());
-    let desired = reconcile.read_desired().map_err(|e| e.to_string())?;
+    let desired = match reconcile.read_desired() {
+        Ok(desired) => desired,
+        Err(crate::reconcile::TickError::Git(platform_runtime::git::GitError::Io {
+            source,
+            ..
+        })) if source.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.to_string()),
+    };
     Ok(crate::backup::plans(
         desired.apps.iter().map(|checked| checked.app.clone()),
     ))
@@ -341,10 +411,25 @@ fn with_role(
     needed: Role,
     handler: impl FnOnce(&Api) -> Response,
 ) -> Response {
+    if request.method == "POST" && !origin_allowed(request) {
+        return Response::error(403, "bad origin");
+    }
     match require_api(api, request, needed) {
         Ok(_) => handler(api),
         Err(response) => response,
     }
+}
+
+fn origin_allowed(request: &Request) -> bool {
+    let Some(origin) = request.headers.get("origin") else {
+        return true;
+    };
+    let Some(host) = request.headers.get("host") else {
+        return false;
+    };
+    let origin = origin.to_ascii_lowercase();
+    let host = host.to_ascii_lowercase();
+    origin == format!("http://{host}") || origin == format!("https://{host}")
 }
 
 fn detail_target(path: &str) -> Option<&str> {

@@ -11,6 +11,7 @@ pub struct Request {
     pub query: BTreeMap<String, String>,
     pub headers: BTreeMap<String, String>,
     pub body: String,
+    pub client_ip: Option<std::net::IpAddr>,
 }
 
 impl Request {
@@ -44,6 +45,8 @@ impl Request {
         let (path, query) = split_target(&target);
 
         let mut headers = BTreeMap::new();
+        let mut header_count = 0usize;
+        let mut header_bytes = 0usize;
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header).ok()? == 0 {
@@ -52,6 +55,11 @@ impl Request {
             let header = header.trim_end();
             if header.is_empty() {
                 break;
+            }
+            header_count += 1;
+            header_bytes += header.len();
+            if header_count > 100 || header_bytes > 32 * 1024 {
+                return None;
             }
             if let Some((name, value)) = header.split_once(':') {
                 headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
@@ -74,6 +82,7 @@ impl Request {
             query,
             headers,
             body: String::from_utf8_lossy(&raw).into_owned(),
+            client_ip: stream.peer_addr().ok().map(|addr| addr.ip()),
         })
     }
 }
@@ -152,6 +161,14 @@ impl Response {
             status: 200,
             content_type: "text/html; charset=utf-8",
             body: body.into(),
+            headers: vec![("Cache-Control".into(), "no-cache".into())],
+        }
+    }
+    pub fn text(body: String) -> Self {
+        Response {
+            status: 200,
+            content_type: "text/plain; charset=utf-8",
+            body,
             headers: Vec::new(),
         }
     }

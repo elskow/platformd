@@ -187,6 +187,10 @@ impl UnitWriter {
     }
 
     fn field(&mut self, key: &str, value: &str) {
+        let tainted = |text: &str| text.bytes().any(|byte| byte == b'\n' || byte == b'\r');
+        if tainted(key) || tainted(value) {
+            return;
+        }
         let _ = writeln!(self.0, "{key}={value}");
     }
 

@@ -61,7 +61,21 @@ fn rejects_a_zero_backup_keep() {
     form.backup_hour = "3".into();
     form.backup_keep = "0".into();
     let err = form.to_app().expect_err("keep must be >= 1");
-    assert!(err.contains("keep"), "{err}");
+    assert!(err.to_string().contains("keep"), "{err}");
+}
+#[test]
+fn decoder_collects_every_field_error() {
+    let mut form = valid_form();
+    form.port = "abc".into();
+    form.image = "redis:7".into();
+    form.mem = "xx".into();
+    let errors = form.to_app().expect_err("three bad fields");
+    let fields = errors
+        .0
+        .iter()
+        .map(|error| error.field.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(fields, ["port", "image", "mem"]);
 }
 
 #[test]

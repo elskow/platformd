@@ -1,8 +1,9 @@
+use crate::form::FormErrors;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
-    Invalid(String),
+    Invalid(FormErrors),
     AlreadyExists(String),
     NotDeclared(String),
     LastWorkloadStopped,
@@ -22,26 +23,33 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EditError::Invalid(detail) => write!(f, "{detail}"),
+            EditError::Invalid(errors) => write!(f, "{errors}"),
             EditError::AlreadyExists(name) => write!(f, "{name} already exists; edit it instead"),
-            EditError::NotDeclared(name) => write!(f, "{name} is not declared"),
+            EditError::NotDeclared(name) => write!(f, "{name} doesn't exist on this node"),
             EditError::LastWorkloadStopped => {
                 write!(f, "refusing to remove the last workload")
             }
-            EditError::LinkedBy { name, dependents } => write!(
-                f,
-                "cannot remove {name}: {} still link to it",
-                if dependents.len() == 1 {
-                    dependents[0].clone()
+            EditError::LinkedBy { name, dependents } => {
+                let verb = if dependents.len() == 1 {
+                    "links"
                 } else {
-                    dependents.join(", ")
-                }
-            ),
+                    "link"
+                };
+                write!(
+                    f,
+                    "cannot remove {name}: {} still {verb} to it",
+                    if dependents.len() == 1 {
+                        dependents[0].clone()
+                    } else {
+                        dependents.join(", ")
+                    }
+                )
+            }
             EditError::RenameUnsupported { from, to } => write!(
                 f,
                 "renaming {from} to {to} is not supported; delete and recreate instead"
             ),
-            EditError::Repo(detail) => write!(f, "the apps.yaml commit failed: {detail}"),
+            EditError::Repo(detail) => write!(f, "couldn't save the change: {detail}"),
             EditError::Apply(detail) => write!(f, "the change was saved but not applied: {detail}"),
             EditError::Audit(detail) => write!(f, "the change was saved but not audited: {detail}"),
         }
@@ -50,7 +58,13 @@ impl fmt::Display for EditError {
 
 impl From<String> for EditError {
     fn from(raw: String) -> Self {
-        EditError::Invalid(raw)
+        EditError::Invalid(FormErrors::global(raw))
+    }
+}
+
+impl From<FormErrors> for EditError {
+    fn from(errors: FormErrors) -> Self {
+        EditError::Invalid(errors)
     }
 }
 

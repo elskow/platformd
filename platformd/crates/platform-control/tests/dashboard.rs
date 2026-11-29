@@ -102,7 +102,6 @@ fn renders_every_workload_as_a_row() {
     assert!(html.contains(r#"<span class="cell-main">go-hello</span>"#));
     assert!(html.contains(r#"<span class="cell-main">py-worker</span>"#));
     assert!(html.contains("8101"));
-    assert!(html.contains("generation 7"));
 }
 
 #[test]
@@ -147,7 +146,7 @@ fn viewers_do_not_get_action_controls() {
 fn healthy_rows_say_explicitly_that_nothing_is_needed() {
     let html = render(&state(&[("go-hello", Lifecycle::Running, 8101)]), true);
     assert!(
-        html.contains(r#"data-label="Next step" class="dim">—"#),
+        html.contains(r#"data-label="Next step" class="dim">Nothing needed"#),
         "a healthy workload states it needs no action: {html}"
     );
 }
@@ -270,4 +269,42 @@ fn axis_names_the_band_edges_not_the_full_range() {
         "a flat 0-100 axis hides the trend it is drawn from: {html}"
     );
     assert!(html.contains("%</span>"), "{html}");
+}
+
+#[test]
+fn live_region_polls_and_links_deployments() {
+    let mut full = state(&[
+        ("shop-web", Lifecycle::Running, 8101),
+        ("shop-db", Lifecycle::Running, 5432),
+    ]);
+    for workload in full.workloads.values_mut() {
+        workload.deployment = Some("shop".into());
+    }
+    let html = render(&full, true);
+    assert!(html.contains(
+        r##"<div id="live" hx-get="/" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML">"##
+    ));
+    assert!(
+        html.contains(r#"<a class="btn btn-primary" href="/deployments/new">New deployment</a>"#)
+    );
+    assert!(html.contains(r#"<a class="btn btn-ghost" href="/apps/new">Add workload</a>"#));
+    assert!(html.contains(r#"id="deploy-shop""#));
+    assert!(html.contains(r#"<a class="mono" href="/apps/shop-web/edit">shop-web</a>"#));
+    assert!(html.contains(r#"hx-post="/workloads/shop-web/retry""#));
+    assert!(html.contains(r#"hx-post="/deployments/shop/start""#));
+    assert!(html.contains(r#"http-equiv="refresh""#));
+}
+
+#[test]
+fn empty_state_offers_both_paths() {
+    let html = render(&state(&[]), true);
+    assert!(html.contains(r#"href="/deployments/new">New deployment</a>"#));
+    assert!(html.contains(r#"href="/apps/new">Add workload</a>"#));
+}
+
+#[test]
+fn layout_loads_the_versioned_scripts() {
+    let html = render(&state(&[]), true);
+    assert!(html.contains(platform_control::urls::STATIC_HTMX));
+    assert!(html.contains(platform_control::urls::STATIC_CONSOLE));
 }

@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+{% block title %}Registries · platformd{% endblock %}
+{% block content %}
+    <div class="page-head">
+      <div>
+        <h1>Registries</h1>
+        <p class="page-sub">Private registries this node can pull from.</p>
+      </div>
+    </div>
+    <div id="toasts" aria-live="polite">
+{%- if let Some(notice) = notice %}
+      <div class="toast toast-notice" role="status"><span>{{ notice }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
+{%- endif %}
+{%- if let Some(error) = error %}
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
+{%- endif %}
+    </div>
+{%- if hosts.is_empty() %}
+    <div class="empty">
+      <p class="empty-title">No private registries yet</p>
+      <p class="empty-sub">Public images keep working. Add a registry below when a workload needs a login to pull.</p>
+    </div>
+{%- else %}
+    <div class="card table-wrap">
+      <table>
+      <thead>
+        <tr><th>Host</th>{% if can_operate %}<th></th>{% endif %}</tr>
+      </thead>
+      <tbody>
+{%- for host in hosts %}
+        <tr>
+          <td data-label="Host"><span class="cell-main mono">{{ host }}</span></td>
+          <td class="actions" data-label="Actions">
+            <form method="post" action="/admin/registries/remove" class="inline">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="host" value="{{ host }}">
+              <button type="submit" class="btn-sm btn-ghost">Remove</button>
+            </form>
+          </td>
+        </tr>
+{%- endfor %}
+      </tbody>
+      </table>
+    </div>
+{%- endif %}
+
+    <div class="card">
+      <div class="card-head"><span class="title">Add registry</span><span class="meta">stored owner-only on this node</span></div>
+      <div class="card-body">
+        <form method="post" action="/admin/registries/add">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="form-grid">
+            <div class="field">
+              <label for="host">Host</label>
+              <input id="host" name="host" autocomplete="off" placeholder="ghcr.io" required>
+            </div>
+            <div class="field">
+              <label for="username">Username</label>
+              <input id="username" name="username" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="password">Password or token</label>
+              <input id="password" type="password" name="password" autocomplete="new-password" required>
+            </div>
+          </div>
+          <label class="check">
+            <input type="checkbox" name="verify" value="1" checked>
+            <span>Verify against the registry before saving</span>
+          </label>
+          <p class="hint">Verify checks the password with the registry. Uncheck it for registries this console cannot reach, such as LAN hosts.</p>
+          <div class="form-foot">
+            <button type="submit" class="primary">Save credentials</button>
+          </div>
+        </form>
+      </div>
+    </div>
+{% endblock %}

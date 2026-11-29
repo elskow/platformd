@@ -19,15 +19,15 @@ pub fn create(api: &Api, request: &Request) -> Response {
         audit_record(
             api,
             &current.account.username,
-            "declared app",
+            "created app",
             app.name.as_str(),
             None,
         );
         let applied = reconcile_and_report(api);
         Ok(match applied {
-            Ok(notice) => format!("Declared {app_name}. {notice}", app_name = app.name),
+            Ok(notice) => format!("Created {app_name}. {notice}", app_name = app.name),
             Err(error) => format!(
-                "Declared {app_name}, but applying it failed: {error}. Fix the cause and use Reconcile now.",
+                "Created {app_name}, but applying it failed: {error}. Fix the cause and use Reconcile now.",
                 app_name = app.name
             ),
         })
@@ -73,9 +73,9 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
         let target = match platform_core::Name::new(name) {
             Ok(target) => target,
             Err(_) => {
-                return Err(EditError::Invalid(format!(
+                return Err(EditError::Invalid(FormErrors::global(format!(
                     "invalid workload name {name:?}"
-                )))
+                ))));
             }
         };
         let repo = Repo::open(&api.config, &api.home).map_err(|e| e.to_string())?;
@@ -104,12 +104,12 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
             &format!("remove {name}"),
             api.config.budget_mib,
         )?;
-        audit_record(api, &current.account.username, "removed app", name, None);
+        audit_record(api, &current.account.username, "deleted app", name, None);
         let applied = reconcile_and_report(api);
         Ok(match applied {
-            Ok(notice) => format!("Removed {name}. {notice}"),
+            Ok(notice) => format!("Deleted {name}. {notice}"),
             Err(error) => format!(
-                "Removed {name}, but uninstalling it failed: {error}. Use Reconcile now to retry."
+                "Deleted {name}, but uninstalling it failed: {error}. Use Reconcile now to retry."
             ),
         })
     })
@@ -139,7 +139,10 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
         nav_for(&current, "apps"),
         name,
         &content,
-        Some(format!("Saved {}.env with mode 0600.", name)),
+        Some(format!(
+            "Saved {}.env. Only this machine can read it.",
+            name
+        )),
     );
     respond_html(page)
 }

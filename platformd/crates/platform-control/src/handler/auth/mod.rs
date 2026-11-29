@@ -174,7 +174,11 @@ pub fn safe_next(request: &Request) -> String {
         .form("next")
         .or_else(|| request.query_value("next").map(str::to_string))
         .unwrap_or_else(|| "/".into());
-    if raw.starts_with('/') && !raw.starts_with("//") && !raw.contains('\\') {
+    let clean = raw.starts_with('/')
+        && !raw.starts_with("//")
+        && !raw.contains('\\')
+        && raw.bytes().all(|byte| byte > 0x20 && byte < 0x7f);
+    if clean {
         raw
     } else {
         "/".into()

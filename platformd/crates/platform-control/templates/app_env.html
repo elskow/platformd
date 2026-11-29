@@ -3,19 +3,21 @@
 {% block content %}
     <div class="page-head">
       <div>
-        <h1>{{ name }} — environment</h1>
-        <p class="page-sub">One <code>KEY=value</code> per line. Saved with mode 0600.</p>
+        <h1>{{ name }} environment</h1>
+        <p class="page-sub">One <code>KEY=value</code> per line, stored with owner-only permissions.</p>
       </div>
       <div class="page-head-actions">
         <a class="btn btn-ghost" href="/apps">Back</a>
       </div>
     </div>
+    <div id="toasts" aria-live="polite">
 {%- if let Some(notice) = notice %}
-    <p class="notice">{{ notice }}</p>
+      <div class="toast toast-notice" role="status"><span>{{ notice }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
+    </div>
     <div class="card">
       <div class="card-head">
         <span class="title">{{ name }}.env</span>
@@ -24,8 +26,8 @@
       <div class="card-body">
         <form method="post" action="/apps/{{ name }}/env">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <textarea name="content" rows="12" spellcheck="false" placeholder="PORT=8101">{{ content }}</textarea>
-          <div class="form-foot" style="margin-top:.75rem">
+          <textarea name="content" rows="12" spellcheck="false" aria-label="Environment file contents" placeholder="PORT=8101">{{ content }}</textarea>
+          <div class="form-foot">
             <button type="submit" class="primary">Save env file</button>
             <a class="btn btn-ghost" href="/apps">Cancel</a>
           </div>

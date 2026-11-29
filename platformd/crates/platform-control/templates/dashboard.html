@@ -11,20 +11,24 @@
       </div>
 {%- if can_operate %}
       <div class="page-head-actions">
-        <form method="post" action="/reconcile">
+        <form method="post" action="/reconcile" hx-post="/reconcile" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button type="submit" class="btn-ghost">Reconcile</button>
         </form>
-        <a class="btn btn-primary" href="/apps/new">Add workload</a>
+        <a class="btn btn-primary" href="/deployments/new">New deployment</a>
+        <a class="btn btn-ghost" href="/apps/new">Add workload</a>
       </div>
 {%- endif %}
     </div>
+    <div id="live" hx-get="/" hx-trigger="every 5s" hx-select="#live" hx-swap="outerHTML">
+    <div id="toasts" aria-live="polite">
 {%- if let Some(notice) = notice %}
-    <p class="notice">{{ notice }}</p>
+      <div class="toast toast-notice" role="status"><span>{{ notice }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
+    </div>
 
     <div class="stat-row">
       <div class="stat">
@@ -64,7 +68,7 @@
         </svg>
         <div class="chart-axis"><span>{{ summary.memory_chart.min_label }}%</span><span>{{ summary.memory_chart.max_label }}%</span></div>
 {%- else %}
-        <p class="chart-empty">The first samples land within two poll intervals. Memory is read from <code>/proc/meminfo</code>.</p>
+        <p class="chart-empty">First readings appear within a few seconds.</p>
 {%- endif %}
       </div>
     </div>
@@ -82,23 +86,24 @@
         </svg>
         <div class="chart-axis"><span>0</span><span>{{ summary.requests_chart.max_label }} req/sample</span></div>
 {%- else %}
-        <p class="chart-empty">Waiting for two samples with traffic. Counts come from nginx's own <code>stub_status</code>.</p>
+        <p class="chart-empty">Waiting for traffic. Counts come from the web server.</p>
 {%- endif %}
       </div>
     </div>
 
 {%- if workloads.is_empty() %}
     <div class="empty">
+      <svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg>
       <p class="empty-title">No workloads yet</p>
-      <p class="empty-hint">Declare a service and it gets a subdomain, a port, and a container that sleeps when idle.</p>
-      <p style="margin-top:.9rem"><a class="btn btn-primary" href="/apps/new">Add workload</a></p>
+      <p class="empty-hint">Create a workload to get a subdomain, a port, and a container that sleeps when idle.</p>
+      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a> <a class="btn" href="/apps/new">Add workload</a></p>
     </div>
 {%- else %}
 {%- if !deployments.is_empty() %}
     <h2>Deployments</h2>
     <div class="deploy-grid">
 {%- for deployment in deployments %}
-      <div class="deploy-card" data-state="{{ deployment.state }}">
+      <div class="deploy-card" id="deploy-{{ deployment.name }}" data-state="{{ deployment.state }}">
         <div class="deploy-head">
           <span class="deploy-name">{{ deployment.name }}</span>
           <span class="status status-{{ deployment.state }}">{{ deployment.state }}</span>
@@ -108,20 +113,20 @@
 {%- for member in deployment.members %}
           <li>
             <span class="status status-{{ member.lifecycle }}">{{ member.lifecycle }}</span>
-            <span class="mono">{{ member.name }}</span>
+            <a class="mono" href="/apps/{{ member.name }}/edit">{{ member.name }}</a>
             <span class="dim">{{ member.port }}</span>
           </li>
 {%- endfor %}
         </ul>
 {%- if can_operate %}
         <div class="deploy-actions">
-          <form method="post" action="/deployments/{{ deployment.name }}/start">
+          <form method="post" action="/deployments/{{ deployment.name }}/start" hx-post="/deployments/{{ deployment.name }}/start" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button type="submit" class="btn-sm">Start</button>
+            <button type="submit" class="btn-sm btn-icon" title="Start {{ deployment.name }}" aria-label="Start {{ deployment.name }}"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
           </form>
-          <form method="post" action="/deployments/{{ deployment.name }}/stop">
+          <form method="post" action="/deployments/{{ deployment.name }}/stop" hx-post="/deployments/{{ deployment.name }}/stop" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button type="submit" class="btn-sm btn-ghost">Stop</button>
+            <button type="submit" class="btn-sm btn-icon btn-ghost" title="Stop {{ deployment.name }}" aria-label="Stop {{ deployment.name }}"><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
           </form>
         </div>
 {%- endif %}
@@ -146,20 +151,20 @@
 {%- if !workload.remedy.is_empty() %}
           <td data-label="Next step" class="dim">{{ workload.remedy }}</td>
 {%- else %}
-          <td data-label="Next step" class="dim">—</td>
+          <td data-label="Next step" class="dim">Nothing needed</td>
 {%- endif %}
 {%- if can_operate %}
           <td class="actions" data-label="Actions">
             <div class="row-actions">
 {%- if workload.has_lastgood %}
-              <form method="post" action="/workloads/{{ workload.name }}/restore">
+              <form method="post" action="/workloads/{{ workload.name }}/restore" hx-post="/workloads/{{ workload.name }}/restore" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
                 <input type="hidden" name="csrf" value="{{ csrf }}">
-                <button type="submit" class="btn-sm btn-ghost">Restore</button>
+                <button type="submit" class="btn-sm btn-icon btn-ghost" title="Restore {{ workload.name }}" aria-label="Restore {{ workload.name }}"><svg aria-hidden="true"><use href="#i-history"/></svg></button>
               </form>
 {%- endif %}
-              <form method="post" action="/workloads/{{ workload.name }}/retry">
+              <form method="post" action="/workloads/{{ workload.name }}/retry" hx-post="/workloads/{{ workload.name }}/retry" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
                 <input type="hidden" name="csrf" value="{{ csrf }}">
-                <button type="submit" class="btn-sm">Retry</button>
+                <button type="submit" class="btn-sm btn-icon" title="Retry {{ workload.name }}" aria-label="Retry {{ workload.name }}"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
               </form>
             </div>
           </td>
@@ -170,5 +175,5 @@
       </table>
     </div>
 {%- endif %}
-    <p class="toast-line">generation {{ generation }} · node up {{ summary.uptime }} · refresh every {{ refresh_secs }}s</p>
+    </div>
 {% endblock %}

@@ -139,3 +139,17 @@ fn a_peer_that_disconnects_before_sending_is_dropped() {
     let out = exchange_with(echo, b"", true);
     assert!(out.is_empty(), "nothing to answer, nothing written: {out}");
 }
+
+#[test]
+fn a_header_flood_is_dropped() {
+    let mut raw = b"GET / HTTP/1.1\r\nHost: localhost\r\n".to_vec();
+    for i in 0..101 {
+        raw.extend_from_slice(format!("X-Pad-{i}: abcdefgh\r\n").as_bytes());
+    }
+    raw.extend_from_slice(b"\r\n");
+    let out = exchange(echo, &raw);
+    assert!(
+        out.is_empty(),
+        "flooded connection must be dropped: {out:?}"
+    );
+}

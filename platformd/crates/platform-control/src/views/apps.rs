@@ -1,5 +1,7 @@
 use askama::Template;
+use std::collections::BTreeMap;
 
+use crate::form::FormErrors;
 use crate::views::Nav;
 
 pub const MAX_VOLUMES: usize = 4;
@@ -40,10 +42,13 @@ pub struct AppFormPage {
     pub is_new: bool,
     pub form: crate::appform::AppForm,
     pub volumes: Vec<crate::appform::VolumeForm>,
-    pub profiles: Vec<String>,
+    pub profiles: Vec<crate::appform::ProfileOption>,
     pub kinds: Vec<String>,
     pub healths: Vec<String>,
     pub error: Option<String>,
+    pub field_errors: BTreeMap<String, String>,
+    pub logs: Vec<platform_runtime::logs::LogLine>,
+    pub domain: String,
     pub csrf: String,
     pub viewer: Option<String>,
     pub viewer_initial: String,
@@ -54,11 +59,14 @@ pub struct AppFormPage {
 }
 
 impl AppFormPage {
-    pub fn new(nav: Nav, form: crate::appform::AppForm, action: String) -> Self {
+    pub fn new(nav: Nav, form: crate::appform::AppForm, action: String, domain: &str) -> Self {
         AppFormPage {
             profiles: platform_core::Profile::ALL
                 .iter()
-                .map(|p| p.label().to_string())
+                .map(|profile| crate::appform::ProfileOption {
+                    label: profile.label().to_string(),
+                    floor: profile.mem_floor_mib(),
+                })
                 .collect(),
             kinds: vec!["web".to_string(), "service".to_string(), "job".to_string()],
             healths: vec!["http".to_string(), "tcp".to_string(), "none".to_string()],
@@ -77,6 +85,9 @@ impl AppFormPage {
             is_new: true,
             form,
             error: None,
+            field_errors: BTreeMap::new(),
+            logs: Vec::new(),
+            domain: domain.to_string(),
         }
     }
 
@@ -85,11 +96,15 @@ impl AppFormPage {
         form: crate::appform::AppForm,
         action: String,
         delete_action: String,
+        domain: &str,
     ) -> Self {
         AppFormPage {
             profiles: platform_core::Profile::ALL
                 .iter()
-                .map(|p| p.label().to_string())
+                .map(|profile| crate::appform::ProfileOption {
+                    label: profile.label().to_string(),
+                    floor: profile.mem_floor_mib(),
+                })
                 .collect(),
             kinds: vec!["web".to_string(), "service".to_string(), "job".to_string()],
             healths: vec!["http".to_string(), "tcp".to_string(), "none".to_string()],
@@ -108,6 +123,9 @@ impl AppFormPage {
             is_new: false,
             form,
             error: None,
+            field_errors: BTreeMap::new(),
+            logs: Vec::new(),
+            domain: domain.to_string(),
         }
     }
 
@@ -115,10 +133,20 @@ impl AppFormPage {
         self.error = Some(message);
         self
     }
+
+    pub fn with_field_errors(mut self, field_errors: BTreeMap<String, String>) -> Self {
+        self.field_errors = field_errors;
+        self
+    }
+
+    pub fn with_logs(mut self, logs: Vec<platform_runtime::logs::LogLine>) -> Self {
+        self.logs = logs;
+        self
+    }
 }
 
-pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, String> {
-    let apps = platform_core::parse(raw).map_err(|e| e.to_string())?;
+pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, FormErrors> {
+    let apps = platform_core::parse(raw).map_err(|e| FormErrors::global(e.to_string()))?;
     Ok(apps
         .into_iter()
         .map(|app| AppListRow {

@@ -52,6 +52,7 @@ pub struct Paths {
     pub history: PathBuf,
     pub nginx_status: String,
     pub status_interval_secs: u64,
+    pub registry_auth: PathBuf,
 }
 
 const STATE_DIR: &str = ".local/state/platformd";
@@ -97,6 +98,7 @@ impl Default for Paths {
             backups: state.join("backups"),
             history: state.join("history.tbl"),
             nginx_status: "127.0.0.1:8080".into(),
+            registry_auth: Path::new(".config/containers/auth.json").to_path_buf(),
             status_interval_secs: 5,
         }
     }

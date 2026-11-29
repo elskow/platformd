@@ -13,16 +13,35 @@ pub enum EnvFileError {
     },
 }
 
-pub fn path(root: &Path, name: &str) -> PathBuf {
-    root.join(format!("{name}.env"))
+pub fn path(root: &Path, name: &str) -> Option<PathBuf> {
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || name.starts_with('.')
+    {
+        return None;
+    }
+    Some(root.join(format!("{name}.env")))
 }
 
 pub fn read(root: &Path, name: &str) -> String {
-    std::fs::read_to_string(path(root, name)).unwrap_or_default()
+    let Some(path) = path(root, name) else {
+        return String::new();
+    };
+    std::fs::read_to_string(path).unwrap_or_default()
 }
 
 pub fn write(root: &Path, name: &str, content: &str) -> Result<PathBuf, EnvFileError> {
-    let path = path(root, name);
+    let Some(path) = path(root, name) else {
+        return Err(EnvFileError::Io {
+            path: root.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("invalid env name {name:?}"),
+            ),
+        });
+    };
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|source| EnvFileError::Io {
             path: parent.to_path_buf(),
@@ -79,5 +98,24 @@ mod tests {
         let root = root("roundtrip");
         write(&root, "go-hello", "A=1\nB=2\n").expect("write");
         assert_eq!(read(&root, "go-hello"), "A=1\nB=2\n");
+    }
+
+    #[test]
+    fn traversal_names_are_rejected() {
+        let root = root("traversal");
+        for evil in [
+            "../escape",
+            "..\\escape",
+            "/abs",
+            ".hidden",
+            "..",
+            "a/b",
+            "",
+        ] {
+            assert_eq!(path(&root, evil), None, "{evil}");
+            assert_eq!(read(&root, evil), "");
+            assert!(write(&root, evil, "x").is_err(), "{evil}");
+        }
+        assert!(path(&root, "go-hello").is_some());
     }
 }

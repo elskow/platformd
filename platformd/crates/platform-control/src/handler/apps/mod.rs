@@ -1,6 +1,7 @@
 use crate::appform::AppForm;
 use crate::context::Api;
 use crate::context::Session;
+use crate::form::{violation_code, violation_field, FormErrors};
 use crate::handler::{nav_for, operator, operator_csrf, verify_csrf, viewer};
 use crate::transport::{Request, Response};
 use crate::views::Nav;
@@ -12,11 +13,13 @@ use platform_runtime::repo::{write_yaml, Repo};
 mod error;
 mod page;
 pub use error::EditError;
-pub use page::{edit_form, env_page, new_form, page};
+pub use page::{delete_confirm, edit_form, env_page, new_form, page};
 mod write;
 pub use write::{create, delete, env_save, update};
+pub(crate) mod validate;
+pub use validate::validate;
 
-fn render_list(
+pub(crate) fn render_list(
     api: &Api,
     _current: &Session,
     notice: Option<String>,
@@ -46,13 +49,8 @@ fn render_list(
     respond_html(page)
 }
 
-fn mutate(
-    api: &Api,
-    request: &Request,
-    f: impl FnOnce(&Api, &Session, AppForm, &str) -> Result<String, EditError>,
-) -> Response {
-    let current = crate::session!(operator_csrf(api, request));
-    let form = AppForm {
+pub(crate) fn form_from_request(request: &Request) -> AppForm {
+    AppForm {
         name: request.form("name").unwrap_or_default(),
         kind: request.form("kind").unwrap_or_else(|| "web".into()),
         health: request.form("health").unwrap_or_else(|| "http".into()),
@@ -70,29 +68,83 @@ fn mutate(
         volumes: read_volumes(request),
         backup_hour: request.form("backup_hour").unwrap_or_default(),
         backup_keep: request.form("backup_keep").unwrap_or_default(),
-    };
+    }
+}
+
+fn mutate(
+    api: &Api,
+    request: &Request,
+    f: impl FnOnce(&Api, &Session, AppForm, &str) -> Result<String, EditError>,
+) -> Response {
+    let current = crate::session!(operator_csrf(api, request));
+    let form = form_from_request(request);
     let nav = nav_for(&current, "apps");
     let repo = match Repo::open(&api.config, &api.home) {
         Ok(repo) => repo,
-        Err(e) => return edit_error_page(form, "/apps/create".into(), nav, e.to_string()),
+        Err(e) => {
+            return edit_error_page(
+                form,
+                "/apps/create".into(),
+                nav,
+                EditError::Invalid(FormErrors::global(e.to_string())),
+                &api.config.dns.suffix,
+            )
+        }
     };
     let raw = match repo.read() {
         Ok(raw) => raw,
-        Err(e) => return edit_error_page(form, "/apps/create".into(), nav, e.to_string()),
+        Err(e) => {
+            return edit_error_page(
+                form,
+                "/apps/create".into(),
+                nav,
+                EditError::Invalid(FormErrors::global(repo_read_error(&e))),
+                &api.config.dns.suffix,
+            )
+        }
     };
     match f(api, &current, form.clone(), &raw) {
         Ok(notice) => render_list(api, &current, Some(notice), None, nav),
-        Err(message) => edit_error_page(
+        Err(error) => edit_error_page(
             form,
             crate::urls::APPS_CREATE.into(),
             nav,
-            message.to_string(),
+            error,
+            &api.config.dns.suffix,
         ),
     }
 }
 
-fn edit_error_page(form: AppForm, action: String, nav: Nav, message: String) -> Response {
-    let page = AppFormPage::new(nav, form, action).with_error(message);
+pub(crate) fn repo_read_error(error: &platform_runtime::repo::RepoError) -> String {
+    if let platform_runtime::repo::RepoError::Io { path, source } = error {
+        if source.kind() == std::io::ErrorKind::NotFound {
+            return format!(
+                "{} is missing; create it with `apps: []` or set [git] repo_url",
+                path.display()
+            );
+        }
+    }
+    error.to_string()
+}
+
+fn edit_error_page(
+    form: AppForm,
+    action: String,
+    nav: Nav,
+    error: EditError,
+    domain: &str,
+) -> Response {
+    let mut page = AppFormPage::new(nav, form, action, domain);
+    match error {
+        EditError::Invalid(errors) => {
+            let mut fields = errors.into_map();
+            if let Some(form_error) = fields.remove("form") {
+                page = page.with_error(form_error);
+            }
+            page = page.with_field_errors(fields);
+        }
+        other => page = page.with_error(other.to_string()),
+    }
     respond_html(page)
 }
 
@@ -113,24 +165,29 @@ fn read_volumes(request: &Request) -> Vec<crate::appform::VolumeForm> {
 }
 
 fn parse_apps(raw: &str) -> Result<Vec<App>, EditError> {
-    platform_core::parse(raw).map_err(|e| EditError::Invalid(e.to_string()))
+    platform_core::parse(raw).map_err(|e| EditError::Invalid(FormErrors::global(e.to_string())))
 }
 
-fn write_commit(
+pub(crate) fn write_commit(
     repo: &Repo,
     apps: &[App],
     message: &str,
     budget_mib: u32,
 ) -> Result<(), EditError> {
-    platform_core::validate_with(apps.to_vec(), budget_mib)
-        .map_err(|e| EditError::Invalid(e.to_string()))?;
+    platform_core::validate_with(apps.to_vec(), budget_mib).map_err(|e| {
+        EditError::Invalid(FormErrors::field(
+            violation_field(&e),
+            violation_code(&e),
+            e.to_string(),
+        ))
+    })?;
     write_yaml(repo, &render(apps)).map_err(|e| EditError::Repo(e.to_string()))?;
     repo.commit(message)
         .map_err(|e| EditError::Repo(e.to_string()))?;
     Ok(())
 }
 
-fn reconcile_and_report(api: &Api) -> Result<String, EditError> {
+pub(crate) fn reconcile_and_report(api: &Api) -> Result<String, EditError> {
     match crate::reconcile::commands::tick_now(&api.config, &api.home) {
         Ok(summary) => match summary.outcome_message() {
             Ok(notice) => Ok(notice),
@@ -140,7 +197,13 @@ fn reconcile_and_report(api: &Api) -> Result<String, EditError> {
     }
 }
 
-fn audit_record(api: &Api, actor: &str, action: &str, subject: &str, detail: Option<&str>) {
+pub(crate) fn audit_record(
+    api: &Api,
+    actor: &str,
+    action: &str,
+    subject: &str,
+    detail: Option<&str>,
+) {
     let mut guard = match api.auth.lock() {
         Ok(guard) => guard,
         Err(_) => return,
@@ -167,7 +230,7 @@ fn with_repo_yaml(
     respond_html(page)
 }
 
-fn respond_html<T: askama::Template>(page: T) -> Response {
+pub(crate) fn respond_html<T: askama::Template>(page: T) -> Response {
     match page.render() {
         Ok(html) => Response::html(html),
         Err(e) => Response::server_error(e),

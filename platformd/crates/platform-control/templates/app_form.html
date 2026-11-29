@@ -4,16 +4,18 @@
     <div class="page-head">
       <div>
         <h1>{{ title }}</h1>
-        <p class="page-sub">{% if is_new %}Fields marked with * are required. The workload starts asleep once applied.{% else %}Saving rewrites <code>apps.yaml</code>, commits, and reconciles.{% endif %}</p>
+        <p class="page-sub">{% if is_new %}Fields marked * are required. New workloads start asleep and wake on first request.{% else %}Changes apply as soon as you save.{% endif %}</p>
       </div>
       <div class="page-head-actions">
         <a class="btn btn-ghost" href="/apps">Back</a>
       </div>
     </div>
+    <div id="toasts" aria-live="polite">
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
-    <form method="post" action="{{ action }}" class="stack">
+    </div>
+    <form method="post" action="{{ action }}" class="stack" data-validate="/apps/validate">
       <input type="hidden" name="csrf" value="{{ csrf }}">
 
       <div class="section">
@@ -21,59 +23,68 @@
         <div class="section-body">
           <div class="field">
             <label for="name">Name *</label>
-            <input id="name" name="name" value="{{ form.name }}" {% if !is_new %}readonly{% endif %} pattern="[a-z][a-z0-9-]{2,31}[a-z0-9]" title="3-32 chars: lowercase letters, digits, hyphens; starts with a letter" required>
-            <p class="hint">Becomes <code>&lt;name&gt;.helmyl.com</code>. Permanent.</p>
+            <input id="name" name="name" data-domain="{{ domain }}" value="{{ form.name }}" {% if field_errors.contains_key("name") %}class="input-error" aria-invalid="true" aria-describedby="name-error"{% endif %} {% if !is_new %}readonly{% endif %} pattern="[a-z][a-z0-9-]{2,31}[a-z0-9]" title="3-32 chars: lowercase letters, digits, hyphens; starts with a letter" required>
+            {% if let Some(e) = field_errors.get("name") %}<p class="field-error" id="name-error">{{ e }}</p>{% endif %}
+            <p class="hint">{% if form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if form.name.is_empty() %}&lt;name&gt;{% else %}{{ form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix>. You cannot rename it later.</span>{% else %}<span data-url-prefix>No public URL for {{ form.kind }} workloads.</span><code hidden><span data-url-name>{{ form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden>. You cannot rename it later.</span>{% endif %}</p>
           </div>
           <div class="field narrow">
             <label for="kind">Kind</label>
-            <select id="kind" name="kind">
+            <select id="kind" name="kind" {% if field_errors.contains_key("kind") %}class="input-error" aria-invalid="true" aria-describedby="kind-error"{% endif %}>
 {%- for kind in kinds %}
               <option value="{{ kind }}" {% if form.kind == *kind %}selected{% endif %}>{{ kind }}</option>
 {%- endfor %}
             </select>
+            {% if let Some(e) = field_errors.get("kind") %}<p class="field-error" id="kind-error">{{ e }}</p>{% endif %}
             <p class="hint">web sleeps and gets a URL; service stays up; job runs once.</p>
           </div>
           <div class="field narrow">
             <label for="health">Health</label>
-            <select id="health" name="health">
+            <select id="health" name="health" {% if field_errors.contains_key("health") %}class="input-error" aria-invalid="true" aria-describedby="health-error"{% endif %}>
 {%- for probe in healths %}
               <option value="{{ probe }}" {% if form.health == *probe %}selected{% endif %}>{{ probe }}</option>
 {%- endfor %}
             </select>
+            {% if let Some(e) = field_errors.get("health") %}<p class="field-error" id="health-error">{{ e }}</p>{% endif %}
           </div>
           <div class="field narrow">
             <label for="deployment">Deployment</label>
-            <input id="deployment" name="deployment" value="{{ form.deployment }}" placeholder="shop">
+            <input id="deployment" name="deployment" value="{{ form.deployment }}" {% if field_errors.contains_key("deployment") %}class="input-error" aria-invalid="true" aria-describedby="deployment-error"{% endif %} placeholder="shop">
+            {% if let Some(e) = field_errors.get("deployment") %}<p class="field-error" id="deployment-error">{{ e }}</p>{% endif %}
             <p class="hint">Optional. Workloads sharing a deployment start and stop together.</p>
           </div>
           <div class="field wide">
             <label for="links">Links</label>
-            <input id="links" name="links" value="{{ form.links }}" placeholder="db-1, cache-1">
-            <p class="hint">Comma-separated workload names. Each becomes <code>NAME_HOST</code> in the container.</p>
+            <input id="links" name="links" value="{{ form.links }}" {% if field_errors.contains_key("links") %}class="input-error" aria-invalid="true" aria-describedby="links-error"{% endif %} placeholder="db-1, cache-1">
+            {% if let Some(e) = field_errors.get("links") %}<p class="field-error" id="links-error">{{ e }}</p>{% endif %}
+            <p class="hint">Other workloads, comma-separated. Each becomes <code>NAME_HOST</code> in the container.</p>
           </div>
           <div class="field">
             <label for="profile">Runtime</label>
-            <select id="profile" name="profile">
+            <select id="profile" name="profile" {% if field_errors.contains_key("profile") %}class="input-error" aria-invalid="true" aria-describedby="profile-error"{% endif %}>
 {%- for profile in profiles %}
-              <option value="{{ profile }}" {% if form.profile == *profile %}selected{% endif %}>{{ profile }}</option>
+              <option value="{{ profile.label }}" data-floor="{{ profile.floor }}" {% if form.profile == profile.label %}selected{% endif %}>{{ profile.label }}</option>
 {%- endfor %}
             </select>
-            <p class="hint">Sets the memory floor.</p>
+            {% if let Some(e) = field_errors.get("profile") %}<p class="field-error" id="profile-error">{{ e }}</p>{% endif %}
+            <p class="hint">Runtime preset. Sets the minimum memory.</p>
           </div>
           <div class="field narrow">
             <label for="port">Port *</label>
-            <input id="port" name="port" value="{{ form.port }}" required inputmode="numeric">
-            <p class="hint">8100–8199, unique. Permanent for this name.</p>
+            <input id="port" name="port" value="{{ form.port }}" {% if field_errors.contains_key("port") %}class="input-error" aria-invalid="true" aria-describedby="port-error"{% endif %} required inputmode="numeric">
+            {% if let Some(e) = field_errors.get("port") %}<p class="field-error" id="port-error">{{ e }}</p>{% endif %}
+            <p class="hint">Unique on this node. You cannot change it later.</p>
           </div>
           <div class="field">
             <label for="health_path">Health path</label>
-            <input id="health_path" name="health_path" value="{{ form.health_path }}">
-            <p class="hint">Polled before traffic is routed.</p>
+            <input id="health_path" name="health_path" value="{{ form.health_path }}" {% if field_errors.contains_key("health_path") %}class="input-error" aria-invalid="true" aria-describedby="health_path-error"{% endif %}>
+            {% if let Some(e) = field_errors.get("health_path") %}<p class="field-error" id="health_path-error">{{ e }}</p>{% endif %}
+            <p class="hint">Checked before traffic is sent.</p>
           </div>
           <div class="field wide">
-            <label for="image">Image * <span class="muted" style="font-weight:400">— digest-pinned</span></label>
-            <input id="image" name="image" value="{{ form.image }}" placeholder="registry/app:tag@sha256:…" required>
-            <p class="hint">Copy the digest your registry returns, e.g. <code>myrepo/app:1@sha256:727b…</code>. Unpinned tags are rejected so every deploy is reproducible.</p>
+            <label for="image">Image * <span class="muted light">(digest-pinned)</span></label>
+            <input id="image" name="image" value="{{ form.image }}" {% if field_errors.contains_key("image") %}class="input-error" aria-invalid="true" aria-describedby="image-error"{% endif %} placeholder="registry/app:tag@sha256:…" required>
+            {% if let Some(e) = field_errors.get("image") %}<p class="field-error" id="image-error">{{ e }}</p>{% endif %}
+            <p class="hint">Paste the digest from your registry, e.g. <code>myrepo/app:1@sha256:727b…</code>. Tags without a digest are rejected.</p>
           </div>
         </div>
       </div>
@@ -83,21 +94,25 @@
         <div class="section-body">
           <div class="field narrow">
             <label for="mem">Memory</label>
-            <input id="mem" name="mem" value="{{ form.mem }}">
+            <input id="mem" name="mem" value="{{ form.mem }}" {% if field_errors.contains_key("mem") %}class="input-error" aria-invalid="true" aria-describedby="mem-error"{% endif %}>
+            {% if let Some(e) = field_errors.get("mem") %}<p class="field-error" id="mem-error">{{ e }}</p>{% endif %}
           </div>
           <div class="field narrow">
             <label for="cpu">CPU (cores)</label>
-            <input id="cpu" name="cpu" value="{{ form.cpu }}">
+            <input id="cpu" name="cpu" value="{{ form.cpu }}" {% if field_errors.contains_key("cpu") %}class="input-error" aria-invalid="true" aria-describedby="cpu-error"{% endif %}>
+            {% if let Some(e) = field_errors.get("cpu") %}<p class="field-error" id="cpu-error">{{ e }}</p>{% endif %}
           </div>
           <div class="field narrow">
             <label for="idle_timeout">Idle timeout</label>
-            <input id="idle_timeout" name="idle_timeout" value="{{ form.idle_timeout }}">
-            <p class="hint">Sleep after this long idle.</p>
+            <input id="idle_timeout" name="idle_timeout" value="{{ form.idle_timeout }}" {% if field_errors.contains_key("idle_timeout") %}class="input-error" aria-invalid="true" aria-describedby="idle_timeout-error"{% endif %}>
+            {% if let Some(e) = field_errors.get("idle_timeout") %}<p class="field-error" id="idle_timeout-error">{{ e }}</p>{% endif %}
+            <p class="hint">Sleeps after this long without traffic.</p>
           </div>
           <div class="field narrow">
             <label for="cold_start_budget">Cold-start budget</label>
-            <input id="cold_start_budget" name="cold_start_budget" value="{{ form.cold_start_budget }}">
-            <p class="hint">Max time to become healthy.</p>
+            <input id="cold_start_budget" name="cold_start_budget" value="{{ form.cold_start_budget }}" {% if field_errors.contains_key("cold_start_budget") %}class="input-error" aria-invalid="true" aria-describedby="cold_start_budget-error"{% endif %}>
+            {% if let Some(e) = field_errors.get("cold_start_budget") %}<p class="field-error" id="cold_start_budget-error">{{ e }}</p>{% endif %}
+            <p class="hint">Time allowed to become healthy after waking.</p>
           </div>
         </div>
       </div>
@@ -107,36 +122,37 @@
         <div class="section-body">
           <label class="check wide">
             <input type="checkbox" name="env_file" value="1" {% if form.env_file %}checked{% endif %}>
-            <span>Needs an env file — <code>&lt;name&gt;.env</code>, mode 0600</span>
+            <span>Needs an env file (<code>&lt;name&gt;.env</code>, owner-only)</span>
           </label>
-          <p class="hint wide">Until that file exists the workload stays <em>unconfigured</em> and gets no route. Create it after saving.</p>
+          <p class="hint wide">The workload stays <em>unconfigured</em> until this file exists. Create it after saving.</p>
         </div>
       </div>
 
       <div class="section">
         <div class="section-head">Volumes</div>
         <div class="section-body">
+{% if let Some(e) = field_errors.get("volumes") %}<p class="field-error wide" id="volumes-error">{{ e }}</p>{% endif %}
 {%- for volume in volumes %}
           <div class="vol-pair">
             <div class="field">
-              <label>Volume name</label>
-              <input name="volume_name_{{ loop.index0 }}" value="{{ volume.name }}" placeholder="data">
+              <label for="volume-name-{{ loop.index0 }}">Volume name</label>
+              <input id="volume-name-{{ loop.index0 }}" name="volume_name_{{ loop.index0 }}" value="{{ volume.name }}" placeholder="data" {% if field_errors.contains_key("volumes") %}aria-describedby="volumes-error"{% endif %}>
             </div>
             <div class="field">
-              <label>Container path</label>
-              <input name="volume_path_{{ loop.index0 }}" value="{{ volume.path }}" placeholder="/data">
+              <label for="volume-path-{{ loop.index0 }}">Container path</label>
+              <input id="volume-path-{{ loop.index0 }}" name="volume_path_{{ loop.index0 }}" value="{{ volume.path }}" placeholder="/data" {% if field_errors.contains_key("volumes") %}aria-describedby="volumes-error"{% endif %}>
             </div>
           </div>
 {%- endfor %}
 {%- for _ in 0..2 %}
           <div class="vol-pair">
             <div class="field">
-              <label>Volume name</label>
-              <input name="volume_name_{{ volumes.len() + loop.index0 }}" placeholder="data">
+              <label for="volume-name-{{ volumes.len() + loop.index0 }}">Volume name</label>
+              <input id="volume-name-{{ volumes.len() + loop.index0 }}" name="volume_name_{{ volumes.len() + loop.index0 }}" placeholder="data" {% if field_errors.contains_key("volumes") %}aria-describedby="volumes-error"{% endif %}>
             </div>
             <div class="field">
-              <label>Container path</label>
-              <input name="volume_path_{{ volumes.len() + loop.index0 }}" placeholder="/data">
+              <label for="volume-path-{{ volumes.len() + loop.index0 }}">Container path</label>
+              <input id="volume-path-{{ volumes.len() + loop.index0 }}" name="volume_path_{{ volumes.len() + loop.index0 }}" placeholder="/data" {% if field_errors.contains_key("volumes") %}aria-describedby="volumes-error"{% endif %}>
             </div>
           </div>
 {%- endfor %}
@@ -144,15 +160,17 @@
       </div>
 
       <div class="section">
-        <div class="section-head">Backups <span style="text-transform:none;letter-spacing:0;font-weight:400">— optional</span></div>
+        <div class="section-head">Backups <span class="plain">(optional)</span></div>
         <div class="section-body">
           <div class="field narrow">
             <label for="backup_hour">Hour (0–23)</label>
-            <input id="backup_hour" name="backup_hour" value="{{ form.backup_hour }}" inputmode="numeric">
+            <input id="backup_hour" name="backup_hour" value="{{ form.backup_hour }}" {% if field_errors.contains_key("backup_hour") %}class="input-error" aria-invalid="true" aria-describedby="backup_hour-error"{% endif %} inputmode="numeric">
+            {% if let Some(e) = field_errors.get("backup_hour") %}<p class="field-error" id="backup_hour-error">{{ e }}</p>{% endif %}
           </div>
           <div class="field narrow">
             <label for="backup_keep">Keep</label>
-            <input id="backup_keep" name="backup_keep" value="{{ form.backup_keep }}" inputmode="numeric">
+            <input id="backup_keep" name="backup_keep" value="{{ form.backup_keep }}" {% if field_errors.contains_key("backup_keep") %}class="input-error" aria-invalid="true" aria-describedby="backup_keep-error"{% endif %} inputmode="numeric">
+            {% if let Some(e) = field_errors.get("backup_keep") %}<p class="field-error" id="backup_keep-error">{{ e }}</p>{% endif %}
             <p class="hint">How many archives to retain.</p>
           </div>
         </div>
@@ -161,15 +179,27 @@
       <div class="split">
         <div class="form-foot">
           <a class="btn" href="/apps">Cancel</a>
-          <button type="submit" class="primary">{% if is_new %}Declare workload{% else %}Save changes{% endif %}</button>
+          <button type="submit" class="primary">{% if is_new %}Create workload{% else %}Save changes{% endif %}</button>
         </div>
       </div>
     </form>
+{%- if !is_new %}
+    <div class="section" id="logs">
+      <div class="section-head">Recent logs <span class="plain">as of page load</span></div>
+      <div class="section-body">
+{%- if logs.is_empty() %}
+        <p class="hint">No log lines yet. The unit emits logs once it starts; asleep and unconfigured workloads stay quiet.</p>
+{%- else %}
+        <pre class="logs">{%- for line in logs %}[{{ line.timestamp }}] {{ line.message }}
+{% endfor %}</pre>
+{%- endif %}
+      </div>
+    </div>
+{%- endif %}
 {%- if !delete_action.is_empty() %}
-    <form method="post" action="{{ delete_action }}" class="split" style="margin-top:.25rem">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="split tight">
       <span></span>
-      <button type="submit" class="danger">Delete workload</button>
-    </form>
+      <a class="btn btn-danger" href="{{ delete_action }}">Delete workload</a>
+    </div>
 {%- endif %}
 {% endblock %}

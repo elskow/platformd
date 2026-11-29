@@ -20,7 +20,10 @@ impl Image {
             .strip_prefix(DIGEST_PREFIX)
             .ok_or_else(|| ImageError(raw.clone()))?;
         let pinned = hex.len() == DIGEST_HEX_LEN && hex.chars().all(|c| c.is_ascii_hexdigit());
-        if repository.is_empty() || !pinned {
+        if repository.is_empty()
+            || !pinned
+            || crate::validation::violation::has_control_chars(repository)
+        {
             return Err(ImageError(raw));
         }
         Ok(Image(raw))
@@ -39,5 +42,21 @@ impl<'de> Deserialize<'de> for Image {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
         Image::new(raw).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pinned(repo: &str) -> String {
+        format!("{repo}@sha256:{}", "a".repeat(64))
+    }
+
+    #[test]
+    fn repository_with_a_newline_is_not_an_image() {
+        assert!(Image::new(pinned("r/a\n[Service]\nX")).is_err());
+        assert!(Image::new(pinned("r/a b")).is_err());
+        assert!(Image::new(pinned("r/a")).is_ok());
     }
 }

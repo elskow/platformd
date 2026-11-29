@@ -4,24 +4,29 @@
     <div class="page-head">
       <div>
         <h1>Apps</h1>
-        <p class="page-sub">Declared in <code>apps.yaml</code>. Each save commits to git, then reconciles immediately.</p>
+        <p class="page-sub">Every workload on this node. Open one to change it.</p>
       </div>
 {%- if can_operate %}
       <div class="page-head-actions">
-        <a class="btn btn-primary" href="/apps/new">Add workload</a>
+        <a class="btn btn-primary" href="/deployments/new">New deployment</a>
+        <a class="btn" href="/apps/new">Add workload</a>
       </div>
 {%- endif %}
     </div>
+    <div id="toasts" aria-live="polite">
 {%- if let Some(notice) = notice %}
-    <p class="notice">{{ notice }}</p>
+      <div class="toast toast-notice" role="status"><span>{{ notice }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
+    </div>
 {%- if apps.is_empty() %}
     <div class="empty">
-      <p class="empty-title">Nothing declared</p>
-      <p class="empty-hint">Add a workload and it gets a subdomain, a port, and a scale-to-zero container.</p>
+      <svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg>
+      <p class="empty-title">No workloads yet</p>
+      <p class="empty-hint">Create one to get a subdomain, a port, and a container that sleeps when idle.</p>
+      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a> <a class="btn" href="/apps/new">Add workload</a></p>
     </div>
 {%- else %}
     <div class="card table-wrap">
@@ -39,8 +44,8 @@
 {%- if can_operate %}
           <td class="actions" data-label="Actions">
             <div class="row-actions">
-              <a class="btn btn-sm btn-ghost" href="/apps/{{ app.name }}/env">Env</a>
-              <a class="btn btn-sm" href="/apps/{{ app.name }}/edit">Configure</a>
+              <a class="btn btn-sm btn-icon btn-ghost" href="/apps/{{ app.name }}/env" title="Edit {{ app.name }} env" aria-label="Edit {{ app.name }} env"><svg aria-hidden="true"><use href="#i-key"/></svg></a>
+              <a class="btn btn-sm btn-icon" href="/apps/{{ app.name }}/edit" title="Configure {{ app.name }}" aria-label="Configure {{ app.name }}"><svg aria-hidden="true"><use href="#i-sliders"/></svg></a>
             </div>
           </td>
 {%- endif %}
@@ -50,5 +55,4 @@
       </table>
     </div>
 {%- endif %}
-    <p class="toast-line">repo commit <span class="mono">{{ repo_commit }}</span></p>
 {% endblock %}

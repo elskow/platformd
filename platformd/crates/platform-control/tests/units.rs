@@ -249,3 +249,14 @@ fn orphan_detection_sees_directories_without_a_live_workload() {
     let found = orphans(&dirs, std::slice::from_ref(&kept.name));
     assert_eq!(found, vec![gone.name.clone()], "only the retired one");
 }
+
+#[test]
+fn newline_values_never_reach_the_unit_file() {
+    let units = render(&parse("    env: {CERT: \"line1\\nline2\"}\n"), "abc123");
+    assert!(
+        !units.container.contains("CERT=line1"),
+        "multiline values are skipped, not injected: {}",
+        units.container
+    );
+    assert!(!units.container.contains("line2"));
+}

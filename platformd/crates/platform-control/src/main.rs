@@ -108,6 +108,13 @@ fn run_daemon(config: Config) {
         );
         std::process::exit(1);
     }
+    if let Err(e) =
+        platform_runtime::registry_auth::ensure_secure(&home().join(&config.paths.registry_auth))
+    {
+        eprintln!("platformd: {e}");
+        eprintln!("  registry credentials must be owner-only; fix the file mode and restart");
+        std::process::exit(1);
+    }
 
     // SAFETY: the handler only stores to an AtomicBool, which is
     // async-signal-safe, and registration happens once before threads spawn.

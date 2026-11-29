@@ -4,19 +4,23 @@
     <div class="page-head">
       <div>
         <h1>Backups</h1>
-        <p class="page-sub">Scheduled volume archives. Retention is per workload.</p>
+        <p class="page-sub">Automatic volume archives. Each workload keeps its own schedule.</p>
       </div>
     </div>
+    <div id="toasts" aria-live="polite">
 {%- if let Some(notice) = notice %}
-    <p class="notice">{{ notice }}</p>
+      <div class="toast toast-notice" role="status"><span>{{ notice }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
 {%- if let Some(error) = error %}
-    <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
+    </div>
 {%- if rows.is_empty() %}
     <div class="empty">
+      <svg class="glyph" aria-hidden="true"><use href="#i-archive"/></svg>
       <p class="empty-title">No backup plans</p>
       <p class="empty-hint">Open a workload and set Hour + Keep in the Backups section. A <em>Back up now</em> button appears here once a plan exists.</p>
+      <p class="empty-actions"><a class="btn" href="/apps">Open apps</a></p>
     </div>
 {%- else %}
     <div class="card table-wrap">

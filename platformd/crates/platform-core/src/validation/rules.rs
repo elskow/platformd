@@ -85,6 +85,11 @@ pub fn health_matches_kind(app: &App) -> Result<(), Violation> {
 
 pub fn health_path(app: &App) -> Result<(), Violation> {
     let path = &app.health_path;
+    if super::violation::has_control_chars(path) {
+        return Err(Violation::BadHealthPath {
+            name: app.name.to_string(),
+        });
+    }
     if path.starts_with('/') && path.len() <= MAX_HEALTH_PATH_BYTES {
         Ok(())
     } else {
@@ -110,6 +115,20 @@ pub fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
 
 pub fn volumes(app: &App) -> Result<(), Violation> {
     for volume in &app.volumes {
+        if super::violation::has_control_chars(&volume.name) {
+            return Err(Violation::BadVolumeChars {
+                name: app.name.to_string(),
+                what: "name",
+                value: volume.name.clone(),
+            });
+        }
+        if super::violation::has_control_chars(&volume.path) {
+            return Err(Violation::BadVolumeChars {
+                name: app.name.to_string(),
+                what: "path",
+                value: volume.path.clone(),
+            });
+        }
         if volume.name.trim().is_empty() {
             return Err(Violation::UnnamedVolume {
                 name: app.name.to_string(),
@@ -146,4 +165,64 @@ pub fn backup(app: &App) -> Result<(), Violation> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{App, Health, Image, Kind, Name, Profile};
+
+    fn fixture() -> App {
+        App {
+            name: Name::new("go-hello").unwrap(),
+            kind: Kind::Web,
+            deployment: None,
+            profile: Profile::Generic,
+            image: Image::new(format!("r/a@sha256:{}", "a".repeat(64))).unwrap(),
+            port: crate::DeclaredPort::new(8101).unwrap(),
+            links: Vec::new(),
+            health: Health::Http,
+            mem: crate::Mem::mib(64),
+            cpu: 0.25,
+            idle_timeout: crate::Duration::secs(600),
+            cold_start_budget: crate::Duration::secs(15),
+            health_path: "/healthz".into(),
+            env: std::collections::BTreeMap::new(),
+            env_file: None,
+            volumes: Vec::new(),
+            backup: None,
+        }
+    }
+
+    #[test]
+    fn health_path_with_a_newline_is_rejected() {
+        let mut app = fixture();
+        app.health_path = "/ok\n[Service]\nX=x".into();
+        assert!(matches!(
+            health_path(&app),
+            Err(Violation::BadHealthPath { .. })
+        ));
+        assert!(health_path(&fixture()).is_ok());
+    }
+
+    #[test]
+    fn volume_names_and_paths_with_controls_are_rejected() {
+        for (name, path) in [("x\ny", "/data"), ("data", "/x\ny")] {
+            let mut app = fixture();
+            app.volumes = vec![crate::Volume {
+                name: name.into(),
+                path: path.into(),
+            }];
+            assert!(
+                matches!(volumes(&app), Err(Violation::BadVolumeChars { .. })),
+                "{name:?} {path:?}"
+            );
+        }
+        let mut app = fixture();
+        app.volumes = vec![crate::Volume {
+            name: "data".into(),
+            path: "/data".into(),
+        }];
+        assert!(volumes(&app).is_ok());
+    }
 }

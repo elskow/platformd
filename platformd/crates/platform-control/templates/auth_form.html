@@ -31,7 +31,7 @@
       .brand { display: flex; align-items: center; gap: .5rem; justify-content: center; margin-bottom: 1.5rem; font-weight: 600; font-size: 14px; }
       .brand .mark {
         width: 24px; height: 24px; display: grid; place-items: center;
-        border-radius: 7px; background: var(--accent); color: var(--accent-fg);
+        border-radius: 6px; background: var(--accent); color: var(--accent-fg);
         font-size: 12px; font-weight: 700;
       }
       .panel {
@@ -56,16 +56,19 @@
         background: var(--accent); color: var(--accent-fg);
       }
       button:hover { background: color-mix(in srgb, var(--accent) 84%, var(--fg-2)); }
-      .error {
-        display: flex; gap: .5rem; align-items: flex-start;
-        font-size: 12.5px; color: var(--red); background: var(--red-soft);
-        border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
-        border-radius: 6px; padding: .5rem .7rem; margin-bottom: 1rem;
-      }
-      .error::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; margin-top: .4rem; flex: 0 0 auto; }
+      #toasts { position: fixed; bottom: 1rem; right: 1rem; z-index: 60; display: flex; flex-direction: column; gap: .5rem; max-width: min(24rem, calc(100vw - 2rem)); }
+      .toast { display: flex; align-items: flex-start; gap: .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); padding: .6rem .7rem; font-size: 12.5px; }
+      .toast-error { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+      .toast [data-close] { border: 0; background: transparent; color: var(--muted); width: auto; height: auto; margin: 0; padding: 0 .1rem; font-size: 14px; line-height: 1; }
+      .toast [data-close]:hover { background: transparent; color: var(--fg); }
       footer { margin-top: 1rem; text-align: center; font-size: 12px; color: var(--muted); }
       a { color: var(--fg-2); text-underline-offset: .2em; }
       a:hover { color: var(--fg); }
+      @media (max-width: 480px) {
+        input, button { font-size: 16px; }
+        input { height: 42px; }
+        button { height: 42px; width: 100%; }
+      }
     </style>
   </head>
   <body>
@@ -74,9 +77,11 @@
       <div class="panel">
         <h1>{{ submit_label }}</h1>
         <p class="sub">{% if confirm_label.is_some() %}Choose the owner account for this console.{% else %}Sign in to manage your workloads.{% endif %}</p>
+    <div id="toasts" aria-live="polite">
 {%- if let Some(error) = error %}
-        <p class="error">{{ error }}</p>
+      <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
+    </div>
         <form method="post" action="{{ form_action }}">
           <input type="hidden" name="next" value="{{ next_path }}">
           <div class="field">

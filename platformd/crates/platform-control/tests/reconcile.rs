@@ -346,3 +346,19 @@ fn tick_now_reports_the_summary() {
     assert_eq!(summary.unconfigured, vec!["go-hello".to_string()]);
     assert_eq!(summary.transitioned, vec!["go-hello".to_string()]);
 }
+
+#[test]
+fn tick_refuses_group_readable_registry_credentials() {
+    let fixture = Fixture::new("authmode");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    let path = fixture.home.join(".config/containers/auth.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let Err(platform_control::reconcile::TickError::RegistryAuth(_)) =
+        Reconcile::new(fixture.config(), fixture.home.clone()).tick()
+    else {
+        panic!("expected the tick to refuse bad credential modes");
+    };
+}
