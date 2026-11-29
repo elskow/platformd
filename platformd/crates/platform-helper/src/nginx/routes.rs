@@ -37,6 +37,7 @@ pub struct Publication<'a> {
     pub bootstrap: String,
     pub default_server: String,
     pub waking_page: Option<(&'a std::path::Path, &'a str)>,
+    pub not_found_page: Option<(&'a std::path::Path, &'a str)>,
     pub validate: bool,
 }
 
@@ -65,17 +66,20 @@ fn nginx_binary() -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from("nginx"))
 }
 
-fn install_waking_page(target: &std::path::Path, page: &str) -> Result<(), String> {
+fn install_static_page(target: &std::path::Path, name: &str, page: &str) -> Result<(), String> {
     std::fs::create_dir_all(target).map_err(|e| format!("{}: {e}", target.display()))?;
-    let index = target.join("index.html");
-    let staged = target.join(".index.html.new");
+    let staged = target.join(format!(".{name}.new"));
     std::fs::write(&staged, page).map_err(|e| format!("{}: {e}", staged.display()))?;
-    std::fs::rename(&staged, &index).map_err(|e| format!("{}: {e}", index.display()))
+    std::fs::rename(&staged, target.join(name))
+        .map_err(|e| format!("{}: {e}", target.join(name).display()))
 }
 
 fn stage(publication: &Publication<'_>) -> Result<(), String> {
     if let Some((root, page)) = publication.waking_page {
-        install_waking_page(root, page)?;
+        install_static_page(root, "index.html", page)?;
+    }
+    if let Some((root, page)) = publication.not_found_page {
+        install_static_page(root, "404.html", page)?;
     }
     let staging = publication.layout.staging();
     if staging.exists() {
@@ -108,7 +112,7 @@ fn render_table(routes: &[Route]) -> String {
 fn validate(layout: &Layout) -> Result<(), String> {
     let probe = layout.root.join("probe.conf");
     let contents = format!(
-        "events {{}}\nhttp {{\n  include {staging}/routes.conf;\n  include {staging}/bootstrap.conf;\n}}\n",
+        "events {{}}\nhttp {{\n  include {staging}/routes.conf;\n  include {staging}/bootstrap.conf;\n  include {staging}/default.conf;\n}}\n",
         staging = layout.staging().display()
     );
     write(&probe, contents)?;

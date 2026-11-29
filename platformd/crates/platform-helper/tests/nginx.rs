@@ -53,6 +53,7 @@ fn publish_stages_contract_files_without_touching_active_when_validation_is_off(
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
+        not_found_page: None,
         validate: false,
     })
     .expect("publish");
@@ -84,6 +85,7 @@ fn publish_promotes_and_keeps_the_previous_generation() {
             bootstrap: String::from("# bootstrap\n"),
             default_server: String::from("# default\n"),
             waking_page: None,
+            not_found_page: None,
             validate: false,
         })
         .expect("publish");
@@ -112,6 +114,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
+        not_found_page: None,
         validate: false,
     })
     .expect("seed");
@@ -125,6 +128,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
+        not_found_page: None,
         validate: true,
     });
 
@@ -153,6 +157,7 @@ fn publish_installs_the_waking_page() {
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: Some((&waking, nginx::WAKING_PAGE)),
+        not_found_page: None,
         validate: false,
     })
     .expect("publish");
@@ -180,6 +185,7 @@ fn publish_rewrites_the_waking_page_on_change() {
             bootstrap: String::from("# bootstrap\n"),
             default_server: String::from("# default\n"),
             waking_page: Some((&waking, page)),
+            not_found_page: None,
             validate: false,
         })
         .expect("publish");
@@ -192,10 +198,27 @@ fn publish_rewrites_the_waking_page_on_change() {
 }
 
 #[test]
-fn the_catch_all_serves_404_not_a_welcome_page() {
-    let block = nginx::bootstrap::default_server_block();
+fn the_catch_all_serves_a_branded_404() {
+    let root = temp_root("catch-all").join("www");
+    let block = nginx::bootstrap::default_server_block(&root);
     assert!(block.contains("default_server"), "{block}");
     assert!(block.contains("return 404"), "{block}");
+    assert!(
+        block.contains("error_page 404 =404 /_platform-404.html;"),
+        "{block}"
+    );
+    assert!(block.contains("location / {"), "{block}");
+    assert!(block.contains("location = /_platform-404.html"), "{block}");
+    assert!(
+        block.contains(&format!("root {}", root.display())),
+        "{block}"
+    );
+    assert!(block.contains("try_files /404.html =404;"), "{block}");
+    assert_eq!(
+        block.matches('{').count(),
+        block.matches('}').count(),
+        "unbalanced braces break nginx reload: {block}"
+    );
 }
 
 #[test]
@@ -241,4 +264,31 @@ fn server_events_are_not_buffered_or_time_boxed() {
     assert!(config.contains("proxy_read_timeout 1h;"));
     assert!(config.contains("proxy_buffering off;"));
     assert!(config.contains("proxy_cache off;"));
+}
+
+#[test]
+fn publish_installs_the_not_found_page() {
+    let root = temp_root("not-found");
+    let waking = root.join("www/waking");
+    let layout = Layout::at(&root.join("nginx"));
+    let routes = vec![route("go-hello", 8101)];
+
+    nginx::publish(&Publication {
+        layout: &layout,
+        routes: &routes,
+        config: nginx::render(&routes),
+        bootstrap: String::from("# bootstrap\n"),
+        default_server: String::from("# default\n"),
+        waking_page: None,
+        not_found_page: Some((&waking, nginx::NOT_FOUND_PAGE)),
+        validate: false,
+    })
+    .expect("publish");
+
+    let page = std::fs::read_to_string(waking.join("404.html")).expect("404 page written");
+    assert!(page.contains("Nothing here"));
+    assert!(
+        !waking.join(".404.html.new").exists(),
+        "the staged copy must be renamed into place"
+    );
 }

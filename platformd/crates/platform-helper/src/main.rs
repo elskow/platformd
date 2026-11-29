@@ -88,9 +88,10 @@ fn apply(
         layout: &layout,
         routes,
         config: nginx::render_generation(routes, generation),
-        default_server: nginx::bootstrap::default_server_block(),
+        default_server: nginx::bootstrap::default_server_block(&options.waking_root),
         bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
         waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
+        not_found_page: Some((&options.waking_root, nginx::NOT_FOUND_PAGE)),
         validate: options.reload,
     };
     match nginx::publish(&publication) {

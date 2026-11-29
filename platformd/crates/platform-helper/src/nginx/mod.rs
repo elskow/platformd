@@ -77,3 +77,27 @@ async function poll() {
 }
 setTimeout(poll, delay);
 </script></body></html>"#;
+
+pub const NOT_FOUND_PAGE: &str = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Not found</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root { color-scheme: light dark; --bg:#fafafa; --surface:#fff; --border:#e5e5e7; --fg:#0a0a0a; --muted:#71717a; --radius:10px; }
+@media (prefers-color-scheme: dark) { :root { --bg:#000; --surface:#0c0c0d; --border:#232326; --fg:#fafafa; --muted:#8b8b93; } }
+* { box-sizing: border-box; }
+body { margin:0; min-height:100vh; display:grid; place-items:center; padding:1.5rem;
+  font:13px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
+.panel { width:min(24rem,100%); background:var(--surface); border:1px solid var(--border);
+  border-radius:var(--radius); padding:1.5rem 1.4rem; }
+.brand { display:flex; align-items:center; gap:.5rem; font-weight:600; font-size:13px; margin-bottom:1.1rem; }
+.mark { width:22px; height:22px; display:grid; place-items:center; border-radius:6px;
+  background:var(--fg); color:var(--bg); font-size:11px; font-weight:700; }
+h1 { font-size:15px; font-weight:600; margin:0 0 .25rem; letter-spacing:-.01em; }
+p { margin:0; color:var(--muted); font-size:12.5px; }
+</style></head>
+<body><div class="panel">
+<div class="brand"><span class="mark">p</span><span>platformd</span></div>
+<h1>Nothing here</h1>
+<p>No app answers this address. Check the hostname and try again.</p>
+</div></body></html>"#;
