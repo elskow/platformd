@@ -176,14 +176,16 @@ time does not reveal whether an account exists.
 
 ## The console
 
-Everything is server-rendered HTML with a shared navigation bar. There is no
-JavaScript and no client-side state.
+Everything is server-rendered HTML with a shared navigation bar. Vendored htmx
+plus hand-written console-v2.js progressively enhance it; every control keeps
+working with JavaScript disabled.
 
 | Page | Who | What it does |
 | ---- | --- | ------------ |
 | `/` | viewer+ | Workload table, next-step hints, retry and reconcile controls for operators |
 | `/account` | any signed-in user | Change your own password |
 | `/admin/users` | owner | Create, promote, disable, delete users; reset passwords |
+| `/admin/registries` | owner | Store per-registry pull credentials (owner-only `auth.json`); verify-before-save probes the registry, uncheck for LAN hosts |
 | `/admin/audit` | owner | Who did what, newest first |
 | `/auth/login`, `/auth/setup`, `/auth/register` | anonymous | Sign in, claim the first owner, self-register when enabled |
 

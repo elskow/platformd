@@ -1,239 +1,306 @@
-# Serverless hosting runtime: technical design
+---
+name: platformd Console
+description: Monochrome single-node ops console; dense, calm, and fully keyboard-operable.
+colors:
+  accent: "#0a0a0a"
+  accent-dark: "#fafafa"
+  accent-fg: "#ffffff"
+  accent-fg-dark: "#0a0a0a"
+  blue: "#1d4ed8"
+  blue-dark: "#93c5fd"
+  scrim: "rgba(0, 0, 0, .45)"
+  bg: "#fafafa"
+  bg-dark: "#000000"
+  surface: "#ffffff"
+  surface-dark: "#0c0c0d"
+  surface-2: "#f4f4f5"
+  surface-2-dark: "#141416"
+  surface-3: "#ececee"
+  surface-3-dark: "#1c1c1f"
+  border: "#e5e5e7"
+  border-dark: "#232326"
+  border-strong: "#d4d4d8"
+  border-strong-dark: "#34343a"
+  fg: "#0a0a0a"
+  fg-dark: "#fafafa"
+  fg-2: "#3f3f46"
+  fg-2-dark: "#d4d4d8"
+  muted: "#71717a"
+  muted-dark: "#8b8b93"
+  faint: "#73737c"
+  faint-dark: "#7e7e89"
+  green: "#15803d"
+  green-dark: "#4ade80"
+  green-soft: "#f0fdf4"
+  green-soft-dark: "rgba(74, 222, 128, .1)"
+  amber: "#b45309"
+  amber-dark: "#fbbf24"
+  amber-soft: "#fffbeb"
+  amber-soft-dark: "rgba(251, 191, 36, .1)"
+  red: "#b91c1c"
+  red-dark: "#f87171"
+  red-soft: "#fef2f2"
+  red-soft-dark: "rgba(248, 113, 113, .1)"
+typography:
+  display:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "24px"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.03em"
+  headline:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "20px"
+    fontWeight: 600
+    lineHeight: 1.5
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 600
+    lineHeight: 1.5
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "12.5px"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: "cv02, cv03, cv04, cv11, tnum"
+  label:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "10.5px"
+    fontWeight: 600
+    lineHeight: 1.5
+    letterSpacing: "0.07em"
+  code:
+    fontFamily: "ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.5
+  headline-mobile:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "17px"
+    fontWeight: 600
+    lineHeight: 1.5
+    letterSpacing: "-0.025em"
+  body-mobile:
+    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.5
+rounded:
+  radius: "10px"
+  radius-sm: "6px"
+  radius-xs: "4px"
+  round: "999px"
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-fg}"
+    rounded: "{rounded.radius-sm}"
+    padding: "0 .7rem"
+    height: "28px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.radius-sm}"
+    padding: "0 .7rem"
+    height: "28px"
+  button-danger:
+    textColor: "{colors.red}"
+    rounded: "{rounded.radius-sm}"
+    padding: "0 .7rem"
+    height: "28px"
+  input:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.fg}"
+    rounded: "{rounded.radius-sm}"
+    padding: ".3rem .55rem"
+    height: "30px"
+  card:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.radius}"
+    padding: ".9rem"
+  nav-item:
+    textColor: "{colors.fg-2}"
+    rounded: "{rounded.radius-sm}"
+    height: "30px"
+  nav-item-active:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.fg}"
+    rounded: "{rounded.radius-sm}"
+    height: "30px"
+  status-dot:
+    size: "6px"
+    rounded: "999px"
+  log-block:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.fg}"
+    rounded: "{rounded.radius-sm}"
+    padding: ".6rem .7rem"
+    fontSize: "12px"
+---
 
-v3.5 draft · owner helmyl · 2026-11-24 · supersedes v3.4, v3.3 and the v2 docs
+# Design System: platformd Console
 
-| Item        | Detail                                                                                                                                                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Status      | v3.5 draft. A readability rewrite of v3.4, plus the fixes and additions listed in Appendix A. The workload unix user is `apps` (renamed from `demo` in v3.4).                                                                                                |
-| Blocking    | The open items in §14 must close before implementation.                                                                                                                                                                                                      |
-| How to read | Part I (§1–10) describes behavior and is enough to understand the system. Part II (§11–12) holds the implementation contracts: the helper wire protocol and the zero-allocation design. Part III (§13–15) has acceptance criteria, open items and decisions. |
+## Overview
 
-## 1. Summary
+**Creative North Star: "The Quiet Console"**
 
-This is a serverless hosting runtime for a single node. Workloads are declared in one git repo, stopped when idle, and woken by the first request. Multi-node scheduling is a later layer, not a v1 property (§2).
+The console is an Operate surface for a team running one node, and it behaves like one: monochrome, dense, and precise, with the tool receding so node state leads. This follows the Linear rule that chrome must not compete for attention it hasn't earned — the sidebar sits dimmer than the content, icons stay small and purposeful, and structure is felt through hairlines and tonal steps rather than seen. Color discipline follows the Vercel/Geist example: a high-contrast accessible system where a single blue serves links, green/amber/red speak only for state, and everything else is neutral gray. Inter stands in for a Geist-like grotesque only as a system stack — the console ships zero webfonts, per the no-toolchain product constraint.
 
-Four ideas carry the whole design:
+The mood is calm and exact: a night-shift tool that never shouts. Tabular numerals make every number comparable at a glance, status dots compress lifecycle to a glanceable glyph, and motion is capped at roughly 120ms of opacity, fully gated on `prefers-reduced-motion`. Every control works without JavaScript; enhancement layers (polling, palette, toasts, hamburger) degrade to native behavior.
 
-1. **Git owns desired state.** One file, `apps.yaml`, in one repo.
-2. **A reconciler makes the node match git.** A small Rust daemon, `platformd`, does this every 2 minutes or on demand (§8).
-3. **The socket never sleeps.** systemd holds each workload's TCP socket open forever, so a connection always succeeds. A small bridge wakes the container on demand and exits when traffic stops (§4).
-4. **One small root helper.** Only `platform-helper` touches nginx, and it accepts only a validated table of names and ports (§11).
+**Key Characteristics:**
 
-**Engineering stance: high quality, low memory footprint.** `platformd`'s hot path (sampler, API, logger) makes zero heap allocations after startup. The main reason is determinism, not saved bytes (§12.1).
+- Monochrome core with one link blue and three status colors, nothing else.
+- Dense 12.5px base with tabular figures throughout.
+- Flat tonal surfaces; shadows exist only under floating layers.
+- Hairline borders and 10/6px radii; no pills, no glass, no gradients.
+- Fully keyboard-operable with visible focus and reduced-motion support.
 
-### Glossary
+## Colors
 
-| Term                | Meaning                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Node                | The single machine everything runs on.                                                                              |
-| Workload            | One app declared in `apps.yaml`. It owns a name and a port for life.                                                |
-| Container           | The rootless Podman container running a workload's image, as quadlet service `app-NAME.service`.                    |
-| Socket unit         | `app-NAME.socket`. Listens on `127.0.0.1:81NN` and never stops.                                                     |
-| Bridge              | `app-NAME-bridge.service`, a `systemd-socket-proxyd` that forwards 81NN to 91NN and exits when idle.                |
-| Tick                | One reconcile pass (§8).                                                                                            |
-| Routed workload     | A workload that gets an nginx vhost: it is in the new spec, is not `unconfigured`, and has units installed.         |
-| Slot                | An index 0–23 into the fixed-capacity arrays used by the hot path (§12.5). Assigned by the applier.                 |
-| Generation (gen)    | The version number of a routes table and of the nginx config rendered from it.                                      |
-| Hot path, slow path | Hot path: sampler, API, logger, snapshot writer. Zero allocation. Slow path: the applier, which may allocate (§12). |
+A near-black/white monochrome ramp with one functional blue and three semantic states, mirrored across light and dark system themes.
 
-## 2. Scope
+### Primary
 
-Priorities:
+- **Signal Ink** (#0a0a0a, #fafafa in dark): primary buttons, the brand mark, and the strongest text. It inverts per theme so the primary action is always the darkest (or lightest) thing on screen.
 
-- Git owns desired state, and `platformd` reconciles the node to it.
-- Cold start is bounded by a per-workload budget and measured per profile.
-- The API and dashboard are loopback-only, with one admin.
-- Root code is one small helper.
-- The hot path makes zero heap allocations after startup.
+### Secondary
 
-Non-goals for this revision: multi-node scheduling, external database, message bus, multiple admins, per-workload uid isolation, hostile-workload hardening beyond the container boundary, DDoS hardening, image scanning, Kubernetes.
+- **Link Blue** (#1d4ed8, #93c5fd in dark): content links only — workload names, URLs, in-table navigation. Never used for buttons, chrome, or decoration.
 
-There is no metrics exporter. The dashboard polls `/api/apps` (§9), and that snapshot is the only observability surface the runtime exposes (ADR-027). Adding an exporter is not planned.
+### Status
 
-## 3. Components and trust
+- **Status Green** (#15803d, #4ade80 in dark): running/healthy states and success toasts, with `green-soft` washes behind them.
+- **Status Amber** (#b45309, #fbbf24 in dark): waking/unconfigured/partial states and warning toasts, with `amber-soft` washes.
+- **Status Red** (#b91c1c, #f87171 in dark): failed states, errors, destructive actions, and error toasts, with `red-soft` washes.
 
-| Component              | Runs as                                    | Job                                                                                                                           |
-| ---------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `platformd`            | `apps`, as a host daemon (not a container) | Applies desired state, observes the runtime, serves the API and dashboard on `127.0.0.1:8200`, publishes the status snapshot. |
-| `platform-helper`      | root                                       | The only root code path. Owns nginx routes and reload. Under 800 lines of Rust.                                               |
-| Workload containers    | `apps`, rootless Podman                    | One quadlet service `app-NAME.service` per workload.                                                                          |
-| Socket unit and bridge | `apps`, user systemd                       | `app-NAME.socket` listens on `127.0.0.1:81NN`. `app-NAME-bridge.service` runs `systemd-socket-proxyd` and exits when idle.    |
-| nginx                  | root, system service                       | Public TLS, vhosts, the waking page.                                                                                          |
+### Neutral
 
-**Why the helper is a daemon and not two sudo-gated shell scripts.** The scripts would have to parse and splice nginx config as root shell. The helper instead receives only a validated name/port table, renders from a template compiled into itself, and checks the caller's uid with `SO_PEERCRED`. That is a smaller, more auditable root surface than shell plus sudoers.
+- **Base** (`bg`, #fafafa / #000000): app background behind everything.
+- **Surface** (`surface`, #ffffff / #0c0c0d): cards, sidebar, inputs, dialogs.
+- **Surface Alt** (`surface-2`, #f4f4f5 / #141416): hover fills, code chips, active nav, meter tracks.
+- **Surface Deep** (`surface-3`, #ececee / #1c1c1f): avatars, meter fills, deepest wells.
+- **Border** (`border`, #e5e5e7 / #232326): hairlines between and around surfaces.
+- **Border Strong** (`border-strong`, #d4d4d8 / #34343a): input strokes and emphasis borders.
+- **Primary Text** (`fg`, #0a0a0a / #fafafa): headings and body.
+- **Secondary Text** (`fg-2`, #3f3f46 / #d4d4d8): nav labels, table links, code text.
+- **Muted Text** (`muted`, #71717a / #8b8b93): hints, meta, footers. Passes AA against both backgrounds.
+- **Faint Text** (`faint`, #73737c / #7e7e89): micro-labels, placeholders, chart axes. Tuned to pass AA (4.5+) in both modes.
+- **Scrim** (`scrim`, rgba(0, 0, 0, .45) both modes): the modal overlay veil behind the palette.
 
-**Why `platformd` is not containerized.** It would need the systemd or Podman socket mounted into the process that is supposed to supervise it. That adds attack surface for no gain (ADR-013).
+### Named Rules
 
-**Trust levels.** Three, from most to least trusted: root (helper, nginx, systemd); the `apps` uid (`platformd` and all workloads, which share it through rootless user namespaces); the internet, which reaches only nginx.
+**The No Decoration Rule.** Color appears only as blue links, status states, and monochrome surfaces. No decorative color anywhere, confirmed as an explicit anti-reference.
 
-**Threat-model boundary.** Workloads run as untrusted code in rootless containers. The container boundary is the primary defense: no host path is implicitly mounted, no Podman or systemd socket is exposed inside a container, and the helper accepts only validated name/port tables. But workloads share the unix uid `apps` with `platformd`. A container escape that yields host code execution lands as `apps`. From there it can read `platformd`'s state and config and other workloads' env files, and, if O-2 finds host loopback reachable from containers, call the API. So the runtime defends against buggy workloads and against escalation to root. It does not claim uid isolation from a motivated attacker with host code execution. That is a deliberate v1 boundary. O-10 tracks separating `platformd`'s uid from the workloads'.
+## Typography
 
-## 4. How a request wakes a workload
+**Display:** Inter 24px/600/-0.03em with tabular figures, reserved for stat numerals.
+**Body Font:** Inter (with ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto fallback)
+**Label/Mono Font:** ui-monospace, SF Mono, JetBrains Mono, Menlo, Consolas
 
-### 4.1 The core trick
+**Character:** A Geist-like neo-grotesque voice with zero font downloads: system stacks only, tight tracking on headings, uppercase micro-labels for structure, and tabular figures so every stat, table, and meter lines up.
 
-Every workload has a socket unit listening on `127.0.0.1:81NN`. systemd holds it open through stop, start, crash and redeploy. A connection therefore succeeds instantly, whether or not the container is running. systemd starts the bridge on the first connection, and the bridge forwards to the container on 91NN. When traffic stops, the bridge exits and takes the container with it. The socket keeps listening. systemd is the idle sweeper, so there is no custom sweeper daemon.
+### Hierarchy
 
-```text
-visitor -> nginx -> 127.0.0.1:81NN -> bridge -> container 127.0.0.1:91NN
-                    systemd socket    starts on   starts with the bridge,
-                    always listening  first conn  stops with the bridge
-```
+- **Display** (600, 24px, 1.15, -.03em, tabular): stat numerals only.
+- **Title** (600, 13.5px, 1.5): section headings (`Deployments`, `Workloads`).
+- **Body** (400, 12.5px, 1.5): everything else; tabular numerals plus Inter stylistic sets cv02/cv03/cv04/cv11.
+- **Label** (600, 10.5px, 1.5, .07em, uppercase): nav groups, table headers, section heads, chart axes.
+- **Code** (400, 12px mono; 11.5px inside chips): URLs, ports, paths, digests, card meta.
+- **Auth variant**: the standalone auth card sets a compact 15px title, intentional at its 24rem width.
 
-### 4.2 Request flow
+### Named Rules
 
-**Warm path** (container already listening):
+**The Tabular Rule.** Every numeral in stats, tables, meters, and footers renders tabular. Proportional figures never appear next to data.
 
-1. The visitor requests `app.example.com`. nginx connects to `127.0.0.1:81NN`.
-2. The kernel accepts at once, because systemd holds the socket.
-3. If the bridge is not running, systemd starts it and hands it the listening socket (`Accept=no`). The bridge `Wants=` the container, so the container starts too.
-4. The bridge connects to `127.0.0.1:91NN` and copies bytes in both directions.
-5. The response flows back through the bridge and nginx.
+## Layout
 
-**Cold path** (the container is not listening yet at step 4):
+A 224px sticky sidebar (100vh, own scroll) beside a content column capped at 62rem with clamped padding. Density is the point: 12.5px base, 1rem section rhythm, .9rem card padding, .62/.9rem table rows. Responsive behavior: at 820px the sidebar becomes a sticky top strip with a hamburger menu (full nav labels return inside the open menu; without JS the strip stays scrollable with all links reachable), inputs grow to 16px/38px against iOS focus zoom, and touch targets go 36px; at 720px tables become labeled cards and all grids collapse to one column; the standalone auth page adapts at 480px.
 
-1. The bridge's connect to 91NN is refused, so the bridge closes the client connection.
-2. nginx sees a failed upstream and returns 502. `error_page` turns 502 and 504 into a 503 with `Retry-After: 2` and serves the static waking page.
-3. The page polls with backoff from 300 ms to 2 s. It reloads on the first 2xx and shows an unavailable message after 60 s.
-4. Meanwhile the container finishes starting and listens on 91NN. The next poll goes through as in the warm path.
+## Elevation & Depth
 
-### 4.3 Scale to zero
+Flat and tonal: depth comes from surface steps (bg → surface → surface-2 → surface-3), never from ambient shadow. Dark mode carries zero resting shadow at all.
 
-1. No connection for `idle_timeout`: `systemd-socket-proxyd` exits (`--exit-idle-time`).
-2. The bridge goes inactive, and `BindsTo=` stops the container.
-3. The socket unit keeps listening. The next connection starts the cycle again.
+### Shadow Vocabulary
 
-The bridge pulls in the container with `Wants=`, and the container is `BindsTo=` the bridge. `PartOf=` would not work here: it propagates explicit stop and restart jobs, not a unit exiting on its own.
+- **Card rest** (`box-shadow: 0 1px 2px rgba(9, 9, 11, .04)`): cards and sections in light mode only.
+- **Floating pop** (`box-shadow: 0 12px 32px -12px rgba(9, 9, 11, .22)`, `rgba(0, 0, 0, .8)` in dark): the command palette, toasts, and modal dialogs.
 
-**Measured on systemd 257: the idle timer only arms once a connection has been accepted.** A bridge that has never carried a connection runs indefinitely. Measured directly with a dedicated socket unit:
+### Named Rules
 
-```text
-bridge started, no connection   -> still active at t=30s with --exit-idle-time=8
-one connection, then silence    -> inactive at t=10s with --exit-idle-time=8
-```
+**Shadows Only Under Floating Layers.** If it doesn't float above the page, it gets tone, not shadow.
 
-This is harmless in practice: a bridge that never served a connection was pulled in by a connection that failed to proxy, and its container is already stopped by `BindsTo=` when the bridge is a fresh start. The leak it does expose is a bridge that served exactly one connection and then watches a container that has since died; that case still exits on the timer. Implementations that must guarantee an idle exit regardless can add a timer unit per workload, but v1 does not, because the socket never stops listening and the container is the only thing that costs memory.
+## Shapes
 
-### 4.4 Cold start rules
+Rectangular discipline: 10px radii on cards, sections, and dialogs; 6px on buttons, inputs, chips, and nav items; 4px on code chips and kbd; 999px reserved for status dots and avatars. Borders are 1px hairlines (`border`, `border-strong` for inputs). Nothing is pill-shaped; nothing is clipped or angled.
 
-- **Fail fast.** The bridge does not hold a client while the container boots. Nothing is held open, and nginx's own timeouts never come into play (ADR-016). The exact refuse-and-close behavior is confirmed on systemd 257 under O-4.
-- **Budget.** Each workload has a `cold_start_budget` of 5–50 s. The deploy warm-up must see a 2xx within it (§8 step 13), and A1 measures it per profile. The 50 s cap means a workload that meets its budget is up before the waking page's 60 s give-up (ADR-025).
-- **Real errors pass through.** Upstream 5xx responses from a running workload reach the visitor unchanged, because `proxy_intercept_errors` is off.
+## Components
 
-## 5. Names, ports, paths, units
+### Buttons
 
-Names match `^[a-z][a-z0-9-]{1,30}[a-z0-9]$` and are unique. A name owns one port for life (V4).
+Restrained rectangles that invert with the theme. Shape 6px, 12.5px/500, 28px tall (36px touch). Primary is Signal Ink with inverted text; ghost is transparent muted text; danger is red text with a red-tinted border. Small variant runs 24px/11.5px; icon-only is a labeled square. Hover shifts background/border/color over 120ms; focus is a 2px ring.
 
-| Port             | Use                                                                                             |
-| ---------------- | ----------------------------------------------------------------------------------------------- |
-| 8100–8199 (81NN) | Workload socket on `127.0.0.1`. nginx proxies here.                                             |
-| 9100–9199 (91NN) | Container port (81NN + 1000), published as `127.0.0.1:91NN:91NN`. The bridge and probes use it. |
-| 8200             | `platformd` API and dashboard.                                                                  |
-| 8081             | nginx bootstrap block, serves `/_platform/gen`.                                                 |
+### Cards / Containers
 
-| Artifact                       | Path                                                                                      |
-| ------------------------------ | ----------------------------------------------------------------------------------------- |
-| Quadlet                        | `~apps/.config/containers/systemd/app-NAME.container`                                     |
-| Socket and bridge              | `~apps/.config/systemd/user/app-NAME.socket` and `app-NAME-bridge.service`                |
-| Env file                       | `~apps/.config/apps/NAME.env` (0600, hand-provisioned, never in git)                      |
-| Last-good units                | `~apps/.local/state/platformd/lastgood/NAME/`                                             |
-| `platformd` config             | `~apps/.config/platformd/config.toml`                                                     |
-| `platformd` state              | `~apps/.local/state/platformd/state.bin`, `ports.tbl`, `lock`                             |
-| Routes tables                  | `/var/lib/platform/routes/GEN.tbl` (directory owned by `apps`)                            |
-| Helper socket                  | `/run/platform/helper.sock`                                                               |
-| nginx live and candidate trees | `/etc/nginx/platform/active` and `/etc/nginx/platform/candidate` (directories)            |
-| Web roots                      | `/var/www/waking/` (root-owned); `/var/www/snapshot/status.json` (written by `platformd`) |
+- **Corner Style:** 10px, overflow hidden.
+- **Background:** surface, with surface-2 hover on table rows.
+- **Shadow Strategy:** card-rest shadow in light, none in dark (see Elevation).
+- **Border:** 1px hairline.
+- **Internal Padding:** .9rem body; .65/.9rem head with 12.5px title + mono muted meta.
 
-Unit shapes, rendered by `platformd` with a do-not-edit header and the source commit. systemd does not allow trailing comments, so the notes below sit on their own lines.
+### Inputs / Fields
 
-```ini
-# app-NAME.socket
-[Socket]
-ListenStream=127.0.0.1:81NN
-Accept=no
-Service=app-NAME-bridge.service
+Surface fill, strong-border stroke, 6px radius, 30px tall (38px/16px type on touch). Focus swaps nothing structural: a 2px foreground outline at 1px offset. Errors color the border red and hang an 11.5px red message under the field; the form banner is reserved for whole-form failures.
 
-# app-NAME-bridge.service
-[Unit]
-Wants=app-NAME.service
-[Service]
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=IDLE 127.0.0.1:91NN
+### Navigation
 
-# app-NAME.container (quadlet, abridged)
-[Unit]
-BindsTo=app-NAME-bridge.service
-After=app-NAME-bridge.service
-# StartLimit* and Restart* are proposed in v3.5 (verify under O-3)
-StartLimitIntervalSec=300
-StartLimitBurst=3
-[Container]
-Image=IMAGE@sha256:HEX
-PublishPort=127.0.0.1:91NN:91NN
-EnvironmentFile=%h/.config/apps/NAME.env
-[Service]
-MemoryMax=MEM
-CPUQuota=CPU
-Restart=on-failure
-RestartSec=2
-```
+Sidebar links run 30px with 14px glyphs and 12.5px labels; hover and current page share the surface-2 fill, with the current glyph at full opacity. Mobile collapses to a hamburger opening a labeled vertical menu; the palette trigger sits in the bar. Breadcrumb-free: one level, always visible.
 
-**Why a restart policy.** The `failed` state means 3 unexpected exits in 5 minutes (§7.4), which presupposes something restarts the container. Without `Restart=`, a container that crashes while the bridge stays up would never come back. An idle exit is a stop job from `BindsTo=`, not a failure, so `Restart=on-failure` does not fire on it.
+### Tables
 
-## 6. Desired state
+10.5px uppercase faint headers over 12.5px rows with tabular numerals and hover fill. Links stay blue and unadorned until hover. At 720px and below, tables become labeled cards with the actions row pinned last.
 
-`apps.yaml` lives in the deployment repo:
+### Status dots
 
-```yaml
-apps:
-  - name: go-hello
-    profile: go
-    image: ghcr.io/helmyl/go-hello@sha256:<64 hex>
-    port: 8101
-    mem: 64MiB # becomes MemoryMax
-    cpu: 0.25 # becomes CPUQuota
-    idle_timeout: 10m
-    cold_start_budget: 15s
-    health_path: /healthz
-    env: { APP_MODE: prod }
-    env_file: go-hello.env
-    volumes: [data:/var/lib/app]
-    backup: { hour: 3, keep: 7 }
-```
+A 6px dot plus 12px label compresses six lifecycles: green running, amber waking/unconfigured/partial, red failed, muted asleep/stopped. The waking pulse (1.2s opacity loop) is the only looping animation in the system and switches off under reduced motion.
 
-The whole file is validated before anything changes. There are two kinds of failure:
+### Toasts
 
-- **Structural:** the commit is rejected and nothing is touched.
-- **Readiness:** the commit is accepted, and the workload deploys as `unconfigured` with no route until the missing piece appears (V12, ADR-022).
+Fixed bottom-right stack with live-region semantics. Surface fill, status-tinted border, pop shadow, 6s autodismiss plus close button; the offline toast persists until recovery. Server code passes plain notice/error strings; markup stays identical everywhere.
 
-| Rule | Check                                                                                                              | On failure |
-| ---- | ------------------------------------------------------------------------------------------------------------------ | ---------- |
-| V1   | name matches the pattern and is unique                                                                             | structural |
-| V2   | image pinned by digest                                                                                             | structural |
-| V3   | port in 8100–8199 and unique                                                                                       | structural |
-| V4   | a name's port matches `ports.tbl` if present; a port in `ports.tbl` belongs to its recorded name and is not reused | structural |
-| V5   | profile is one of go, rust, bun, node, python, elixir, jvm                                                         | structural |
-| V6   | mem at or above the floor: go and rust 64 MiB; bun, node, python 128 MiB; elixir 256 MiB; jvm 512 MiB              | structural |
-| V7   | sum of (mem + 32 MiB) across workloads is at most `budget_limit` (1.5 GiB)                                         | structural |
-| V8   | `idle_timeout` 1m to 24h; `cold_start_budget` 5s to 50s; cpu > 0 and ≤ 4                                           | structural |
-| V9   | `health_path` starts with a slash and is ≤ 128 bytes                                                               | structural |
-| V10  | no plaintext env key matches token, secret, key, or pass (any case)                                                | structural |
-| V11  | volumes are named; container path is absolute and not under `/run`                                                 | structural |
-| V12  | `env_file` is NAME.env, exists, and is mode 0600                                                                   | readiness  |
-| V13  | unknown keys rejected; file ≤ 64 KiB; ≤ 24 workloads                                                               | structural |
-| V14  | `backup.hour` in 0–23; `keep` ≥ 1                                                                                  | structural |
+### Palette (signature)
 
-### 6.1 Memory budget
+The command palette is the console's signature interaction: a modal jump-to opened by Cmd/Ctrl+K or the sidebar trigger, with debounced substring search over workloads, deployments, and pages. Full keyboard model (arrows, Enter, Esc, focus trap), listbox semantics, results dim while a request is in flight.
 
-Committed budget is the sum of (mem + 32 MiB) over all workloads, admitted only up to `budget_limit`. The 32 MiB covers conmon (2.1 MiB measured), the bridge and rootless network overhead, which under `pasta` is 23.1 MiB measured; O-9 closed at 32 MiB rather than the 8 MiB this revision originally estimated. The 24-workload cap therefore binds only above the 64 MiB profile floor: at that floor the budget admits 16 workloads (1.5 GiB ÷ 96 MiB), and the cap applies to larger profiles still within budget. Used memory is the sum of `memory.current` across running workloads.
+### Empty states
 
-### 6.2 Port ownership for life
+Dashed surface cards naming the cause, one explanatory line, and exactly one action: a 26px relevant glyph, a title, a hint, and the button that fills the state.
 
-`ports.tbl` is an append-only file mapping name to port. `platformd` owns it, and nothing garbage-collects it. When the applier accepts a commit, it appends any newly seen `(name, port)` pairs. V4 then enforces the promise from §5 across commits, not just within one: if a name was ever assigned a port, only that port is valid for it, and if a port was ever assigned, only that name can have it (A12).
+## Do's and Don'ts
 
-Two consequences. First, only 100 ports exist, so at most 100 names can ever be assigned unless ports are reclaimed. Second, reclaiming is an explicit, auditable act: an operator removes the line from `ports.tbl` by hand and pushes a commit.
+Concrete guardrails grounded in the implementation. Values are exact where established.
 
-### 6.3 Unconfigured workloads
+### Do:
 
-If V12 fails, the workload is still in the spec. Its units and socket are installed, but no bridge starts and no route is added, so no traffic reaches it and no container runs. The dashboard shows it as `unconfigured`, with the missing env file named on its card.
+- **Do** keep blue to content links; buttons and chrome stay monochrome.
+- **Do** render every numeral tabular, in stats, tables, meters, and footers alike.
+- **Do** keep a visible 2px focus ring on every interactive element, including icon-only buttons and palette rows.
+- **Do** hold AA contrast (4.5+) for all text in both themes; re-measure after any token change.
+- **Do** confirm destruction on a dedicated page; never delete, remove, or reset from a single click.
+- **Do** give every empty state a cause plus the one action that fills it.
+- **Do** keep touch targets at 36px or larger and input type at 16px on coarse viewports.
+- **Do** gate all motion on `prefers-reduced-motion` and keep swaps to opacity at ~120ms or less.
+- **Do** preserve no-JS parity: native forms, meta-refresh polling, and reachable navigation without scripts.
 
-When the env file appears with mode 0600, the next tick (or `/api/apps/NAME/retry`) promotes the workload to `asleep` and adds its route. A commit that fixes another workload's env file unblocks this one on the same tick (A13).
+### Don't:
+
+- **Don't** use color beyond blue links, status states, and monochrome surfaces (The No Decoration Rule).
+- **Don't** add gradients, glow, glassmorphism, or shadows outside floating layers.
+- **Don't** animate layout properties; opacity-only, and never loop except the waking dot.
+- **Don't** make anything pill-shaped; radii are 10/6/4px or full-round dots.
+- **Don't** ship an icon-only button without an accessible label and a visible-text equivalent nearby or on hover.
+- **Don't** use em dashes in UI copy; prefer commas, colons, or short sentences.
+- **Don't** invent metrics, testimonials, or claims; every number on screen comes from node state at render time.

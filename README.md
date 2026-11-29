@@ -19,50 +19,65 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 
 | Path                          | Contents                                                                           |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `platformd/crates/platform-core/`   | Domain types, validation rules, ports table, HPL/1 protocol                   |
-| `platformd/crates/platformd/`       | Control plane daemon: reconcile loop, unit rendering, HTTP API, state         |
-| `platformd/crates/platform-helper/` | Root helper: HPL/1 server, nginx config publish, peer-uid check               |
-| `docs/Design.md`              | Technical design (v3.5 draft, truncated at §6.3)                                   |
-| `docs/open-items.md`          | The §14 open items, measured on the target node, plus defects found by running it   |
-| `docs/admin.md`               | The admin workflow: declare, watch, diagnose, unblock, retire, plus the console    |
-| `docs/tunnel.md`              | Public access: Cloudflare Tunnel, hostname scheme, forwarding headers, catch-all   |
+| `platformd/crates/platform-core/` | Pure domain: value types, spec parse, validation, render. No I/O, test-guarded |
+| `platformd/crates/platform-runtime/` | System seam: units, install, git, ports, snapshots, metrics, workloads, activation |
+| `platformd/crates/platform-control/` | Console + daemon: HTTP, auth, views, templates, reconcile orchestration. The binary keeps the name `platformd` |
+| `platformd/crates/platform-helper/` | Root helper: HPL/1 server, nginx config publish, peer-uid check |
 
-### `platform-core` — domain, no I/O beyond stat
+### `platform-core` — pure domain, no I/O
 
 | Module | Responsibility |
 | ------ | -------------- |
-| `name.rs`, `port.rs`, `image.rs`, `quantity.rs`, `profile.rs` | Value types. Each validates on construction, so invalid values cannot exist downstream. |
+| `name.rs`, `port.rs`, `declared_port.rs`, `host.rs` | Identity and network endpoints. Each validates on construction. |
+| `image.rs`, `quantity.rs`, `profile.rs`, `kind.rs`, `deployment.rs` | Workload descriptors. Invalid values cannot exist downstream. |
 | `app.rs` | The `App` record as declared in `apps.yaml`. |
-| `spec.rs` | Parses YAML, then resolves readiness by inspecting env files. |
+| `spec.rs` | Strict YAML parse into `App`s (`deny_unknown_fields`). |
+| `render.rs` | Renders `App`s back to YAML for commits. |
+| `unit_status.rs` | Shared unit-state vocabulary. |
 | `validation/rules.rs` | Per-app rules V5–V11, V14, one small function each. |
 | `validation/validator.rs` | Cross-app rules V1/V3/V7/V13 through a `SpecValidator` accumulator. |
 | `validation/violation.rs` | Typed violations; every message names the rule it enforces. |
-| `ports.rs` | Append-only name→port table, V4 enforcement. |
 | `hpl.rs` | Wire protocol. `Request::encode` / `Request::decode`, no free functions. |
 
-### `platformd` — control plane
+### `platform-control` — console and daemon
 
 | Module | Responsibility |
 | ------ | -------------- |
-| `reconcile/mod.rs` | One tick: source → load → ports → transitions → install → activate → warm up → publish routes → snapshot. |
-| `reconcile/report.rs` | Tick outcome, rendered for logs. |
-| `reconcile/activation.rs` | systemctl calls and the cold-start health probe (§4.4, §8 step 13). |
-| `reconcile/service_status.rs` | Reads unit state and restart counts for `failed` detection (§7.4). |
-| `state.rs` | Lifecycle machine with atomic persistence. |
-| `units/mod.rs` | Renders socket, bridge and quadlet units, including `env` and volumes. |
-| `install.rs` | Writes units and last-good copies. |
-| `routes.rs` | Route table derived from the desired state. |
-| `helper.rs` | HPL/1 client. |
-| `git.rs` | Clone/fetch/reset, or a local file source. |
-| `http/server.rs` | Request parsing and response writing. |
-| `http/router.rs` | Route table and JSON payloads. |
-| `api/dashboard.rs` | View model for the dashboard, rendered by askama from `templates/dashboard.html`. |
-| `api/mod.rs` | Shared daemon context. |
-| `backup.rs` | Volume export, gzip, retention pruning, due-time logic. |
+| `handler/` | Route handlers: apps, wizard, deployments, users, registries, auth, API. |
+| `views/` + `templates/` | Askama view models and server-rendered pages. |
+| `reconcile/` | Tick orchestration, commands, reports. |
+| `transport/` | Raw HTTP/1.1 request parsing and response writing. |
 | `auth/` | Accounts, roles, argon2 hashing, sessions, CSRF tokens, login throttling, audit log. |
-| `http/auth.rs` | Login, setup, registration, logout, role gating. |
-| `http/users.rs` | Owner-only user administration. |
+| `appform.rs` | Console form codec with typed per-field errors. |
+| `form.rs` | Form-error vocabulary shared by all decoders. |
+| `presets.rs` | Wizard backing-service presets. |
+| `images.rs`, `registry.rs` | Tag-to-digest resolution against registries. |
+| `backup.rs` | Volume export, gzip, retention pruning, due-time logic. |
+| `history.rs` | Metrics history table for charts. |
+| `guidance.rs` | Next-step hints per workload state. |
+| `context.rs` | Shared daemon context. |
+| `urls.rs` | Route constants. |
+
+### `platform-runtime` — the system seam
+
+| Module | Responsibility |
+| ------ | -------------- |
+| `workloads/` | Lifecycle, health, control, heal; unit status. |
+| `units/` | Renders socket, bridge and quadlet units, including `env` and volumes. |
+| `install.rs` | Writes units and last-good copies. |
+| `activation/` | systemctl backend behind the `Activation` port. |
+| `spec.rs` | Desired-state load with env-file readiness gating. |
+| `config.rs` | `config.toml` schema and defaults. |
+| `git.rs`, `repo.rs` | Clone/fetch/reset, commit, or a local file source. |
+| `ports.rs` | Append-only name-to-port table, V4 enforcement. |
+| `routes.rs` | Route table derived from the desired state. |
 | `snapshot.rs` | Writes `status.json` atomically. |
+| `metrics.rs` | Load, memory, nginx counters for the dashboard. |
+| `logs.rs` | Recent journal lines per unit. |
+| `envfiles.rs` | Owner-only env file read/write. |
+| `registry_auth.rs` | Owner-only registry credentials (`auth.json`). |
+| `helper.rs` | HPL/1 client. |
+| `preflight.rs` | Startup environment checks. |
 
 ### `platform-helper` — root surface
 
@@ -76,13 +91,20 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 
 ## Docs
 
-| Doc                                | Scope                                                                                                                                                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`docs/Design.md`](docs/Design.md) | Design: behavior (§1–6: scope, units, apps.yaml, validation V1–V14, memory budget, port ownership, unconfigured workloads). §7+ lost to truncation; see `platformd/` for the implemented contracts. |
+| Doc | Scope |
+| --- | ----- |
+| [`docs/RUNTIME-DESIGN.md`](docs/RUNTIME-DESIGN.md) | Technical design: scope, units, apps.yaml, validation, budget, scale-to-zero. |
+| [`docs/Deployments.md`](docs/Deployments.md) | Deployment model: targets, lifecycle, budget arithmetic. |
+| [`docs/admin.md`](docs/admin.md) | The admin workflow: declare, watch, diagnose, unblock, retire, plus the console. |
+| [`docs/open-items.md`](docs/open-items.md) | The §14 open items, measured on the target node, plus defects found by running it. |
+| [`docs/tunnel.md`](docs/tunnel.md) | Public access: Cloudflare Tunnel, hostname scheme, forwarding headers, catch-all. |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Console design system record: tokens, roles, components. |
+| [`docs/ADR-001-crates.md`](docs/ADR-001-crates.md) | The crate-boundary decision and what landed. |
+| [`docs/ArchitectureReview.md`](docs/ArchitectureReview.md) | Past structural review; program landed, kept for the reasoning. |
 
 ## Implementation status
 
-73 tests, clippy-clean, `cargo fmt` clean.
+443 tests, clippy-clean, `cargo fmt` clean.
 
 | Area | State |
 | ---- | ----- |
@@ -113,6 +135,10 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 | `[dns] suffix` drives every hostname; no hardcoded domain anywhere | done |
 | Catch-all `404` for unknown hosts (retires the Debian welcome page) | done |
 | Status snapshot writer | done |
+| Deployment wizard with presets and one-commit batch validation | done |
+| Command palette, toasts, live field validation | done |
+| Private registry credentials, verified before save | done |
+| Per-workload recent-log viewer | done |
 
 ### Verified on the node
 
@@ -136,6 +162,6 @@ Four §14 open items are closed by measurement, and three defects that only
 appear on real systemd are fixed with regression tests. See
 [`docs/open-items.md`](docs/open-items.md).
 
-Still open: O-9 shows the 8 MiB per-workload overhead in §6.1 is too low under
-`pasta` (23 MiB measured), which changes the budget arithmetic; O-10 (separate
-uid for `platformd`) remains a deferred decision.
+O-9 is closed: per-workload overhead is now per-kind (web 16, service 8, job 4 MiB);
+see [`docs/Deployments.md`](docs/Deployments.md). Still open: O-10 (separate uid
+for `platformd`) remains a deferred decision.
