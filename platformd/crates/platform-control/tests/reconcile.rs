@@ -362,3 +362,14 @@ fn tick_refuses_group_readable_registry_credentials() {
         panic!("expected the tick to refuse bad credential modes");
     };
 }
+
+#[test]
+fn tick_reports_units_missing_from_the_spec() {
+    let fixture = Fixture::new("unmanaged");
+    fixture.write_apps("apps: []\n");
+    let units = platform_runtime::install::InstallDirs::under_home(&fixture.home);
+    std::fs::create_dir_all(&units.user_units).unwrap();
+    std::fs::write(units.user_units.join("app-ghost.service"), "unit").unwrap();
+    let report = fixture.tick();
+    assert_eq!(report.unmanaged, vec!["ghost".to_string()]);
+}

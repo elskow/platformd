@@ -22,6 +22,7 @@ pub struct Report {
     pub warm_ups: Vec<String>,
     pub backups: Vec<String>,
     pub orphans_swept: Vec<String>,
+    pub unmanaged: Vec<String>,
 }
 
 impl Report {
@@ -105,6 +106,9 @@ impl fmt::Display for Report {
         for orphan in &self.orphans_swept {
             write!(f, "\n  swept: {orphan}")?;
         }
+        for name in &self.unmanaged {
+            write!(f, "\n  unmanaged: {name} runs but is not declared")?;
+        }
         Ok(())
     }
 }
@@ -120,6 +124,7 @@ pub struct TickSummary {
     pub transitioned: Vec<String>,
     pub routes_applied: bool,
     pub routes_error: Option<String>,
+    pub unmanaged: Vec<String>,
 }
 
 impl TickSummary {
@@ -134,25 +139,31 @@ impl TickSummary {
             "transitioned": self.transitioned,
             "routes_applied": self.routes_applied,
             "routes_error": self.routes_error,
+            "unmanaged": self.unmanaged,
         })
         .to_string()
     }
 
     pub fn outcome_message(&self) -> Result<String, String> {
-        if self.routes_applied {
-            Ok(format!(
-                "Reconciled to generation {}: {} apps, {} routes published.",
-                self.generation, self.apps_seen, self.routes
-            ))
-        } else {
-            Err(format!(
-                "Reconciled to generation {} but nginx was NOT updated: {}",
-                self.generation,
+        if !self.routes_applied {
+            return Err(format!(
+                "Reconciled, but the web server was not updated: {}",
                 self.routes_error
                     .as_deref()
                     .unwrap_or("helper did not confirm")
-            ))
+            ));
         }
+        let mut message = format!(
+            "Reconciled: {} apps, {} routes published.",
+            self.apps_seen, self.routes
+        );
+        if !self.unmanaged.is_empty() {
+            message.push_str(&format!(
+                " Unmanaged units running outside the spec: {}.",
+                self.unmanaged.join(", ")
+            ));
+        }
+        Ok(message)
     }
 }
 
@@ -171,13 +182,14 @@ mod tests {
             transitioned: vec![],
             routes_applied,
             routes_error: error.map(str::to_string),
+            unmanaged: Vec::new(),
         }
     }
 
     #[test]
     fn a_published_tick_reports_the_counts() {
         let message = summary(true, None).outcome_message().expect("success");
-        assert!(message.contains("generation 12"), "{message}");
+        assert!(message.contains("Reconciled:"), "{message}");
         assert!(message.contains("2 routes published"), "{message}");
     }
 
@@ -186,8 +198,24 @@ mod tests {
         let message = summary(false, Some("reload failed"))
             .outcome_message()
             .expect_err("must be an error");
-        assert!(message.contains("NOT updated"), "{message}");
+        assert!(message.contains("was not updated"), "{message}");
         assert!(message.contains("reload failed"), "{message}");
+    }
+
+    #[test]
+    fn unmanaged_units_are_named_in_the_message() {
+        let mut live = summary(true, None);
+        live.unmanaged = vec!["ghost".into()];
+        let message = live.outcome_message().expect("success");
+        assert!(
+            message.contains("Unmanaged units running outside the spec: ghost."),
+            "{message}"
+        );
+        assert!(summary(true, None)
+            .outcome_message()
+            .expect("x")
+            .find("Unmanaged")
+            .is_none());
     }
 
     #[test]

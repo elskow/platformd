@@ -254,6 +254,39 @@ pub fn sweep_orphaned_lastgood(dirs: &InstallDirs, live: &[Name]) -> Vec<String>
         .collect()
 }
 
+pub fn unmanaged_units(dirs: &InstallDirs, live: &[Name]) -> Vec<String> {
+    let mut found = Vec::new();
+    collect_unit_names(&dirs.user_units, &mut found);
+    collect_unit_names(&dirs.containers, &mut found);
+    found.sort();
+    found.dedup();
+    found
+        .into_iter()
+        .filter(|name| !live.contains(name))
+        .map(|name| name.to_string())
+        .collect()
+}
+
+fn collect_unit_names(dir: &std::path::Path, out: &mut Vec<Name>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let base = file.strip_prefix("app-").and_then(|rest| {
+            rest.strip_suffix("-bridge.service")
+                .or_else(|| rest.strip_suffix(".socket"))
+                .or_else(|| rest.strip_suffix(".service"))
+                .or_else(|| rest.strip_suffix(".container"))
+        });
+        if let Some(base) = base {
+            if let Ok(name) = Name::new(base) {
+                out.push(name);
+            }
+        }
+    }
+}
+
 fn write_file(path: &Path, content: &str) -> Result<(), InstallError> {
     std::fs::write(path, content).map_err(|source| InstallError::Io {
         path: path.to_path_buf(),
@@ -334,5 +367,22 @@ mod tests {
         assert!(swept[0].starts_with("retired "), "{swept:?}");
         assert!(dirs.lastgood_dir(&live).is_dir());
         assert!(!dirs.lastgood_dir(&dead).join("app-x.container").exists());
+    }
+
+    #[test]
+    fn unmanaged_units_lists_installed_but_undeclared_names() {
+        let dirs = dirs("unmanaged");
+        std::fs::create_dir_all(&dirs.user_units).unwrap();
+        std::fs::create_dir_all(&dirs.containers).unwrap();
+        std::fs::write(dirs.user_units.join("app-ghost.service"), "unit").unwrap();
+        std::fs::write(dirs.user_units.join("app-ghost-bridge.service"), "unit").unwrap();
+        std::fs::write(dirs.containers.join("app-ghost.container"), "unit").unwrap();
+        std::fs::write(dirs.user_units.join("app-shop-web.socket"), "unit").unwrap();
+        std::fs::write(dirs.containers.join("app-network.network"), "unit").unwrap();
+        let live = Name::new("shop-web").unwrap();
+        assert_eq!(
+            unmanaged_units(&dirs, std::slice::from_ref(&live)),
+            vec!["ghost".to_string()]
+        );
     }
 }

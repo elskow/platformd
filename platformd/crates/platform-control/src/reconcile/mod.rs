@@ -210,6 +210,7 @@ impl Reconcile {
                     &dirs,
                     &live_names,
                 ));
+            report.unmanaged = platform_runtime::install::unmanaged_units(&dirs, &live_names);
 
             let client = HelperClient::at(&self.config.paths.helper_socket);
             report.route_outcome = Some(client.send(&routes, state.generation));

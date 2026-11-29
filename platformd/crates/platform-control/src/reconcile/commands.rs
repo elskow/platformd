@@ -25,6 +25,7 @@ pub fn tick_now(config: &Config, home: &Path) -> Result<super::report::TickSumma
             .iter()
             .map(|transition| transition.name.to_string())
             .collect(),
+        unmanaged: report.unmanaged.clone(),
         routes_applied: report.route_outcome
             == Some(platform_runtime::helper::ApplyOutcome::Applied),
         routes_error: match &report.route_outcome {
