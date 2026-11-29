@@ -776,7 +776,7 @@
         <nav>
           <a href="/" aria-label="Dashboard" {% if active == "dashboard" %}aria-current="page"{% endif %}><svg class="glyph" aria-hidden="true"><use href="#i-grid"/></svg><span class="nav-text">Dashboard</span></a>
 {%- if can_operate %}
-          <a href="/apps" aria-label="Components" {% if active == "apps" %}aria-current="page"{% endif %}><svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg><span class="nav-text">Components</span></a>
+          <a href="/apps" aria-label="Apps" {% if active == "apps" %}aria-current="page"{% endif %}><svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg><span class="nav-text">Apps</span></a>
           <a href="/backups" aria-label="Backups" {% if active == "backups" %}aria-current="page"{% endif %}><svg class="glyph" aria-hidden="true"><use href="#i-archive"/></svg><span class="nav-text">Backups</span></a>
 {%- endif %}
 {%- if can_audit %}

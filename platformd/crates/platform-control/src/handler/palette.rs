@@ -35,7 +35,7 @@ fn push_pages(rows: &mut Vec<PaletteRow>, nav: &crate::views::Nav, query: &str) 
             nav.can_operate,
         ),
         ("Add component", crate::urls::APPS_NEW, nav.can_operate),
-        ("Components", crate::urls::APPS, true),
+        ("Apps", crate::urls::APPS, true),
         ("Backups", crate::urls::BACKUPS, true),
         ("Users", crate::urls::USERS, nav.can_administer),
         ("Registries", crate::urls::REGISTRIES, nav.can_administer),

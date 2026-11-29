@@ -800,7 +800,7 @@ fn palette_returns_matching_workloads_for_viewers() {
     assert!(response.body.contains("/#deploy-shop"));
     assert!(!response.body.contains("other-app"));
     let unfiltered = route(&request_with_cookie("GET", "/palette", &session), &api);
-    assert!(unfiltered.body.contains("<span>Components</span>"));
+    assert!(unfiltered.body.contains("<span>Apps</span>"));
     assert!(!unfiltered.body.contains("Users"));
 }
 
