@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block title %}Page not found · platformd{% endblock %}
+{% block content %}
+    <div class="page-head">
+      <div>
+        <h1>Page not found</h1>
+        <p class="page-sub">No page at <code>{{ path }}</code>. It moved, never existed, or the address has a typo.</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn btn-primary" href="/">Dashboard</a>
+        <a class="btn" href="/apps">Apps</a>
+      </div>
+    </div>
+{%- if viewer.is_some() %}
+    <p class="hint">Tip: press ⌘K or Ctrl+K to search the console.</p>
+{%- endif %}
+{% endblock %}

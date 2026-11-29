@@ -13,7 +13,7 @@ pub use auth_form::{AlternateLink, AuthForm};
 pub use backups::{BackupRow, BackupsPage};
 pub use dashboard::{summarise, Chart, Dashboard, Nav, Summary, WorkloadRow, REFRESH_SECS};
 pub use deploy::{DeployWizardPage, PresetOption, WizardMember};
-pub use pages::{AccountPage, AuditPage, AuditRow, ConfirmPage, ErrorPage};
+pub use pages::{AccountPage, AuditPage, AuditRow, ConfirmPage, ErrorPage, NotFoundPage};
 pub use palette::{PaletteRow, PaletteRows};
 pub use registries::RegistriesPage;
 pub use users::UsersPage;

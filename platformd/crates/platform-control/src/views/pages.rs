@@ -59,6 +59,34 @@ impl ConfirmPage {
 }
 
 #[derive(Template)]
+#[template(path = "not_found.html")]
+pub struct NotFoundPage {
+    pub viewer: Option<String>,
+    pub viewer_initial: String,
+    pub csrf: String,
+    pub active: &'static str,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub path: String,
+}
+
+impl NotFoundPage {
+    pub fn build(nav: crate::views::Nav, path: String) -> Self {
+        NotFoundPage {
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            viewer_initial: nav.viewer_initial.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            path,
+        }
+    }
+}
+
+#[derive(Template)]
 #[template(path = "error.html")]
 pub struct ErrorPage {
     pub code: u16,

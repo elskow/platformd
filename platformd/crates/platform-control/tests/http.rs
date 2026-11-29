@@ -1877,3 +1877,69 @@ fn dashboard_hides_the_section_when_clean() {
     assert_eq!(response.status, 200);
     assert!(!response.body.contains("Unmanaged units"));
 }
+
+#[test]
+fn unknown_page_renders_branded_404() {
+    let api = api_with_owner();
+    let response = route(&request("GET", "/nope"), &api);
+    assert_eq!(response.status, 404);
+    assert!(
+        response.content_type.starts_with("text/html"),
+        "{}",
+        response.content_type
+    );
+    assert!(
+        response.body.contains("Page not found"),
+        "{}",
+        response.body
+    );
+    assert!(response.body.contains("/nope"), "{}", response.body);
+    assert!(
+        !response.body.contains("id=\"palette\""),
+        "anonymous page has no palette"
+    );
+}
+
+#[test]
+fn authed_404_keeps_nav_and_search_hint() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/nope", &session), &api);
+    assert_eq!(response.status, 404);
+    assert!(
+        response.body.contains("id=\"palette\""),
+        "{}",
+        response.body
+    );
+    assert!(response.body.contains("Ctrl+K"), "{}", response.body);
+}
+
+#[test]
+fn api_unknown_stays_json() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/api/nope", &session), &api);
+    assert_eq!(response.status, 404);
+    assert!(
+        response.content_type.starts_with("application/json"),
+        "{}",
+        response.content_type
+    );
+}
+
+#[test]
+fn evil_path_echo_escapes() {
+    let api = api_with_owner();
+    let response = route(&request("GET", "/<script>alert(1)</script>"), &api);
+    assert_eq!(response.status, 404);
+    assert!(
+        response.body.contains("&#60;script&#62;"),
+        "{}",
+        response.body
+    );
+    assert!(
+        !response.body.contains("<script>alert"),
+        "{}",
+        response.body
+    );
+}
