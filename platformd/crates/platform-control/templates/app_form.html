@@ -4,7 +4,7 @@
     <div class="page-head">
       <div>
         <h1>{{ title }}</h1>
-        <p class="page-sub">{% if is_new %}Fields marked * are required. New workloads start asleep and wake on first request.{% else %}Changes apply as soon as you save.{% endif %}</p>
+        <p class="page-sub">{% if is_new %}Fields marked * are required. New components start asleep and wake on first request.{% else %}Changes apply as soon as you save.{% endif %}</p>
       </div>
       <div class="page-head-actions">
         <a class="btn btn-ghost" href="/apps">Back</a>
@@ -25,7 +25,7 @@
             <label for="name">Name *</label>
             <input id="name" name="name" data-domain="{{ domain }}" value="{{ form.name }}" {% if field_errors.contains_key("name") %}class="input-error" aria-invalid="true" aria-describedby="name-error"{% endif %} {% if !is_new %}readonly{% endif %} pattern="[a-z][a-z0-9-]{2,31}[a-z0-9]" title="3-32 chars: lowercase letters, digits, hyphens; starts with a letter" required>
             {% if let Some(e) = field_errors.get("name") %}<p class="field-error" id="name-error">{{ e }}</p>{% endif %}
-            <p class="hint">{% if form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if form.name.is_empty() %}&lt;name&gt;{% else %}{{ form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix>. You cannot rename it later.</span>{% else %}<span data-url-prefix>No public URL for {{ form.kind }} workloads.</span><code hidden><span data-url-name>{{ form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden>. You cannot rename it later.</span>{% endif %}</p>
+            <p class="hint">{% if form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if form.name.is_empty() %}&lt;name&gt;{% else %}{{ form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix>. You cannot rename it later.</span>{% else %}<span data-url-prefix>No public URL for {{ form.kind }} components.</span><code hidden><span data-url-name>{{ form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden>. You cannot rename it later.</span>{% endif %}</p>
           </div>
           <div class="field narrow">
             <label for="kind">Kind</label>
@@ -50,13 +50,13 @@
             <label for="deployment">Deployment</label>
             <input id="deployment" name="deployment" value="{{ form.deployment }}" {% if field_errors.contains_key("deployment") %}class="input-error" aria-invalid="true" aria-describedby="deployment-error"{% endif %} placeholder="shop">
             {% if let Some(e) = field_errors.get("deployment") %}<p class="field-error" id="deployment-error">{{ e }}</p>{% endif %}
-            <p class="hint">Optional. Workloads sharing a deployment start and stop together.</p>
+            <p class="hint">Optional. Components sharing a deployment start and stop together.</p>
           </div>
           <div class="field wide">
             <label for="links">Links</label>
             <input id="links" name="links" value="{{ form.links }}" {% if field_errors.contains_key("links") %}class="input-error" aria-invalid="true" aria-describedby="links-error"{% endif %} placeholder="db-1, cache-1">
             {% if let Some(e) = field_errors.get("links") %}<p class="field-error" id="links-error">{{ e }}</p>{% endif %}
-            <p class="hint">Other workloads, comma-separated. Each becomes <code>NAME_HOST</code> in the container.</p>
+            <p class="hint">Other components, comma-separated. Each becomes <code>NAME_HOST</code> in the container.</p>
           </div>
           <div class="field">
             <label for="profile">Runtime</label>
@@ -124,7 +124,7 @@
             <input type="checkbox" name="env_file" value="1" {% if form.env_file %}checked{% endif %}>
             <span>Needs an env file (<code>&lt;name&gt;.env</code>, owner-only)</span>
           </label>
-          <p class="hint wide">The workload stays <em>unconfigured</em> until this file exists. Create it after saving.</p>
+          <p class="hint wide">The component stays <em>unconfigured</em> until this file exists. Create it after saving.</p>
         </div>
       </div>
 
@@ -179,7 +179,7 @@
       <div class="split">
         <div class="form-foot">
           <a class="btn" href="/apps">Cancel</a>
-          <button type="submit" class="primary">{% if is_new %}Create workload{% else %}Save changes{% endif %}</button>
+          <button type="submit" class="primary">{% if is_new %}Create component{% else %}Save changes{% endif %}</button>
         </div>
       </div>
     </form>
@@ -188,7 +188,7 @@
       <div class="section-head">Recent logs <span class="plain">as of page load</span></div>
       <div class="section-body">
 {%- if logs.is_empty() %}
-        <p class="hint">No log lines yet. The unit emits logs once it starts; asleep and unconfigured workloads stay quiet.</p>
+        <p class="hint">No log lines yet. The unit emits logs once it starts; asleep and unconfigured components stay quiet.</p>
 {%- else %}
         <pre class="logs">{%- for line in logs %}[{{ line.timestamp }}] {{ line.message }}
 {% endfor %}</pre>
@@ -199,7 +199,7 @@
 {%- if !delete_action.is_empty() %}
     <div class="split tight">
       <span></span>
-      <a class="btn btn-danger" href="{{ delete_action }}">Delete workload</a>
+      <a class="btn btn-danger" href="{{ delete_action }}">Delete component</a>
     </div>
 {%- endif %}
 {% endblock %}

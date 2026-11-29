@@ -154,7 +154,7 @@ impl TickSummary {
             ));
         }
         let mut message = format!(
-            "Reconciled: {} apps, {} routes published.",
+            "Reconciled: {} components, {} routes published.",
             self.apps_seen, self.routes
         );
         if !self.unmanaged.is_empty() {

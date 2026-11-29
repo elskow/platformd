@@ -34,8 +34,8 @@ fn push_pages(rows: &mut Vec<PaletteRow>, nav: &crate::views::Nav, query: &str) 
             crate::urls::DEPLOYMENTS_NEW,
             nav.can_operate,
         ),
-        ("Add workload", crate::urls::APPS_NEW, nav.can_operate),
-        ("Apps", crate::urls::APPS, true),
+        ("Add component", crate::urls::APPS_NEW, nav.can_operate),
+        ("Components", crate::urls::APPS, true),
         ("Backups", crate::urls::BACKUPS, true),
         ("Users", crate::urls::USERS, nav.can_administer),
         ("Registries", crate::urls::REGISTRIES, nav.can_administer),
@@ -91,7 +91,7 @@ fn push_workloads(
         }
         rows.push(PaletteRow {
             label: name.clone(),
-            hint: "workload",
+            hint: "component",
             url: format!("/apps/{name}/edit"),
         });
         added += 1;

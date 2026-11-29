@@ -7,7 +7,7 @@ use std::str::FromStr;
 pub struct Name(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid workload name {0:?}: must match ^[a-z][a-z0-9-]{{1,30}}[a-z0-9]$")]
+#[error("invalid component name {0:?}: must match ^[a-z][a-z0-9-]{{1,30}}[a-z0-9]$")]
 pub struct NameError(pub String);
 
 impl Name {

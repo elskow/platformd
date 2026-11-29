@@ -426,7 +426,7 @@
         var isWeb = !kind || kind.value === "web";
         prefix.textContent = isWeb
           ? "Live at"
-          : "No public URL for " + kind.value + " workloads.";
+          : "No public URL for " + kind.value + " components.";
         code.hidden = !isWeb;
         suffix.hidden = !isWeb;
       }

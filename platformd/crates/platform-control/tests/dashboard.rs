@@ -107,7 +107,7 @@ fn renders_every_workload_as_a_row() {
 #[test]
 fn shows_an_empty_state_without_a_table() {
     let html = render(&state(&[]), false);
-    assert!(html.contains("No workloads yet"));
+    assert!(html.contains("No components yet"));
     assert!(!html.contains("<table>"));
 }
 
@@ -287,7 +287,7 @@ fn live_region_polls_and_links_deployments() {
     assert!(
         html.contains(r#"<a class="btn btn-primary" href="/deployments/new">New deployment</a>"#)
     );
-    assert!(html.contains(r#"<a class="btn btn-ghost" href="/apps/new">Add workload</a>"#));
+    assert!(html.contains(r#"<a class="btn btn-ghost" href="/apps/new">Add component</a>"#));
     assert!(html.contains(r#"id="deploy-shop""#));
     assert!(html.contains(r#"<a class="mono" href="/apps/shop-web/edit">shop-web</a>"#));
     assert!(html.contains(r#"hx-post="/workloads/shop-web/retry""#));
@@ -299,7 +299,7 @@ fn live_region_polls_and_links_deployments() {
 fn empty_state_offers_both_paths() {
     let html = render(&state(&[]), true);
     assert!(html.contains(r#"href="/deployments/new">New deployment</a>"#));
-    assert!(html.contains(r#"href="/apps/new">Add workload</a>"#));
+    assert!(html.contains(r#"href="/apps/new">Add component</a>"#));
 }
 
 #[test]

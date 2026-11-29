@@ -119,7 +119,7 @@ fn recent_logs(api: &Api, name: &str) -> Vec<platform_runtime::logs::LogLine> {
 pub fn env_page(api: &Api, request: &Request, name: &str) -> Response {
     let current = crate::session!(operator(api, request));
     if platform_core::Name::new(name).is_err() {
-        return Response::error(400, &format!("invalid workload name {name:?}"));
+        return Response::error(400, &format!("invalid component name {name:?}"));
     }
     let content = platform_runtime::envfiles::read(&api.env_root(), name);
     let page = EnvFormPage::build(nav_for(&current, "apps"), name, &content, None);
@@ -132,7 +132,7 @@ pub fn delete_confirm(api: &Api, request: &Request, name: &str) -> Response {
         nav_for(&current, "apps"),
         format!("Delete {name}?"),
         format!("This stops {name}, removes its units and routes, and commits the change."),
-        "Delete workload".to_string(),
+        "Delete component".to_string(),
         crate::urls::app_delete(name),
         crate::urls::app_edit(name),
     ))

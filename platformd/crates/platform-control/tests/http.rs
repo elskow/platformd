@@ -692,7 +692,7 @@ fn wizard_creates_a_deployment_in_one_commit() {
         &api,
     );
     assert_eq!(response.status, 200);
-    assert!(response.body.contains("add deployment shop (2 workloads)"));
+    assert!(response.body.contains("add deployment shop (2 components)"));
     let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
     let apps = platform_core::parse(&raw).expect("committed yaml parses");
     assert_eq!(apps.len(), 2);
@@ -717,7 +717,7 @@ fn wizard_rerenders_indexed_errors_with_input_preserved() {
         &api,
     );
     assert_eq!(response.status, 200);
-    assert!(response.body.contains("does not suit a service workload"));
+    assert!(response.body.contains("does not suit a service component"));
     assert!(response
         .body
         .contains("aria-describedby=\"member-1-port-error\""));
@@ -800,7 +800,7 @@ fn palette_returns_matching_workloads_for_viewers() {
     assert!(response.body.contains("/#deploy-shop"));
     assert!(!response.body.contains("other-app"));
     let unfiltered = route(&request_with_cookie("GET", "/palette", &session), &api);
-    assert!(unfiltered.body.contains("<span>Apps</span>"));
+    assert!(unfiltered.body.contains("<span>Components</span>"));
     assert!(!unfiltered.body.contains("Users"));
 }
 
@@ -858,7 +858,7 @@ fn wizard_refresh_preserves_typed_input() {
     assert!(response.body.contains("value=\"filled-by-hand\""));
     assert!(response.body.contains("PostgreSQL"));
     assert!(response.body.contains("Service 1"));
-    assert!(response.body.contains("Creates 3 workloads at once."));
+    assert!(response.body.contains("Creates 3 components at once."));
     assert!(!response.body.contains("shop-cache"));
 }
 
@@ -877,7 +877,7 @@ fn wizard_refresh_keeps_selected_preset_rows() {
     );
     assert_eq!(response.status, 200);
     assert!(response.body.contains("value=\"shop-cache\""));
-    assert!(response.body.contains("Creates 4 workloads at once."));
+    assert!(response.body.contains("Creates 4 components at once."));
 }
 
 #[test]
@@ -985,7 +985,7 @@ fn wizard_picker_posts_for_live_refresh() {
     assert!(response.body.contains("id=\"members-update\""));
     assert!(response.body.contains("class=\"sub-head\""));
     assert!(response.body.contains("1 · Web"));
-    assert!(response.body.contains("Extra workloads"));
+    assert!(response.body.contains("Extra components"));
     assert!(response.body.contains("data-floor=\"128\""));
     assert!(response.body.contains("data-link-picks"));
     assert!(response.body.contains(">5432<"));
@@ -1367,7 +1367,7 @@ fn wizard_renders_member_url_previews() {
     assert!(
         response
             .body
-            .contains("No public URL for service workloads."),
+            .contains("No public URL for service components."),
         "service member says so without JS"
     );
 }

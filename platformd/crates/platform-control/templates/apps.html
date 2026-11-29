@@ -1,15 +1,15 @@
 {% extends "layout.html" %}
-{% block title %}Apps · platformd{% endblock %}
+{% block title %}Components · platformd{% endblock %}
 {% block content %}
     <div class="page-head">
       <div>
-        <h1>Apps</h1>
-        <p class="page-sub">Every workload on this node. Open one to change it.</p>
+        <h1>Components</h1>
+        <p class="page-sub">Every component on this node. Open one to change it.</p>
       </div>
 {%- if can_operate %}
       <div class="page-head-actions">
         <a class="btn btn-primary" href="/deployments/new">New deployment</a>
-        <a class="btn" href="/apps/new">Add workload</a>
+        <a class="btn" href="/apps/new">Add component</a>
       </div>
 {%- endif %}
     </div>
@@ -24,20 +24,20 @@
 {%- if apps.is_empty() %}
     <div class="empty">
       <svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg>
-      <p class="empty-title">No workloads yet</p>
+      <p class="empty-title">No components yet</p>
       <p class="empty-hint">Create one to get a subdomain, a port, and a container that sleeps when idle.</p>
-      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a> <a class="btn" href="/apps/new">Add workload</a></p>
+      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a> <a class="btn" href="/apps/new">Add component</a></p>
     </div>
 {%- else %}
     <div class="card table-wrap">
       <table>
       <thead>
-        <tr><th>Workload</th><th>Public URL</th><th>Runtime</th><th>Port</th>{% if can_operate %}<th></th>{% endif %}</tr>
+        <tr><th>Component</th><th>Public URL</th><th>Runtime</th><th>Port</th>{% if can_operate %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
 {%- for app in apps %}
         <tr>
-          <td data-label="Workload"><span class="cell-main">{{ app.name }}</span>{% if app.has_backup %}<span class="cell-sub">daily backup</span>{% endif %}</td>
+          <td data-label="Component"><span class="cell-main">{{ app.name }}</span>{% if app.has_backup %}<span class="cell-sub">daily backup</span>{% endif %}</td>
           <td data-label="Public URL"><a href="{{ app.public_url }}" target="_blank" rel="noreferrer" class="url">{{ app.public_url }}</a></td>
           <td data-label="Runtime" class="dim">{{ app.profile }}</td>
           <td data-label="Port" class="num">{{ app.port }}</td>

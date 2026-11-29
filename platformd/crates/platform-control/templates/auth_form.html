@@ -76,7 +76,7 @@
       <div class="brand"><span class="mark">p</span><span>platformd</span></div>
       <div class="panel">
         <h1>{{ submit_label }}</h1>
-        <p class="sub">{% if confirm_label.is_some() %}Choose the owner account for this console.{% else %}Sign in to manage your workloads.{% endif %}</p>
+        <p class="sub">{% if confirm_label.is_some() %}Choose the owner account for this console.{% else %}Sign in to manage your components.{% endif %}</p>
     <div id="toasts" aria-live="polite">
 {%- if let Some(error) = error %}
       <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>

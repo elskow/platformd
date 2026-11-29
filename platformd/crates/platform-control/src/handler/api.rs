@@ -106,7 +106,7 @@ fn detail_api(raw_name: &str, api: &Api) -> Response {
     };
     match super::detail::Detail::find(&state, &name) {
         Some(detail) => Response::json(200, detail.with_logs(50).to_json()),
-        None => Response::error(404, &format!("unknown workload {name}")),
+        None => Response::error(404, &format!("unknown component {name}")),
     }
 }
 

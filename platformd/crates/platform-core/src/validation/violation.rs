@@ -20,7 +20,7 @@ pub fn has_control_chars(value: &str) -> bool {
 pub enum Violation {
     #[error("spec exceeds {MAX_SPEC_BYTES} bytes (V13)")]
     SpecTooLarge,
-    #[error("more than {MAX_APPS} workloads (V13)")]
+    #[error("more than {MAX_APPS} components (V13)")]
     TooManyApps,
     #[error("duplicate name {0} (V1)")]
     DuplicateName(String),
@@ -71,14 +71,14 @@ pub enum Violation {
     BackupKeepOutOfRange { name: String },
     #[error("memory budget {used} MiB exceeds {limit} MiB (V7)")]
     BudgetExceeded { used: u32, limit: u32 },
-    #[error("{name}: port {port} does not suit a {kind} workload ({hint}) (V15)")]
+    #[error("{name}: port {port} does not suit a {kind} component ({hint}) (V15)")]
     PortKindMismatch {
         name: String,
         kind: &'static str,
         port: u16,
         hint: &'static str,
     },
-    #[error("{name}: a {kind} workload cannot use an HTTP health path (V15)")]
+    #[error("{name}: a {kind} component cannot use an HTTP health path (V15)")]
     HealthKindMismatch { name: String, kind: &'static str },
     #[error("{name} links to {target}, which is not declared (V16)")]
     UnresolvedLink { name: String, target: String },

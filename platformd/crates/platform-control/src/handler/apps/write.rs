@@ -19,7 +19,7 @@ pub fn create(api: &Api, request: &Request) -> Response {
         audit_record(
             api,
             &current.account.username,
-            "created app",
+            "created component",
             app.name.as_str(),
             None,
         );
@@ -74,7 +74,7 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
             Ok(target) => target,
             Err(_) => {
                 return Err(EditError::Invalid(FormErrors::global(format!(
-                    "invalid workload name {name:?}"
+                    "invalid component name {name:?}"
                 ))));
             }
         };
@@ -104,7 +104,13 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
             &format!("remove {name}"),
             api.config.budget_mib,
         )?;
-        audit_record(api, &current.account.username, "deleted app", name, None);
+        audit_record(
+            api,
+            &current.account.username,
+            "deleted component",
+            name,
+            None,
+        );
         let applied = reconcile_and_report(api);
         Ok(match applied {
             Ok(notice) => format!("Deleted {name}. {notice}"),
@@ -121,7 +127,7 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
         return Response::error(403, "invalid session, try again");
     }
     if platform_core::Name::new(name).is_err() {
-        return Response::error(400, &format!("invalid workload name {name:?}"));
+        return Response::error(400, &format!("invalid component name {name:?}"));
     }
     let content = request.form("content").unwrap_or_default();
     let path = match platform_runtime::envfiles::write(&api.env_root(), name, &content) {

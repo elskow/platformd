@@ -181,7 +181,7 @@ impl AppForm {
                             field: "port".to_string(),
                             code: "port_kind",
                             message: format!(
-                                "port {port} does not suit a {} workload: {}",
+                                "port {port} does not suit a {} component: {}",
                                 kind.label(),
                                 declared.range_hint(*kind)
                             ),

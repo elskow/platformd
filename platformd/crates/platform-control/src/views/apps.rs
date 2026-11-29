@@ -79,7 +79,7 @@ impl AppFormPage {
             can_operate: nav.can_operate,
             active: nav.active,
             nav,
-            title: "Add a workload".into(),
+            title: "Add a component".into(),
             action,
             delete_action: String::new(),
             is_new: true,

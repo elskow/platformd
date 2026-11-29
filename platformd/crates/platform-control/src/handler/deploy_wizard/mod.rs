@@ -230,7 +230,7 @@ pub fn create(api: &Api, request: &Request) -> Response {
     if batch.is_empty() && problems.is_empty() {
         problems.insert(
             "form".to_string(),
-            "Add at least one workload to create a deployment".to_string(),
+            "Add at least one component to create a deployment".to_string(),
         );
     }
     if !problems.is_empty() {
@@ -247,7 +247,7 @@ pub fn create(api: &Api, request: &Request) -> Response {
         .map(|(_, app)| app.name.to_string())
         .collect::<Vec<_>>();
     apps.extend(batch.into_iter().map(|(_, app)| app));
-    let commit = format!("add deployment {deployment} ({} workloads)", names.len());
+    let commit = format!("add deployment {deployment} ({} components)", names.len());
     if let Err(error) = write_commit(&repo, &apps, &commit, api.config.budget_mib) {
         problems.insert("form".to_string(), error.to_string());
         return failed(

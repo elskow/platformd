@@ -58,7 +58,7 @@ impl DeclaredPort {
 
     pub fn range_hint(self, kind: Kind) -> &'static str {
         match (kind, self) {
-            (Kind::Web, _) => "web workloads use a managed port in 8100-8199",
+            (Kind::Web, _) => "web components use a managed port in 8100-8199",
             (Kind::Service | Kind::Job, DeclaredPort::Managed(_)) => {
                 "services and jobs declare their own real port"
             }
@@ -119,7 +119,7 @@ mod tests {
         assert!(managed.range_hint(Kind::Service).contains("real port"));
         assert_eq!(
             managed.range_hint(Kind::Web),
-            "web workloads use a managed port in 8100-8199"
+            "web components use a managed port in 8100-8199"
         );
     }
 }

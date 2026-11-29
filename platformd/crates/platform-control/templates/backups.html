@@ -4,7 +4,7 @@
     <div class="page-head">
       <div>
         <h1>Backups</h1>
-        <p class="page-sub">Automatic volume archives. Each workload keeps its own schedule.</p>
+        <p class="page-sub">Automatic volume archives. Each component keeps its own schedule.</p>
       </div>
     </div>
     <div id="toasts" aria-live="polite">
@@ -19,19 +19,19 @@
     <div class="empty">
       <svg class="glyph" aria-hidden="true"><use href="#i-archive"/></svg>
       <p class="empty-title">No backup plans</p>
-      <p class="empty-hint">Open a workload and set Hour + Keep in the Backups section. A <em>Back up now</em> button appears here once a plan exists.</p>
-      <p class="empty-actions"><a class="btn" href="/apps">Open apps</a></p>
+      <p class="empty-hint">Open a component and set Hour + Keep in the Backups section. A <em>Back up now</em> button appears here once a plan exists.</p>
+      <p class="empty-actions"><a class="btn" href="/apps">Open components</a></p>
     </div>
 {%- else %}
     <div class="card table-wrap">
       <table>
       <thead>
-        <tr><th>Workload</th><th>Schedule</th><th>Retain</th><th>Volumes</th><th>Last run</th><th>Archives</th>{% if can_operate %}<th></th>{% endif %}</tr>
+        <tr><th>Component</th><th>Schedule</th><th>Retain</th><th>Volumes</th><th>Last run</th><th>Archives</th>{% if can_operate %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
 {%- for row in rows %}
         <tr>
-          <td data-label="Workload"><span class="cell-main">{{ row.workload }}</span></td>
+          <td data-label="Component"><span class="cell-main">{{ row.workload }}</span></td>
           <td data-label="Schedule" class="num">{{ row.hour }}:00 daily</td>
           <td data-label="Retain" class="num">{{ row.keep }}</td>
           <td data-label="Volumes" class="dim">{{ row.volumes }}</td>

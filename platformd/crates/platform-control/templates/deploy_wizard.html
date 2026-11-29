@@ -4,7 +4,7 @@
     <div class="page-head">
       <div>
         <h1>New deployment</h1>
-        <p class="page-sub">Name the deployment, pick services, fill in each workload. Everything is created together in one commit.</p>
+        <p class="page-sub">Name the deployment, pick services, fill in each component. Everything is created together in one commit.</p>
       </div>
       <div class="page-head-actions">
         <a class="btn btn-ghost" href="/apps">Back</a>
@@ -26,7 +26,7 @@
               <label for="wizard-name">Name *</label>
               <input id="wizard-name" name="name" value="{{ deployment }}" {% if deployment_error.is_some() %}class="input-error"{% endif %} placeholder="shop">
               {% if let Some(e) = deployment_error %}<p class="field-error">{{ e }}</p>{% endif %}
-              <p class="hint">Member names default to <code>&lt;name&gt;-web</code>, <code>&lt;name&gt;-db</code>, and so on.</p>
+              <p class="hint">Component names default to <code>&lt;name&gt;-web</code>, <code>&lt;name&gt;-db</code>, and so on.</p>
             </div>
             <div class="field">
               <label>Backing services</label>
@@ -39,7 +39,7 @@
 {%- endfor %}
             </div>
             <div class="field narrow">
-              <label for="wizard-extra">Extra workloads</label>
+              <label for="wizard-extra">Extra components</label>
               <select id="wizard-extra" name="extra">
                 <option value="0" {% if extra == 0 %}selected{% endif %}>0</option>
                 <option value="1" {% if extra == 1 %}selected{% endif %}>1</option>
@@ -50,7 +50,7 @@
           </div>
         </div>
         <div class="form-foot">
-          <button type="submit" id="members-update">Update members</button>
+          <button type="submit" id="members-update">Update components</button>
         </div>
       </form>
 
@@ -68,7 +68,7 @@
               <label for="member-{{ member.index }}-name">Name *</label>
               <input id="member-{{ member.index }}-name" name="members[{{ member.index }}][name]" data-domain="{{ domain }}" value="{{ member.form.name }}" {% if member.errors.contains_key("name") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-name-error"{% endif %} required>
               {% if let Some(e) = member.errors.get("name") %}<p class="field-error" id="member-{{ member.index }}-name-error">{{ e }}</p>{% endif %}
-              <p class="hint">{% if member.form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if member.form.name.is_empty() %}&lt;name&gt;{% else %}{{ member.form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix></span>{% else %}<span data-url-prefix>No public URL for {{ member.form.kind }} workloads.</span><code hidden><span data-url-name>{{ member.form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden></span>{% endif %}</p>
+              <p class="hint">{% if member.form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if member.form.name.is_empty() %}&lt;name&gt;{% else %}{{ member.form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix></span>{% else %}<span data-url-prefix>No public URL for {{ member.form.kind }} components.</span><code hidden><span data-url-name>{{ member.form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden></span>{% endif %}</p>
             </div>
             <div class="field narrow">
               <label for="member-{{ member.index }}-kind">Kind</label>
@@ -117,7 +117,7 @@
               <label for="member-{{ member.index }}-links">Links</label>
               <input id="member-{{ member.index }}-links" name="members[{{ member.index }}][links]" value="{{ member.form.links }}" {% if member.errors.contains_key("links") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-links-error"{% endif %} placeholder="db, cache">
               {% if let Some(e) = member.errors.get("links") %}<p class="field-error" id="member-{{ member.index }}-links-error">{{ e }}</p>{% endif %}
-              <p class="hint">Workloads in this deployment, comma-separated.</p>
+              <p class="hint">Components in this deployment, comma-separated.</p>
               <div class="link-picks" data-link-picks hidden>
 {%- for other in members %}
 {%- if other.index != member.index && !other.form.name.is_empty() %}
@@ -193,7 +193,7 @@
           </div>
         </div>
 {%- endfor %}
-          <p class="muted">Creates {{ members.len() }} workload{% if members.len() != 1 %}s{% endif %} at once.</p>
+          <p class="muted">Creates {{ members.len() }} component{% if members.len() != 1 %}s{% endif %} at once.</p>
         </div>
         <div class="split">
           <div class="form-foot">

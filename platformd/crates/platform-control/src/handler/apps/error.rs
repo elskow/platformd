@@ -27,7 +27,7 @@ impl fmt::Display for EditError {
             EditError::AlreadyExists(name) => write!(f, "{name} already exists; edit it instead"),
             EditError::NotDeclared(name) => write!(f, "{name} doesn't exist on this node"),
             EditError::LastWorkloadStopped => {
-                write!(f, "refusing to remove the last workload")
+                write!(f, "refusing to remove the last component")
             }
             EditError::LinkedBy { name, dependents } => {
                 let verb = if dependents.len() == 1 {
