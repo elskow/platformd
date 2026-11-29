@@ -1845,3 +1845,35 @@ fn edit_page_shows_recent_logs_section() {
     let fresh = route(&request_with_cookie("GET", "/apps/new", &session), &api);
     assert!(!fresh.body.contains("id=\"logs\""), "new form has no logs");
 }
+
+#[test]
+fn dashboard_lists_units_missing_from_the_spec() {
+    let home = unique_home("dash-unmanaged");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("apps.yaml"), "apps: []\n").unwrap();
+    let units = home.join(".config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("app-ghost.service"), "unit").unwrap();
+    let api = api_with_home(home);
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/", &session), &api);
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("Unmanaged units"),
+        "{}",
+        response.body
+    );
+    assert!(response.body.contains("ghost"), "{}", response.body);
+}
+
+#[test]
+fn dashboard_hides_the_section_when_clean() {
+    let home = unique_home("dash-clean");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("apps.yaml"), "apps: []\n").unwrap();
+    let api = api_with_home(home);
+    let (session, _) = session_and_csrf(&api);
+    let response = route(&request_with_cookie("GET", "/", &session), &api);
+    assert_eq!(response.status, 200);
+    assert!(!response.body.contains("Unmanaged units"));
+}

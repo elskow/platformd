@@ -48,6 +48,7 @@ pub struct Dashboard {
     pub notice: Option<String>,
     pub error: Option<String>,
     pub summary: Summary,
+    pub unmanaged: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,11 +128,17 @@ impl Dashboard {
             notice,
             error,
             summary,
+            unmanaged: Vec::new(),
         }
     }
 
     pub fn with_metrics(mut self, summary: Summary) -> Self {
         self.summary = summary;
+        self
+    }
+
+    pub fn with_unmanaged(mut self, unmanaged: Vec<String>) -> Self {
+        self.unmanaged = unmanaged;
         self
     }
 }

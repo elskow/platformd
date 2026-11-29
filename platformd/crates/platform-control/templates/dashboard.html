@@ -175,5 +175,18 @@
       </table>
     </div>
 {%- endif %}
+{%- if !unmanaged.is_empty() %}
+    <h2>Unmanaged units</h2>
+    <div class="card">
+      <div class="card-body">
+        <p class="hint">These units run on the node but no workload declares them. Stop and remove them on the node, or re-add them to <code>apps.yaml</code>.</p>
+        <ul class="deploy-members">
+{%- for name in unmanaged %}
+          <li><span class="cell-main mono">{{ name }}</span></li>
+{%- endfor %}
+        </ul>
+      </div>
+    </div>
+{%- endif %}
     </div>
 {% endblock %}

@@ -366,6 +366,9 @@ pub(crate) fn dashboard(
         metrics.load,
         metrics.uptime,
     );
+    let unmanaged = declared_names(api)
+        .map(|names| platform_runtime::install::unmanaged_units(&lastgood, &names))
+        .unwrap_or_default();
     let view = Dashboard::build(
         nav_for(&current, "dashboard"),
         &state,
@@ -374,11 +377,19 @@ pub(crate) fn dashboard(
         notice,
         error,
     )
-    .with_metrics(summary);
+    .with_metrics(summary)
+    .with_unmanaged(unmanaged);
     match view.render() {
         Ok(html) => Response::html(html),
         Err(e) => Response::server_error(e),
     }
+}
+
+fn declared_names(api: &Api) -> Option<Vec<platform_core::Name>> {
+    let repo = platform_runtime::repo::Repo::open(&api.config, &api.home).ok()?;
+    let raw = repo.read().ok()?;
+    let apps = platform_core::parse(&raw).ok()?;
+    Some(apps.iter().map(|app| app.name.clone()).collect())
 }
 
 fn api_routes(request: &Request, api: &Api) -> Response {
