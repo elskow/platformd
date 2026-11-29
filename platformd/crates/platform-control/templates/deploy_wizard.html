@@ -19,6 +19,7 @@
       <form method="post" action="/deployments/members">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="prev_name" value="{{ deployment }}">
+        <input type="hidden" name="extra" value="{{ extra }}">
         <div class="section">
           <div class="section-head">Deployment</div>
           <div class="section-body">
@@ -39,13 +40,14 @@
 {%- endfor %}
             </div>
             <div class="field narrow">
-              <label for="wizard-extra">Extra components</label>
-              <select id="wizard-extra" name="extra">
-                <option value="0" {% if extra == 0 %}selected{% endif %}>0</option>
-                <option value="1" {% if extra == 1 %}selected{% endif %}>1</option>
-                <option value="2" {% if extra == 2 %}selected{% endif %}>2</option>
-              </select>
-              <p class="hint">Empty rows beyond the presets, to fill in below.</p>
+              <label>More components</label>
+              <div class="row-actions">
+                <a class="btn btn-sm" href="/deployments/new?name={{ deployment }}&services={{ services_csv }}&extra={{ extra + 1 }}">Add container</a>
+{%- if extra > 0 %}
+                <a class="btn btn-sm btn-ghost" href="/deployments/new?name={{ deployment }}&services={{ services_csv }}&extra={{ extra - 1 }}">Remove last</a>
+{%- endif %}
+              </div>
+              <p class="hint">Any image, not just the ones listed. Add a blank container and fill it in below.</p>
             </div>
           </div>
         </div>

@@ -27,6 +27,7 @@ pub struct DeployWizardPage {
     pub deployment_error: Option<String>,
     pub presets: Vec<PresetOption>,
     pub extra: u8,
+    pub services_csv: String,
     pub members: Vec<WizardMember>,
     pub profiles: Vec<crate::appform::ProfileOption>,
     pub kinds: Vec<String>,
@@ -51,6 +52,12 @@ impl DeployWizardPage {
         members: Vec<WizardMember>,
         domain: String,
     ) -> Self {
+        let services_csv = presets
+            .iter()
+            .filter(|preset| preset.checked)
+            .map(|preset| preset.id)
+            .collect::<Vec<_>>()
+            .join(",");
         DeployWizardPage {
             profiles: platform_core::Profile::ALL
                 .iter()
@@ -74,6 +81,7 @@ impl DeployWizardPage {
             deployment_error: None,
             presets,
             extra,
+            services_csv,
             members,
             error: None,
         }

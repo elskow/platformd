@@ -985,7 +985,7 @@ fn wizard_picker_posts_for_live_refresh() {
     assert!(response.body.contains("id=\"members-update\""));
     assert!(response.body.contains("class=\"sub-head\""));
     assert!(response.body.contains("1 · Web"));
-    assert!(response.body.contains("Extra components"));
+    assert!(response.body.contains("Add container"));
     assert!(response.body.contains("data-floor=\"128\""));
     assert!(response.body.contains("data-link-picks"));
     assert!(response.body.contains(">5432<"));

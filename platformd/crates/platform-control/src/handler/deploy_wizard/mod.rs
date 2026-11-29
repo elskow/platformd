@@ -31,7 +31,7 @@ pub fn new_form(api: &Api, request: &Request) -> Response {
         .query_value("extra")
         .and_then(|raw| raw.parse::<u8>().ok())
         .unwrap_or(0)
-        .min(2);
+        .min(4);
     respond_html(DeployWizardPage::new(
         nav_for(&current, "apps"),
         deployment.clone(),
@@ -51,7 +51,7 @@ pub fn refresh(api: &Api, request: &Request) -> Response {
         .form("extra")
         .and_then(|raw| raw.parse::<u8>().ok())
         .unwrap_or(0)
-        .min(2);
+        .min(4);
     let rows = submitted_rows(request, &deployment);
     respond_html(DeployWizardPage::new(
         nav_for(&current, "apps"),
@@ -286,7 +286,7 @@ fn failed(
         .iter()
         .filter(|row| row.preset.is_empty() && row.index != 0)
         .count()
-        .min(2) as u8;
+        .min(4) as u8;
     let members = rows.into_iter().map(member_from_row).collect();
     respond_html(
         DeployWizardPage::new(nav, deployment, presets, extra, members, domain)

@@ -70,7 +70,58 @@ pub const NATS: Preset = Preset {
     image_hint: "docker.io/library/nats:2@sha256:…",
 };
 
-pub const PRESETS: &[Preset] = &[POSTGRES, REDIS, NATS];
+pub const MYSQL: Preset = Preset {
+    id: "mysql",
+    label: "MySQL",
+    suffix: "mysql",
+    kind: Kind::Service,
+    health: Health::Tcp,
+    profile: Profile::Generic,
+    port: 3306,
+    mem: "256MiB",
+    cpu: "0.25",
+    idle_timeout: "10m",
+    cold_start_budget: "15s",
+    health_path: "/healthz",
+    volume: Some(("mysqldata", "/var/lib/mysql")),
+    image_hint: "docker.io/library/mysql:8@sha256:…",
+};
+
+pub const MONGO: Preset = Preset {
+    id: "mongo",
+    label: "MongoDB",
+    suffix: "mongo",
+    kind: Kind::Service,
+    health: Health::Tcp,
+    profile: Profile::Generic,
+    port: 27017,
+    mem: "256MiB",
+    cpu: "0.25",
+    idle_timeout: "10m",
+    cold_start_budget: "15s",
+    health_path: "/healthz",
+    volume: Some(("mongodata", "/data/db")),
+    image_hint: "docker.io/library/mongo:7@sha256:…",
+};
+
+pub const RABBITMQ: Preset = Preset {
+    id: "rabbitmq",
+    label: "RabbitMQ",
+    suffix: "amqp",
+    kind: Kind::Service,
+    health: Health::Tcp,
+    profile: Profile::Generic,
+    port: 5672,
+    mem: "256MiB",
+    cpu: "0.25",
+    idle_timeout: "10m",
+    cold_start_budget: "15s",
+    health_path: "/healthz",
+    volume: Some(("rabbitdata", "/var/lib/rabbitmq")),
+    image_hint: "docker.io/library/rabbitmq:3@sha256:…",
+};
+
+pub const PRESETS: &[Preset] = &[POSTGRES, MYSQL, MONGO, REDIS, NATS, RABBITMQ];
 
 pub fn find(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|preset| preset.id == id)
@@ -127,6 +178,9 @@ mod tests {
     #[test]
     fn presets_stay_in_picker_order() {
         let ids = PRESETS.iter().map(|preset| preset.id).collect::<Vec<_>>();
-        assert_eq!(ids, ["postgres", "redis", "nats"]);
+        assert_eq!(
+            ids,
+            ["postgres", "mysql", "mongo", "redis", "nats", "rabbitmq"]
+        );
     }
 }
