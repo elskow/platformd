@@ -4,58 +4,21 @@
     <div class="page-head">
       <div>
         <h1>New deployment</h1>
-        <p class="page-sub">Name the deployment, pick services, fill in each component. Everything is created together in one commit.</p>
+        <p class="page-sub">Step 2 of 3 — fill in each component. Everything is created together in one commit.</p>
       </div>
       <div class="page-head-actions">
-        <a class="btn btn-ghost" href="/apps">Back</a>
+        <a class="btn btn-ghost" href="/apps">Cancel</a>
       </div>
     </div>
+    <p class="steps" aria-label="Progress"><span>1 · Pieces</span><span class="sep">→</span><span class="on">2 · Configure</span><span class="sep">→</span><span>3 · Review</span></p>
     <div id="toasts" aria-live="polite">
 {%- if let Some(error) = error %}
       <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
-    </div>
-    <div id="wizard" class="stack">
-      <form method="post" action="/deployments/members">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="prev_name" value="{{ deployment }}">
-        <input type="hidden" name="extra" value="{{ extra }}">
-        <div class="section">
-          <div class="section-head">Deployment</div>
-          <div class="section-body">
-            <div class="field">
-              <label for="wizard-name">Name *</label>
-              <input id="wizard-name" name="name" value="{{ deployment }}" {% if deployment_error.is_some() %}class="input-error"{% endif %} placeholder="shop">
-              {% if let Some(e) = deployment_error %}<p class="field-error">{{ e }}</p>{% endif %}
-              <p class="hint">Component names default to <code>&lt;name&gt;-web</code>, <code>&lt;name&gt;-db</code>, and so on.</p>
-            </div>
-            <div class="field">
-              <label>Backing services</label>
-{%- for preset in presets %}
-              <label class="check">
-                <input type="checkbox" name="services_{{ preset.id }}" value="1" {% if preset.checked %}checked{% endif %}>
-                <span>{{ preset.label }}</span>
-                <span class="muted">{{ preset.port }}</span>
-              </label>
-{%- endfor %}
-            </div>
-            <div class="field narrow">
-              <label>More components</label>
-              <div class="row-actions">
-                <a class="btn btn-sm" href="/deployments/new?name={{ deployment }}&services={{ services_csv }}&extra={{ extra + 1 }}">Add container</a>
-{%- if extra > 0 %}
-                <a class="btn btn-sm btn-ghost" href="/deployments/new?name={{ deployment }}&services={{ services_csv }}&extra={{ extra - 1 }}">Remove last</a>
+{%- if let Some(e) = deployment_error %}
+      <div class="toast toast-error" role="alert"><span>{{ e }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
-              </div>
-              <p class="hint">Any image, not just the ones listed. Add a blank container and fill it in below.</p>
-            </div>
-          </div>
-        </div>
-        <div class="form-foot">
-          <button type="submit" id="members-update">Update components</button>
-        </div>
-      </form>
-
+    </div>
       <form method="post" action="/deployments/create" class="stack" id="create-form" data-validate="/deployments/validate">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="deployment" value="{{ deployment }}">
@@ -231,10 +194,10 @@
         </div>
         <div class="split">
           <div class="form-foot">
+            <button type="submit" class="btn btn-ghost" formaction="/deployments/pieces" name="op" value="back">← Pieces</button>
             <a class="btn" href="/apps">Cancel</a>
             <button type="submit" class="primary">Deploy {{ members.len() }} component{% if members.len() != 1 %}s{% endif %}</button>
           </div>
         </div>
       </form>
-    </div>
 {% endblock %}

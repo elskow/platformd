@@ -1,0 +1,78 @@
+{% extends "layout.html" %}
+{% block title %}New deployment · platformd{% endblock %}
+{% block content %}
+    <div class="page-head">
+      <div>
+        <h1>New deployment</h1>
+        <p class="page-sub">Step 1 of 3 — name it and pick its pieces.</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn btn-ghost" href="/apps">Cancel</a>
+      </div>
+    </div>
+    <p class="steps" aria-label="Progress"><span class="on">1 · Pieces</span><span class="sep">→</span><span>2 · Configure</span><span class="sep">→</span><span>3 · Review</span></p>
+    <form method="post" action="/deployments/pieces" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="prev_name" value="{{ deployment }}">
+{%- for row in carried %}
+      <input type="hidden" name="members[{{ row.index }}][preset]" value="{{ row.preset }}">
+      <input type="hidden" name="members[{{ row.index }}][name]" value="{{ row.form.name }}">
+      <input type="hidden" name="members[{{ row.index }}][kind]" value="{{ row.form.kind }}">
+      <input type="hidden" name="members[{{ row.index }}][health]" value="{{ row.form.health }}">
+      <input type="hidden" name="members[{{ row.index }}][links]" value="{{ row.form.links }}">
+      <input type="hidden" name="members[{{ row.index }}][profile]" value="{{ row.form.profile }}">
+      <input type="hidden" name="members[{{ row.index }}][image]" value="{{ row.form.image }}">
+      <input type="hidden" name="members[{{ row.index }}][port]" value="{{ row.form.port }}">
+      <input type="hidden" name="members[{{ row.index }}][mem]" value="{{ row.form.mem }}">
+      <input type="hidden" name="members[{{ row.index }}][cpu]" value="{{ row.form.cpu }}">
+      <input type="hidden" name="members[{{ row.index }}][idle_timeout]" value="{{ row.form.idle_timeout }}">
+      <input type="hidden" name="members[{{ row.index }}][cold_start_budget]" value="{{ row.form.cold_start_budget }}">
+      <input type="hidden" name="members[{{ row.index }}][health_path]" value="{{ row.form.health_path }}">
+{%- if row.form.env_file %}
+      <input type="hidden" name="members[{{ row.index }}][env_file]" value="1">
+{%- endif %}
+      <input type="hidden" name="members[{{ row.index }}][volume_name_0]" value="{{ row.volume_name(0) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_0]" value="{{ row.volume_path(0) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_1]" value="{{ row.volume_name(1) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_1]" value="{{ row.volume_path(1) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_2]" value="{{ row.volume_name(2) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_2]" value="{{ row.volume_path(2) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_3]" value="{{ row.volume_name(3) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_3]" value="{{ row.volume_path(3) }}">
+      <input type="hidden" name="members[{{ row.index }}][backup_hour]" value="{{ row.form.backup_hour }}">
+      <input type="hidden" name="members[{{ row.index }}][backup_keep]" value="{{ row.form.backup_keep }}">
+      <input type="hidden" name="members[{{ row.index }}][env_text]" value="{{ row.env_text }}">
+{%- endfor %}
+      <div class="section">
+        <div class="section-head">Deployment</div>
+        <div class="section-body">
+          <div class="field">
+            <label for="deployment-name">Name</label>
+            <input id="deployment-name" name="name" value="{{ deployment }}" autocomplete="off" spellcheck="false">
+{%- if let Some(e) = deployment_error %}
+            <p class="field-error">{{ e }}</p>
+{%- endif %}
+            <p class="hint">Lowercase letters, numbers, dashes — your site goes live at <span class="mono">&lt;name&gt;.{{ domain }}</span>.</p>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-head">Pieces</div>
+        <div class="section-body">
+          <p class="muted">Your website is always included. Tick what it needs.</p>
+          <div class="pick-grid">
+{%- for preset in presets %}
+            <label class="pick-card">
+              <input type="checkbox" name="services_{{ preset.id }}" value="1"{% if preset.checked %} checked{% endif %}>
+              <span class="pick-name">{{ preset.label }}</span>
+              <span class="pick-port">:{{ preset.port }}</span>
+            </label>
+{%- endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="form-foot">
+        <button type="submit" class="primary" name="op" value="continue">Continue →</button>
+      </div>
+    </form>
+{% endblock %}

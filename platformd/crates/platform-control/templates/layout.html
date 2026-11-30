@@ -750,6 +750,16 @@
       .skip { position: absolute; left: -999px; top: .5rem; z-index: 70; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: .4rem .7rem; font-size: 12.5px; text-decoration: none; color: var(--fg); }
       .skip:focus-visible { left: .5rem; }
       #palette-input.htmx-request + #palette-list { opacity: .45; }
+      .steps { display: flex; gap: .5rem; align-items: center; font-size: 12.5px; color: var(--muted); margin: 0 0 1rem; }
+      .steps .on { color: var(--fg); font-weight: 600; }
+      .steps .sep { opacity: .5; }
+      .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; grid-column: 1 / -1; }
+      .pick-card { display: flex; align-items: baseline; gap: .45rem; border: 1px solid var(--border); border-radius: 8px; padding: .6rem .7rem; cursor: pointer; background: var(--surface); }
+      .pick-card:hover { border-color: var(--border-strong); }
+      .pick-card:has(input:checked) { border-color: var(--accent); background: var(--surface-2); }
+      .pick-card input { accent-color: var(--accent); }
+      .pick-name { font-weight: 600; font-size: 13px; }
+      .pick-port { color: var(--muted); font-size: 12px; margin-left: auto; }
     </style>
   </head>
   <body>

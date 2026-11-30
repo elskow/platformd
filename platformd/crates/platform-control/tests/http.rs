@@ -657,6 +657,7 @@ fn wizard_renders_web_plus_picked_services() {
         .query
         .insert("services".into(), "postgres,redis".into());
     request.query.insert("extra".into(), "1".into());
+    request.query.insert("step".into(), "2".into());
     let response = route(&request, &api);
     assert_eq!(response.status, 200);
     for index in 0..4 {
@@ -829,57 +830,6 @@ fn palette_redirects_anonymous_visitors_to_login() {
     assert!(location.starts_with("/auth/login"), "{location}");
 }
 
-fn refresh_body(csrf: &str, with_redis: bool) -> String {
-    format!(
-        "csrf={csrf}&name=shop&services_postgres=1{}&extra=1\
-        &members[0][preset]=\
-        &members[0][name]=shop-web&members[0][image]=filled-by-hand\
-        &members[1][preset]=postgres&members[1][name]=shop-db\
-        &members[2][preset]=redis&members[2][name]=shop-cache",
-        if with_redis { "&services_redis=1" } else { "" }
-    )
-}
-
-#[test]
-fn wizard_refresh_preserves_typed_input() {
-    let api = api_with_owner();
-    let (session, csrf) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie_and_form(
-            "POST",
-            "/deployments/members",
-            &session,
-            &refresh_body(&csrf, false),
-        ),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("<html"), "no-JS gets a full page");
-    assert!(response.body.contains("value=\"filled-by-hand\""));
-    assert!(response.body.contains("PostgreSQL"));
-    assert!(response.body.contains("Service 1"));
-    assert!(response.body.contains("Creates 3 components at once."));
-    assert!(!response.body.contains("shop-cache"));
-}
-
-#[test]
-fn wizard_refresh_keeps_selected_preset_rows() {
-    let api = api_with_owner();
-    let (session, csrf) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie_and_form(
-            "POST",
-            "/deployments/members",
-            &session,
-            &refresh_body(&csrf, true),
-        ),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("value=\"shop-cache\""));
-    assert!(response.body.contains("Creates 4 components at once."));
-}
-
 #[test]
 fn workload_delete_asks_first() {
     let api = api_with_owner();
@@ -929,66 +879,6 @@ fn form_controls_are_programmatically_labeled() {
     assert!(env
         .body
         .contains("aria-label=\"Environment file contents\""));
-}
-
-#[test]
-fn wizard_refresh_names_blank_rows_from_the_deployment() {
-    let api = api_with_owner();
-    let (session, csrf) = session_and_csrf(&api);
-    let body = format!(
-        "csrf={csrf}&name=shop&prev_name=&services_postgres=1&extra=0\
-        &members[0][preset]=&members[0][name]=\
-        &members[1][preset]=postgres&members[1][name]="
-    );
-    let response = route(
-        &request_with_cookie_and_form("POST", "/deployments/members", &session, &body),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("value=\"shop-web\""));
-    assert!(response
-        .body
-        .contains("name=\"members[0][links]\" value=\"shop-db\""));
-}
-
-#[test]
-fn wizard_refresh_keeps_custom_names_on_rename() {
-    let api = api_with_owner();
-    let (session, csrf) = session_and_csrf(&api);
-    let body = format!(
-        "csrf={csrf}&name=store&prev_name=shop&services_postgres=1&extra=0\
-        &members[0][preset]=&members[0][name]=frontend&members[0][image]=x\
-        &members[1][preset]=postgres&members[1][name]=shop-db"
-    );
-    let response = route(
-        &request_with_cookie_and_form("POST", "/deployments/members", &session, &body),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("value=\"frontend\""));
-    assert!(response.body.contains("value=\"store-db\""));
-    assert!(!response.body.contains("value=\"shop-db\""));
-}
-
-#[test]
-fn wizard_picker_posts_for_live_refresh() {
-    let api = api_with_owner();
-    let (session, _) = session_and_csrf(&api);
-    let mut request = request_with_cookie("GET", "/deployments/new", &session);
-    request.query.insert("name".into(), "shop".into());
-    request.query.insert("services".into(), "postgres".into());
-    let response = route(&request, &api);
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("action=\"/deployments/members\""));
-    assert!(!response.body.contains("hx-post=\"/deployments/members\""));
-    assert!(response.body.contains("name=\"prev_name\""));
-    assert!(response.body.contains("id=\"members-update\""));
-    assert!(response.body.contains("class=\"sub-head\""));
-    assert!(response.body.contains("1 · Web"));
-    assert!(response.body.contains("Add container"));
-    assert!(response.body.contains("data-floor=\"128\""));
-    assert!(response.body.contains("data-link-picks"));
-    assert!(response.body.contains(">5432<"));
 }
 
 #[test]
@@ -1354,6 +1244,7 @@ fn wizard_renders_member_url_previews() {
     let mut request = request_with_cookie("GET", "/deployments/new", &session);
     request.query.insert("name".into(), "shop".into());
     request.query.insert("services".into(), "postgres".into());
+    request.query.insert("step".into(), "2".into());
     let response = route(&request, &api);
     assert_eq!(response.status, 200);
     assert!(
@@ -1419,6 +1310,7 @@ fn wizard_secrets_prefill_postgres_keys() {
     let mut request = request_with_cookie("GET", "/deployments/new", &session);
     request.query.insert("name".into(), "shop".into());
     request.query.insert("services".into(), "postgres".into());
+    request.query.insert("step".into(), "2".into());
     let response = route(&request, &api);
     assert!(
         response.body.contains("POSTGRES_PASSWORD="),
@@ -2053,4 +1945,123 @@ fn update_rewrites_secrets() {
     assert_eq!(response.status, 200);
     let env = std::fs::read_to_string(home.join(".config/apps/web-one.env")).expect("env file");
     assert_eq!(env, "TOKEN=xyz");
+}
+
+#[test]
+fn wizard_step_one_renders_the_pieces_picker() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie("GET", "/deployments/new", &session),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 1 of 3"));
+    assert!(response.body.contains("name=\"name\""));
+    assert!(response.body.contains("action=\"/deployments/pieces\""));
+    for label in [
+        "PostgreSQL",
+        "MySQL",
+        "MongoDB",
+        "Redis",
+        "NATS",
+        "RabbitMQ",
+    ] {
+        assert!(response.body.contains(label), "{label} is offered");
+    }
+    assert!(response.body.contains("value=\"continue\""));
+    assert!(!response.body.contains("members[0][name]"));
+}
+
+#[test]
+fn wizard_continue_rejects_a_blank_name_on_step_one() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&name=&prev_name=&services_postgres=1&op=continue");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Give the deployment a name."));
+    assert!(response.body.contains("Step 1 of 3"));
+    assert!(!response.body.contains("members[0][name]"));
+}
+
+#[test]
+fn wizard_continue_renders_step_two_without_the_picker() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&name=shop&prev_name=&services_postgres=1&op=continue");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 2 of 3"));
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+    assert!(response.body.contains("value=\"back\""));
+    assert!(!response.body.contains("name=\"services_postgres\""));
+}
+
+#[test]
+fn wizard_back_carries_values_through_step_one() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let back = format!(
+        "csrf={csrf}&deployment=shop&op=back\
+        &members[0][preset]=&members[0][name]=custom-web&members[0][image]=example/web:1\
+        &members[1][preset]=postgres&members[1][name]=shop-db&members[1][env_text]=POSTGRES_PASSWORD%3Dx"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &back),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 1 of 3"));
+    assert!(response
+        .body
+        .contains("services_postgres\" value=\"1\" checked"));
+    assert!(response
+        .body
+        .contains("name=\"members[0][name]\" value=\"custom-web\""));
+    let forth = format!(
+        "csrf={csrf}&name=shop&prev_name=shop&services_postgres=1&op=continue\
+        &members[0][preset]=&members[0][name]=custom-web&members[0][image]=example/web:1\
+        &members[1][preset]=postgres&members[1][name]=shop-db&members[1][env_text]=POSTGRES_PASSWORD%3Dx"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &forth),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"custom-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_step_two_get_validates_the_name_first() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("step".into(), "2".into());
+    request.query.insert("name".into(), "Bad Name".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 1 of 3"));
+    assert!(response.body.contains("lowercase letters"));
+}
+
+#[test]
+fn wizard_create_shows_a_tampered_deployment_name() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("csrf={csrf}&deployment=");
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/create", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("deployment name is required"));
 }

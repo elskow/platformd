@@ -275,66 +275,6 @@
     );
   }
 
-  function picker() {
-    var form = document.querySelector('form[action="/deployments/members"]');
-    if (!form || form.dataset.bound) return;
-    form.dataset.bound = "true";
-    form.dataset.noguard = "true";
-    var update = document.getElementById("members-update");
-    var foot = update && update.closest(".form-foot");
-    if (foot) foot.hidden = true;
-    else if (update) update.hidden = true;
-    var seq = 0;
-    function refresh() {
-      var mine = ++seq;
-      var target = document.getElementById("members");
-      var create = document.getElementById("create-form");
-      if (!target || !create) return;
-      var params = new URLSearchParams(new FormData(form));
-      create.querySelectorAll("input, select, textarea").forEach(function (el) {
-        if (!el.name || el.disabled) return;
-        if (
-          (el.type === "checkbox" || el.type === "radio") &&
-          !el.checked
-        ) {
-          return;
-        }
-        params.append(el.name, el.value);
-      });
-      fetch(form.action, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: params,
-      })
-        .then(function (response) {
-          return response.text().then(function (html) {
-            return { status: response.status, html: html };
-          });
-        })
-        .then(function (result) {
-          if (mine !== seq || result.status !== 200) return;
-          var fresh = new DOMParser()
-            .parseFromString(result.html, "text/html")
-            .getElementById("members");
-          if (!fresh) return;
-          document.getElementById("members").replaceWith(fresh);
-          var prev = form.querySelector('[name="prev_name"]');
-          var name = form.querySelector('[name="name"]');
-          if (prev && name) prev.value = name.value.trim();
-          rebind(fresh);
-        })
-        .catch(function () {
-          if (foot) foot.hidden = false;
-          else if (update) update.hidden = false;
-        });
-    }
-    form.addEventListener("change", refresh);
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      refresh();
-    });
-  }
-
   function bindImages(root) {
     function clearResolveError(input) {
       var stale = input.parentElement.querySelector("[data-resolve-error]");
@@ -578,7 +518,6 @@
     menu();
     shortcuts();
     guardSubmit();
-    picker();
     liveValidate();
     rebind(document);
     document.body.addEventListener("htmx:afterSwap", function (event) {

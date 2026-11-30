@@ -155,7 +155,7 @@ fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
         ("POST", "/apps/validate") => Some(apps::validate(api, request)),
         ("GET", "/deployments/new") => Some(deploy_wizard::new_form(api, request)),
         ("POST", "/deployments/create") => Some(deploy_wizard::create(api, request)),
-        ("POST", "/deployments/members") => Some(deploy_wizard::refresh(api, request)),
+        ("POST", "/deployments/pieces") => Some(deploy_wizard::pieces(api, request)),
         ("POST", "/deployments/validate") => Some(deploy_wizard::validate(api, request)),
         _ => {
             let rest = path.strip_prefix("/apps/")?;

@@ -3,11 +3,11 @@ use crate::transport::Request;
 
 pub(super) const BATCH_CAP: usize = 8;
 
-pub(super) struct SubmittedRow {
-    pub(super) index: usize,
-    pub(super) preset: String,
-    pub(super) form: AppForm,
-    pub(super) env_text: String,
+pub(crate) struct SubmittedRow {
+    pub(crate) index: usize,
+    pub(crate) preset: String,
+    pub(crate) form: AppForm,
+    pub(crate) env_text: String,
 }
 
 pub(super) fn submitted_rows(request: &Request, deployment: &str) -> Vec<SubmittedRow> {

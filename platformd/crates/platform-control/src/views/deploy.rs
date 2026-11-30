@@ -20,15 +20,30 @@ pub struct WizardMember {
     pub errors: BTreeMap<String, String>,
 }
 
+impl WizardMember {
+    pub fn volume_name(&self, slot: usize) -> &str {
+        self.form
+            .volumes
+            .get(slot)
+            .map(|v| v.name.as_str())
+            .unwrap_or("")
+    }
+
+    pub fn volume_path(&self, slot: usize) -> &str {
+        self.form
+            .volumes
+            .get(slot)
+            .map(|v| v.path.as_str())
+            .unwrap_or("")
+    }
+}
+
 #[derive(Template)]
 #[template(path = "deploy_wizard.html")]
 pub struct DeployWizardPage {
     pub nav: Nav,
     pub deployment: String,
     pub deployment_error: Option<String>,
-    pub presets: Vec<PresetOption>,
-    pub extra: u8,
-    pub services_csv: String,
     pub members: Vec<WizardMember>,
     pub profiles: Vec<crate::appform::ProfileOption>,
     pub kinds: Vec<String>,
@@ -45,20 +60,7 @@ pub struct DeployWizardPage {
 }
 
 impl DeployWizardPage {
-    pub fn new(
-        nav: Nav,
-        deployment: String,
-        presets: Vec<PresetOption>,
-        extra: u8,
-        members: Vec<WizardMember>,
-        domain: String,
-    ) -> Self {
-        let services_csv = presets
-            .iter()
-            .filter(|preset| preset.checked)
-            .map(|preset| preset.id)
-            .collect::<Vec<_>>()
-            .join(",");
+    pub fn new(nav: Nav, deployment: String, members: Vec<WizardMember>, domain: String) -> Self {
         DeployWizardPage {
             profiles: platform_core::Profile::ALL
                 .iter()
@@ -80,9 +82,6 @@ impl DeployWizardPage {
             domain,
             deployment,
             deployment_error: None,
-            presets,
-            extra,
-            services_csv,
             members,
             error: None,
         }
@@ -122,4 +121,53 @@ fn split_member_key(key: &str) -> Option<(usize, &str)> {
     let rest = key.strip_prefix("members[")?;
     let (index, field) = rest.split_once("].")?;
     Some((index.parse().ok()?, field))
+}
+
+#[derive(Template)]
+#[template(path = "wizard_step1.html")]
+pub struct Step1Page {
+    pub nav: Nav,
+    pub deployment: String,
+    pub deployment_error: Option<String>,
+    pub presets: Vec<PresetOption>,
+    pub carried: Vec<WizardMember>,
+    pub csrf: String,
+    pub viewer: Option<String>,
+    pub viewer_initial: String,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub active: &'static str,
+    pub domain: String,
+}
+
+impl Step1Page {
+    pub fn new(
+        nav: Nav,
+        deployment: String,
+        presets: Vec<PresetOption>,
+        carried: Vec<WizardMember>,
+        domain: String,
+    ) -> Self {
+        Step1Page {
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            viewer_initial: nav.viewer_initial.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            nav,
+            domain,
+            deployment,
+            deployment_error: None,
+            presets,
+            carried,
+        }
+    }
+
+    pub fn with_deployment_error(mut self, message: String) -> Self {
+        self.deployment_error = Some(message);
+        self
+    }
 }

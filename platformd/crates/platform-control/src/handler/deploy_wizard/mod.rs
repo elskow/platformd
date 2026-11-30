@@ -12,9 +12,13 @@ use platform_core::{App, SOCKET_RANGE};
 use platform_runtime::repo::Repo;
 use std::collections::{BTreeMap, BTreeSet};
 
-mod decode;
+pub(crate) mod decode;
+mod steps;
 mod validate;
-use decode::{row_is_blank, submitted_rows, SubmittedRow};
+pub(crate) use decode::SubmittedRow;
+use decode::{row_is_blank, submitted_rows};
+pub use steps::pieces;
+use steps::{check_name, step_one};
 pub use validate::validate;
 
 const GENERIC_IMAGE_HINT: &str = "registry/app:tag@sha256:…";
@@ -26,53 +30,41 @@ pub fn new_form(api: &Api, request: &Request) -> Response {
         .unwrap_or_default()
         .trim()
         .to_string();
-    let picked = picked_presets(request);
-    let extra = request
-        .query_value("extra")
-        .and_then(|raw| raw.parse::<u8>().ok())
-        .unwrap_or(0)
-        .min(4);
-    respond_html(DeployWizardPage::new(
-        nav_for(&current, "apps"),
-        deployment.clone(),
-        preset_options(&picked),
-        extra,
-        fresh_members(api, &deployment, &picked, extra),
-        api.config.dns.suffix.clone(),
-    ))
-}
-
-pub fn refresh(api: &Api, request: &Request) -> Response {
-    let current = crate::session!(operator_csrf(api, request));
-    let deployment = request.form("name").unwrap_or_default().trim().to_string();
-    let previous = request.form("prev_name").unwrap_or_default();
-    let picked = picked_presets_from_forms(request);
-    let extra = request
-        .form("extra")
-        .and_then(|raw| raw.parse::<u8>().ok())
-        .unwrap_or(0)
-        .min(4);
-    let rows = submitted_rows(request, &deployment);
-    respond_html(DeployWizardPage::new(
-        nav_for(&current, "apps"),
-        deployment.clone(),
-        preset_options(&picked),
-        extra,
-        merged_members(api, &deployment, &previous, &picked, extra, rows),
-        api.config.dns.suffix.clone(),
-    ))
-}
-
-fn picked_presets_from_forms(request: &Request) -> Vec<&'static Preset> {
-    let csv = request.form("services").unwrap_or_default();
-    let listed: Vec<&str> = csv.split(',').map(str::trim).collect();
-    crate::presets::PRESETS
-        .iter()
-        .filter(|preset| {
-            listed.contains(&preset.id)
-                || request.form(&format!("services_{}", preset.id)).is_some()
-        })
-        .collect()
+    if request.query_value("step") == Some("2") {
+        match check_name(&deployment) {
+            Ok(()) => {
+                let picked = picked_presets(request);
+                let extra = request
+                    .query_value("extra")
+                    .and_then(|raw| raw.parse::<u8>().ok())
+                    .unwrap_or(0)
+                    .min(4);
+                respond_html(DeployWizardPage::new(
+                    nav_for(&current, "apps"),
+                    deployment.clone(),
+                    fresh_members(api, &deployment, &picked, extra),
+                    api.config.dns.suffix.clone(),
+                ))
+            }
+            Err(message) => respond_html(step_one(
+                nav_for(&current, "apps"),
+                deployment,
+                Some(message),
+                picked_presets(request),
+                Vec::new(),
+                api.config.dns.suffix.clone(),
+            )),
+        }
+    } else {
+        respond_html(step_one(
+            nav_for(&current, "apps"),
+            deployment,
+            None,
+            picked_presets(request),
+            Vec::new(),
+            api.config.dns.suffix.clone(),
+        ))
+    }
 }
 
 fn merged_members(
@@ -303,16 +295,9 @@ fn failed(
     problems: BTreeMap<String, String>,
     domain: String,
 ) -> Response {
-    let presets = preset_options(&picked_from_rows(&rows));
-    let extra = rows
-        .iter()
-        .filter(|row| row.preset.is_empty() && row.index != 0)
-        .count()
-        .min(4) as u8;
     let members = rows.into_iter().map(member_from_row).collect();
     respond_html(
-        DeployWizardPage::new(nav, deployment, presets, extra, members, domain)
-            .with_field_errors(problems),
+        DeployWizardPage::new(nav, deployment, members, domain).with_field_errors(problems),
     )
 }
 
