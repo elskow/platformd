@@ -864,6 +864,10 @@ fn form_controls_are_programmatically_labeled() {
     let users = route(&request_with_cookie("GET", "/admin/users", &session), &api);
     assert_eq!(users.status, 200);
     assert!(users.body.contains("aria-label=\"Role for owner\""));
+    assert!(users.body.contains("aria-label=\"New password for owner\""));
+    assert!(users
+        .body
+        .contains("title=\"You cannot change your own role.\""));
     let env = route(
         &request_with_cookie("GET", "/apps/shop-web/env", &session),
         &api,
