@@ -1,8 +1,22 @@
 use super::*;
 
+fn save_env(api: &Api, name: &str, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    platform_runtime::envfiles::write(&api.env_root(), name, text)
+        .map(|_| ())
+        .map_err(|e| format!("cannot write env file: {e}"))
+}
+
 pub fn create(api: &Api, request: &Request) -> Response {
-    mutate(api, request, |api, current, form, _raw| {
+    mutate(api, request, |api, current, mut form, _raw| {
+        let env_text = request.form("env_text").unwrap_or_default();
+        if !env_text.trim().is_empty() {
+            form.env_file = true;
+        }
         let app = form.to_app()?;
+        save_env(api, app.name.as_str(), &env_text)?;
         let repo = Repo::open(&api.config, &api.home).map_err(|e| e.to_string())?;
         let raw = repo.read().map_err(|e| e.to_string())?;
         let mut apps = parse_apps(&raw)?;
@@ -35,7 +49,11 @@ pub fn create(api: &Api, request: &Request) -> Response {
 }
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
-    mutate(api, request, |api, current, form, _raw| {
+    mutate(api, request, |api, current, mut form, _raw| {
+        let env_text = request.form("env_text").unwrap_or_default();
+        if !env_text.trim().is_empty() {
+            form.env_file = true;
+        }
         let mut app = form.to_app()?;
         if app.name.as_str() != name {
             return Err(EditError::RenameUnsupported {
@@ -50,6 +68,7 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
             return Err(EditError::NotDeclared(name.to_string()));
         };
         app.env = existing.env.clone();
+        save_env(api, app.name.as_str(), &env_text)?;
         upsert(&mut apps, app.clone());
         write_commit(
             &repo,

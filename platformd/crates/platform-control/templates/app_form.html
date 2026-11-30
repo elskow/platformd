@@ -124,7 +124,11 @@
             <input type="checkbox" name="env_file" value="1" {% if form.env_file %}checked{% endif %}>
             <span>Needs an env file (<code>&lt;name&gt;.env</code>, owner-only)</span>
           </label>
-          <p class="hint wide">The component stays <em>unconfigured</em> until this file exists. Create it after saving.</p>
+          <div class="field wide">
+            <label for="env_text">Secrets &amp; settings</label>
+            <textarea id="env_text" name="env_text" rows="5" spellcheck="false" placeholder="KEY=value">{{ env_text }}</textarea>
+            <p class="hint">One KEY=value per line. Written owner-only on save; the tick above turns on automatically when this box has content.</p>
+          </div>
         </div>
       </div>
 

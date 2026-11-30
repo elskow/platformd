@@ -99,6 +99,7 @@ pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
                     &api.config.dns.suffix,
                 )
                 .with_logs(recent_logs(api, name))
+                .with_env(platform_runtime::envfiles::read(&api.env_root(), name))
             }
         }
     })

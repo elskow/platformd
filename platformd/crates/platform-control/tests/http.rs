@@ -1998,3 +1998,59 @@ fn evil_path_echo_escapes() {
         response.body
     );
 }
+
+#[test]
+fn single_form_saves_inline_secrets() {
+    let home = wizard_home("single-secrets");
+    let api = api_with_home(home.clone());
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("{}&env_text=FOO=bar", create_body(&csrf, "web-one", 8101));
+    let response = route(
+        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    let env = std::fs::read_to_string(home.join(".config/apps/web-one.env")).expect("env file");
+    assert_eq!(env, "FOO=bar");
+    let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
+    let apps = platform_core::parse(&raw).expect("yaml");
+    assert_eq!(apps[0].env_file.as_deref(), Some("web-one.env"));
+}
+
+#[test]
+fn edit_form_shows_current_secrets() {
+    let home = wizard_home("edit-secrets");
+    let api = api_with_home(home);
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("{}&env_text=TOKEN=abc", create_body(&csrf, "web-one", 8101));
+    route(
+        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
+        &api,
+    );
+    let edit = route(
+        &request_with_cookie("GET", "/apps/web-one/edit", &session),
+        &api,
+    );
+    assert_eq!(edit.status, 200);
+    assert!(edit.body.contains("TOKEN=abc"), "{}", edit.body);
+}
+
+#[test]
+fn update_rewrites_secrets() {
+    let home = wizard_home("update-secrets");
+    let api = api_with_home(home.clone());
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("{}&env_text=TOKEN=abc", create_body(&csrf, "web-one", 8101));
+    route(
+        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
+        &api,
+    );
+    let body = format!("{}&env_text=TOKEN=xyz", create_body(&csrf, "web-one", 8101));
+    let response = route(
+        &request_with_cookie_and_form("POST", "/apps/web-one/update", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    let env = std::fs::read_to_string(home.join(".config/apps/web-one.env")).expect("env file");
+    assert_eq!(env, "TOKEN=xyz");
+}

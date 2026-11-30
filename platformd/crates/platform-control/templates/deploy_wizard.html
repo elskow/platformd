@@ -209,10 +209,30 @@
 {%- endfor %}
           <p class="muted">Creates {{ members.len() }} component{% if members.len() != 1 %}s{% endif %} at once.</p>
         </div>
+        <div class="section">
+          <div class="section-head">Review</div>
+          <div class="section-body">
+            <ul class="deploy-members wide">
+{%- for member in members %}
+              <li>
+                <span class="cell-main mono">{{ member.form.name }}</span>
+                <span class="dim">{{ member.form.kind }}</span>
+                <span class="dim">port {{ member.form.port }}</span>
+{%- if member.form.kind == "web" %}
+                <span class="dim">live at {{ member.form.name }}.{{ domain }}</span>
+{%- endif %}
+{%- if !member.env_text.is_empty() %}
+                <span class="dim">secrets set</span>
+{%- endif %}
+              </li>
+{%- endfor %}
+            </ul>
+          </div>
+        </div>
         <div class="split">
           <div class="form-foot">
             <a class="btn" href="/apps">Cancel</a>
-            <button type="submit" class="primary">Create deployment</button>
+            <button type="submit" class="primary">Deploy {{ members.len() }} component{% if members.len() != 1 %}s{% endif %}</button>
           </div>
         </div>
       </form>

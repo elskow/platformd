@@ -182,7 +182,10 @@ working with JavaScript disabled.
 
 | Page | Who | What it does |
 | ---- | --- | ------------ |
-| `/` | viewer+ | Workload table, next-step hints, retry and reconcile controls for operators |
+| `/` | viewer+ | Component table, next-step hints, retry and reconcile controls for operators |
+| `/apps` | viewer+ | Every component on the node; open one to change it or edit its secrets |
+| `/apps/new` | operator | Add one component, with its secrets inline on the form |
+| `/deployments/new` | operator | Name a deployment, tick services or add blank containers, fill secrets, review, deploy in one commit |
 | `/account` | any signed-in user | Change your own password |
 | `/admin/users` | owner | Create, promote, disable, delete users; reset passwords |
 | `/admin/registries` | owner | Store per-registry pull credentials (owner-only `auth.json`); verify-before-save probes the registry, uncheck for LAN hosts |

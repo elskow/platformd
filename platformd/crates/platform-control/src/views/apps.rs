@@ -48,6 +48,7 @@ pub struct AppFormPage {
     pub error: Option<String>,
     pub field_errors: BTreeMap<String, String>,
     pub logs: Vec<platform_runtime::logs::LogLine>,
+    pub env_text: String,
     pub domain: String,
     pub csrf: String,
     pub viewer: Option<String>,
@@ -87,6 +88,7 @@ impl AppFormPage {
             error: None,
             field_errors: BTreeMap::new(),
             logs: Vec::new(),
+            env_text: String::new(),
             domain: domain.to_string(),
         }
     }
@@ -125,6 +127,7 @@ impl AppFormPage {
             error: None,
             field_errors: BTreeMap::new(),
             logs: Vec::new(),
+            env_text: String::new(),
             domain: domain.to_string(),
         }
     }
@@ -141,6 +144,11 @@ impl AppFormPage {
 
     pub fn with_logs(mut self, logs: Vec<platform_runtime::logs::LogLine>) -> Self {
         self.logs = logs;
+        self
+    }
+
+    pub fn with_env(mut self, env_text: String) -> Self {
+        self.env_text = env_text;
         self
     }
 }
