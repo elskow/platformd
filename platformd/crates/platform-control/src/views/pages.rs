@@ -1,21 +1,6 @@
 use askama::Template;
 
 #[derive(Template)]
-#[template(path = "account.html")]
-pub struct AccountPage {
-    pub viewer: Option<String>,
-    pub viewer_initial: String,
-    pub csrf: String,
-    pub active: &'static str,
-    pub can_administer: bool,
-    pub can_audit: bool,
-    pub can_operate: bool,
-    pub username: String,
-    pub role: &'static str,
-    pub notice: Option<String>,
-    pub error: Option<String>,
-}
-#[derive(Template)]
 #[template(path = "confirm.html")]
 pub struct ConfirmPage {
     pub viewer: Option<String>,
@@ -143,29 +128,6 @@ impl AuditPage {
                     detail: entry.detail.clone().unwrap_or_default(),
                 })
                 .collect(),
-        }
-    }
-}
-
-impl AccountPage {
-    pub fn build(
-        nav: crate::views::Nav,
-        account: &crate::auth::Account,
-        notice: Option<String>,
-        error: Option<String>,
-    ) -> Self {
-        AccountPage {
-            viewer: nav.viewer,
-            viewer_initial: nav.viewer_initial,
-            csrf: nav.csrf,
-            active: nav.active,
-            can_administer: nav.can_administer,
-            can_audit: nav.can_audit,
-            can_operate: nav.can_operate,
-            username: account.username.clone(),
-            role: account.role.as_str(),
-            notice,
-            error,
         }
     }
 }

@@ -2,8 +2,8 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::auth::{
-    account_page, account_password, login_page, login_submit, logout, nav_for, register_page,
-    register_submit, require_page, setup_page, setup_submit, verify_csrf,
+    login_page, login_submit, logout, nav_for, register_page, register_submit, require_page,
+    setup_page, setup_submit, verify_csrf,
 };
 use crate::handler::{audit, registries, users, viewer};
 use crate::reconcile::commands::retry;
@@ -127,10 +127,8 @@ fn registries_routes(request: &Request, api: &Api) -> Option<Response> {
 fn page_routes(request: &Request, api: &Api) -> Option<Response> {
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/" | "/dashboard") => Some(dashboard(api, request, None, None)),
-        ("GET", "/account") => Some(account_page(api, request)),
         ("GET", "/backups") => Some(backups_page(api, request, None, None)),
         ("GET", "/palette") => Some(crate::handler::palette::rows(api, request)),
-        ("POST", "/account/password") => Some(account_password(api, request)),
         ("POST", "/images/resolve") => Some(crate::handler::images::resolve(api, request)),
         _ => apps_routes(request, api).or_else(|| workload_action(request, api)),
     }

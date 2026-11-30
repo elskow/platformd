@@ -1,19 +1,14 @@
 use crate::auth::account::Role;
-use crate::auth::password;
 use crate::auth::LoginOutcome;
 use crate::context::{Api, Session};
 use crate::transport::{Request, Response};
-use crate::views::AccountPage;
 use crate::views::AuthForm;
 use crate::views::Nav;
-use askama::Template;
 
 mod login;
 pub use login::*;
 mod setup;
 pub use setup::*;
-mod account;
-pub use account::*;
 
 pub const SESSION_COOKIE: &str = "platformd_session";
 

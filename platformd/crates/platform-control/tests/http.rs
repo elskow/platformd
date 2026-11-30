@@ -458,13 +458,6 @@ fn audit_records_are_written_for_logins_and_user_changes() {
 }
 
 #[test]
-fn account_page_requires_sign_in() {
-    let api = api_with_owner();
-    let response = route(&request("GET", "/account"), &api);
-    assert_eq!(response.status, 303);
-}
-
-#[test]
 fn audit_page_is_owner_only() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner(
