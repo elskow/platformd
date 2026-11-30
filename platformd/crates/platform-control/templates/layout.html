@@ -9,6 +9,7 @@
     <script src="/static/htmx-2.0.11.min.js" defer></script>
     <script src="/static/console-v2.js" defer></script>
     <style>
+      {% include "_font.css" %}
       :root {
         color-scheme: light dark;
         --bg: #fafafa;
@@ -74,7 +75,7 @@
         grid-template-columns: 224px minmax(0, 1fr);
         background: var(--bg);
         color: var(--fg);
-        font: 12.5px/1.5 var(--font);
+        font: 13px/1.5 var(--font);
         font-variant-numeric: tabular-nums;
         font-feature-settings: "cv02", "cv03", "cv04", "cv11";
         -webkit-font-smoothing: antialiased;
