@@ -73,6 +73,13 @@
               <p class="hint">{% if member.form.kind == "web" %}<span data-url-prefix>Live at</span> <code><span data-url-name>{% if member.form.name.is_empty() %}&lt;name&gt;{% else %}{{ member.form.name }}{% endif %}</span>.{{ domain }}</code><span data-url-suffix></span>{% else %}<span data-url-prefix>No public URL for {{ member.form.kind }} components.</span><code hidden><span data-url-name>{{ member.form.name }}</span>.{{ domain }}</code><span data-url-suffix hidden></span>{% endif %}</p>
             </div>
             <div class="field narrow">
+              <label for="member-{{ member.index }}-port">Port *</label>
+              <input id="member-{{ member.index }}-port" name="members[{{ member.index }}][port]" value="{{ member.form.port }}" {% if member.errors.contains_key("port") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-port-error"{% endif %} required inputmode="numeric">
+              {% if let Some(e) = member.errors.get("port") %}<p class="field-error" id="member-{{ member.index }}-port-error">{{ e }}</p>{% endif %}
+            </div>
+            <details class="adv">
+              <summary>Advanced</summary>
+            <div class="field narrow">
               <label for="member-{{ member.index }}-kind">Kind</label>
               <select id="member-{{ member.index }}-kind" name="members[{{ member.index }}][kind]" {% if member.errors.contains_key("kind") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-kind-error"{% endif %}>
 {%- for kind in kinds %}
@@ -100,16 +107,12 @@
               {% if let Some(e) = member.errors.get("profile") %}<p class="field-error" id="member-{{ member.index }}-profile-error">{{ e }}</p>{% endif %}
               <p class="hint">Runtime preset. Sets the minimum memory.</p>
             </div>
-            <div class="field narrow">
-              <label for="member-{{ member.index }}-port">Port *</label>
-              <input id="member-{{ member.index }}-port" name="members[{{ member.index }}][port]" value="{{ member.form.port }}" {% if member.errors.contains_key("port") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-port-error"{% endif %} required inputmode="numeric">
-              {% if let Some(e) = member.errors.get("port") %}<p class="field-error" id="member-{{ member.index }}-port-error">{{ e }}</p>{% endif %}
-            </div>
             <div class="field">
               <label for="member-{{ member.index }}-health-path">Health path</label>
               <input id="member-{{ member.index }}-health-path" name="members[{{ member.index }}][health_path]" value="{{ member.form.health_path }}" {% if member.errors.contains_key("health_path") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-health_path-error"{% endif %}>
               {% if let Some(e) = member.errors.get("health_path") %}<p class="field-error" id="member-{{ member.index }}-health_path-error">{{ e }}</p>{% endif %}
             </div>
+            </details>
             <div class="field wide">
               <label for="member-{{ member.index }}-image">Image * <span class="muted light">(digest-pinned)</span></label>
               <input id="member-{{ member.index }}-image" name="members[{{ member.index }}][image]" value="{{ member.form.image }}" {% if member.errors.contains_key("image") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-image-error"{% endif %} placeholder="{{ member.image_hint }}" required>
@@ -137,6 +140,8 @@
 {%- endfor %}
               </div>
             </div>
+            <details class="adv">
+              <summary>Resources, environment, volumes, backups</summary>
             <div class="sub-head">Resources</div>
             <div class="field narrow">
               <label for="member-{{ member.index }}-mem">Memory</label>
@@ -198,6 +203,7 @@
               <input id="member-{{ member.index }}-keep" name="members[{{ member.index }}][backup_keep]" value="{{ member.form.backup_keep }}" {% if member.errors.contains_key("backup_keep") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-backup_keep-error"{% endif %} inputmode="numeric">
               {% if let Some(e) = member.errors.get("backup_keep") %}<p class="field-error" id="member-{{ member.index }}-backup_keep-error">{{ e }}</p>{% endif %}
             </div>
+            </details>
           </div>
         </div>
 {%- endfor %}
