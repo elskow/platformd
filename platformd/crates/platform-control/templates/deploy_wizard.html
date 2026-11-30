@@ -54,7 +54,8 @@
               {% if let Some(e) = member.errors.get("port") %}<p class="field-error" id="member-{{ member.index }}-port-error">{{ e }}</p>{% endif %}
             </div>
             <details class="adv">
-              <summary>Advanced</summary>
+              <summary><svg class="glyph" aria-hidden="true"><use href="#i-play"/></svg>Advanced</summary>
+            <div class="adv-body">
             <div class="field narrow">
               <label for="member-{{ member.index }}-kind">Kind</label>
               <select id="member-{{ member.index }}-kind" name="members[{{ member.index }}][kind]" {% if member.errors.contains_key("kind") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-kind-error"{% endif %}>
@@ -88,6 +89,7 @@
               <input id="member-{{ member.index }}-health-path" name="members[{{ member.index }}][health_path]" value="{{ member.form.health_path }}" {% if member.errors.contains_key("health_path") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-health_path-error"{% endif %}>
               {% if let Some(e) = member.errors.get("health_path") %}<p class="field-error" id="member-{{ member.index }}-health_path-error">{{ e }}</p>{% endif %}
             </div>
+            </div>
             </details>
             <div class="field wide">
               <label for="member-{{ member.index }}-image">Image * <span class="muted light">(digest-pinned)</span></label>
@@ -117,7 +119,8 @@
               </div>
             </div>
             <details class="adv">
-              <summary>Resources, environment, volumes, backups</summary>
+              <summary><svg class="glyph" aria-hidden="true"><use href="#i-play"/></svg>Resources, environment, volumes, backups</summary>
+            <div class="adv-body">
             <div class="sub-head">Resources</div>
             <div class="field narrow">
               <label for="member-{{ member.index }}-mem">Memory</label>
@@ -178,6 +181,7 @@
               <label for="member-{{ member.index }}-keep">Backup keep</label>
               <input id="member-{{ member.index }}-keep" name="members[{{ member.index }}][backup_keep]" value="{{ member.form.backup_keep }}" {% if member.errors.contains_key("backup_keep") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-backup_keep-error"{% endif %} inputmode="numeric">
               {% if let Some(e) = member.errors.get("backup_keep") %}<p class="field-error" id="member-{{ member.index }}-backup_keep-error">{{ e }}</p>{% endif %}
+            </div>
             </div>
             </details>
           </div>
