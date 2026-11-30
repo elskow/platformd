@@ -2280,3 +2280,105 @@ fn audit_failures_render_in_failure_tone() {
     assert!(page.body.contains("class=\"action failed\""));
     assert!(page.body.contains("failed sign-in"));
 }
+
+#[test]
+fn wizard_remove_web_leaves_a_solo_deployment() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&remove_web=0\
+        &members[0][preset]=&members[0][name]=shop-web\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(!response.body.contains("shop-web"));
+    assert!(response.body.contains("value=\"shop-db\""));
+    assert!(response.body.contains("name=\"no_web\" value=\"1\""));
+    assert!(response.body.contains("data-active=\"1\""));
+}
+
+#[test]
+fn wizard_remove_web_refuses_the_last_tab() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&remove_web=0&members[0][preset]=&members[0][name]=shop-web"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("name=\"no_web\" value=\"0\""));
+}
+
+#[test]
+fn wizard_remove_preset_tab_is_ignored() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&remove_blank=1\
+        &members[0][preset]=&members[0][name]=shop-web\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_back_resets_a_removed_web_tab() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let back = format!(
+        "csrf={csrf}&deployment=shop&op=back&members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let step1 = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &back),
+        &api,
+    );
+    assert_eq!(step1.status, 200);
+    assert!(step1.body.contains("Step 1 of 3"));
+    let forth = format!(
+        "csrf={csrf}&name=shop&prev_name=shop&services_postgres=1&op=continue\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let step2 = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &forth),
+        &api,
+    );
+    assert_eq!(step2.status, 200);
+    assert!(step2.body.contains("value=\"shop-web\""));
+    assert!(step2.body.contains("value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_review_commits_a_solo_service() {
+    let home = wizard_home("solo-review");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let digest = "sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5";
+    let body = format!(
+        "csrf={csrf}&deployment=cache\
+        &members[0][preset]=postgres&members[0][name]=cache-db&members[0][kind]=service&members[0][health]=tcp&members[0][profile]=generic\
+        &members[0][image]=example.com/shop/db:1@{digest}&members[0][port]=5432&members[0][mem]=256MiB\
+        &members[0][cpu]=0.25&members[0][idle_timeout]=10m&members[0][cold_start_budget]=15s&members[0][health_path]=/healthz"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/review", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 3 of 3"));
+    assert!(response.body.contains("Deploy 1 component"));
+    assert!(response.body.contains("cache-db"));
+}

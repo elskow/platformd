@@ -14,11 +14,14 @@ use super::{
 
 pub fn pieces(api: &Api, request: &Request) -> Response {
     let current = crate::session!(operator_csrf(api, request));
+    if request.form("remove_web").is_some() {
+        return remove_tab(api, request, &current, 0, true);
+    }
     if let Some(index) = request
         .form("remove_blank")
         .and_then(|raw| raw.parse::<usize>().ok())
     {
-        return remove_blank(api, request, &current, index);
+        return remove_tab(api, request, &current, index, false);
     }
     if request.form("op").as_deref() == Some("add-blank") {
         return add_blank(api, request, &current);
@@ -74,8 +77,11 @@ fn add_blank(api: &Api, request: &Request, current: &crate::context::Session) ->
     let rows = submitted_rows(request, &deployment);
     let picked = picked_from_rows(&rows);
     let extra = (blank_count(&rows) + 1).min(4) as u8;
-    let members = merged_members(api, &deployment, &deployment, &picked, extra, rows);
-    let active = members.len().saturating_sub(1);
+    let members = drop_web_if(
+        merged_members(api, &deployment, &deployment, &picked, extra, rows),
+        no_web_flag(request),
+    );
+    let active = members.last().map(|member| member.index).unwrap_or(0);
     respond_html(
         DeployWizardPage::new(
             nav_for(current, "apps"),
@@ -87,11 +93,12 @@ fn add_blank(api: &Api, request: &Request, current: &crate::context::Session) ->
     )
 }
 
-fn remove_blank(
+fn remove_tab(
     api: &Api,
     request: &Request,
     current: &crate::context::Session,
     index: usize,
+    allow_web: bool,
 ) -> Response {
     let deployment = request
         .form("deployment")
@@ -99,11 +106,29 @@ fn remove_blank(
         .trim()
         .to_string();
     let mut rows = submitted_rows(request, &deployment);
-    rows.retain(|row| !(row.index == index && row.preset.is_empty() && row.index != 0));
+    let had_web = rows
+        .iter()
+        .any(|row| row.index == 0 && row.preset.is_empty());
+    if rows.len() > 1 {
+        rows.retain(|row| {
+            !(row.index == index && row.preset.is_empty() && (row.index != 0 || allow_web))
+        });
+    }
     let picked = picked_from_rows(&rows);
     let extra = blank_count(&rows).min(4) as u8;
-    let members = merged_members(api, &deployment, &deployment, &picked, extra, rows);
-    let active = index.min(members.len().saturating_sub(1));
+    let no_web = no_web_flag(request)
+        || (had_web
+            && !rows
+                .iter()
+                .any(|row| row.index == 0 && row.preset.is_empty()));
+    let members = drop_web_if(
+        merged_members(api, &deployment, &deployment, &picked, extra, rows),
+        no_web,
+    );
+    let active = members
+        .get(index.min(members.len().saturating_sub(1)))
+        .map(|member| member.index)
+        .unwrap_or(0);
     respond_html(
         DeployWizardPage::new(
             nav_for(current, "apps"),
@@ -119,6 +144,21 @@ fn blank_count(rows: &[SubmittedRow]) -> usize {
     rows.iter()
         .filter(|row| row.preset.is_empty() && row.index != 0)
         .count()
+}
+
+fn no_web_flag(request: &Request) -> bool {
+    request.form("no_web").as_deref() == Some("1")
+}
+
+fn drop_web_if(members: Vec<WizardMember>, no_web: bool) -> Vec<WizardMember> {
+    if no_web {
+        members
+            .into_iter()
+            .filter(|member| !(member.index == 0 && member.preset.is_empty()))
+            .collect()
+    } else {
+        members
+    }
 }
 
 pub(super) fn step_one(

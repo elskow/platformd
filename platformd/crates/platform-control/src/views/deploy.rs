@@ -47,6 +47,7 @@ pub struct DeployWizardPage {
     pub members: Vec<WizardMember>,
     pub active_tab: usize,
     pub can_add_blank: bool,
+    pub no_web: bool,
     pub profiles: Vec<crate::appform::ProfileOption>,
     pub kinds: Vec<String>,
     pub healths: Vec<String>,
@@ -88,6 +89,9 @@ impl DeployWizardPage {
             domain,
             deployment,
             deployment_error: None,
+            no_web: !members
+                .iter()
+                .any(|member| member.index == 0 && member.preset.is_empty()),
             members,
             active_tab: 0,
             can_add_blank: blanks < 4,

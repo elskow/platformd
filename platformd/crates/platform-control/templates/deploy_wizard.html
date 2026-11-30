@@ -22,12 +22,13 @@
       <form method="post" action="/deployments/review" class="stack" id="create-form" data-validate="/deployments/validate">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input type="hidden" name="deployment" value="{{ deployment }}">
+        <input type="hidden" name="no_web" value="{% if no_web %}1{% else %}0{% endif %}">
         <div class="tabstrip" role="tablist" aria-label="Components" data-active="{{ active_tab }}">
 {%- for member in members %}
           <span class="tab{% if member.index == active_tab %} active{% endif %}{% if !member.errors.is_empty() %} has-errors{% endif %}">
             <a href="#member-{{ member.index }}" data-tab="{{ member.index }}" role="tab" aria-selected="{% if member.index == active_tab %}true{% else %}false{% endif %}"><svg class="glyph" aria-hidden="true"><use href="#{% if member.index == 0 %}i-globe{% else if member.preset.is_empty() %}i-blank{% else %}i-{{ member.preset }}{% endif %}"/></svg><span class="tab-label">{% if member.form.name.is_empty() %}{{ member.title }}{% else %}{{ member.form.name }}{% endif %}</span></a>
-{%- if member.preset.is_empty() && member.index != 0 %}
-            <button type="submit" formaction="/deployments/pieces" name="remove_blank" value="{{ member.index }}" aria-label="Remove blank component" title="Remove"><svg class="glyph" aria-hidden="true"><use href="#i-x"/></svg></button>
+{%- if member.preset.is_empty() && members.len() > 1 %}
+            <button type="submit" formaction="/deployments/pieces" name="{% if member.index == 0 %}remove_web{% else %}remove_blank{% endif %}" value="{{ member.index }}" aria-label="Remove {{ member.title }}" title="Remove"><svg class="glyph" aria-hidden="true"><use href="#i-x"/></svg></button>
 {%- endif %}
           </span>
 {%- endfor %}
@@ -38,7 +39,7 @@
         <div id="members" class="stack">
 {%- for member in members %}
         <div class="section" id="member-{{ member.index }}" data-panel="{{ member.index }}">
-          <div class="section-head">{{ member.index + 1 }} · {{ member.title }}</div>
+          <div class="section-head">{{ loop.index0 + 1 }} · {{ member.title }}</div>
           <div class="section-body">
             <input type="hidden" name="members[{{ member.index }}][preset]" value="{{ member.preset }}">
             <div class="sub-head">Source</div>
