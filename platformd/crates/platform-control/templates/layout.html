@@ -135,7 +135,7 @@
         height: 30px;
         padding: 0 .55rem;
         border-radius: var(--radius-sm);
-        font-size: 12.5px;
+        font-size: 13px;
         font-weight: 500;
         color: var(--fg-2);
         text-decoration: none;
@@ -385,6 +385,7 @@
       .palette-row:hover, .palette-row.active { background: var(--surface-2); }
       .palette-row .dim { color: var(--muted); font-size: 11.5px; }
       .palette-empty { margin: 0; padding: .8rem .6rem; color: var(--muted); font-size: 12.5px; }
+      .palette-foot { display: flex; gap: .9rem; padding: .45rem .95rem; border-top: 1px solid var(--border); color: var(--faint); font-size: 11px; }
       .palette-trigger {
         display: flex;
         align-items: center;
@@ -863,6 +864,7 @@
       <div class="palette-box">
         <input id="palette-input" type="text" placeholder="Jump to a component, deployment, or page…" hx-get="/palette" hx-trigger="input changed delay:150ms" hx-target="#palette-list" autocomplete="off" spellcheck="false" aria-label="Jump to">
         <div id="palette-list" role="listbox" aria-label="Matches"></div>
+        <div class="palette-foot" aria-hidden="true"><span>↑↓ to navigate</span><span>↵ to open</span><span>esc to close</span></div>
       </div>
     </div>
 {%- endif %}
