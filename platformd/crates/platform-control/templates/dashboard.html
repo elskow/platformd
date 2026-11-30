@@ -51,7 +51,7 @@
       <div class="stat">
         <span class="stat-label">Edge traffic</span>
         <span class="stat-value">{{ summary.active_connections }}</span>
-        <span class="stat-foot">{% if summary.has_nginx %}{{ summary.requests_window }} requests · {{ summary.window_minutes }}{% else %}status endpoint unreachable{% endif %}</span>
+        <span class="stat-foot">{% if summary.has_nginx %}{{ summary.active_connections }} active · {{ summary.requests_window }} requests · {{ summary.window_minutes }}{% else %}status endpoint unreachable{% endif %}</span>
       </div>
     </div>
 
