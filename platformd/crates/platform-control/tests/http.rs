@@ -485,22 +485,6 @@ fn audit_page_is_owner_only() {
 }
 
 #[test]
-fn dashboard_reconcile_action_renders_a_notice() {
-    let api = api_with_owner();
-    let (session, csrf) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie_and_form("POST", "/reconcile", &session, &format!("csrf={csrf}")),
-        &api,
-    );
-    assert_eq!(response.status, 200, "body: {}", response.body);
-    assert!(
-        response.body.contains("Reconciled") || response.body.contains("toast-error"),
-        "the action must report an outcome: {}",
-        response.body
-    );
-}
-
-#[test]
 fn dashboard_retry_action_requires_operator() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner(

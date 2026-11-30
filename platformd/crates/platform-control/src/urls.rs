@@ -14,7 +14,6 @@ pub const USERS_CREATE: &str = "/admin/users/create";
 pub const REGISTRIES: &str = "/admin/registries";
 pub const REGISTRIES_ADD: &str = "/admin/registries/add";
 pub const REGISTRIES_REMOVE: &str = "/admin/registries/remove";
-pub const RECONCILE: &str = "/reconcile";
 pub const PALETTE: &str = "/palette";
 pub const STATIC_HTMX: &str = "/static/htmx-2.0.11.min.js";
 pub const STATIC_CONSOLE: &str = "/static/console-v2.js";

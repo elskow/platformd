@@ -11,10 +11,6 @@
       </div>
 {%- if can_operate %}
       <div class="page-head-actions">
-        <form method="post" action="/reconcile" hx-post="/reconcile" hx-target="#live" hx-select="#live" hx-swap="outerHTML">
-          <input type="hidden" name="csrf" value="{{ csrf }}">
-          <button type="submit" class="btn-ghost">Reconcile</button>
-        </form>
         <a class="btn btn-primary" href="/deployments/new">New deployment</a>
       </div>
 {%- endif %}

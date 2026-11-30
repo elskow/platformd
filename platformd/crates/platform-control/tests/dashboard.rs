@@ -128,10 +128,10 @@ fn escapes_untrusted_values() {
 }
 
 #[test]
-fn operators_get_retry_and_reconcile_controls() {
+fn operators_get_retry_controls() {
     let html = render(&state(&[("go-hello", Lifecycle::Asleep, 8101)]), true);
     assert!(html.contains("/workloads/go-hello/retry"));
-    assert!(html.contains(">Reconcile<"));
+    assert!(!html.contains(">Reconcile<"));
     assert!(html.contains(r#"name="csrf" value="token-123""#));
 }
 

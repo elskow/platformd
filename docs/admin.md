@@ -182,7 +182,7 @@ working with JavaScript disabled.
 
 | Page | Who | What it does |
 | ---- | --- | ------------ |
-| `/` | viewer+ | Component table, next-step hints, retry and reconcile controls for operators |
+| `/` | viewer+ | Component table, next-step hints, retry controls for operators |
 | `/apps` | viewer+ | Every component on the node; open one to change it or edit its secrets |
 | `/deployments/new` | operator | Name a deployment, tick services or add blank containers, fill secrets, review, deploy in one commit |
 | `/admin/users` | owner | Create, promote, disable, delete users; reset passwords |

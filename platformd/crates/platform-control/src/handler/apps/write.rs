@@ -46,7 +46,7 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
             Ok(match applied {
             Ok(notice) => format!("Updated {name}. {notice}"),
             Err(error) => format!(
-                "Updated {name}, but applying it failed: {error}. Fix the cause and use Reconcile now."
+                "Updated {name}, but applying it failed: {error}. Fix the cause and it applies on its own."
             ),
         })
         },
@@ -104,7 +104,7 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
             Ok(match applied {
                 Ok(notice) => format!("Deleted {name}. {notice}"),
                 Err(error) => format!(
-                "Deleted {name}, but uninstalling it failed: {error}. Use Reconcile now to retry."
+                "Deleted {name}, but uninstalling it failed: {error}. Fix the cause and it retries on its own."
             ),
             })
         },

@@ -179,19 +179,7 @@ fn workload_action(request: &Request, api: &Api) -> Option<Response> {
         return None;
     }
     let path = request.path.as_str();
-    if path == "/reconcile" {
-        return Some(operate(
-            api,
-            request,
-            |_| match crate::reconcile::commands::tick_now(&api.config, &api.home) {
-                Ok(summary) => match summary.outcome_message() {
-                    Ok(notice) => dashboard(api, request, Some(notice), None),
-                    Err(error) => dashboard(api, request, None, Some(error)),
-                },
-                Err(e) => dashboard(api, request, None, Some(e.to_string())),
-            },
-        ));
-    }
+
     let rest = path.strip_prefix("/workloads/")?;
     let (raw_name, action) = rest.rsplit_once('/')?;
     if action == "restore" {

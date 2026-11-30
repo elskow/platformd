@@ -186,7 +186,7 @@ pub fn create(api: &Api, request: &Request) -> Response {
     let notice = match reconcile_and_report(api) {
         Ok(applied) => format!("{commit}. {applied}"),
         Err(error) => format!(
-            "{commit}, but applying it failed: {error}. Fix the cause and use Reconcile now."
+            "{commit}, but applying it failed: {error}. Fix the cause and it applies on its own."
         ),
     };
     render_list(api, &current, Some(notice), None, nav)
