@@ -855,7 +855,10 @@ fn user_delete_asks_first() {
 fn form_controls_are_programmatically_labeled() {
     let api = api_with_owner();
     let (session, _) = session_and_csrf(&api);
-    let form = route(&request_with_cookie("GET", "/apps/new", &session), &api);
+    let form = route(
+        &request_with_cookie("GET", "/apps/shop-web/edit", &session),
+        &api,
+    );
     assert_eq!(form.status, 200);
     assert!(form.body.contains("for=\"volume-name-0\""));
     assert!(form.body.contains("id=\"volume-name-0\""));
@@ -1336,14 +1339,6 @@ fn bob_role(api: &platform_control::context::Api) -> Role {
     api.auth.lock().unwrap().accounts.get("bob").unwrap().role
 }
 
-const TEST_DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-fn create_body(csrf: &str, name: &str, port: u16) -> String {
-    format!(
-        "csrf={csrf}&name={name}&kind=web&health=http&profile=go&image=example.com/a:1@sha256:{TEST_DIGEST}&port={port}&mem=64MiB&cpu=0.25&idle_timeout=10m&cold_start_budget=15s&health_path=/healthz"
-    )
-}
-
 fn repo_app_count(api: &platform_control::context::Api) -> usize {
     let home = api.home.clone();
     let repo = platform_runtime::repo::Repo::open(&api.config, &home).expect("repo");
@@ -1537,39 +1532,41 @@ fn owner_cannot_delete_self() {
 }
 
 #[test]
-fn workload_create_then_delete_leaves_the_repo_smaller() {
+fn workload_delete_leaves_the_repo_smaller() {
     let home = wizard_home("app-delete");
     let api = api_with_home(home);
     let (session, csrf) = session_and_csrf(&api);
-    for (name, port) in [("web-one", 8101), ("web-two", 8102)] {
-        let created = route(
-            &request_with_cookie_and_form(
-                "POST",
-                "/apps/create",
-                &session,
-                &create_body(&csrf, name, port),
-            ),
-            &api,
-        );
-        assert_eq!((name, created.status), (name, 200));
-    }
+    let created = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &wizard_body(&csrf, "5432"),
+        ),
+        &api,
+    );
+    assert_eq!(created.status, 200);
     assert_eq!(repo_app_count(&api), 2);
     let deleted = route(
         &request_with_cookie_and_form(
             "POST",
-            "/apps/web-one/delete",
+            "/apps/shop-web/delete",
             &session,
             &format!("csrf={csrf}"),
         ),
         &api,
     );
     assert_eq!(deleted.status, 200);
-    assert!(deleted.body.contains("Deleted web-one"), "{}", deleted.body);
+    assert!(
+        deleted.body.contains("Deleted shop-web"),
+        "{}",
+        deleted.body
+    );
     assert_eq!(repo_app_count(&api), 1);
     let last = route(
         &request_with_cookie_and_form(
             "POST",
-            "/apps/web-two/delete",
+            "/apps/shop-db/delete",
             &session,
             &format!("csrf={csrf}"),
         ),
@@ -1578,7 +1575,6 @@ fn workload_create_then_delete_leaves_the_repo_smaller() {
     assert_eq!(last.status, 200);
     assert_eq!(repo_app_count(&api), 1, "the last workload is protected");
 }
-
 #[test]
 fn login_redirect_rejects_crlf_in_next() {
     let api = api_with_owner();
@@ -1731,23 +1727,6 @@ fn lockout_from_one_client_does_not_block_another() {
 }
 
 #[test]
-fn single_create_names_a_missing_repo_file() {
-    let api = api_with_home(unique_home("repo-missing-single"));
-    let (session, csrf) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie_and_form(
-            "POST",
-            "/apps/create",
-            &session,
-            &format!("csrf={csrf}&name=x"),
-        ),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    assert!(response.body.contains("is missing"), "{}", response.body);
-}
-
-#[test]
 fn wizard_create_names_a_missing_repo_file() {
     let api = api_with_home(unique_home("repo-missing-wizard"));
     let (session, csrf) = session_and_csrf(&api);
@@ -1772,22 +1751,20 @@ fn edit_page_shows_recent_logs_section() {
     let created = route(
         &request_with_cookie_and_form(
             "POST",
-            "/apps/create",
+            "/deployments/create",
             &session,
-            &create_body(&csrf, "web-one", 8101),
+            &wizard_body(&csrf, "5432"),
         ),
         &api,
     );
     assert_eq!(created.status, 200);
     let edit = route(
-        &request_with_cookie("GET", "/apps/web-one/edit", &session),
+        &request_with_cookie("GET", "/apps/shop-web/edit", &session),
         &api,
     );
     assert_eq!(edit.status, 200);
     assert!(edit.body.contains("id=\"logs\""), "edit page carries logs");
     assert!(edit.body.contains("No log lines yet"), "quiet units say so");
-    let fresh = route(&request_with_cookie("GET", "/apps/new", &session), &api);
-    assert!(!fresh.body.contains("id=\"logs\""), "new form has no logs");
 }
 
 #[test]
@@ -1889,35 +1866,20 @@ fn evil_path_echo_escapes() {
 }
 
 #[test]
-fn single_form_saves_inline_secrets() {
-    let home = wizard_home("single-secrets");
-    let api = api_with_home(home.clone());
-    let (session, csrf) = session_and_csrf(&api);
-    let body = format!("{}&env_text=FOO=bar", create_body(&csrf, "web-one", 8101));
-    let response = route(
-        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
-        &api,
-    );
-    assert_eq!(response.status, 200);
-    let env = std::fs::read_to_string(home.join(".config/apps/web-one.env")).expect("env file");
-    assert_eq!(env, "FOO=bar");
-    let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
-    let apps = platform_core::parse(&raw).expect("yaml");
-    assert_eq!(apps[0].env_file.as_deref(), Some("web-one.env"));
-}
-
-#[test]
 fn edit_form_shows_current_secrets() {
     let home = wizard_home("edit-secrets");
     let api = api_with_home(home);
     let (session, csrf) = session_and_csrf(&api);
-    let body = format!("{}&env_text=TOKEN=abc", create_body(&csrf, "web-one", 8101));
+    let body = format!(
+        "{}&members[0][env_text]=TOKEN=abc",
+        wizard_body(&csrf, "5432")
+    );
     route(
-        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
+        &request_with_cookie_and_form("POST", "/deployments/create", &session, &body),
         &api,
     );
     let edit = route(
-        &request_with_cookie("GET", "/apps/web-one/edit", &session),
+        &request_with_cookie("GET", "/apps/shop-web/edit", &session),
         &api,
     );
     assert_eq!(edit.status, 200);
@@ -1929,18 +1891,25 @@ fn update_rewrites_secrets() {
     let home = wizard_home("update-secrets");
     let api = api_with_home(home.clone());
     let (session, csrf) = session_and_csrf(&api);
-    let body = format!("{}&env_text=TOKEN=abc", create_body(&csrf, "web-one", 8101));
-    route(
-        &request_with_cookie_and_form("POST", "/apps/create", &session, &body),
+    let created = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &wizard_body(&csrf, "5432"),
+        ),
         &api,
     );
-    let body = format!("{}&env_text=TOKEN=xyz", create_body(&csrf, "web-one", 8101));
+    assert_eq!(created.status, 200);
+    let body = format!(
+        "csrf={csrf}&name=shop-web&kind=web&health=http&profile=go&image=example.com/a:1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&port=8101&mem=64MiB&cpu=0.25&idle_timeout=10m&cold_start_budget=15s&health_path=/healthz&env_text=TOKEN=xyz"
+    );
     let response = route(
-        &request_with_cookie_and_form("POST", "/apps/web-one/update", &session, &body),
+        &request_with_cookie_and_form("POST", "/apps/shop-web/update", &session, &body),
         &api,
     );
     assert_eq!(response.status, 200);
-    let env = std::fs::read_to_string(home.join(".config/apps/web-one.env")).expect("env file");
+    let env = std::fs::read_to_string(home.join(".config/apps/shop-web.env")).expect("env file");
     assert_eq!(env, "TOKEN=xyz");
 }
 

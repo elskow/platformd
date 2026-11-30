@@ -16,7 +16,6 @@
           <button type="submit" class="btn-ghost">Reconcile</button>
         </form>
         <a class="btn btn-primary" href="/deployments/new">New deployment</a>
-        <a class="btn btn-ghost" href="/apps/new">Add component</a>
       </div>
 {%- endif %}
     </div>
@@ -95,8 +94,8 @@
     <div class="empty">
       <svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg>
       <p class="empty-title">No components yet</p>
-      <p class="empty-hint">Create a component to get a subdomain, a port, and a container that sleeps when idle.</p>
-      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a> <a class="btn" href="/apps/new">Add component</a></p>
+      <p class="empty-hint">Deploy your first app to get a subdomain, a port, and containers that sleep when idle.</p>
+      <p class="empty-actions"><a class="btn btn-primary" href="/deployments/new">New deployment</a></p>
     </div>
 {%- else %}
 {%- if !deployments.is_empty() %}

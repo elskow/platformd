@@ -148,8 +148,6 @@ fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
     }
     match (request.method.as_str(), path) {
         ("GET", "/apps") => Some(apps::page(api, request)),
-        ("GET", "/apps/new") => Some(apps::new_form(api, request)),
-        ("POST", "/apps/create") => Some(apps::create(api, request)),
         ("POST", "/apps/validate") => Some(apps::validate(api, request)),
         ("GET", "/deployments/new") => Some(deploy_wizard::new_form(api, request)),
         ("POST", "/deployments/create") => Some(deploy_wizard::create(api, request)),

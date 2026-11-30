@@ -55,17 +55,6 @@ pub fn page(api: &Api, request: &Request) -> Response {
     }
 }
 
-pub fn new_form(api: &Api, request: &Request) -> Response {
-    let current = crate::session!(operator(api, request));
-    let page = AppFormPage::new(
-        nav_for(&current, "apps"),
-        AppForm::blank(),
-        "/apps/create".into(),
-        &api.config.dns.suffix,
-    );
-    respond_html(page)
-}
-
 pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
     let current = crate::session!(operator(api, request));
     with_repo_yaml(api, &current, |raw, nav| {
@@ -75,7 +64,7 @@ pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
                 return AppFormPage::new(
                     nav,
                     AppForm::blank(),
-                    crate::urls::APPS_CREATE.into(),
+                    format!("/apps/{name}/update"),
                     &api.config.dns.suffix,
                 )
                 .with_error(e.to_string())
@@ -85,7 +74,7 @@ pub fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
             None => AppFormPage::new(
                 nav,
                 AppForm::blank(),
-                "/apps/create".into(),
+                format!("/apps/{name}/update"),
                 &api.config.dns.suffix,
             )
             .with_error(EditError::NotDeclared(name.to_string()).to_string()),

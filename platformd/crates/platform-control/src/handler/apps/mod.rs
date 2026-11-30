@@ -13,9 +13,9 @@ use platform_runtime::repo::{write_yaml, Repo};
 mod error;
 mod page;
 pub use error::EditError;
-pub use page::{delete_confirm, edit_form, env_page, new_form, page};
+pub use page::{delete_confirm, edit_form, env_page, page};
 mod write;
-pub use write::{create, delete, env_save, update};
+pub use write::{delete, env_save, update};
 pub(crate) mod validate;
 pub use validate::validate;
 
@@ -74,6 +74,7 @@ pub(crate) fn form_from_request(request: &Request) -> AppForm {
 fn mutate(
     api: &Api,
     request: &Request,
+    action: String,
     f: impl FnOnce(&Api, &Session, AppForm, &str) -> Result<String, EditError>,
 ) -> Response {
     let current = crate::session!(operator_csrf(api, request));
@@ -84,7 +85,7 @@ fn mutate(
         Err(e) => {
             return edit_error_page(
                 form,
-                "/apps/create".into(),
+                action,
                 nav,
                 EditError::Invalid(FormErrors::global(e.to_string())),
                 &api.config.dns.suffix,
@@ -96,7 +97,7 @@ fn mutate(
         Err(e) => {
             return edit_error_page(
                 form,
-                "/apps/create".into(),
+                action,
                 nav,
                 EditError::Invalid(FormErrors::global(repo_read_error(&e))),
                 &api.config.dns.suffix,
@@ -105,13 +106,7 @@ fn mutate(
     };
     match f(api, &current, form.clone(), &raw) {
         Ok(notice) => render_list(api, &current, Some(notice), None, nav),
-        Err(error) => edit_error_page(
-            form,
-            crate::urls::APPS_CREATE.into(),
-            nav,
-            error,
-            &api.config.dns.suffix,
-        ),
+        Err(error) => edit_error_page(form, action, nav, error, &api.config.dns.suffix),
     }
 }
 
