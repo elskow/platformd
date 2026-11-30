@@ -2366,3 +2366,14 @@ fn wizard_review_commits_a_solo_service() {
     assert!(response.body.contains("Deploy 1 component"));
     assert!(response.body.contains("cache-db"));
 }
+
+#[test]
+fn layout_renders_theme_toggle() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let page = route(&request_with_cookie("GET", "/", &session), &api);
+    assert!(page.body.contains("data-theme-toggle"));
+    assert!(page.body.contains("localStorage.getItem(\"theme\")"));
+    assert!(page.body.contains("id=\"i-sun\""));
+    assert!(page.body.contains("id=\"i-moon\""));
+}

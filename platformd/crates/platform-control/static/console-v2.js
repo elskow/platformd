@@ -534,6 +534,20 @@
     });
   }
 
+  function theme() {
+    var button = document.querySelector("[data-theme-toggle]");
+    if (!button) return;
+    button.addEventListener("click", function () {
+      var light = document.documentElement.dataset.theme === "light";
+      try {
+        if (light) localStorage.removeItem("theme");
+        else localStorage.setItem("theme", "light");
+      } catch (error) {}
+      if (light) delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = "light";
+    });
+  }
+
 
   ready(function () {
     handoffPolling();
@@ -544,6 +558,7 @@
     guardSubmit();
     liveValidate();
     tabs();
+    theme();
     rebind(document);
     document.body.addEventListener("htmx:afterSwap", function (event) {
       rebind(event.target);
