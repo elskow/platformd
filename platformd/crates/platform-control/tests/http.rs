@@ -2295,3 +2295,19 @@ fn wizard_service_glyphs_resolve() {
     let step2 = route(&request, &api);
     assert!(step2.body.contains("<use href=\"#i-globe\"/>"));
 }
+
+#[test]
+fn audit_failures_render_in_failure_tone() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    {
+        let mut guard = api.auth.lock().unwrap();
+        guard
+            .audit
+            .record("helmyl", "failed sign-in", None, None, 1);
+    }
+    let page = route(&request_with_cookie("GET", "/admin/audit", &session), &api);
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("class=\"action failed\""));
+    assert!(page.body.contains("failed sign-in"));
+}

@@ -16,7 +16,7 @@
     </div>
 {%- else %}
     <div class="card table-wrap">
-      <table>
+      <table class="audit">
       <thead>
         <tr><th>When</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr>
       </thead>
@@ -25,9 +25,9 @@
         <tr>
           <td data-label="When" class="when">{{ entry.at }}</td>
           <td data-label="Actor" class="actor"><span class="cell-main">{{ entry.actor }}</span></td>
-          <td data-label="Action" class="action">{{ entry.action }}</td>
+          <td data-label="Action" class="action{% if entry.failed %} failed{% endif %}">{{ entry.action }}</td>
           <td data-label="Subject" class="dim">{{ entry.subject }}</td>
-          <td data-label="Detail" class="dim">{{ entry.detail }}</td>
+          <td data-label="Detail" class="dim mono detail">{{ entry.detail }}</td>
         </tr>
 {%- endfor %}
       </tbody>

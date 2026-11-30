@@ -103,6 +103,7 @@ pub struct AuditRow {
     pub at: String,
     pub actor: String,
     pub action: String,
+    pub failed: bool,
     pub subject: String,
     pub detail: String,
 }
@@ -124,6 +125,7 @@ impl AuditPage {
                     at: format_stamp(entry.at),
                     actor: entry.actor.clone(),
                     action: entry.action.clone(),
+                    failed: entry.action.starts_with("failed"),
                     subject: entry.subject.clone().unwrap_or_default(),
                     detail: entry.detail.clone().unwrap_or_default(),
                 })
