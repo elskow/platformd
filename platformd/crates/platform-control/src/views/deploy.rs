@@ -45,6 +45,8 @@ pub struct DeployWizardPage {
     pub deployment: String,
     pub deployment_error: Option<String>,
     pub members: Vec<WizardMember>,
+    pub active_tab: usize,
+    pub can_add_blank: bool,
     pub profiles: Vec<crate::appform::ProfileOption>,
     pub kinds: Vec<String>,
     pub healths: Vec<String>,
@@ -61,6 +63,10 @@ pub struct DeployWizardPage {
 
 impl DeployWizardPage {
     pub fn new(nav: Nav, deployment: String, members: Vec<WizardMember>, domain: String) -> Self {
+        let blanks = members
+            .iter()
+            .filter(|member| member.preset.is_empty() && member.index != 0)
+            .count();
         DeployWizardPage {
             profiles: platform_core::Profile::ALL
                 .iter()
@@ -83,6 +89,8 @@ impl DeployWizardPage {
             deployment,
             deployment_error: None,
             members,
+            active_tab: 0,
+            can_add_blank: blanks < 4,
             error: None,
         }
     }
@@ -92,8 +100,14 @@ impl DeployWizardPage {
         self
     }
 
+    pub fn with_active_tab(mut self, index: usize) -> Self {
+        self.active_tab = index;
+        self
+    }
+
     pub fn with_field_errors(mut self, problems: BTreeMap<String, String>) -> Self {
         let mut banner = Vec::new();
+        let mut first_failure: Option<usize> = None;
         for (key, message) in problems {
             if key == "form" {
                 banner.push(message);
@@ -103,12 +117,16 @@ impl DeployWizardPage {
                 match self.members.iter_mut().find(|member| member.index == index) {
                     Some(member) => {
                         member.errors.insert(field.to_string(), message);
+                        first_failure = Some(first_failure.map_or(index, |first| first.min(index)));
                     }
                     None => banner.push(message),
                 }
             } else {
                 banner.push(message);
             }
+        }
+        if let Some(index) = first_failure {
+            self.active_tab = index;
         }
         if !banner.is_empty() {
             self.error = Some(banner.join("; "));

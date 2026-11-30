@@ -510,6 +510,30 @@
     bindImages(root);
     liveFields(root);
   }
+  function tabs() {
+    var strip = document.querySelector(".tabstrip[data-active]");
+    if (!strip || strip.dataset.bound) return;
+    strip.dataset.bound = "true";
+    var links = strip.querySelectorAll("a[data-tab]");
+    function show(index) {
+      document.querySelectorAll("[data-panel]").forEach(function (panel) {
+        panel.hidden = panel.dataset.panel !== index;
+      });
+      links.forEach(function (link) {
+        var on = link.dataset.tab === index;
+        link.setAttribute("aria-selected", on ? "true" : "false");
+        if (link.parentElement) link.parentElement.classList.toggle("active", on);
+      });
+    }
+    show(strip.dataset.active);
+    strip.addEventListener("click", function (event) {
+      var link = event.target.closest("a[data-tab]");
+      if (!link) return;
+      event.preventDefault();
+      show(link.dataset.tab);
+    });
+  }
+
 
   ready(function () {
     handoffPolling();
@@ -519,6 +543,7 @@
     shortcuts();
     guardSubmit();
     liveValidate();
+    tabs();
     rebind(document);
     document.body.addEventListener("htmx:afterSwap", function (event) {
       rebind(event.target);

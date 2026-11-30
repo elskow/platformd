@@ -760,6 +760,16 @@
       .pick-card input { accent-color: var(--accent); }
       .pick-name { font-weight: 600; font-size: 13px; }
       .pick-port { color: var(--muted); font-size: 12px; margin-left: auto; }
+      .tabstrip { display: flex; gap: .35rem; align-items: flex-end; border-bottom: 1px solid var(--border-strong); margin-bottom: 1rem; flex-wrap: wrap; }
+      .tab { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0; padding: .45rem .6rem; background: var(--surface); font-size: 13px; }
+      .tab.active { background: var(--surface-2); border-color: var(--border-strong); font-weight: 600; margin-bottom: -1px; padding-bottom: calc(.45rem + 1px); }
+      .tab a { color: var(--fg); text-decoration: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tab.has-errors a::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--error, #e5484d); margin-right: .35rem; }
+      .tab button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 .1rem; }
+      .tab button:hover { color: var(--error, #e5484d); }
+      .tab-add { border: 1px dashed var(--border-strong); border-radius: 8px; background: none; color: var(--muted); cursor: pointer; padding: .45rem .7rem; font-size: 13px; margin-bottom: .35rem; }
+      .tab-add:hover { color: var(--fg); border-color: var(--accent); }
+      .section[hidden] { display: none; }
     </style>
   </head>
   <body>

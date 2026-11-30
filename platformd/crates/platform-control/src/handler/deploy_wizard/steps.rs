@@ -11,6 +11,15 @@ use super::{member_from_row, merged_members, picked_from_rows, preset_options, S
 
 pub fn pieces(api: &Api, request: &Request) -> Response {
     let current = crate::session!(operator_csrf(api, request));
+    if let Some(index) = request
+        .form("remove_blank")
+        .and_then(|raw| raw.parse::<usize>().ok())
+    {
+        return remove_blank(api, request, &current, index);
+    }
+    if request.form("op").as_deref() == Some("add-blank") {
+        return add_blank(api, request, &current);
+    }
     if request.form("op").as_deref() == Some("back") {
         let deployment = request
             .form("deployment")
@@ -48,6 +57,62 @@ pub fn pieces(api: &Api, request: &Request) -> Response {
             api.config.dns.suffix.clone(),
         )),
     }
+}
+
+fn add_blank(api: &Api, request: &Request, current: &crate::context::Session) -> Response {
+    let deployment = request
+        .form("deployment")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let rows = submitted_rows(request, &deployment);
+    let picked = picked_from_rows(&rows);
+    let extra = (blank_count(&rows) + 1).min(4) as u8;
+    let members = merged_members(api, &deployment, &deployment, &picked, extra, rows);
+    let active = members.len().saturating_sub(1);
+    respond_html(
+        DeployWizardPage::new(
+            nav_for(current, "apps"),
+            deployment,
+            members,
+            api.config.dns.suffix.clone(),
+        )
+        .with_active_tab(active),
+    )
+}
+
+fn remove_blank(
+    api: &Api,
+    request: &Request,
+    current: &crate::context::Session,
+    index: usize,
+) -> Response {
+    let deployment = request
+        .form("deployment")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let mut rows = submitted_rows(request, &deployment);
+    rows.retain(|row| !(row.index == index && row.preset.is_empty() && row.index != 0));
+    let picked = picked_from_rows(&rows);
+    let extra = blank_count(&rows).min(4) as u8;
+    let members = merged_members(api, &deployment, &deployment, &picked, extra, rows);
+    let active = index.min(members.len().saturating_sub(1));
+    respond_html(
+        DeployWizardPage::new(
+            nav_for(current, "apps"),
+            deployment,
+            members,
+            api.config.dns.suffix.clone(),
+        )
+        .with_active_tab(active),
+    )
+}
+
+fn blank_count(rows: &[SubmittedRow]) -> usize {
+    rows.iter()
+        .filter(|row| row.preset.is_empty() && row.index != 0)
+        .count()
 }
 
 pub(super) fn step_one(

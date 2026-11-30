@@ -2065,3 +2065,104 @@ fn wizard_create_shows_a_tampered_deployment_name() {
     assert_eq!(response.status, 200);
     assert!(response.body.contains("deployment name is required"));
 }
+
+#[test]
+fn wizard_step_two_renders_a_tab_per_component() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("step".into(), "2".into());
+    request.query.insert("name".into(), "shop".into());
+    request.query.insert("services".into(), "postgres".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("data-active=\"0\""));
+    assert!(response.body.contains("href=\"#member-0\""));
+    assert!(response.body.contains("href=\"#member-1\""));
+    assert!(response.body.contains("id=\"member-0\" data-panel=\"0\""));
+    assert!(response.body.contains("value=\"add-blank\""));
+    assert!(!response.body.contains("name=\"remove_blank\""));
+}
+
+#[test]
+fn wizard_add_blank_keeps_typed_values() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&op=add-blank\
+        &members[0][preset]=&members[0][name]=shop-web&members[0][image]=example/web:1\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("data-active=\"2\""));
+    assert!(response.body.contains("value=\"shop-svc-1\""));
+    assert!(response.body.contains("value=\"example/web:1\""));
+    assert!(response.body.contains("name=\"remove_blank\" value=\"2\""));
+}
+
+#[test]
+fn wizard_remove_blank_drops_only_that_tab() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&remove_blank=2\
+        &members[0][preset]=&members[0][name]=shop-web\
+        &members[1][preset]=postgres&members[1][name]=shop-db\
+        &members[2][preset]=&members[2][name]=shop-svc-1"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("data-active=\"1\""));
+    assert!(response.body.contains("value=\"shop-web\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+    assert!(!response.body.contains("members[2][name]"));
+    assert!(!response.body.contains("shop-svc-1"));
+}
+
+#[test]
+fn wizard_add_blank_stops_at_four() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let mut body = format!(
+        "csrf={csrf}&deployment=shop&op=add-blank&members[0][preset]=&members[0][name]=shop-web"
+    );
+    for index in 1..=4 {
+        body.push_str(&format!(
+            "&members[{index}][preset]=&members[{index}][name]=shop-svc-{index}"
+        ));
+    }
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("members[4][name]"));
+    assert!(!response.body.contains("members[5][name]"));
+    assert!(!response.body.contains("value=\"add-blank\""));
+}
+
+#[test]
+fn wizard_failed_deploy_activates_the_failing_tab() {
+    let home = wizard_home("failing-tab");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/create",
+            &session,
+            &wizard_body(&csrf, "abc"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("data-active=\"1\""));
+    assert!(response.body.contains("has-errors"));
+}
