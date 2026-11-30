@@ -62,7 +62,7 @@ typography:
     letterSpacing: "-0.01em"
   body:
     fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
-    fontSize: "12.5px"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.5
     fontFeature: "cv02, cv03, cv04, cv11, tnum"
@@ -147,14 +147,14 @@ components:
 
 **Creative North Star: "The Quiet Console"**
 
-The console is an Operate surface for a team running one node, and it behaves like one: monochrome, dense, and precise, with the tool receding so node state leads. This follows the Linear rule that chrome must not compete for attention it hasn't earned — the sidebar sits dimmer than the content, icons stay small and purposeful, and structure is felt through hairlines and tonal steps rather than seen. Color discipline follows the Vercel/Geist example: a high-contrast accessible system where a single blue serves links, green/amber/red speak only for state, and everything else is neutral gray. Inter stands in for a Geist-like grotesque only as a system stack — the console ships zero webfonts, per the no-toolchain product constraint.
+The console is an Operate surface for a team running one node, and it behaves like one: monochrome, dense, and precise, with the tool receding so node state leads. This follows the Linear rule that chrome must not compete for attention it hasn't earned — the sidebar sits dimmer than the content, icons stay small and purposeful, and structure is felt through hairlines and tonal steps rather than seen. Color discipline follows the Vercel/Geist example: a high-contrast accessible system where a single blue serves links, green/amber/red speak only for state, and everything else is neutral gray. Inter ships embedded — a variable WOFF2 inlined at first paint with its OFL license beside the source — so the stack renders identically everywhere without a toolchain.
 
-The mood is calm and exact: a night-shift tool that never shouts. Tabular numerals make every number comparable at a glance, status dots compress lifecycle to a glanceable glyph, and motion is capped at roughly 120ms of opacity, fully gated on `prefers-reduced-motion`. Every control works without JavaScript; enhancement layers (polling, palette, toasts, hamburger) degrade to native behavior.
+The mood is calm and exact: a night-shift tool that never shouts. Tabular numerals make every number comparable at a glance, status dots compress lifecycle to a glanceable glyph, and motion is capped at 120ms over the shared easing (opacity, background, border, color, transform), fully gated on `prefers-reduced-motion`. Every control works without JavaScript; enhancement layers (polling, palette, toasts, hamburger) degrade to native behavior.
 
 **Key Characteristics:**
 
 - Monochrome core with one link blue and three status colors, nothing else.
-- Dense 12.5px base with tabular figures throughout.
+- Dense 13px base with tabular figures throughout.
 - Flat tonal surfaces; shadows exist only under floating layers.
 - Hairline borders and 10/6px radii; no pills, no glass, no gradients.
 - Fully keyboard-operable with visible focus and reduced-motion support.
@@ -207,7 +207,7 @@ A near-black/white monochrome ramp with one functional blue and three semantic s
 
 - **Display** (600, 24px, 1.15, -.03em, tabular): stat numerals only.
 - **Title** (600, 13.5px, 1.5): section headings (`Deployments`, `Workloads`).
-- **Body** (400, 12.5px, 1.5): everything else; tabular numerals plus Inter stylistic sets cv02/cv03/cv04/cv11.
+- **Body** (400, 13px, 1.5): everything else; tabular numerals plus Inter stylistic sets cv02/cv03/cv04/cv11.
 - **Label** (600, 10.5px, 1.5, .07em, uppercase): nav groups, table headers, section heads, chart axes.
 - **Code** (400, 12px mono; 11.5px inside chips): URLs, ports, paths, digests, card meta.
 - **Auth variant**: the standalone auth card sets a compact 15px title, intentional at its 24rem width.
@@ -218,7 +218,7 @@ A near-black/white monochrome ramp with one functional blue and three semantic s
 
 ## Layout
 
-A 224px sticky sidebar (100vh, own scroll) beside a content column capped at 62rem with clamped padding. Density is the point: 12.5px base, 1rem section rhythm, .9rem card padding, .62/.9rem table rows. Responsive behavior: at 820px the sidebar becomes a sticky top strip with a hamburger menu (full nav labels return inside the open menu; without JS the strip stays scrollable with all links reachable), inputs grow to 16px/38px against iOS focus zoom, and touch targets go 36px; at 720px tables become labeled cards and all grids collapse to one column; the standalone auth page adapts at 480px.
+A 224px sticky sidebar (100vh, own scroll) beside a content column capped at 62rem with clamped padding. Density is the point: 13px base, 1rem section rhythm, .9rem card padding, .62/.9rem table rows. Responsive behavior: at 820px the sidebar becomes a sticky top strip with a hamburger menu (full nav labels return inside the open menu; without JS the strip stays scrollable with all links reachable), inputs grow to 16px/38px against iOS focus zoom, and touch targets go 36px; at 720px tables become labeled cards and all grids collapse to one column; the standalone auth page adapts at 480px.
 
 ## Elevation & Depth
 
@@ -257,7 +257,7 @@ Surface fill, strong-border stroke, 6px radius, 30px tall (38px/16px type on tou
 
 ### Navigation
 
-Sidebar links run 30px with 14px glyphs and 12.5px labels; hover and current page share the surface-2 fill, with the current glyph at full opacity. Mobile collapses to a hamburger opening a labeled vertical menu; the palette trigger sits in the bar. Breadcrumb-free: one level, always visible.
+Sidebar links run 30px with 14px glyphs and 13px labels; hover and current page share the surface-2 fill, with the current glyph at full opacity. Mobile collapses to a hamburger opening a labeled vertical menu; the palette trigger sits in the bar. Breadcrumb-free: one level, always visible.
 
 ### Tables
 
