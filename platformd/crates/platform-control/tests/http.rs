@@ -2377,3 +2377,51 @@ fn layout_renders_theme_toggle() {
     assert!(page.body.contains("id=\"i-sun\""));
     assert!(page.body.contains("id=\"i-moon\""));
 }
+
+#[test]
+fn apps_list_groups_by_deployment() {
+    let home = unique_home("apps-groups");
+    std::fs::create_dir_all(&home).unwrap();
+    let api = api_with_home(home.clone());
+    let (session, _) = session_and_csrf(&api);
+    let digest = "ab".repeat(32);
+    let yaml = format!(
+        "apps:\n\
+        \x20 - name: shop-web\n\
+        \x20   profile: generic\n\
+        \x20   image: example.com/a:1@sha256:{digest}\n\
+        \x20   port: 8101\n\
+        \x20   deployment: shop\n\
+        \x20   mem: 256MiB\n\
+        \x20 - name: cache-db\n\
+        \x20   kind: service\n\
+        \x20   health: tcp\n\
+        \x20   profile: generic\n\
+        \x20   image: example.com/a:1@sha256:{digest}\n\
+        \x20   port: 5432\n\
+        \x20   deployment: cache\n\
+        \x20   mem: 256MiB\n\
+        \x20 - name: lone\n\
+        \x20   profile: generic\n\
+        \x20   image: example.com/a:1@sha256:{digest}\n\
+        \x20   port: 8102\n\
+        \x20   mem: 256MiB\n"
+    );
+    std::fs::write(home.join("apps.yaml"), yaml).unwrap();
+    let page = route(&request_with_cookie("GET", "/apps", &session), &api);
+    assert_eq!(page.status, 200);
+    let body = &page.body;
+    let cache = body.find("cache</span>").expect("cache group");
+    let cache_db = body.find("cache-db").expect("cache member");
+    let shop = body.find(">shop</span>").expect("shop group");
+    let shop_web = body.find("shop-web").expect("shop member");
+    let ungrouped = body.find("Ungrouped").expect("ungrouped group");
+    let lone = body.find(">lone<").expect("lone member");
+    assert!(cache < cache_db && cache_db < shop, "alpha order");
+    assert!(
+        shop < shop_web && shop_web < ungrouped,
+        "members follow headers"
+    );
+    assert!(ungrouped < lone, "ungrouped trails");
+    assert!(body.contains("1 component<"), "singular count");
+}

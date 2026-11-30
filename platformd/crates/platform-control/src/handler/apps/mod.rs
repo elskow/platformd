@@ -5,7 +5,7 @@ use crate::form::{violation_code, violation_field, FormErrors};
 use crate::handler::{nav_for, operator, operator_csrf, verify_csrf, viewer};
 use crate::transport::{Request, Response};
 use crate::views::Nav;
-use crate::views::{list_rows, AppFormPage, AppsPage};
+use crate::views::{list_groups, AppFormPage, AppsPage};
 use askama::Template;
 use platform_core::{remove_app, render, upsert, App};
 use platform_runtime::repo::{write_yaml, Repo};
@@ -29,7 +29,7 @@ pub(crate) fn render_list(
     let raw = Repo::open(&api.config, &api.home)
         .and_then(|repo| repo.read())
         .unwrap_or_default();
-    let apps = list_rows(&raw, &api.config.dns.suffix).unwrap_or_default();
+    let groups = list_groups(&raw, &api.config.dns.suffix).unwrap_or_default();
     let page = AppsPage {
         csrf: nav.csrf.clone(),
         viewer: nav.viewer.clone(),
@@ -39,7 +39,7 @@ pub(crate) fn render_list(
         can_operate: nav.can_operate,
         active: nav.active,
         nav,
-        apps,
+        groups,
         repo_commit: Repo::open(&api.config, &api.home)
             .map(|repo| repo.head())
             .unwrap_or_default(),

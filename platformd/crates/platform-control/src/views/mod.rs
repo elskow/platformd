@@ -8,7 +8,7 @@ pub mod palette;
 pub mod registries;
 pub mod users;
 
-pub use apps::{list_rows, AppFormPage, AppListRow, AppsPage};
+pub use apps::{list_groups, AppFormPage, AppGroup, AppListRow, AppsPage};
 pub use auth_form::{AlternateLink, AuthForm};
 pub use backups::{BackupRow, BackupsPage};
 pub use dashboard::{summarise, Chart, Dashboard, Nav, Summary, WorkloadRow, REFRESH_SECS};

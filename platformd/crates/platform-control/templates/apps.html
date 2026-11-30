@@ -20,7 +20,7 @@
       <div class="toast toast-error" role="alert"><span>{{ error }}</span><button type="button" data-close aria-label="Dismiss">×</button></div>
 {%- endif %}
     </div>
-{%- if apps.is_empty() %}
+{%- if groups.is_empty() %}
     <div class="empty">
       <svg class="glyph" aria-hidden="true"><use href="#i-box"/></svg>
       <p class="empty-title">No components yet</p>
@@ -34,7 +34,13 @@
         <tr><th>Component</th><th>Public URL</th><th>Runtime</th><th>Port</th>{% if can_operate %}<th></th>{% endif %}</tr>
       </thead>
       <tbody>
-{%- for app in apps %}
+{%- for group in groups %}
+{%- if group.name.is_empty() %}
+        <tr class="group-row"><td colspan="5">Ungrouped</td></tr>
+{%- else %}
+        <tr class="group-row"><td colspan="5"><span>{{ group.name }}</span><span class="dim"> · {{ group.rows.len() }} component{% if group.rows.len() != 1 %}s{% endif %}</span></td></tr>
+{%- endif %}
+{%- for app in group.rows %}
         <tr>
           <td data-label="Component"><span class="cell-main">{{ app.name }}</span>{% if app.has_backup %}<span class="cell-sub">daily backup</span>{% endif %}</td>
           <td data-label="Public URL"><a href="{{ app.public_url }}" target="_blank" rel="noreferrer" class="url">{{ app.public_url }}</a></td>
@@ -49,6 +55,7 @@
           </td>
 {%- endif %}
         </tr>
+{%- endfor %}
 {%- endfor %}
       </tbody>
       </table>

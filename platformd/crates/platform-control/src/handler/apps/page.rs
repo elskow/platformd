@@ -26,8 +26,8 @@ pub fn page(api: &Api, request: &Request) -> Response {
             )
         }
     };
-    match list_rows(&raw, &api.config.dns.suffix) {
-        Ok(apps) => {
+    match list_groups(&raw, &api.config.dns.suffix) {
+        Ok(groups) => {
             let nav = nav_for(&current, "apps");
             let page = AppsPage {
                 csrf: nav.csrf.clone(),
@@ -38,7 +38,7 @@ pub fn page(api: &Api, request: &Request) -> Response {
                 can_operate: nav.can_operate,
                 active: nav.active,
                 nav,
-                apps,
+                groups,
                 repo_commit: repo.head(),
                 notice: None,
                 error: None,

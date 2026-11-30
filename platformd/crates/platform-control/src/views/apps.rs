@@ -10,7 +10,7 @@ pub const MAX_VOLUMES: usize = 4;
 #[template(path = "apps.html")]
 pub struct AppsPage {
     pub nav: Nav,
-    pub apps: Vec<AppListRow>,
+    pub groups: Vec<AppGroup>,
     pub repo_commit: String,
     pub notice: Option<String>,
     pub error: Option<String>,
@@ -30,6 +30,11 @@ pub struct AppListRow {
     pub image: String,
     pub has_backup: bool,
     pub public_url: String,
+}
+
+pub struct AppGroup {
+    pub name: String,
+    pub rows: Vec<AppListRow>,
 }
 
 #[derive(Template)]
@@ -153,17 +158,34 @@ impl AppFormPage {
     }
 }
 
-pub fn list_rows(raw: &str, dns_suffix: &str) -> Result<Vec<AppListRow>, FormErrors> {
+pub fn list_groups(raw: &str, dns_suffix: &str) -> Result<Vec<AppGroup>, FormErrors> {
     let apps = platform_core::parse(raw).map_err(|e| FormErrors::global(e.to_string()))?;
-    Ok(apps
-        .into_iter()
-        .map(|app| AppListRow {
+    let mut grouped: BTreeMap<String, Vec<AppListRow>> = BTreeMap::new();
+    let mut ungrouped = Vec::new();
+    for app in apps {
+        let deployment = app.deployment.as_ref().map(ToString::to_string);
+        let row = AppListRow {
             public_url: format!("https://{}.{dns_suffix}", app.name),
             name: app.name.to_string(),
             profile: app.profile.label().to_string(),
             port: app.port.get().to_string(),
             image: app.image.as_str().to_string(),
             has_backup: app.backup.is_some(),
-        })
-        .collect())
+        };
+        match deployment {
+            Some(deployment) => grouped.entry(deployment).or_default().push(row),
+            None => ungrouped.push(row),
+        }
+    }
+    let mut groups: Vec<AppGroup> = grouped
+        .into_iter()
+        .map(|(name, rows)| AppGroup { name, rows })
+        .collect();
+    if !ungrouped.is_empty() {
+        groups.push(AppGroup {
+            name: String::new(),
+            rows: ungrouped,
+        });
+    }
+    Ok(groups)
 }
