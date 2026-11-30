@@ -1,0 +1,75 @@
+{% extends "layout.html" %}
+{% block title %}New deployment · platformd{% endblock %}
+{% block content %}
+    <div class="page-head">
+      <div>
+        <h1>New deployment</h1>
+        <p class="page-sub">Step 3 of 3 — review, then deploy. Everything is created together in one commit.</p>
+      </div>
+      <div class="page-head-actions">
+        <a class="btn btn-ghost" href="/apps">Cancel</a>
+      </div>
+    </div>
+    <p class="steps" aria-label="Progress"><span>1 · Pieces</span><span class="sep">→</span><span>2 · Configure</span><span class="sep">→</span><span class="on">3 · Review</span></p>
+    <form method="post" action="/deployments/create" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="deployment" value="{{ deployment }}">
+{%- for row in carried %}
+      <input type="hidden" name="members[{{ row.index }}][preset]" value="{{ row.preset }}">
+      <input type="hidden" name="members[{{ row.index }}][name]" value="{{ row.form.name }}">
+      <input type="hidden" name="members[{{ row.index }}][kind]" value="{{ row.form.kind }}">
+      <input type="hidden" name="members[{{ row.index }}][health]" value="{{ row.form.health }}">
+      <input type="hidden" name="members[{{ row.index }}][links]" value="{{ row.form.links }}">
+      <input type="hidden" name="members[{{ row.index }}][profile]" value="{{ row.form.profile }}">
+      <input type="hidden" name="members[{{ row.index }}][image]" value="{{ row.form.image }}">
+      <input type="hidden" name="members[{{ row.index }}][port]" value="{{ row.form.port }}">
+      <input type="hidden" name="members[{{ row.index }}][mem]" value="{{ row.form.mem }}">
+      <input type="hidden" name="members[{{ row.index }}][cpu]" value="{{ row.form.cpu }}">
+      <input type="hidden" name="members[{{ row.index }}][idle_timeout]" value="{{ row.form.idle_timeout }}">
+      <input type="hidden" name="members[{{ row.index }}][cold_start_budget]" value="{{ row.form.cold_start_budget }}">
+      <input type="hidden" name="members[{{ row.index }}][health_path]" value="{{ row.form.health_path }}">
+{%- if row.form.env_file %}
+      <input type="hidden" name="members[{{ row.index }}][env_file]" value="1">
+{%- endif %}
+      <input type="hidden" name="members[{{ row.index }}][volume_name_0]" value="{{ row.volume_name(0) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_0]" value="{{ row.volume_path(0) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_1]" value="{{ row.volume_name(1) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_1]" value="{{ row.volume_path(1) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_2]" value="{{ row.volume_name(2) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_2]" value="{{ row.volume_path(2) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_name_3]" value="{{ row.volume_name(3) }}">
+      <input type="hidden" name="members[{{ row.index }}][volume_path_3]" value="{{ row.volume_path(3) }}">
+      <input type="hidden" name="members[{{ row.index }}][backup_hour]" value="{{ row.form.backup_hour }}">
+      <input type="hidden" name="members[{{ row.index }}][backup_keep]" value="{{ row.form.backup_keep }}">
+      <input type="hidden" name="members[{{ row.index }}][env_text]" value="{{ row.env_text }}">
+{%- endfor %}
+      <div class="section">
+        <div class="section-head">Deployment {{ deployment }}</div>
+        <div class="section-body">
+          <ul class="deploy-members wide">
+{%- for member in members %}
+            <li>
+              <span class="cell-main mono">{{ member.name }}</span>
+              <span class="dim">{{ member.kind.label() }}</span>
+              <span class="dim">port {{ member.port.get() }}</span>
+{%- if member.kind.label() == "web" %}
+              <span class="dim">live at {{ member.name }}.{{ domain }}</span>
+{%- endif %}
+{%- if member.env_file.is_some() %}
+              <span class="dim">secrets set</span>
+{%- else %}
+              <span class="warn">no secrets — deploys unconfigured</span>
+{%- endif %}
+            </li>
+{%- endfor %}
+          </ul>
+        </div>
+      </div>
+      <div class="split">
+        <div class="form-foot">
+          <button type="submit" class="btn btn-ghost" formaction="/deployments/pieces" name="op" value="configure">← Configure</button>
+          <button type="submit" class="primary">Deploy {{ members.len() }} component{% if members.len() != 1 %}s{% endif %}</button>
+        </div>
+      </div>
+    </form>
+{% endblock %}

@@ -189,3 +189,45 @@ impl Step1Page {
         self
     }
 }
+
+#[derive(Template)]
+#[template(path = "wizard_review.html")]
+pub struct ReviewPage {
+    pub nav: Nav,
+    pub deployment: String,
+    pub members: Vec<platform_core::App>,
+    pub carried: Vec<WizardMember>,
+    pub csrf: String,
+    pub viewer: Option<String>,
+    pub viewer_initial: String,
+    pub can_administer: bool,
+    pub can_audit: bool,
+    pub can_operate: bool,
+    pub active: &'static str,
+    pub domain: String,
+}
+
+impl ReviewPage {
+    pub fn new(
+        nav: Nav,
+        deployment: String,
+        members: Vec<platform_core::App>,
+        carried: Vec<WizardMember>,
+        domain: String,
+    ) -> Self {
+        ReviewPage {
+            csrf: nav.csrf.clone(),
+            viewer: nav.viewer.clone(),
+            viewer_initial: nav.viewer_initial.clone(),
+            can_administer: nav.can_administer,
+            can_audit: nav.can_audit,
+            can_operate: nav.can_operate,
+            active: nav.active,
+            nav,
+            domain,
+            deployment,
+            members,
+            carried,
+        }
+    }
+}

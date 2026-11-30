@@ -17,8 +17,8 @@ mod steps;
 mod validate;
 pub(crate) use decode::SubmittedRow;
 use decode::{row_is_blank, submitted_rows};
-pub use steps::pieces;
 use steps::{check_name, step_one};
+pub use steps::{pieces, review};
 pub use validate::validate;
 
 const GENERIC_IMAGE_HINT: &str = "registry/app:tag@sha256:…";
@@ -141,6 +141,65 @@ fn service_names(deployment: &str, picked: &[&Preset], extra: u8) -> Vec<String>
 pub fn create(api: &Api, request: &Request) -> Response {
     let current = crate::session!(operator_csrf(api, request));
     let nav = nav_for(&current, "apps");
+    let (deployment, rows, mut problems, batch) = validate_rows(api, request);
+    let Some((repo, mut apps)) = check_existing(api, &batch, &mut problems) else {
+        return failed(
+            nav,
+            deployment,
+            rows,
+            problems,
+            api.config.dns.suffix.clone(),
+        );
+    };
+    if !problems.is_empty() {
+        return failed(
+            nav,
+            deployment,
+            rows,
+            problems,
+            api.config.dns.suffix.clone(),
+        );
+    }
+    let names = batch
+        .iter()
+        .map(|(_, app)| app.name.to_string())
+        .collect::<Vec<_>>();
+    apps.extend(batch.into_iter().map(|(_, app)| app));
+    let commit = format!("add deployment {deployment} ({} components)", names.len());
+    if let Err(error) = write_commit(&repo, &apps, &commit, api.config.budget_mib) {
+        problems.insert("form".to_string(), error.to_string());
+        return failed(
+            nav,
+            deployment,
+            rows,
+            problems,
+            api.config.dns.suffix.clone(),
+        );
+    }
+    audit_record(
+        api,
+        &current.account.username,
+        "created deployment",
+        &deployment,
+        Some(&names.join(", ")),
+    );
+    let notice = match reconcile_and_report(api) {
+        Ok(applied) => format!("{commit}. {applied}"),
+        Err(error) => format!(
+            "{commit}, but applying it failed: {error}. Fix the cause and use Reconcile now."
+        ),
+    };
+    render_list(api, &current, Some(notice), None, nav)
+}
+
+type ValidatedRows = (
+    String,
+    Vec<SubmittedRow>,
+    BTreeMap<String, String>,
+    Vec<(usize, App)>,
+);
+
+fn validate_rows(api: &Api, request: &Request) -> ValidatedRows {
     let deployment = request
         .form("deployment")
         .unwrap_or_default()
@@ -195,17 +254,19 @@ pub fn create(api: &Api, request: &Request) -> Response {
             }
         }
     }
+    (deployment, rows, problems, batch)
+}
+
+fn check_existing(
+    api: &Api,
+    batch: &[(usize, App)],
+    problems: &mut BTreeMap<String, String>,
+) -> Option<(Repo, Vec<App>)> {
     let repo = match Repo::open(&api.config, &api.home) {
         Ok(repo) => repo,
         Err(error) => {
             problems.insert("form".to_string(), error.to_string());
-            return failed(
-                nav,
-                deployment,
-                rows,
-                problems,
-                api.config.dns.suffix.clone(),
-            );
+            return None;
         }
     };
     let raw = match repo.read() {
@@ -215,77 +276,27 @@ pub fn create(api: &Api, request: &Request) -> Response {
                 "form".to_string(),
                 crate::handler::apps::repo_read_error(&error),
             );
-            return failed(
-                nav,
-                deployment,
-                rows,
-                problems,
-                api.config.dns.suffix.clone(),
-            );
+            return None;
         }
     };
-    let mut apps = match platform_core::parse(&raw) {
+    let apps = match platform_core::parse(&raw) {
         Ok(apps) => apps,
         Err(error) => {
             problems.insert(
                 "form".to_string(),
                 format!("the stored apps.yaml does not parse: {error}"),
             );
-            return failed(
-                nav,
-                deployment,
-                rows,
-                problems,
-                api.config.dns.suffix.clone(),
-            );
+            return None;
         }
     };
-    reject_batch_collisions(&batch, &apps, &mut problems);
+    reject_batch_collisions(batch, &apps, problems);
     if batch.is_empty() && problems.is_empty() {
         problems.insert(
             "form".to_string(),
             "Add at least one component to create a deployment".to_string(),
         );
     }
-    if !problems.is_empty() {
-        return failed(
-            nav,
-            deployment,
-            rows,
-            problems,
-            api.config.dns.suffix.clone(),
-        );
-    }
-    let names = batch
-        .iter()
-        .map(|(_, app)| app.name.to_string())
-        .collect::<Vec<_>>();
-    apps.extend(batch.into_iter().map(|(_, app)| app));
-    let commit = format!("add deployment {deployment} ({} components)", names.len());
-    if let Err(error) = write_commit(&repo, &apps, &commit, api.config.budget_mib) {
-        problems.insert("form".to_string(), error.to_string());
-        return failed(
-            nav,
-            deployment,
-            rows,
-            problems,
-            api.config.dns.suffix.clone(),
-        );
-    }
-    audit_record(
-        api,
-        &current.account.username,
-        "created deployment",
-        &deployment,
-        Some(&names.join(", ")),
-    );
-    let notice = match reconcile_and_report(api) {
-        Ok(applied) => format!("{commit}. {applied}"),
-        Err(error) => format!(
-            "{commit}, but applying it failed: {error}. Fix the cause and use Reconcile now."
-        ),
-    };
-    render_list(api, &current, Some(notice), None, nav)
+    Some((repo, apps))
 }
 
 fn failed(

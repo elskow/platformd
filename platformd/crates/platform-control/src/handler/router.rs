@@ -157,6 +157,7 @@ fn apps_routes(request: &Request, api: &Api) -> Option<Response> {
         ("POST", "/deployments/create") => Some(deploy_wizard::create(api, request)),
         ("POST", "/deployments/pieces") => Some(deploy_wizard::pieces(api, request)),
         ("POST", "/deployments/validate") => Some(deploy_wizard::validate(api, request)),
+        ("POST", "/deployments/review") => Some(deploy_wizard::review(api, request)),
         _ => {
             let rest = path.strip_prefix("/apps/")?;
             let (name, action) = rest.rsplit_once('/')?;

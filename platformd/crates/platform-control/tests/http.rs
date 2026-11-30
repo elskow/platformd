@@ -2166,3 +2166,117 @@ fn wizard_failed_deploy_activates_the_failing_tab() {
     assert!(response.body.contains("data-active=\"1\""));
     assert!(response.body.contains("has-errors"));
 }
+
+#[test]
+fn wizard_step_two_posts_to_review() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("step".into(), "2".into());
+    request.query.insert("name".into(), "shop".into());
+    request.query.insert("services".into(), "postgres".into());
+    let response = route(&request, &api);
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("action=\"/deployments/review\""));
+    assert!(response.body.contains("Review →"));
+    assert!(!response.body.contains("Deploy 2 components"));
+    assert!(response.body.contains("Creates 2 components at once."));
+}
+
+#[test]
+fn wizard_review_summarizes_validated_components() {
+    let home = wizard_home("review");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/review",
+            &session,
+            &wizard_body(&csrf, "5432"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 3 of 3"));
+    assert!(response.body.contains("shop-web"));
+    assert!(response.body.contains("shop-db"));
+    assert!(response.body.contains("live at shop-web."));
+    assert!(response.body.contains("Deploy 2 components"));
+    assert!(response.body.contains("value=\"configure\""));
+    assert!(response.body.contains("name=\"members[0][image]\""));
+    assert!(response.body.contains("deploys unconfigured"));
+}
+
+#[test]
+fn wizard_review_marks_configured_secrets() {
+    let home = wizard_home("review-secrets");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "{}&members[0][env_text]=FOO%3Dbar",
+        wizard_body(&csrf, "5432")
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/review", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("secrets set"));
+    assert!(response.body.contains("deploys unconfigured"));
+}
+
+#[test]
+fn wizard_review_rejects_invalid_input_on_step_two() {
+    let home = wizard_home("review-invalid");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let response = route(
+        &request_with_cookie_and_form(
+            "POST",
+            "/deployments/review",
+            &session,
+            &wizard_body(&csrf, "abc"),
+        ),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 2 of 3"));
+    assert!(response.body.contains("data-active=\"1\""));
+    assert!(!response.body.contains("Step 3 of 3"));
+}
+
+#[test]
+fn wizard_configure_returns_values_to_step_two() {
+    let api = api_with_owner();
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "csrf={csrf}&deployment=shop&op=configure\
+        &members[0][preset]=&members[0][name]=shop-web&members[0][image]=example/web:1\
+        &members[1][preset]=postgres&members[1][name]=shop-db"
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/pieces", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Step 2 of 3"));
+    assert!(response.body.contains("data-active=\"0\""));
+    assert!(response.body.contains("value=\"example/web:1\""));
+    assert!(response.body.contains("value=\"shop-db\""));
+}
+
+#[test]
+fn wizard_review_skips_blank_rows_in_summary() {
+    let home = wizard_home("review-blank");
+    let api = wizard_api(&home);
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!("{}&members[2][preset]=", wizard_body(&csrf, "5432"));
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/review", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("Deploy 2 components"));
+    assert!(response.body.contains("name=\"members[2][preset]\""));
+}

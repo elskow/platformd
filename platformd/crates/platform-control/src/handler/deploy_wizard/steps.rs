@@ -3,11 +3,14 @@ use crate::handler::apps::respond_html;
 use crate::handler::{nav_for, operator_csrf};
 use crate::presets::Preset;
 use crate::transport::{Request, Response};
-use crate::views::deploy::{DeployWizardPage, Step1Page, WizardMember};
+use crate::views::deploy::{DeployWizardPage, ReviewPage, Step1Page, WizardMember};
 use crate::views::Nav;
 
 use super::decode::submitted_rows;
-use super::{member_from_row, merged_members, picked_from_rows, preset_options, SubmittedRow};
+use super::{
+    check_existing, failed, member_from_row, merged_members, picked_from_rows, preset_options,
+    validate_rows, SubmittedRow,
+};
 
 pub fn pieces(api: &Api, request: &Request) -> Response {
     let current = crate::session!(operator_csrf(api, request));
@@ -19,6 +22,9 @@ pub fn pieces(api: &Api, request: &Request) -> Response {
     }
     if request.form("op").as_deref() == Some("add-blank") {
         return add_blank(api, request, &current);
+    }
+    if request.form("op").as_deref() == Some("configure") {
+        return configure(api, request, &current);
     }
     if request.form("op").as_deref() == Some("back") {
         let deployment = request
@@ -151,4 +157,45 @@ fn picked_presets_from_forms(request: &Request) -> Vec<&'static Preset> {
                 || request.form(&format!("services_{}", preset.id)).is_some()
         })
         .collect()
+}
+
+pub fn review(api: &Api, request: &Request) -> Response {
+    let current = crate::session!(operator_csrf(api, request));
+    let nav = nav_for(&current, "apps");
+    let (deployment, rows, mut problems, batch) = validate_rows(api, request);
+    check_existing(api, &batch, &mut problems);
+    if !problems.is_empty() {
+        return failed(
+            nav,
+            deployment,
+            rows,
+            problems,
+            api.config.dns.suffix.clone(),
+        );
+    }
+    let members = batch.into_iter().map(|(_, app)| app).collect();
+    let carried = rows.into_iter().map(member_from_row).collect();
+    respond_html(ReviewPage::new(
+        nav,
+        deployment,
+        members,
+        carried,
+        api.config.dns.suffix.clone(),
+    ))
+}
+
+fn configure(api: &Api, request: &Request, current: &crate::context::Session) -> Response {
+    let deployment = request
+        .form("deployment")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let rows = submitted_rows(request, &deployment);
+    let members = rows.into_iter().map(member_from_row).collect();
+    respond_html(DeployWizardPage::new(
+        nav_for(current, "apps"),
+        deployment,
+        members,
+        api.config.dns.suffix.clone(),
+    ))
 }
