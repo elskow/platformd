@@ -25,9 +25,9 @@
         <div class="tabstrip" role="tablist" aria-label="Components" data-active="{{ active_tab }}">
 {%- for member in members %}
           <span class="tab{% if member.index == active_tab %} active{% endif %}{% if !member.errors.is_empty() %} has-errors{% endif %}">
-            <a href="#member-{{ member.index }}" data-tab="{{ member.index }}" role="tab" aria-selected="{% if member.index == active_tab %}true{% else %}false{% endif %}">{% if member.form.name.is_empty() %}{{ member.title }}{% else %}{{ member.form.name }}{% endif %}</a>
+            <a href="#member-{{ member.index }}" data-tab="{{ member.index }}" role="tab" aria-selected="{% if member.index == active_tab %}true{% else %}false{% endif %}"><svg class="glyph" aria-hidden="true"><use href="#{% if member.index == 0 %}i-globe{% else if member.preset.is_empty() %}i-blank{% else %}i-{{ member.preset }}{% endif %}"/></svg><span class="tab-label">{% if member.form.name.is_empty() %}{{ member.title }}{% else %}{{ member.form.name }}{% endif %}</span></a>
 {%- if member.preset.is_empty() && member.index != 0 %}
-            <button type="submit" formaction="/deployments/pieces" name="remove_blank" value="{{ member.index }}" aria-label="Remove blank component" title="Remove">×</button>
+            <button type="submit" formaction="/deployments/pieces" name="remove_blank" value="{{ member.index }}" aria-label="Remove blank component" title="Remove"><svg class="glyph" aria-hidden="true"><use href="#i-x"/></svg></button>
 {%- endif %}
           </span>
 {%- endfor %}

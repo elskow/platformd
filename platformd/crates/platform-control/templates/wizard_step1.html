@@ -48,9 +48,9 @@
         <div class="section-body">
           <div class="field">
             <label for="deployment-name">Name</label>
-            <input id="deployment-name" name="name" value="{{ deployment }}" autocomplete="off" spellcheck="false">
+            <input id="deployment-name" name="name" value="{{ deployment }}" autocomplete="off" spellcheck="false"{% if deployment_error.is_some() %} class="input-error" aria-invalid="true" aria-describedby="deployment-name-error"{% endif %}>
 {%- if let Some(e) = deployment_error %}
-            <p class="field-error">{{ e }}</p>
+            <p class="field-error" id="deployment-name-error">{{ e }}</p>
 {%- endif %}
             <p class="hint">Lowercase letters, numbers, dashes — your site goes live at <span class="mono">&lt;name&gt;.{{ domain }}</span>.</p>
           </div>
@@ -59,11 +59,12 @@
       <div class="section">
         <div class="section-head">Pieces</div>
         <div class="section-body">
-          <p class="muted">Your website is always included. Tick what it needs.</p>
+          <p class="muted span-all">Your website is always included. Select what it needs.</p>
           <div class="pick-grid">
 {%- for preset in presets %}
             <label class="pick-card">
               <input type="checkbox" name="services_{{ preset.id }}" value="1"{% if preset.checked %} checked{% endif %}>
+              <svg class="glyph" aria-hidden="true"><use href="#i-{{ preset.id }}"/></svg>
               <span class="pick-name">{{ preset.label }}</span>
               <span class="pick-port">:{{ preset.port }}</span>
             </label>

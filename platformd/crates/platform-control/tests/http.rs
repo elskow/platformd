@@ -2280,3 +2280,21 @@ fn wizard_review_skips_blank_rows_in_summary() {
     assert!(response.body.contains("Deploy 2 components"));
     assert!(response.body.contains("name=\"members[2][preset]\""));
 }
+
+#[test]
+fn wizard_service_glyphs_resolve() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let step1 = route(
+        &request_with_cookie("GET", "/deployments/new", &session),
+        &api,
+    );
+    assert!(step1.body.contains("<use href=\"#i-postgres\"/>"));
+    assert!(step1.body.contains("id=\"i-rabbitmq\""));
+    assert!(step1.body.contains("id=\"i-globe\""));
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("step".into(), "2".into());
+    request.query.insert("name".into(), "shop".into());
+    let step2 = route(&request, &api);
+    assert!(step2.body.contains("<use href=\"#i-globe\"/>"));
+}
