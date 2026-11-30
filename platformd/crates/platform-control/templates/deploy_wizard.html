@@ -116,6 +116,12 @@
               {% if let Some(e) = member.errors.get("image") %}<p class="field-error" id="member-{{ member.index }}-image-error">{{ e }}</p>{% endif %}
             </div>
             <div class="field wide">
+              <label for="member-{{ member.index }}-env">Secrets &amp; settings</label>
+              <textarea id="member-{{ member.index }}-env" name="members[{{ member.index }}][env_text]" rows="3" spellcheck="false" placeholder="KEY=value" class="{% if member.errors.contains_key("env_text") %}input-error{% endif %}">{{ member.env_text }}</textarea>
+              {% if let Some(e) = member.errors.get("env_text") %}<p class="field-error" id="member-{{ member.index }}-env_text-error">{{ e }}</p>{% endif %}
+              <p class="hint">One KEY=value per line. Saved owner-only and written to <code>&lt;name&gt;.env</code> with the deploy.</p>
+            </div>
+            <div class="field wide">
               <label for="member-{{ member.index }}-links">Links</label>
               <input id="member-{{ member.index }}-links" name="members[{{ member.index }}][links]" value="{{ member.form.links }}" {% if member.errors.contains_key("links") %}class="input-error" aria-invalid="true" aria-describedby="member-{{ member.index }}-links-error"{% endif %} placeholder="db, cache">
               {% if let Some(e) = member.errors.get("links") %}<p class="field-error" id="member-{{ member.index }}-links-error">{{ e }}</p>{% endif %}

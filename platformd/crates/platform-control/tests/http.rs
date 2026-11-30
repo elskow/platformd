@@ -1372,6 +1372,61 @@ fn wizard_renders_member_url_previews() {
     );
 }
 
+#[test]
+fn wizard_writes_inline_secrets_with_the_deploy() {
+    let home = wizard_home("inline-secrets");
+    let api = api_with_home(home.clone());
+    let (session, csrf) = session_and_csrf(&api);
+    let body = format!(
+        "{}&members[1][env_text]=POSTGRES_PASSWORD=hunter2",
+        wizard_body(&csrf, "5432")
+    );
+    let response = route(
+        &request_with_cookie_and_form("POST", "/deployments/create", &session, &body),
+        &api,
+    );
+    assert_eq!(response.status, 200);
+    assert!(
+        response.body.contains("add deployment shop (2 components)"),
+        "{}",
+        response.body
+    );
+    let env = std::fs::read_to_string(home.join(".config/apps/shop-db.env")).expect("env file");
+    assert_eq!(env, "POSTGRES_PASSWORD=hunter2");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(home.join(".config/apps/shop-db.env"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "secrets must be owner-only");
+    }
+    let raw = std::fs::read_to_string(home.join("apps.yaml")).unwrap();
+    let apps = platform_core::parse(&raw).expect("yaml");
+    let db = apps
+        .iter()
+        .find(|app| app.name.as_str() == "shop-db")
+        .unwrap();
+    assert_eq!(db.env_file.as_deref(), Some("shop-db.env"));
+}
+
+#[test]
+fn wizard_secrets_prefill_postgres_keys() {
+    let api = api_with_owner();
+    let (session, _) = session_and_csrf(&api);
+    let mut request = request_with_cookie("GET", "/deployments/new", &session);
+    request.query.insert("name".into(), "shop".into());
+    request.query.insert("services".into(), "postgres".into());
+    let response = route(&request, &api);
+    assert!(
+        response.body.contains("POSTGRES_PASSWORD="),
+        "{}",
+        response.body
+    );
+}
+
 fn api_with_bob(tag: &str) -> platform_control::context::Api {
     let api = api_with_home(unique_home(tag));
     api.auth

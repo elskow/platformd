@@ -17,6 +17,7 @@ pub struct Preset {
     pub health_path: &'static str,
     pub volume: Option<(&'static str, &'static str)>,
     pub image_hint: &'static str,
+    pub env_template: &'static str,
 }
 
 pub const POSTGRES: Preset = Preset {
@@ -34,6 +35,7 @@ pub const POSTGRES: Preset = Preset {
     health_path: "/healthz",
     volume: Some(("pgdata", "/var/lib/postgresql/data")),
     image_hint: "docker.io/library/postgres:16@sha256:…",
+    env_template: "POSTGRES_PASSWORD=\nPOSTGRES_DB=app\n",
 };
 
 pub const REDIS: Preset = Preset {
@@ -51,6 +53,7 @@ pub const REDIS: Preset = Preset {
     health_path: "/healthz",
     volume: Some(("redisdata", "/data")),
     image_hint: "docker.io/library/redis:7@sha256:…",
+    env_template: "",
 };
 
 pub const NATS: Preset = Preset {
@@ -68,6 +71,7 @@ pub const NATS: Preset = Preset {
     health_path: "/healthz",
     volume: None,
     image_hint: "docker.io/library/nats:2@sha256:…",
+    env_template: "",
 };
 
 pub const MYSQL: Preset = Preset {
@@ -85,6 +89,7 @@ pub const MYSQL: Preset = Preset {
     health_path: "/healthz",
     volume: Some(("mysqldata", "/var/lib/mysql")),
     image_hint: "docker.io/library/mysql:8@sha256:…",
+    env_template: "MYSQL_ROOT_PASSWORD=\nMYSQL_DATABASE=app\n",
 };
 
 pub const MONGO: Preset = Preset {
@@ -102,6 +107,7 @@ pub const MONGO: Preset = Preset {
     health_path: "/healthz",
     volume: Some(("mongodata", "/data/db")),
     image_hint: "docker.io/library/mongo:7@sha256:…",
+    env_template: "MONGO_INITDB_ROOT_USERNAME=admin\nMONGO_INITDB_ROOT_PASSWORD=\n",
 };
 
 pub const RABBITMQ: Preset = Preset {
@@ -119,6 +125,7 @@ pub const RABBITMQ: Preset = Preset {
     health_path: "/healthz",
     volume: Some(("rabbitdata", "/var/lib/rabbitmq")),
     image_hint: "docker.io/library/rabbitmq:3@sha256:…",
+    env_template: "RABBITMQ_DEFAULT_PASS=\n",
 };
 
 pub const PRESETS: &[Preset] = &[POSTGRES, MYSQL, MONGO, REDIS, NATS, RABBITMQ];

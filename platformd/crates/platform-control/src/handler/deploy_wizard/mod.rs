@@ -83,20 +83,22 @@ fn merged_members(
     extra: u8,
     rows: Vec<SubmittedRow>,
 ) -> Vec<WizardMember> {
-    let mut web_form = None;
-    let mut preset_forms: BTreeMap<String, AppForm> = BTreeMap::new();
+    let mut web_form: Option<(AppForm, String)> = None;
+    let mut preset_forms: BTreeMap<String, (AppForm, String)> = BTreeMap::new();
     let mut extra_forms = Vec::new();
     for row in rows {
         if row.preset.is_empty() {
             if row.index == 0 {
-                web_form = Some(row.form);
+                web_form = Some((row.form, row.env_text));
             } else {
-                extra_forms.push(row.form);
+                extra_forms.push((row.form, row.env_text));
             }
         } else if crate::presets::find(&row.preset).is_some() {
-            preset_forms.entry(row.preset.clone()).or_insert(row.form);
+            preset_forms
+                .entry(row.preset.clone())
+                .or_insert((row.form, row.env_text));
         } else {
-            extra_forms.push(row.form);
+            extra_forms.push((row.form, row.env_text));
         }
     }
     let mut extra_forms = extra_forms.into_iter();
@@ -122,7 +124,8 @@ fn merged_members(
         } else {
             extra_forms.next()
         };
-        if let Some(mut form) = submitted {
+        if let Some((mut form, env_text)) = submitted {
+            member.env_text = env_text;
             if form.name.trim().is_empty() || form.name == old_default {
                 form.name = member.form.name.clone();
             }
@@ -169,8 +172,27 @@ pub fn create(api: &Api, request: &Request) -> Response {
         if row_is_blank(&row.form) {
             continue;
         }
-        match row.form.to_app() {
-            Ok(app) => batch.push((row.index, app)),
+        let mut form = row.form.clone();
+        if !row.env_text.trim().is_empty() {
+            form.env_file = true;
+        }
+        match form.to_app() {
+            Ok(app) => {
+                if !row.env_text.trim().is_empty() {
+                    if let Err(error) = platform_runtime::envfiles::write(
+                        &api.env_root(),
+                        app.name.as_str(),
+                        &row.env_text,
+                    ) {
+                        problems.insert(
+                            format!("members[{}].env_text", row.index),
+                            error.to_string(),
+                        );
+                        continue;
+                    }
+                }
+                batch.push((row.index, app));
+            }
             Err(errors) => {
                 for error in errors.0 {
                     problems.insert(
@@ -379,6 +401,7 @@ fn fresh_members(api: &Api, deployment: &str, picked: &[&Preset], extra: u8) -> 
         preset: String::new(),
         image_hint: GENERIC_IMAGE_HINT.to_string(),
         form: web,
+        env_text: String::new(),
         errors: BTreeMap::new(),
     });
     for preset in picked {
@@ -391,6 +414,7 @@ fn fresh_members(api: &Api, deployment: &str, picked: &[&Preset], extra: u8) -> 
             preset: preset.id.to_string(),
             image_hint: preset.image_hint.to_string(),
             form,
+            env_text: preset.env_template.to_string(),
             errors: BTreeMap::new(),
         });
     }
@@ -410,6 +434,7 @@ fn fresh_members(api: &Api, deployment: &str, picked: &[&Preset], extra: u8) -> 
             preset: String::new(),
             image_hint: GENERIC_IMAGE_HINT.to_string(),
             form,
+            env_text: String::new(),
             errors: BTreeMap::new(),
         });
     }
@@ -430,6 +455,7 @@ fn member_from_row(row: SubmittedRow) -> WizardMember {
         preset: row.preset,
         image_hint,
         form: row.form,
+        env_text: row.env_text,
         errors: BTreeMap::new(),
     }
 }

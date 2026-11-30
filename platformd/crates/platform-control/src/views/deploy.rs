@@ -16,6 +16,7 @@ pub struct WizardMember {
     pub preset: String,
     pub image_hint: String,
     pub form: crate::appform::AppForm,
+    pub env_text: String,
     pub errors: BTreeMap<String, String>,
 }
 

@@ -7,6 +7,7 @@ pub(super) struct SubmittedRow {
     pub(super) index: usize,
     pub(super) preset: String,
     pub(super) form: AppForm,
+    pub(super) env_text: String,
 }
 
 pub(super) fn submitted_rows(request: &Request, deployment: &str) -> Vec<SubmittedRow> {
@@ -20,6 +21,9 @@ pub(super) fn submitted_rows(request: &Request, deployment: &str) -> Vec<Submitt
             index,
             preset,
             form: gather_form(request, &prefix, deployment),
+            env_text: request
+                .form(&format!("{prefix}[env_text]"))
+                .unwrap_or_default(),
         });
     }
     rows
