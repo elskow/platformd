@@ -2,7 +2,7 @@ use crate::auth::{Account, AuthState};
 use crate::runtime::config::Config;
 use crate::runtime::workloads::StateStore;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub const SESSION_MAX_AGE_SECS: u64 = 7 * 24 * 3600;
@@ -20,10 +20,13 @@ pub(crate) struct Written {
 
 const TRACE_RING: usize = 20;
 
+type SpecCache = Mutex<Option<(u64, u64, Arc<Vec<platform_domain::App>>)>>;
+
 pub struct Api {
     pub config: Config,
     pub home: PathBuf,
     pub shutdown: Arc<AtomicBool>,
+    pub requests: AtomicU64,
     pub auth: RwLock<AuthState>,
     pub store: StateStore,
     /// Revisions of each store last written to disk; see `persist_locked`.
@@ -33,6 +36,9 @@ pub struct Api {
     /// Serialises persistence. State is snapshotted under the auth read lock and
     /// written under this one, so a write never blocks readers and two writers
     /// cannot interleave their files.
+
+    spec_cache: SpecCache,
+
     pub(crate) persist: Mutex<()>,
     pub secure_cookies: bool,
 }
@@ -51,6 +57,8 @@ impl std::fmt::Debug for Api {
             .field("written", &self.written)
             .field("persist", &"<serialiser>")
             .field("traces", &"<ring>")
+            .field("requests", &self.requests)
+            .field("spec_cache", &"<cache>")
             .field("secure_cookies", &self.secure_cookies)
             .finish()
     }
@@ -68,10 +76,12 @@ impl Api {
             config,
             home: home.into(),
             shutdown,
+            requests: AtomicU64::new(0),
             auth: RwLock::new(auth),
             store: StateStore::new(),
             written: Mutex::new(Written::default()),
             traces: Mutex::new(std::collections::VecDeque::new()),
+            spec_cache: Mutex::new(None),
             persist: Mutex::new(()),
             secure_cookies,
         }
@@ -137,6 +147,39 @@ impl Api {
     /// The apps.yaml source: a git checkout, or the home directory itself.
     pub fn repo(&self) -> Result<crate::runtime::repo::Repo, crate::runtime::repo::RepoError> {
         crate::runtime::repo::Repo::open(&self.config, &self.home)
+    }
+
+    /// The parsed spec, cached by the checkout's mtime and size.
+    ///
+    /// `GET /api/apps` runs on every console poll; re-reading and re-parsing
+    /// the yaml is the bulk of its cost. A checkout always rewrites the file,
+    /// so mtime+len catch every change.
+    pub fn parsed_spec(&self) -> Option<Arc<Vec<platform_domain::App>>> {
+        let repo = self.repo().ok()?;
+        let yaml = repo.yaml_path();
+        let meta = std::fs::metadata(&yaml).ok()?;
+        let mtime = u64::try_from(
+            meta.modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos(),
+        )
+        .ok()?;
+        let key = (mtime, meta.len());
+        if let Ok(cache) = self.spec_cache.lock() {
+            if let Some((cached_mtime, cached_len, apps)) = cache.as_ref() {
+                if (*cached_mtime, *cached_len) == key {
+                    return Some(Arc::clone(apps));
+                }
+            }
+        }
+        let raw = repo.read().ok()?;
+        let apps = Arc::new(platform_domain::parse(&raw).ok()?);
+        if let Ok(mut cache) = self.spec_cache.lock() {
+            *cache = Some((key.0, key.1, Arc::clone(&apps)));
+        }
+        Some(apps)
     }
 }
 

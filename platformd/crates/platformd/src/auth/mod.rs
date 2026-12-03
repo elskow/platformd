@@ -214,21 +214,58 @@ pub fn login_prepare(
     LoginAttempt::Check { key, user, hash }
 }
 
+/// One Argon2 proof holds ~19 MiB for a tenth of a second. A flood of
+/// unauthenticated logins must not multiply that by the connection cap, so
+/// proofs are admitted through a gate sized to the cores.
+static PROOF_GATE: std::sync::LazyLock<(std::sync::Mutex<usize>, std::sync::Condvar)> =
+    std::sync::LazyLock::new(|| (std::sync::Mutex::new(0), std::sync::Condvar::new()));
+
+fn proof_limit() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, 4)
+}
+
+struct ProofSlot;
+
+impl Drop for ProofSlot {
+    fn drop(&mut self) {
+        let (gate, open) = &*PROOF_GATE;
+        let mut in_flight = gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *in_flight = in_flight.saturating_sub(1);
+        open.notify_one();
+    }
+}
+
+fn proof_slot() -> ProofSlot {
+    let (gate, open) = &*PROOF_GATE;
+    let mut in_flight = gate
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    while *in_flight >= proof_limit() {
+        in_flight = open
+            .wait(in_flight)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    }
+    *in_flight += 1;
+    ProofSlot
+}
+
 pub fn login_check(attempt: &LoginAttempt, provided: &str) -> Proof {
     match attempt {
         LoginAttempt::Locked { .. } => Proof::REJECTED,
-        LoginAttempt::Check {
-            hash: Some(hash), ..
-        } => {
-            if password::verify(provided, hash) {
-                Proof::VERIFIED
-            } else {
-                Proof::REJECTED
+        LoginAttempt::Check { hash, .. } => {
+            let _slot = proof_slot();
+            match hash {
+                Some(hash) if password::verify(provided, hash) => Proof::VERIFIED,
+                Some(_) => Proof::REJECTED,
+                None => {
+                    password::dummy_verify(provided);
+                    Proof::REJECTED
+                }
             }
-        }
-        LoginAttempt::Check { hash: None, .. } => {
-            password::dummy_verify(provided);
-            Proof::REJECTED
         }
     }
 }

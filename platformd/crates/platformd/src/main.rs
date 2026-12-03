@@ -187,14 +187,27 @@ fn run_daemon(config: &Config) {
         sample(config, &history_path, &mut history, &mut last_requests);
         sweep(api_handle.as_ref());
         let status_every = std::time::Duration::from_secs(config.paths.status_interval_secs.max(1));
+        let idle_refresh = std::time::Duration::from_secs(60);
         let mut slept = std::time::Duration::ZERO;
         let mut since_status = std::time::Duration::ZERO;
+        let mut since_refresh = std::time::Duration::ZERO;
+        let mut last_requests_seen = 0u64;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(250));
             slept += std::time::Duration::from_millis(250);
             since_status += std::time::Duration::from_millis(250);
+            since_refresh += std::time::Duration::from_millis(250);
             if since_status >= status_every {
                 since_status = std::time::Duration::ZERO;
+                // Refresh for a watching console at `status_interval`, and once a
+                // minute otherwise: a `systemctl show` for nobody is pure cost.
+                let requests = api_handle.requests.load(Ordering::Relaxed);
+                let watched = requests != last_requests_seen;
+                last_requests_seen = requests;
+                if !watched && since_refresh < idle_refresh {
+                    continue;
+                }
+                since_refresh = std::time::Duration::ZERO;
                 match reconcile.refresh_status() {
                     Ok(transitions) => {
                         for transition in transitions {

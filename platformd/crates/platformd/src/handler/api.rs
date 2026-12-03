@@ -416,16 +416,23 @@ fn list_apps(api: &Api) -> Response {
 }
 
 fn console_apps(api: &Api) -> Response {
-    let raw = api.repo().and_then(|repo| repo.read()).unwrap_or_default();
     let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
     let lastgood = api.install_dirs().lastgood;
-    match super::api_view::view(&raw, &state, &api.config.dns.suffix, &lastgood) {
-        Ok(view) => Response::json(200, view.to_json()),
-        Err(e) => Response::error(500, &format!("apps.yaml does not parse: {e}")),
-    }
+    let Some(apps) = api.parsed_spec() else {
+        // Unreadable or unparsable: reproduce the exact error the view reports.
+        let raw = api.repo().and_then(|repo| repo.read()).unwrap_or_default();
+        return match super::api_view::view(&raw, &state, &api.config.dns.suffix, &lastgood) {
+            Ok(view) => Response::json(200, view.to_json()),
+            Err(e) => Response::error(500, &format!("apps.yaml does not parse: {e}")),
+        };
+    };
+    Response::json(
+        200,
+        super::api_view::view_apps(&apps, &state, &api.config.dns.suffix, &lastgood).to_json(),
+    )
 }
 
 fn retry_api(raw_name: &str, api: &Api) -> Response {

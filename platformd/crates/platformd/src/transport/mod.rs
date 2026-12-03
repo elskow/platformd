@@ -1,6 +1,6 @@
 use crate::context::Api;
 use std::fmt::Write as _;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -75,8 +75,9 @@ impl Server {
             match incoming {
                 Ok(mut stream) => {
                     let Some(slot) = Slot::acquire() else {
-                        // Shed load instead of spawning an unbounded number of
-                        // threads: each reserves stack, and the OS limit is finite.
+                        // Read the head first: closing a socket with unread data
+                        // sends RST, which clients report as a connection reset.
+                        Self::drain_head(&mut stream);
                         let _ = Response::error(503, "too many connections").write(&mut stream);
                         continue;
                     };
@@ -99,6 +100,27 @@ impl Server {
         }
     }
 
+fn drain_head(stream: &mut TcpStream) {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(100)));
+    let mut buf = [0u8; 1024];
+    let mut tail = [0u8; 4];
+    let mut drained = 0usize;
+    while drained < 16 * 1024 {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                drained += n;
+                for &byte in &buf[..n] {
+                    tail = [tail[1], tail[2], tail[3], byte];
+                    if tail == *b"\r\n\r\n" {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
     fn respond_once(&self) -> std::io::Result<()> {
         if let Ok(stream) = self.listener.accept() {
             respond(stream.0, &self.api, &self.route)?;
@@ -116,6 +138,7 @@ fn respond(mut stream: TcpStream, api: &Api, route: &Router) -> std::io::Result<
         }
         ReadOutcome::Malformed | ReadOutcome::Empty => return Ok(()),
     };
+    api.requests.fetch_add(1, Ordering::Relaxed);
     route(&request, api).write(&mut stream)
 }
 

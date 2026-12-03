@@ -55,12 +55,21 @@ pub(super) fn view(
         }
         Err(e) => return Err(e),
     };
+    Ok(view_apps(&apps, state, suffix, lastgood))
+}
+
+pub(super) fn view_apps(
+    apps: &[App],
+    state: &State,
+    suffix: &str,
+    lastgood: &Path,
+) -> ConsoleView {
     let mut view = ConsoleView::default();
     let mut rollup_input = Vec::new();
     let mut members: std::collections::BTreeMap<String, Vec<AppRow>> =
         std::collections::BTreeMap::default();
 
-    for app in &apps {
+    for app in apps {
         let row = row_for(app, state, suffix, lastgood);
         rollup_input.push((
             row.deployment.clone().unwrap_or_default(),
@@ -103,7 +112,7 @@ pub(super) fn view(
             }
         })
         .collect();
-    Ok(view)
+    view
 }
 
 fn fallback_rollup(members: &[AppRow]) -> (&'static str, usize, usize, usize) {
