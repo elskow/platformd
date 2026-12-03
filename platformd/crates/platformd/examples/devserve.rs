@@ -60,8 +60,6 @@ const APPS_YAML: &str = r"apps:
   mem: 128MiB
 ";
 
-/// `f32` keeps 24 significand bits, so `u16` is the widest integer it holds exactly;
-/// the seeded sample indices are far below `u16::MAX`.
 fn count_as_f32(n: u64) -> f32 {
     f32::from(u16::try_from(n).unwrap_or(u16::MAX))
 }
@@ -127,6 +125,7 @@ fn main() {
     auth.audit
         .record("ops", "retried app", Some("billing"), None, now - 90);
     println!("seeded users (owner, ops, watcher) and audit entries");
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
 
     let api = Arc::new(Api::new(
         platformd::runtime::config::Config::parse(
