@@ -176,6 +176,10 @@ fn run_daemon(config: &Config) {
     let history_path = home.join(&config.paths.history);
     let mut history = platformd::history::History::load(&history_path);
     let mut last_requests = history.latest().map_or(0, |point| point.nginx_requests);
+    // These live across ticks: a tick's own observation must not look like a
+    // burst of client requests, and the idle heartbeat must actually elapse.
+    let mut since_refresh = std::time::Duration::ZERO;
+    let mut last_requests_seen = api_handle.requests.load(Ordering::Relaxed);
 
     while !SHUTDOWN.load(Ordering::SeqCst) {
         let (outcome, trace) = reconcile.tick_traced();
@@ -190,8 +194,6 @@ fn run_daemon(config: &Config) {
         let idle_refresh = std::time::Duration::from_secs(60);
         let mut slept = std::time::Duration::ZERO;
         let mut since_status = std::time::Duration::ZERO;
-        let mut since_refresh = std::time::Duration::ZERO;
-        let mut last_requests_seen = 0u64;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(250));
             slept += std::time::Duration::from_millis(250);
