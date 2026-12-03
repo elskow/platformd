@@ -41,10 +41,18 @@ pub fn sync(config: &crate::runtime::config::Git, workdir: &Path) -> Result<Sour
         )?;
     }
 
-    git(Some(workdir), &["rev-parse", "HEAD"])?;
+    // `-c maintenance.auto=false`: git would otherwise spawn a detached
+    // `maintenance run --auto` after every fetch, once per tick.
     git(
         Some(workdir),
-        &["fetch", "--quiet", "origin", &config.branch],
+        &[
+            "-c",
+            "maintenance.auto=false",
+            "fetch",
+            "--quiet",
+            "origin",
+            &config.branch,
+        ],
     )?;
     git(Some(workdir), &["reset", "--quiet", "--hard", "FETCH_HEAD"])?;
     let after = git(Some(workdir), &["rev-parse", "HEAD"])?;
