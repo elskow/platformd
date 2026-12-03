@@ -39,7 +39,6 @@ impl Drop for Slot {
 
 pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
     let listener = TcpListener::bind(&api.config.paths.api_bind)?;
-    listener.set_nonblocking(true)?;
     Server {
         listener,
         api,
@@ -67,6 +66,8 @@ struct Server {
 
 impl Server {
     fn accept_loop(&self) {
+        // A blocking accept: an idle server costs no wakeups. The process exits
+        // through `shutdown`, which drops this thread with it.
         for incoming in self.listener.incoming() {
             if self.api.shutdown.load(Ordering::Relaxed) {
                 break;

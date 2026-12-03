@@ -10,6 +10,16 @@ impl Systemd {
     pub fn new() -> Self {
         Systemd
     }
+
+    /// One `systemctl start` for several units; the error is the command's.
+    fn start_all(units: Vec<String>) -> Result<(), ActivationError> {
+        let mut command = Command::new("systemctl");
+        command.args(["--user", "start"]);
+        for unit in units {
+            command.arg(unit);
+        }
+        run(&mut command)
+    }
 }
 
 impl Activation for Systemd {
@@ -27,6 +37,28 @@ impl Activation for Systemd {
 
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError> {
         run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.service")]))
+    }
+
+    fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let units = names
+            .iter()
+            .map(|name| format!("app-{name}.service"))
+            .collect();
+        match Self::start_all(units) {
+            Ok(()) => Vec::new(),
+            // systemd started what it could; attribute the failure per unit.
+            Err(_) => names
+                .iter()
+                .filter_map(|name| {
+                    self.start_unit(name)
+                        .err()
+                        .map(|source| (name.clone(), source))
+                })
+                .collect(),
+        }
     }
 
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError> {
@@ -72,6 +104,31 @@ impl Activation for Systemd {
         run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.socket")]))
     }
 
+    fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
+        let pending: Vec<&Name> = names
+            .iter()
+            .filter(|name| !wake_path_ready(name))
+            .collect();
+        if pending.is_empty() {
+            return Vec::new();
+        }
+        let units = pending
+            .iter()
+            .map(|name| format!("app-{name}.socket"))
+            .collect();
+        match Self::start_all(units) {
+            Ok(()) => Vec::new(),
+            Err(_) => pending
+                .iter()
+                .filter_map(|name| {
+                    self.ensure_socket(name)
+                        .err()
+                        .map(|source| ((*name).clone(), source))
+                })
+                .collect(),
+        }
+    }
+
     fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError> {
         run(Command::new("systemctl").args([
             "--user",
@@ -90,6 +147,28 @@ impl Activation for Systemd {
         action: DeploymentAction,
     ) -> Result<(), ActivationError> {
         run(Command::new("systemctl").args(["--user", action.as_systemctl(), unit]))
+    }
+
+    fn start_deployments(&self, deployments: &[String]) -> Vec<(String, ActivationError)> {
+        if deployments.is_empty() {
+            return Vec::new();
+        }
+        let units = deployments
+            .iter()
+            .map(|deployment| format!("deployment-{deployment}.target"))
+            .collect();
+        match Self::start_all(units) {
+            Ok(()) => Vec::new(),
+            Err(_) => deployments
+                .iter()
+                .filter_map(|deployment| {
+                    let unit = format!("deployment-{deployment}.target");
+                    self.control_deployment(&unit, DeploymentAction::Start)
+                        .err()
+                        .map(|source| (deployment.clone(), source))
+                })
+                .collect(),
+        }
     }
 
     fn inspect(&self, name: &Name) -> Result<UnitStatus, ActivationError> {

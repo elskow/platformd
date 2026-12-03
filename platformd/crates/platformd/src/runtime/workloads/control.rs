@@ -10,8 +10,11 @@ pub fn heal(
 ) -> Vec<OperationError> {
     let mut errors = Vec::new();
     let deployed: Vec<&App> = desired.deployed().collect();
-    // Providers before dependents: a per-unit `systemctl start` is its own
-    // transaction, so units cannot order each other here.
+    // One start per kind, not per workload: the batch runs as a single systemd
+    // transaction, so `After=` still brings providers up before dependents
+    // while the tick costs two spawns instead of one per workload.
+    let mut services = Vec::new();
+    let mut sleeping = Vec::new();
     for app in platform_domain::deployment::start_order(&deployed) {
         if app
             .deployment_name()
@@ -19,32 +22,37 @@ pub fn heal(
         {
             continue;
         }
-        let activation = if app.kind.sleeps() {
-            node.ensure_socket(&app.name)
-        } else if app.kind == Kind::Job {
-            Ok(())
-        } else {
-            node.start_unit(&app.name)
-        };
-        if let Err(source) = activation {
-            errors.push(OperationError {
-                target: app.name.to_string(),
-                source,
-            });
+        match app.kind {
+            Kind::Job => {}
+            kind if kind.sleeps() => sleeping.push(app.name.clone()),
+            _ => services.push(app.name.clone()),
         }
     }
+    for (name, source) in node.start_units(&services) {
+        errors.push(OperationError {
+            target: name.to_string(),
+            source,
+        });
+    }
+    for (name, source) in node.ensure_sockets(&sleeping) {
+        errors.push(OperationError {
+            target: name.to_string(),
+            source,
+        });
+    }
+    let mut targets = Vec::new();
     let grouped: Vec<App> = desired.deployed().cloned().collect();
     for deployment in platform_domain::deployment::groups(&grouped).into_keys() {
         if stopped.contains(&deployment) {
             continue;
         }
-        let unit = format!("deployment-{deployment}.target");
-        if let Err(source) = node.control_deployment(&unit, DeploymentAction::Start) {
-            errors.push(OperationError {
-                target: deployment,
-                source,
-            });
-        }
+        targets.push(deployment);
+    }
+    for (deployment, source) in node.start_deployments(&targets) {
+        errors.push(OperationError {
+            target: deployment,
+            source,
+        });
     }
     errors
 }

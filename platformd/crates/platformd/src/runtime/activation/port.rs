@@ -38,11 +38,39 @@ pub trait Activation {
     fn daemon_reload(&self) -> Result<(), ActivationError>;
     fn ensure_network(&self) -> Result<(), ActivationError>;
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError>;
+
+    /// Start many units in one round trip where the backend can.
+    ///
+    /// The default is the per-unit call, so a fake keeps recording one start per
+    /// name. `Systemd` overrides this: `heal` re-asserts every workload each tick,
+    /// and a process spawn per workload does not scale with the node.
+    fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
+        names
+            .iter()
+            .filter_map(|name| {
+                self.start_unit(name)
+                    .err()
+                    .map(|source| (name.clone(), source))
+            })
+            .collect()
+    }
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError>;
     fn reset_failed(&self, name: &Name) -> Result<(), ActivationError>;
     fn enable_socket(&self, name: &Name) -> Result<(), ActivationError>;
     fn disable_socket(&self, name: &Name) -> Result<(), ActivationError>;
     fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError>;
+
+    /// Arm several wake sockets in one round trip where the backend can.
+    fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
+        names
+            .iter()
+            .filter_map(|name| {
+                self.ensure_socket(name)
+                    .err()
+                    .map(|source| (name.clone(), source))
+            })
+            .collect()
+    }
     fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError>;
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError>;
     fn control_deployment(
@@ -50,6 +78,19 @@ pub trait Activation {
         unit: &str,
         action: DeploymentAction,
     ) -> Result<(), ActivationError>;
+
+    /// Start several deployment targets in one transaction where the backend can.
+    fn start_deployments(&self, deployments: &[String]) -> Vec<(String, ActivationError)> {
+        deployments
+            .iter()
+            .filter_map(|deployment| {
+                let unit = format!("deployment-{deployment}.target");
+                self.control_deployment(&unit, DeploymentAction::Start)
+                    .err()
+                    .map(|source| (deployment.clone(), source))
+            })
+            .collect()
+    }
     fn inspect(&self, name: &Name) -> Result<UnitStatus, ActivationError>;
 
     /// Observe many units, in one round trip where the backend can.
