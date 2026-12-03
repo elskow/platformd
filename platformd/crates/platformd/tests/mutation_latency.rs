@@ -35,6 +35,7 @@ fn grouping_answers_without_waiting_for_the_node() {
     git(&dir, &["init", "-q"]);
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-qm", "seed"]);
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();

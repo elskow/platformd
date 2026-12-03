@@ -132,9 +132,9 @@ pub(crate) fn write_commit(
     repo: &Repo,
     apps: &[App],
     message: &str,
-    budget_mib: u32,
+    limits: platform_domain::Limits,
 ) -> Result<(), EditError> {
-    platform_domain::validate_with(apps.to_vec(), budget_mib).map_err(|e| {
+    platform_domain::validate_with(apps.to_vec(), limits).map_err(|e| {
         EditError::Invalid(FormErrors::field(
             violation_field(&e),
             violation_code(&e),

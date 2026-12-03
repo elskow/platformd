@@ -1,7 +1,3 @@
-//! State files are written per-component: a change to one must not rewrite the
-//! others. Without this, every sign-in rewrote `accounts.json` (all Argon2
-//! hashes) and the whole audit log, which is the dominant cost under load.
-
 use platformd::auth::{Accounts, AuthState, Sessions};
 use platformd::handler::route;
 use platformd::transport::Request;
@@ -51,6 +47,7 @@ fn request(method: &str, path: &str) -> Request {
 }
 
 fn login(api: &platformd::context::Api) -> (String, String) {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut guard = api.auth.write().expect("fixture: auth lock");
     let id = match guard.login("owner", "correct-horse-battery", platformd::unix_now()) {
         platformd::auth::LoginOutcome::Session(id) => id,
@@ -78,13 +75,13 @@ fn login_request(next: &str) -> Request {
 fn a_sign_in_does_not_rewrite_the_account_file() {
     let dir = home("login-accounts");
     let api = api(&dir, owner());
-    // The first persist has no baseline and writes everything.
+
     assert_eq!(route(&login_request("/"), &api).status, 200);
     assert!(
         dir.join("accounts.json").exists(),
         "fixture: baseline written"
     );
-    // From then on a sign-in must touch sessions and audit only.
+
     std::fs::remove_file(dir.join("accounts.json")).expect("fixture: drop accounts");
     let response = route(&login_request("/"), &api);
     assert_eq!(response.status, 200, "{}", response.body);
@@ -99,7 +96,7 @@ fn an_audit_only_change_does_not_rewrite_the_session_file() {
     let dir = home("audit-sessions");
     let api = api(&dir, owner());
     let (id, csrf) = login(&api);
-    // Seed the files once, then delete sessions and make an audit-only change.
+
     let mut post = request("POST", "/api/reconcile");
     post.headers
         .insert("cookie".into(), format!("platformd_session={id}"));

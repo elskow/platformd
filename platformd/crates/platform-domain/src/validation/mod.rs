@@ -7,7 +7,7 @@ use rules::{
     mem_floor, no_secrets_in_env, port_matches_kind, volumes,
 };
 pub(crate) use validator::check_document_size;
-pub use validator::{validate, validate_with, SpecValidator};
+pub use validator::{validate, validate_with, Limits, SpecValidator};
 pub use violation::{
     Violation, BUDGET_LIMIT_MIB, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU,
     MAX_HEALTH_PATH_BYTES, MAX_SPEC_BYTES, PER_WORKLOAD_OVERHEAD_MIB,
@@ -29,9 +29,6 @@ pub fn check(app: &App) -> Result<(), Violation> {
     Ok(())
 }
 
-/// A cycle would render `After=` in both directions; systemd then refuses the
-/// transaction ("Found ordering cycle"), so the deployment would never start or
-/// stop. Reject it when the spec is read, with the cycle in the message.
 pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
     fn visit<'a>(
         app: &'a App,

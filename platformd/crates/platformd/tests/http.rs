@@ -85,6 +85,7 @@ fn api_with_owner() -> platformd::context::Api {
 }
 
 fn build_api(auth: AuthState) -> platformd::context::Api {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",

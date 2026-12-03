@@ -39,6 +39,7 @@ fn home(tag: &str) -> std::path::PathBuf {
 }
 
 fn api_with_auth(auth: AuthState, home: std::path::PathBuf) -> platformd::context::Api {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n[dns]\nsuffix = \"helmyl.com\"\n",
@@ -184,7 +185,6 @@ fn an_unreconciled_app_is_pending_not_missing() {
 
 #[test]
 fn a_deployment_is_never_invented_from_state() {
-    // The console view is built from apps.yaml only; runtime state cannot declare one.
     let dir = home("apps-ghost");
     std::fs::write(dir.join("apps.yaml"), "apps: []\n").unwrap();
     let api = api_with_auth(owner(), dir);
@@ -660,7 +660,6 @@ fn retrying_a_failed_app_reports_true() {
 
     let dir = committed_home("api-retry-failed");
     let api = api_with_auth(owner(), dir);
-    // Record the app as failed: only a transition out of Failed is a retry.
     api.store
         .update(&api.state_path(), |state| {
             state.workloads.insert(

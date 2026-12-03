@@ -61,7 +61,7 @@ pub fn move_apps(
 
     let noun = if names.len() == 1 { "app" } else { "apps" };
     let message = format!("group {} {noun} into {target}", names.len());
-    write_commit(&repo, &apps, &message, api.config.budget_mib)
+    write_commit(&repo, &apps, &message, api.config.policy.fleet)
         .map_err(|error| error.to_string())?;
 
     let joined = names

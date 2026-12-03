@@ -8,7 +8,6 @@ manage_systemd = true
 # charged its own `mem` plus a measured per-kind overhead (16 MiB for a web
 # workload's bridge+conmon, 8 for a service, 4 for a job). Raise it on a
 # bigger box; the default suits a 2 GiB machine.
-budget_mib = 1536
 
 [git]
 # Empty repo_url reads apps.yaml from $HOME directly instead of cloning.
@@ -33,6 +32,11 @@ backups = ".local/state/platformd/backups"
 history = ".local/state/platformd/history.tbl"        # metric ring
 nginx_status = "127.0.0.1:8080"                      # stub_status for edge metrics
 registry_auth = ".config/containers/auth.json"        # registry credentials, mode 0600
+
+[policy.fleet]
+# Components one spec may declare, and the memory it may commit.
+max_apps = 24
+budget_mib = 1536
 
 [policy.refresh]
 # Observe while a console is polling, and once a minute when idle.

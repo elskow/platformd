@@ -1,4 +1,4 @@
-use platform_domain::{App, CheckedApp, DesiredState, LoadError, Readiness, BUDGET_LIMIT_MIB};
+use platform_domain::{App, CheckedApp, DesiredState, LoadError, Readiness};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -49,8 +49,12 @@ impl EnvFiles {
     }
 }
 
-pub fn load_with(raw: &str, env_root: &Path, budget_mib: u32) -> Result<DesiredState, LoadError> {
-    let apps = platform_domain::validate_with(platform_domain::parse(raw)?, budget_mib)?;
+pub fn load_with(
+    raw: &str,
+    env_root: &Path,
+    limits: platform_domain::Limits,
+) -> Result<DesiredState, LoadError> {
+    let apps = platform_domain::validate_with(platform_domain::parse(raw)?, limits)?;
     let env_files = EnvFiles::at(env_root);
     Ok(DesiredState {
         apps: apps
@@ -64,5 +68,5 @@ pub fn load_with(raw: &str, env_root: &Path, budget_mib: u32) -> Result<DesiredS
 }
 
 pub fn load(raw: &str, env_root: &Path) -> Result<DesiredState, LoadError> {
-    load_with(raw, env_root, BUDGET_LIMIT_MIB)
+    load_with(raw, env_root, platform_domain::Limits::default())
 }

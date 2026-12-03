@@ -1,6 +1,4 @@
-use platform_domain::{
-    parse, validate_with, Kind, Mem, Name, Port, Profile, Violation, BUDGET_LIMIT_MIB,
-};
+use platform_domain::{parse, validate_with, Kind, Limits, Mem, Name, Port, Profile, Violation};
 use std::fmt::Write as _;
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -12,7 +10,7 @@ fn yaml(extra: &str) -> String {
 }
 
 fn load(raw: &str) -> Result<Vec<platform_domain::App>, platform_domain::LoadError> {
-    Ok(validate_with(parse(raw)?, BUDGET_LIMIT_MIB)?)
+    Ok(validate_with(parse(raw)?, Limits::default())?)
 }
 
 #[test]
@@ -60,8 +58,8 @@ fn budget_admits_the_measured_number_of_floor_workloads() {
         document
     };
 
-    let fits =
-        usize::try_from(BUDGET_LIMIT_MIB / (64 + Kind::Web.overhead_mib())).unwrap_or(usize::MAX);
+    let fits = usize::try_from(Limits::default().budget_mib / (64 + Kind::Web.overhead_mib()))
+        .unwrap_or(usize::MAX);
     assert_eq!(
         fits, 19,
         "1536 MiB / (64 MiB floor + 16 MiB measured overhead) admits 19 web workloads"
@@ -142,8 +140,6 @@ fn value_types_enforce_their_invariants() {
 
 #[test]
 fn a_link_cycle_is_rejected_before_it_reaches_systemd() {
-    // `After=` in both directions is an ordering cycle: systemd refuses to start
-    // or stop the transaction, so the spec must never reach it.
     let doc = format!(
         "apps:\n  - name: shop-web\n    profile: generic\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: 8101\n    mem: 256MiB\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    health: tcp\n    profile: generic\n    image: ghcr.io/x/b@sha256:{DIGEST}\n    port: 5432\n    mem: 256MiB\n    deployment: shop\n    links: [shop-web]\n"
     );

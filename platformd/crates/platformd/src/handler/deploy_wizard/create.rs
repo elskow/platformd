@@ -106,7 +106,7 @@ pub fn create_deployment(
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
     let noun = if names.len() == 1 { "app" } else { "apps" };
     let commit = format!("add deployment {deployment} ({} {noun})", names.len());
-    if let Err(error) = write_commit(&repo, &apps, &commit, api.config.budget_mib) {
+    if let Err(error) = write_commit(&repo, &apps, &commit, api.config.policy.fleet) {
         return Err(vec![("form".to_string(), error.to_string())]);
     }
     audit_record(

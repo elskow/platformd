@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub manage_systemd: bool,
-    pub budget_mib: u32,
     pub git: Git,
     pub paths: Paths,
     pub api: ApiConfig,
@@ -62,7 +61,6 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             manage_systemd: true,
-            budget_mib: platform_domain::BUDGET_LIMIT_MIB,
             git: Git::default(),
             paths: Paths::default(),
             api: ApiConfig::default(),

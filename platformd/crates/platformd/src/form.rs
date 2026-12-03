@@ -81,9 +81,9 @@ pub fn violation_field(violation: &Violation) -> &'static str {
         | Violation::CrossDeploymentLink { .. }
         | Violation::LinkCycle { .. } => "links",
         Violation::DuplicateName { .. } => "name",
-        Violation::BudgetExceeded { .. } | Violation::SpecTooLarge | Violation::TooManyApps => {
-            "form"
-        }
+        Violation::BudgetExceeded { .. }
+        | Violation::SpecTooLarge
+        | Violation::TooManyApps { .. } => "form",
     }
 }
 
@@ -109,6 +109,6 @@ pub fn violation_code(violation: &Violation) -> &'static str {
         | Violation::ReservedVolumePath { .. }
         | Violation::BadVolumeChars { .. } => "format",
         Violation::UnnamedVolume { .. } => "required",
-        Violation::SpecTooLarge | Violation::TooManyApps => "unknown",
+        Violation::SpecTooLarge | Violation::TooManyApps { .. } => "unknown",
     }
 }

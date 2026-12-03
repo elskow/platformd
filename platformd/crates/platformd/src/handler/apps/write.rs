@@ -32,7 +32,7 @@ pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<
         &repo,
         &apps,
         &format!("update {name}"),
-        api.config.budget_mib,
+        api.config.policy.fleet,
     )?;
     audit_record(api, actor, "updated app", name, None);
     reconcile_in_background(api);
@@ -41,8 +41,6 @@ pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
     mutate(api, request, name, |api, current, form, _raw| {
-        // Write the env file before the commit, as the inline handler did: a failed
-        // write must leave apps.yaml untouched.
         save_env(api, name, request)?;
         update_app(api, &current.account.username, name, &form)?;
         Ok(Outcome {
@@ -52,7 +50,6 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
     })
 }
 
-/// Persist the env body submitted with the page form, if any.
 fn save_env(api: &Api, name: &str, request: &Request) -> Result<(), EditError> {
     let text = request.form("env_text").unwrap_or_default();
     if text.trim().is_empty() {
@@ -99,7 +96,7 @@ pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
         &repo,
         &apps,
         &format!("remove {name}"),
-        api.config.budget_mib,
+        api.config.policy.fleet,
     )
     .map_err(|e| e.to_string())?;
     audit_record(api, actor, "deleted app", name, None);
@@ -137,7 +134,7 @@ pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
             &repo,
             &apps,
             &format!("remove {name}"),
-            api.config.budget_mib,
+            api.config.policy.fleet,
         )?;
         audit_record(api, &current.account.username, "deleted app", name, None);
         Ok(Outcome {

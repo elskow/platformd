@@ -29,7 +29,7 @@ pub use render::{remove as remove_app, render, upsert};
 pub use spec::{parse, CheckedApp, DesiredState, LoadError, ParseError, Readiness};
 pub use unit_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD, FAILURE_WINDOW_SECS};
 pub use validation::{
-    check as check_app, rules::*, validate, validate_with, violation::Violation, SpecValidator,
-    BUDGET_LIMIT_MIB, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU, MAX_HEALTH_PATH_BYTES,
-    MAX_SPEC_BYTES, PER_WORKLOAD_OVERHEAD_MIB,
+    check as check_app, rules::*, validate, validate_with, violation::Violation, Limits,
+    SpecValidator, BUDGET_LIMIT_MIB, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU,
+    MAX_HEALTH_PATH_BYTES, MAX_SPEC_BYTES, PER_WORKLOAD_OVERHEAD_MIB,
 };

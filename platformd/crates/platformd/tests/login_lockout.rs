@@ -9,6 +9,7 @@ const PASSWORD: &str = "correct-horse-battery";
 const T0: u64 = 1_700_000_000;
 
 fn auth() -> AuthState {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", PASSWORD, T0)
         .expect("bootstrap");

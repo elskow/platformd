@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 const NODE: Systemd = Systemd;
 const NOOP: Noop = Noop;
 
-/// Reconcile in the background, detached from the request that triggered it.
 pub fn spawn(api: &crate::context::Api) {
     let config = api.config.clone();
     let home = api.home.clone();
@@ -62,8 +61,6 @@ impl Reconcile {
         self.tick_traced().0
     }
 
-    /// One reconcile pass with a phase trace. The trace survives a failure, which
-    /// is exactly when the phases matter.
     pub fn tick_traced(&self) -> (Result<Report, TickError>, crate::trace::Trace) {
         let mut trace = crate::trace::Trace::begin("reconcile", crate::unix_now());
         let outcome = self.tick_inner(&mut trace);
@@ -85,7 +82,7 @@ impl Reconcile {
             let desired = crate::runtime::load_with(
                 &sources.yaml,
                 &self.home.join(&self.config.paths.env_files),
-                self.config.budget_mib,
+                self.config.policy.fleet,
             )?;
             crate::runtime::registry_auth::ensure_secure(
                 &self.home.join(&self.config.paths.registry_auth),
@@ -308,24 +305,18 @@ impl Reconcile {
         self.home.join(&self.config.paths.ports_tbl)
     }
 
-    /// A handle for one request: the node's config and home, borrowed from `Api`.
-    ///
-    /// Request code never names a path or holds the root; it asks for a handle.
     pub fn for_api(api: &crate::context::Api) -> Self {
         Reconcile::new(api.config.clone(), api.home.clone())
     }
 
-    /// Run one reconcile pass now, for a request that changed the desired state.
     pub fn tick_now(&self) -> Result<report::TickSummary, TickError> {
         commands::tick_now(&self.config, &self.home)
     }
 
-    /// Clear a workload's failed state, then reconcile.
     pub fn retry(&self, name: &platform_domain::Name) -> Result<bool, TickError> {
         commands::retry(&self.config, &self.home, name)
     }
 
-    /// Restore the last-good units recorded for a workload.
     pub fn restore_units(&self, name: &platform_domain::Name) -> Result<Vec<PathBuf>, String> {
         commands::restore_units(&self.config, &self.home, name)
     }
@@ -351,7 +342,7 @@ impl Reconcile {
         Ok(crate::runtime::load_with(
             &sources.yaml,
             &self.home.join(&self.config.paths.env_files),
-            self.config.budget_mib,
+            self.config.policy.fleet,
         )?)
     }
 

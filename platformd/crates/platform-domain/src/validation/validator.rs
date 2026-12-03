@@ -2,7 +2,35 @@ use crate::app::App;
 use crate::validation::check;
 use crate::validation::deployment_links;
 use crate::validation::violation::{Violation, BUDGET_LIMIT_MIB, MAX_APPS, MAX_SPEC_BYTES};
+use serde::Deserialize;
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
+
+/// The fleet limits a deployment may not exceed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    /// Components allowed in one spec.
+    pub max_apps: NonZeroUsize,
+    /// Declared memory the spec may commit.
+    pub budget_mib: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            max_apps: nonzero(MAX_APPS),
+            budget_mib: BUDGET_LIMIT_MIB,
+        }
+    }
+}
+
+const fn nonzero(raw: usize) -> NonZeroUsize {
+    match NonZeroUsize::new(raw) {
+        Some(value) => value,
+        None => panic!("a zero app limit is not a policy"),
+    }
+}
 
 #[derive(Debug)]
 pub struct SpecValidator {
@@ -67,14 +95,16 @@ impl Default for SpecValidator {
 }
 
 pub fn validate(apps: Vec<App>) -> Result<Vec<App>, Violation> {
-    validate_with(apps, BUDGET_LIMIT_MIB)
+    validate_with(apps, Limits::default())
 }
 
-pub fn validate_with(apps: Vec<App>, limit_mib: u32) -> Result<Vec<App>, Violation> {
-    if apps.len() > MAX_APPS {
-        return Err(Violation::TooManyApps);
+pub fn validate_with(apps: Vec<App>, limits: Limits) -> Result<Vec<App>, Violation> {
+    if apps.len() > limits.max_apps.get() {
+        return Err(Violation::TooManyApps {
+            limit: limits.max_apps.get(),
+        });
     }
-    let mut validator = SpecValidator::with_limit(limit_mib);
+    let mut validator = SpecValidator::with_limit(limits.budget_mib);
     for app in &apps {
         validator.add(app)?;
     }

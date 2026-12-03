@@ -18,8 +18,8 @@ pub(crate) fn has_control_chars(value: &str) -> bool {
 pub enum Violation {
     #[error("spec exceeds {MAX_SPEC_BYTES} bytes (V13)")]
     SpecTooLarge,
-    #[error("more than {MAX_APPS} components (V13)")]
-    TooManyApps,
+    #[error("more than {limit} components (V13)")]
+    TooManyApps { limit: usize },
     #[error("duplicate name {0} (V1)")]
     DuplicateName(String),
     #[error("duplicate port {0} (V3)")]

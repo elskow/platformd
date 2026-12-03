@@ -5,6 +5,7 @@
 //! call sites. Each value is typed so a timeout cannot be passed where a byte
 //! count is expected, and a zero-sized limit is rejected at parse time.
 
+use platform_domain::Limits;
 use serde::Deserialize;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Duration;
@@ -16,6 +17,7 @@ pub struct Policy {
     pub api: ApiPolicy,
     pub auth: AuthPolicy,
     pub refresh: RefreshPolicy,
+    pub fleet: Limits,
 }
 
 /// The HTTP plane.

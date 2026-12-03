@@ -1,4 +1,5 @@
-use platform_domain::{parse, Readiness, BUDGET_LIMIT_MIB};
+use platform_domain::Limits;
+use platform_domain::{parse, Readiness};
 use platformd::runtime::{load, load_with, EnvFiles, ENV_FILE_MODE};
 use std::os::unix::fs::PermissionsExt;
 
@@ -77,8 +78,12 @@ fn load_with_uses_the_given_budget() {
         "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: 8101\n    mem: 512MiB\n"
     );
     let tmp = temp_dir("budget");
-    let err = load_with(&spec, &tmp, 128).expect_err("512 MiB cannot fit in 128");
+    let tight = Limits {
+        budget_mib: 128,
+        ..Limits::default()
+    };
+    let err = load_with(&spec, &tmp, tight).expect_err("512 MiB cannot fit in 128");
     assert!(err.to_string().contains("memory budget"), "{err}");
-    assert!(load_with(&spec, &tmp, BUDGET_LIMIT_MIB).is_ok());
+    assert!(load_with(&spec, &tmp, Limits::default()).is_ok());
     assert_eq!(ENV_FILE_MODE, 0o600);
 }

@@ -18,6 +18,7 @@ fn request(method: &str, path: &str) -> Request {
 }
 
 fn signed_in(api: &platformd::context::Api, path: &str) -> Request {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let id = {
         let mut auth = api.auth.write().expect("auth");
         match auth.login("owner", "correct-horse-battery", platformd::unix_now()) {

@@ -77,10 +77,6 @@ impl AuthState {
         self.accounts.get(&session.username)
     }
 
-    /// End a session: remove it, drop its CSRF token, and audit the sign-out.
-    ///
-    /// One method on purpose: calling `forget_session` and then this reversed the
-    /// order and audited the sign-out as a session expiry.
     pub fn logout(&mut self, session_id: &str, now: u64) -> bool {
         let Some(session) = self.sessions.lookup(session_id, now).cloned() else {
             return false;
@@ -92,10 +88,6 @@ impl AuthState {
         true
     }
 
-    /// The session's current CSRF token, without minting one.
-    ///
-    /// A read path (every request) must not take the write lock, so the token is
-    /// Whether the session already holds a token, without minting one.
     pub fn has_csrf_token(&self, session_id: &str, now: u64) -> bool {
         self.csrf.current(session_id, CSRF_TTL_SECS, now).is_some()
     }
@@ -153,7 +145,6 @@ pub enum LoginAttempt {
 
 impl std::fmt::Debug for LoginAttempt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // The Check arm carries a password verifier; never format it.
         match self {
             LoginAttempt::Locked { retry_after_secs } => f
                 .debug_struct("Locked")
@@ -196,8 +187,7 @@ pub fn login_prepare(
     ip: Option<std::net::IpAddr>,
 ) -> LoginAttempt {
     let user = username.trim().to_ascii_lowercase();
-    // Both the limiter key and the `Check` payload need the name: without an IP
-    // the key is the name itself, and `user` stays live for the attempt.
+
     let key = match ip {
         Some(ip) => format!("{ip}|{user}"),
         None => user.clone(),
@@ -268,8 +258,9 @@ impl ProofPool {
 }
 
 fn prove(hash: Option<&str>, provided: &str) -> Result<bool, ProofUnavailable> {
-    let pool =
-        PROOF_POOL.get_or_init(|| ProofPool::new(crate::runtime::policy::AuthPolicy::default()));
+    let Some(pool) = PROOF_POOL.get() else {
+        return Err(ProofUnavailable);
+    };
     let Some(pool) = pool.as_ref() else {
         return Err(ProofUnavailable);
     };
@@ -311,8 +302,7 @@ pub fn login_finish(
         }
         LoginAttempt::Check { key, user, .. } => (key, user),
     };
-    // Re-check against current state: the account may have been disabled or deleted
-    // during the ~50ms password verification, which runs outside the lock.
+
     let account = auth
         .accounts
         .get(&user)
