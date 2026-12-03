@@ -214,11 +214,47 @@ pub fn login_prepare(
     LoginAttempt::Check { key, user, hash }
 }
 
-/// One Argon2 proof holds ~19 MiB for a tenth of a second. A flood of
-/// unauthenticated logins must not multiply that by the connection cap, so
-/// proofs are admitted through a gate sized to the cores.
-static PROOF_GATE: std::sync::LazyLock<(std::sync::Mutex<usize>, std::sync::Condvar)> =
-    std::sync::LazyLock::new(|| (std::sync::Mutex::new(0), std::sync::Condvar::new()));
+/// Password proofs run on a fixed pool of threads.
+///
+/// One Argon2id run holds ~19 MiB, and glibc keeps a freed arena per thread
+/// that touched it: verifying on the request threads would retain a buffer
+/// per connection, not per core. The pool bounds compute and memory together.
+struct ProofJob {
+    hash: Option<String>,
+    provided: String,
+    reply: std::sync::mpsc::SyncSender<bool>,
+}
+
+struct ProofPool {
+    workers: Vec<std::sync::mpsc::SyncSender<ProofJob>>,
+    next: std::sync::atomic::AtomicUsize,
+}
+
+static PROOF_POOL: std::sync::LazyLock<ProofPool> = std::sync::LazyLock::new(|| {
+    let mut workers = Vec::new();
+    for index in 0..proof_limit() {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<ProofJob>(8);
+        std::thread::Builder::new()
+            .name(format!("proof-{index}"))
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    let ok = if let Some(hash) = job.hash {
+                        password::verify(&job.provided, &hash)
+                    } else {
+                        password::dummy_verify(&job.provided);
+                        false
+                    };
+                    let _ = job.reply.send(ok);
+                }
+            })
+            .expect("spawn the password proof worker");
+        workers.push(tx);
+    }
+    ProofPool {
+        workers,
+        next: std::sync::atomic::AtomicUsize::new(0),
+    }
+});
 
 fn proof_limit() -> usize {
     std::thread::available_parallelism()
@@ -226,45 +262,32 @@ fn proof_limit() -> usize {
         .clamp(1, 4)
 }
 
-struct ProofSlot;
-
-impl Drop for ProofSlot {
-    fn drop(&mut self) {
-        let (gate, open) = &*PROOF_GATE;
-        let mut in_flight = gate
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *in_flight = in_flight.saturating_sub(1);
-        open.notify_one();
+fn prove(hash: Option<&str>, provided: &str) -> bool {
+    let pool = &*PROOF_POOL;
+    let index = pool
+        .next
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        % pool.workers.len();
+    let (reply, wait) = std::sync::mpsc::sync_channel(0);
+    let job = ProofJob {
+        hash: hash.map(str::to_owned),
+        provided: provided.to_owned(),
+        reply,
+    };
+    if pool.workers[index].send(job).is_err() {
+        return false;
     }
-}
-
-fn proof_slot() -> ProofSlot {
-    let (gate, open) = &*PROOF_GATE;
-    let mut in_flight = gate
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    while *in_flight >= proof_limit() {
-        in_flight = open
-            .wait(in_flight)
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-    }
-    *in_flight += 1;
-    ProofSlot
+    wait.recv().unwrap_or(false)
 }
 
 pub fn login_check(attempt: &LoginAttempt, provided: &str) -> Proof {
     match attempt {
         LoginAttempt::Locked { .. } => Proof::REJECTED,
         LoginAttempt::Check { hash, .. } => {
-            let _slot = proof_slot();
-            match hash {
-                Some(hash) if password::verify(provided, hash) => Proof::VERIFIED,
-                Some(_) => Proof::REJECTED,
-                None => {
-                    password::dummy_verify(provided);
-                    Proof::REJECTED
-                }
+            if prove(hash.as_deref(), provided) {
+                Proof::VERIFIED
+            } else {
+                Proof::REJECTED
             }
         }
     }
