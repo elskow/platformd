@@ -1,0 +1,293 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, setCsrfToken, type AppForm, type ConsoleView, type Session } from "./client";
+
+export const keys = {
+  session: ["session"] as const,
+  dashboard: ["dashboard"] as const,
+  users: ["users"] as const,
+  deployForm: ["deploy-form"] as const,
+  palette: (query: string) => ["palette", query] as const,
+  env: (name: string) => ["env", name] as const,
+  appForm: (name: string) => ["app-form", name] as const,
+  backups: ["backups"] as const,
+  registries: ["registries"] as const,
+  audit: ["audit"] as const,
+  apps: ["apps"] as const,
+  app: (name: string) => ["apps", name] as const,
+};
+
+export function useSession() {
+  return useQuery({
+    queryKey: keys.session,
+    queryFn: api.session,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useApps() {
+  return useQuery({
+    queryKey: keys.apps,
+    queryFn: api.apps,
+    refetchInterval: 5_000,
+  });
+}
+
+export function useDashboard() {
+  return useQuery({
+    queryKey: keys.dashboard,
+    queryFn: api.dashboard,
+    refetchInterval: 5_000,
+  });
+}
+
+export function usePalette(query: string) {
+  return useQuery({
+    queryKey: keys.palette(query),
+    queryFn: () => api.palette(query),
+    placeholderData: (previous) => previous,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useEnv(name: string) {
+  return useQuery({
+    queryKey: keys.env(name),
+    queryFn: () => api.env(name),
+    retry: false,
+  });
+}
+
+export function useSaveEnv() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, content }: { name: string; content: string }) =>
+      api.saveEnv(name, content),
+    onSuccess: (_, { name }) => {
+      void queryClient.invalidateQueries({ queryKey: keys.env(name) });
+      return queryClient.invalidateQueries({ queryKey: keys.apps });
+    },
+  });
+}
+
+export function useDeleteApp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.deleteApp(name),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
+export function useBackups() {
+  return useQuery({ queryKey: keys.backups, queryFn: api.backups, retry: false });
+}
+
+export function useBackupNow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.backupNow(name),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.backups }),
+      queryClient.invalidateQueries({ queryKey: keys.audit }),
+    ]),
+  });
+}
+
+export function useAppForm(name: string) {
+  return useQuery({
+    queryKey: keys.appForm(name),
+    queryFn: () => api.appForm(name),
+    retry: false,
+  });
+}
+
+export function useSaveAppForm(name: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (form: AppForm) => api.saveAppForm(name, form),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.appForm(name) }),
+      queryClient.invalidateQueries({ queryKey: keys.apps }),
+      queryClient.invalidateQueries({ queryKey: keys.app(name) }),
+      queryClient.invalidateQueries({ queryKey: keys.audit }),
+    ]),
+  });
+}
+
+export function useDeployForm() {
+  return useQuery({
+    queryKey: keys.deployForm,
+    queryFn: api.deployForm,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+export function useCreateDeployment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      deployment,
+      members,
+    }: {
+      deployment: string;
+      members: { form: Record<string, string>; env_text: string }[];
+    }) => api.createDeployment(deployment, members),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
+export function useUsers() {
+  return useQuery({ queryKey: keys.users, queryFn: api.users, retry: false });
+}
+
+export function useCreateUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ username, password }: { username: string; password: string }) =>
+      api.createUser(username, password),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.users }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
+export function useUserAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      name,
+      action,
+      role,
+      password,
+    }: {
+      name: string;
+      action: "role" | "toggle" | "password";
+      role?: string;
+      password?: string;
+    }) => api.userAction(name, action, { role, password }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.users }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
+export function useRegistries() {
+  return useQuery({ queryKey: keys.registries, queryFn: api.registries, retry: false });
+}
+
+export function useRegistryChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ host, username, password, verify }: {
+      host: string;
+      username?: string;
+      password?: string;
+      verify?: boolean;
+    }) =>
+      username && password
+        ? api.addRegistry(host, username, password, verify ?? false)
+        : api.removeRegistry(host),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.registries }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
+export function useAudit(enabled = true) {
+  return useQuery({ queryKey: keys.audit, queryFn: api.audit, retry: false, enabled });
+}
+
+export function useApp(name: string, live = true) {
+  return useQuery({
+    queryKey: keys.app(name),
+    queryFn: () => api.app(name),
+    refetchInterval: live ? 2_000 : false,
+  });
+}
+
+export function useGroupApps() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ deployment, apps }: { deployment: string; apps: string[] }) =>
+      api.group(deployment, apps),
+    onSuccess: (result) =>
+      queryClient.invalidateQueries({ queryKey: keys.apps }).then(() => result),
+  });
+}
+
+export function useDeploymentAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, action }: { name: string; action: "start" | "stop" }) =>
+      api.deploymentAction(name, action),
+    onMutate: async ({ name, action }): Promise<{ previous?: ConsoleView }> => {
+      await queryClient.cancelQueries({ queryKey: keys.apps });
+      const previous = queryClient.getQueryData<ConsoleView>(keys.apps);
+      if (!previous) return { previous };
+      queryClient.setQueryData<ConsoleView>(keys.apps, {
+        ...previous,
+        deployments: previous.deployments.map((card) =>
+          card.name === name
+            ? {
+                ...card,
+                state: action === "start" ? "running" : "stopped",
+                running: action === "start" ? card.total : 0,
+                healthy: action === "start" ? card.total : 0,
+              }
+            : card,
+        ),
+      });
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(keys.apps, context.previous);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.apps }),
+  });
+}
+
+export function useRetry() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.retry(name),
+    onSettled: (_data, _error, name) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.app(name) }),
+      ]),
+  });
+}
+
+export type { ConsoleView, Session };
+
+/** Sign out: revoke the session server-side, drop the cached session, leave. */
+export function useLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.logout,
+    onSuccess: ({ redirect }) => {
+      setCsrfToken(null);
+      queryClient.clear();
+      window.location.assign(redirect);
+    },
+  });
+}

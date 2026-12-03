@@ -1,0 +1,49 @@
+use std::sync::LazyLock;
+
+const INDEX: &str = include_str!("../console/dist/index.html");
+const AUTH: &str = include_str!("../console/dist/auth.html");
+
+include!(concat!(env!("OUT_DIR"), "/console_files.rs"));
+
+static BY_NAME: LazyLock<std::collections::HashMap<&'static str, &'static str>> =
+    LazyLock::new(|| FILES.iter().copied().collect());
+
+#[derive(Debug)]
+pub struct Asset {
+    pub body: &'static str,
+    pub content_type: &'static str,
+}
+
+pub fn paths() -> impl Iterator<Item = &'static str> {
+    FILES.iter().map(|(name, _)| *name)
+}
+
+pub fn get(path: &str) -> Option<Asset> {
+    let name = path.strip_prefix("/assets/")?;
+    if name.is_empty() || name.contains("..") || name.contains('/') {
+        return None;
+    }
+    BY_NAME.get(name).map(|body| Asset {
+        body,
+        content_type: content_type(name),
+    })
+}
+
+pub fn index() -> &'static str {
+    INDEX
+}
+
+pub fn auth() -> &'static str {
+    AUTH
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("js" | "mjs") => "application/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        Some("json" | "map") => "application/json",
+        Some("woff2") => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}

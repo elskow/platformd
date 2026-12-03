@@ -1,0 +1,249 @@
+use platformd::history::{History, Point};
+use platformd::runtime::metrics::{Load, Memory, Nginx, Uptime};
+use platformd::runtime::workloads::{Lifecycle, State, WorkloadState};
+use platformd::views::Operate;
+use platformd::views::{summarise, Chart, Nav, Summary};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn nav() -> Nav {
+    Nav::default()
+}
+
+/// `f32` keeps 24 significand bits, so `u16` is the widest integer it holds exactly;
+/// the seeded sample indices are far below `u16::MAX`.
+fn tick_as_f32(n: usize) -> f32 {
+    f32::from(u16::try_from(n).unwrap_or(u16::MAX))
+}
+
+/// `usize` is 64 bits wide on this target; saturate instead of wrapping the seed timestamps.
+fn tick_as_u64(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
+    let now = platformd::unix_now();
+    State {
+        generation: 7,
+        backups: BTreeMap::default(),
+        stopped_deployments: BTreeSet::default(),
+        workloads: workloads
+            .iter()
+            .map(|(name, lifecycle, port)| {
+                (
+                    name.to_string(),
+                    WorkloadState {
+                        kind: platform_domain::Kind::Web,
+                        deployment: None,
+                        lifecycle: *lifecycle,
+                        port: *port,
+                        missing_env_file: None,
+                        since: now.saturating_sub(120),
+                    },
+                )
+            })
+            .collect::<BTreeMap<_, _>>(),
+    }
+}
+
+fn summary_with(history: &History, nginx: Option<Nginx>) -> Summary {
+    summarise(
+        &State::default(),
+        history,
+        nginx,
+        Memory {
+            total_kib: 4_096_000,
+            available_kib: 3_000_000,
+        },
+        Load {
+            one: 0.42,
+            five: 0.55,
+            fifteen: 0.61,
+        },
+        Uptime { seconds: 90_061 },
+    )
+}
+
+fn history_with(samples: usize) -> History {
+    let mut history = History::default();
+    for tick in 0..samples {
+        history.record(Point {
+            at: 1_000 + tick_as_u64(tick) * 30,
+            cpu_load: 0.2 + (tick_as_f32(tick) * 0.01),
+            memory_used_kib: 900_000 + tick_as_u64(tick) * 1_000,
+            memory_total_kib: 4_096_000,
+            requests_delta: tick_as_u64(tick % 5) * 3,
+            nginx_requests: tick_as_u64(tick) * 10,
+        });
+    }
+    history
+}
+
+#[test]
+fn a_healthy_app_stays_out_of_the_attention_table() {
+    let model = platformd::views::Dashboard::build(
+        nav(),
+        &state(&[("go-hello", Lifecycle::Running, 8101)]),
+        Operate::Yes,
+        None,
+        None,
+    );
+    assert!(
+        model.attention.is_empty(),
+        "a healthy app is not a task: {:?}",
+        model.attention
+    );
+}
+
+#[test]
+fn a_failing_app_is_named_with_its_state() {
+    let model = platformd::views::Dashboard::build(
+        nav(),
+        &state(&[("go-hello", Lifecycle::Failed, 8101)]),
+        Operate::Yes,
+        None,
+        None,
+    );
+    let row = model.attention.first().expect("the failing app");
+    assert_eq!(row.name, "go-hello");
+    assert_eq!(row.lifecycle, "failed");
+    assert!(!row.remedy.is_empty(), "a failing app names its next step");
+}
+
+#[test]
+fn unconfigured_rows_name_the_next_step() {
+    let mut state = state(&[("go-hello", Lifecycle::Unconfigured, 8101)]);
+    state
+        .workloads
+        .get_mut("go-hello")
+        .unwrap()
+        .missing_env_file = Some("/home/apps/.config/apps/go-hello.env (missing)".into());
+    let model = platformd::views::Dashboard::build(nav(), &state, Operate::Yes, None, None);
+    let row = model.attention.first().expect("the unconfigured app");
+    assert!(row.remedy.contains("retry"), "{:?}", row.remedy);
+    assert!(
+        !row.remedy.contains("/home/apps/.config/apps"),
+        "the model must not leak node paths: {:?}",
+        row.remedy
+    );
+}
+
+#[test]
+fn attention_total_counts_every_app_not_only_the_failing_ones() {
+    let model = platformd::views::Dashboard::build(
+        nav(),
+        &state(&[
+            ("a", Lifecycle::Running, 8101),
+            ("b", Lifecycle::Running, 8102),
+            ("c", Lifecycle::Asleep, 8103),
+            ("d", Lifecycle::Failed, 8104),
+        ]),
+        Operate::Yes,
+        None,
+        None,
+    );
+    assert_eq!(model.attention.len(), 1);
+    assert_eq!(model.attention_total, 4);
+}
+
+#[test]
+fn summary_counts_come_from_real_state() {
+    let state = state(&[
+        ("a", Lifecycle::Running, 8101),
+        ("b", Lifecycle::Running, 8102),
+        ("c", Lifecycle::Asleep, 8103),
+        ("d", Lifecycle::Failed, 8104),
+    ]);
+    let summary = summarise(
+        &state,
+        &History::default(),
+        None,
+        Memory::default(),
+        Load::default(),
+        Uptime::default(),
+    );
+    assert_eq!(summary.running, 2);
+    assert_eq!(summary.asleep, 1);
+    assert_eq!(summary.failed, 1);
+    assert_eq!(summary.total, 4);
+}
+
+#[test]
+fn memory_card_reports_the_measured_value() {
+    let summary = summary_with(&History::default(), None);
+    assert_eq!(summary.memory_percent, "27%");
+    assert_eq!(summary.memory_total, "3.9 GiB");
+}
+
+#[test]
+fn without_history_the_charts_say_so_instead_of_drawing() {
+    let summary = summary_with(&History::default(), None);
+    assert!(!summary.memory_chart.has_data);
+    assert!(!summary.requests_chart.has_data);
+    assert!(!summary.has_history);
+}
+
+#[test]
+fn with_history_the_chart_is_a_real_path() {
+    let summary = summary_with(&history_with(12), None);
+    assert!(summary.memory_chart.has_data);
+    assert!(summary.memory_chart.path.starts_with("M0.0,"));
+    assert!(summary.requests_chart.has_data);
+}
+
+#[test]
+fn nginx_counter_drives_the_edge_traffic_card() {
+    let nginx = Nginx {
+        active: 3,
+        requests: 14_559,
+        ..Nginx::default()
+    };
+    let summary = summary_with(&history_with(5), Some(nginx));
+    assert_eq!(summary.active_connections, "3");
+    assert!(summary.has_nginx);
+}
+
+#[test]
+fn missing_nginx_status_is_reported_not_faked() {
+    let summary = summary_with(&History::default(), None);
+    assert_eq!(summary.active_connections, "—");
+    assert!(!summary.has_nginx);
+}
+
+#[test]
+fn chart_rejects_a_single_sample() {
+    let chart = Chart::build(
+        &history_with(1),
+        platformd::history::Point::memory_percent,
+        600.0,
+        90.0,
+    );
+    assert!(!chart.has_data);
+}
+
+#[test]
+fn axis_names_the_band_edges_not_the_full_range() {
+    let mut history = History::default();
+    for tick in 0..6 {
+        history.record(Point {
+            at: 1_000 + tick * 30,
+            cpu_load: 0.2,
+            memory_used_kib: 1_180_000 + (tick % 2) * 8_000,
+            memory_total_kib: 4_096_000,
+            requests_delta: 4,
+            nginx_requests: tick * 4,
+        });
+    }
+    let summary = summary_with(&history, None);
+    let chart = &summary.memory_chart;
+    assert!(
+        chart.y_min < chart.y_max,
+        "a flat 0-100 axis hides the trend it is drawn from"
+    );
+    assert_ne!(chart.max_label, "");
+}
+
+#[test]
+fn uptime_is_human_not_seconds() {
+    let summary = summary_with(&History::default(), None);
+    assert_eq!(summary.uptime, "1d 1h");
+}

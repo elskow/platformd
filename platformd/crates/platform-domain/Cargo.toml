@@ -1,0 +1,14 @@
+[package]
+name = "platform-domain"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Domain model: desired state, validation (V1-V14), and port ownership for the stupid platform"
+
+[dependencies]
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

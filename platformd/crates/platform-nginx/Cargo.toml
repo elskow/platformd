@@ -1,0 +1,20 @@
+[package]
+name = "platform-nginx"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Root helper: renders nginx vhost tables from an HPL/1 route table"
+
+[lib]
+name = "platform_nginx"
+path = "src/lib.rs"
+
+[[bin]]
+name = "platform-nginx"
+path = "src/main.rs"
+
+[dependencies]
+platform-domain = { path = "../platform-domain" }
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>platformd</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230a0a0a'/><path d='M11 22V10h6.5a4 4 0 0 1 0 8H11' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/></svg>" />
+    <script>try{if(localStorage.getItem("theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
+  </head>
+  <body>
+    <noscript>
+      <p style="margin:0;padding:1rem;font:13px/1.5 ui-sans-serif,system-ui,sans-serif;color:#8b8b93;background:#000;text-align:center">
+        This console needs JavaScript. The API is still reachable without it, but the screens are not:
+        sign in with a client that runs scripts, or use <a href="/auth/login" style="color:#fafafa">the sign-in page</a>.
+      </p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

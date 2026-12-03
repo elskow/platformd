@@ -1,10 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/platform-core",
-    "crates/platform-runtime",
-    "crates/platform-control",
-    "crates/platform-helper",
+    "crates/platform-domain",
+    "crates/platformd",
+    "crates/platform-nginx",
 ]
 
 [workspace.package]
@@ -14,7 +13,6 @@ license = "MIT"
 [workspace.dependencies]
 argon2 = "0.5"
 base64 = "0.22"
-askama = "0.16"
 rand = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"
@@ -22,6 +20,66 @@ serde_json = "1"
 toml = "0.8"
 thiserror = "2"
 ureq = "2"
+
+# Copied from BeautifulRust lints/lints.toml (https://github.com/morganlinton/BeautifulRust)
+# and adjusted where this workspace is an internal application suite rather than a
+# published library. Every deviation says why; CI runs `-D warnings`, so anything
+# not allowed here must be clean.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+# deviation: these three crates are joined by path dependencies inside one repository
+# and are never published, so rustdoc coverage is enforced by review, not the compiler.
+missing_docs = "allow"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+unwrap_used = "warn"
+expect_used = "allow"
+panic_in_result_fn = "warn"
+missing_panics_doc = "allow"
+missing_errors_doc = "allow"
+missing_assert_message = "warn"
+
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+
+# deviation: `exhaustive_enums` would put #[non_exhaustive] on the internal enums
+# (Lifecycle, LoginOutcome, ResolveError) that this workspace matches exhaustively on
+# purpose — a new variant must fail to compile at every consumer, not fall through.
+exhaustive_enums = "allow"
+
+string_add = "warn"
+wildcard_imports = "warn"
+
+dbg_macro = "warn"
+todo = "warn"
+# deviation: the daemon's supervisors and handlers report to stderr by design; there is
+# no logger to route through, and journald collects it.
+print_stdout = "allow"
+print_stderr = "allow"
+
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+module_inception = "allow"
+enum_glob_use = "allow"
 
 [profile.release]
 opt-level = "z"

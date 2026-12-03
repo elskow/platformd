@@ -13,18 +13,67 @@ Rust control plane (`platformd`) that syncs an `apps.yaml` from git.
 
 systemd (socket units, user manager) · Podman/quadlet · systemd-socket-proxyd
 (per-app bridge, owns idle exit) · nginx (vhost per app) · platformd (Rust
-backend + embedded admin dashboard, JSON state file) · static public site.
+backend + embedded React console, JSON API and state file) · static public site.
+
+## Build and deploy
+
+The console is built by Vite with React, TanStack Query, TanStack Router,
+shadcn components on Radix primitives, and Tailwind CSS v4, then embedded
+into the binary at compile time, so
+there are no UI files to copy to the node. The build host needs Rust, Node 22,
+and pnpm 10; `build.rs` runs `pnpm install --frozen-lockfile` and `pnpm build`
+itself.
+
+```console
+$ cd platformd
+$ cargo build --release --workspace
+$ ls target/release/platformd target/release/platform-nginx
+```
+
+Install those two binaries where the node's systemd units expect them, then
+restart the daemon's user service:
+
+```console
+$ systemctl --user restart platformd
+$ systemctl --user is-active platformd
+```
+
+`CONSOLE_SKIP=1` reuses an existing `console/dist` build instead of running
+pnpm; use it only when that bundle is already current. The console needs
+JavaScript; a `<noscript>` block on both entry pages says so and links to
+sign-in.
+
+CI builds and tests the workspace on every push. Its `integration` job also
+publishes a release-binary artifact; deployment to the node is manual because
+the repository holds no host credentials.
+
+### Console development
+
+`platformd` itself needs a systemd host, but the console does not: the dev
+server runs the real request handler with a seeded mock node.
+
+```console
+$ cd platformd
+$ cargo run -p platformd --example devserve
+# open http://127.0.0.1:8810, sign in as owner / correct-horse-battery
+```
+
+Each start wipes and reseeds the mock node: two deployments plus one ungrouped
+app, running/failed/stopped/asleep lifecycles, 48 chart samples, audit
+entries, owner/operator/viewer accounts, two registries, a secrets file, and
+two backup archives. For hot reload instead of rebuilding, run `pnpm dev` in
+`platformd/crates/platformd/console` alongside it; Vite proxies `/api`
+and `/auth` to the dev server.
 
 ## Repository layout
 
 | Path                          | Contents                                                                           |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `platformd/crates/platform-core/` | Pure domain: value types, spec parse, validation, render. No I/O, test-guarded |
-| `platformd/crates/platform-runtime/` | System seam: units, install, git, ports, snapshots, metrics, workloads, activation |
-| `platformd/crates/platform-control/` | Console + daemon: HTTP, auth, views, templates, reconcile orchestration. The binary keeps the name `platformd` |
-| `platformd/crates/platform-helper/` | Root helper: HPL/1 server, nginx config publish, peer-uid check |
+| `platformd/crates/platform-domain/` | Pure domain: value types, spec parse, validation, render. No I/O, test-guarded |
+| `platformd/crates/platformd/` | Console + daemon: HTTP, auth, JSON API, React bundle, reconcile orchestration. The binary keeps the name `platformd` |
+| `platformd/crates/platform-nginx/` | Privileged nginx writer: HPL/1 server, config publish, peer-uid check |
 
-### `platform-core` — pure domain, no I/O
+### `platform-domain` — pure domain, no I/O
 
 | Module | Responsibility |
 | ------ | -------------- |
@@ -39,12 +88,12 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 | `validation/violation.rs` | Typed violations; every message names the rule it enforces. |
 | `hpl.rs` | Wire protocol. `Request::encode` / `Request::decode`, no free functions. |
 
-### `platform-control` — console and daemon
+### `platformd` — console and daemon
 
 | Module | Responsibility |
 | ------ | -------------- |
 | `handler/` | Route handlers: apps, wizard, deployments, users, registries, auth, API. |
-| `views/` + `templates/` | Askama view models and server-rendered pages. |
+| `console/` | React + TanStack Query/Router + shadcn/Radix + Tailwind v4 SPA, built by Vite and embedded by `assets.rs`. Two entries: console and auth screens. |
 | `reconcile/` | Tick orchestration, commands, reports. |
 | `transport/` | Raw HTTP/1.1 request parsing and response writing. |
 | `auth/` | Accounts, roles, argon2 hashing, sessions, CSRF tokens, login throttling, audit log. |
@@ -58,7 +107,7 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 | `context.rs` | Shared daemon context. |
 | `urls.rs` | Route constants. |
 
-### `platform-runtime` — the system seam
+### `platformd::runtime` — the system seam
 
 | Module | Responsibility |
 | ------ | -------------- |
@@ -79,7 +128,7 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 | `helper.rs` | HPL/1 client. |
 | `preflight.rs` | Startup environment checks. |
 
-### `platform-helper` — root surface
+### `platform-nginx` — root surface
 
 | Module | Responsibility |
 | ------ | -------------- |
@@ -104,7 +153,7 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 
 ## Implementation status
 
-443 tests, clippy-clean, `cargo fmt` clean.
+445 tests, clippy-clean, `cargo fmt` clean.
 
 | Area | State |
 | ---- | ----- |
@@ -121,7 +170,7 @@ backend + embedded admin dashboard, JSON state file) · static public site.
 | Cold-path 502/504 → 503 + `Retry-After`, waking page | done |
 | `/_platform/gen` bootstrap block | done |
 | Peer-uid authorization on the helper socket | done |
-| Admin flow: `GET /api/apps`, `GET /api/apps/NAME`, `POST /api/reconcile`, `POST /api/apps/NAME/retry`, server-rendered dashboard | done |
+| Admin flow: `GET /api/apps`, `GET /api/apps/NAME`, `POST /api/reconcile`, `POST /api/apps/NAME/retry`, React console over the JSON API | done |
 | Accounts: first-boot owner setup, login/logout, viewer/operator/owner roles, user administration | done |
 | Sessions: server-side, HttpOnly, 7-day TTL, survive restart, pruned on boot | done |
 | CSRF tokens on every form, logout included | done |

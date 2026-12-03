@@ -1,0 +1,81 @@
+use platform_domain::{App, Name};
+use platformd::runtime::install::{
+    install, install_deployment, is_current, sweep_orphaned_lastgood, sync_deployments,
+    unmanaged_units, InstallDirs,
+};
+
+fn dirs(tag: &str) -> InstallDirs {
+    let home = std::env::temp_dir().join(format!("platform-install-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    InstallDirs::under_home(&home)
+}
+
+fn app() -> App {
+    serde_yaml::from_str(
+        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
+    )
+    .expect("app")
+}
+
+#[test]
+fn current_means_every_rendered_file_matches() {
+    let dirs = dirs("current");
+    let app = app();
+    let rendered = platformd::runtime::units::render(&app, "c0ffee");
+    let paths = dirs.paths_for(&app.name);
+    assert!(!is_current(&rendered, &paths), "nothing installed yet");
+    install(&app, &dirs, "c0ffee").expect("install");
+    assert!(is_current(&rendered, &paths));
+    std::fs::write(&paths.container, "drifted").unwrap();
+    assert!(!is_current(&rendered, &paths), "drift must be detected");
+}
+
+#[test]
+fn sync_installs_live_targets_and_sweeps_dead_ones() {
+    let dirs = dirs("sync");
+    let app = app();
+    install_deployment(&dirs, "c0ffee", "dead", &[&app]).expect("dead target");
+    let live = [(String::from("shop"), vec![&app])]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let (errors, swept) = sync_deployments(&dirs, "c0ffee", &live);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(swept, vec!["deployment-dead.target".to_string()]);
+    assert!(dirs.deployment_target_path("shop").is_file());
+    assert!(!dirs.deployment_target_path("dead").exists());
+    assert!(dirs.network_unit_path().is_file());
+}
+
+#[test]
+fn sweep_removes_only_orphaned_lastgood() {
+    let dirs = dirs("sweep");
+    let live = Name::new("shop-web").unwrap();
+    let dead = Name::new("retired").unwrap();
+    for name in [&live, &dead] {
+        let dir = dirs.lastgood_dir(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("app-x.container"), "unit").unwrap();
+    }
+    let swept = sweep_orphaned_lastgood(&dirs, std::slice::from_ref(&live));
+    assert_eq!(swept.len(), 1);
+    assert!(swept[0].starts_with("retired "), "{swept:?}");
+    assert!(dirs.lastgood_dir(&live).is_dir());
+    assert!(!dirs.lastgood_dir(&dead).join("app-x.container").exists());
+}
+
+#[test]
+fn unmanaged_units_lists_installed_but_undeclared_names() {
+    let dirs = dirs("unmanaged");
+    std::fs::create_dir_all(&dirs.user_units).unwrap();
+    std::fs::create_dir_all(&dirs.containers).unwrap();
+    std::fs::write(dirs.user_units.join("app-ghost.service"), "unit").unwrap();
+    std::fs::write(dirs.user_units.join("app-ghost-bridge.service"), "unit").unwrap();
+    std::fs::write(dirs.containers.join("app-ghost.container"), "unit").unwrap();
+    std::fs::write(dirs.user_units.join("app-shop-web.socket"), "unit").unwrap();
+    std::fs::write(dirs.containers.join("app-network.network"), "unit").unwrap();
+    let live = Name::new("shop-web").unwrap();
+    assert_eq!(
+        unmanaged_units(&dirs, std::slice::from_ref(&live)),
+        vec!["ghost".to_string()]
+    );
+}

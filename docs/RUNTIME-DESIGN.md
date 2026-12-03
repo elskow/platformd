@@ -17,7 +17,7 @@ Four ideas carry the whole design:
 1. **Git owns desired state.** One file, `apps.yaml`, in one repo.
 2. **A reconciler makes the node match git.** A small Rust daemon, `platformd`, does this every 2 minutes or on demand (§8).
 3. **The socket never sleeps.** systemd holds each workload's TCP socket open forever, so a connection always succeeds. A small bridge wakes the container on demand and exits when traffic stops (§4).
-4. **One small root helper.** Only `platform-helper` touches nginx, and it accepts only a validated table of names and ports (§11).
+4. **One small root helper.** Only `platform-nginx` touches nginx, and it accepts only a validated table of names and ports (§11).
 
 **Engineering stance: high quality, low memory footprint.** `platformd`'s hot path (sampler, API, logger) makes zero heap allocations after startup. The main reason is determinism, not saved bytes (§12.1).
 
@@ -55,7 +55,7 @@ There is no metrics exporter. The dashboard polls `/api/apps` (§9), and that sn
 | Component              | Runs as                                    | Job                                                                                                                           |
 | ---------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `platformd`            | `apps`, as a host daemon (not a container) | Applies desired state, observes the runtime, serves the API and dashboard on `127.0.0.1:8200`, publishes the status snapshot. |
-| `platform-helper`      | root                                       | The only root code path. Owns nginx routes and reload. Under 800 lines of Rust.                                               |
+| `platform-nginx`       | root                                       | The only root code path. Owns nginx routes and reload. Under 800 lines of Rust.                                               |
 | Workload containers    | `apps`, rootless Podman                    | One quadlet service `app-NAME.service` per workload.                                                                          |
 | Socket unit and bridge | `apps`, user systemd                       | `app-NAME.socket` listens on `127.0.0.1:81NN`. `app-NAME-bridge.service` runs `systemd-socket-proxyd` and exits when idle.    |
 | nginx                  | root, system service                       | Public TLS, vhosts, the waking page.                                                                                          |
@@ -140,7 +140,7 @@ Names match `^[a-z][a-z0-9-]{1,30}[a-z0-9]$` and are unique. A name owns one por
 | `platformd` config             | `~apps/.config/platformd/config.toml`                                                     |
 | `platformd` state              | `~apps/.local/state/platformd/state.bin`, `ports.tbl`, `lock`                             |
 | Routes tables                  | `/var/lib/platform/routes/GEN.tbl` (directory owned by `apps`)                            |
-| Helper socket                  | `/run/platform/helper.sock`                                                               |
+| Helper socket                  | `/run/platform/nginx.sock`                                                               |
 | nginx live and candidate trees | `/etc/nginx/platform/active` and `/etc/nginx/platform/candidate` (directories)            |
 | Web roots                      | `/var/www/waking/` (root-owned); `/var/www/snapshot/status.json` (written by `platformd`) |
 

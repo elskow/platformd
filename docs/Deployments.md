@@ -15,7 +15,7 @@ sleeping costs **0 MiB**. Both facts decided the design.
 | pod infra container | one per pod | 49 kB |
 | `kube play --replace` | cold start of a pod | 634 ms |
 
-platformd fixed cost: 2 MiB. platform-helper: <1 MiB. nginx: 9 MiB.
+platformd fixed cost: 2 MiB. platform-nginx: <1 MiB. nginx: 9 MiB.
 
 ## The three runtimes considered
 

@@ -1,0 +1,48 @@
+# platformd configuration. Every key is optional; the value shown is the
+# default. Paths are relative to $HOME unless absolute.
+
+# Manage systemd units for workloads. Turn off only for a dry harness.
+manage_systemd = true
+
+# Total memory the declared workloads may commit, in MiB. Each workload is
+# charged its own `mem` plus a measured per-kind overhead (16 MiB for a web
+# workload's bridge+conmon, 8 for a service, 4 for a job). Raise it on a
+# bigger box; the default suits a 2 GiB machine.
+budget_mib = 1536
+
+[git]
+# Empty repo_url reads apps.yaml from $HOME directly instead of cloning.
+repo_url = ""
+branch = "main"
+apps_yaml_path = "apps.yaml"
+# How often the repo is polled for a new commit, in seconds.
+poll_interval_secs = 120
+
+[paths]
+# Where per-workload socket-bridge units and quads live.
+ports_tbl = ".local/state/platformd/ports.tbl"      # port-for-life ledger
+env_files = ".config/apps"                           # <name>.env, mode 0600
+state = ".local/state/platformd/state.json"
+snapshot = "/var/www/snapshot/status.json"           # public status JSON
+helper_socket = "/run/platform/nginx.sock"           # privileged nginx writer
+api_bind = "127.0.0.1:8200"                          # console + API listen
+accounts = ".local/state/platformd/accounts.json"
+sessions = ".local/state/platformd/sessions.json"
+audit = ".local/state/platformd/audit.json"
+backups = ".local/state/platformd/backups"
+history = ".local/state/platformd/history.tbl"        # metric ring
+nginx_status = "127.0.0.1:8080"                      # stub_status for edge metrics
+# How often workload state is re-read from systemd, in seconds.
+status_interval_secs = 5
+registry_auth = ".config/containers/auth.json"        # registry credentials, mode 0600
+
+[api]
+# Set true once TLS terminates in front of platformd.
+secure_cookies = false
+# Allow self-service signup. Off means an owner creates every account.
+allow_registration = false
+# session_ttl_secs = 604800
+
+[dns]
+# Workloads answer on <name>.<suffix>. Must be a zone you control.
+suffix = ""

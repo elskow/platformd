@@ -184,7 +184,7 @@ disturbing a workload that is serving traffic.
 
 ## 4. The helper socket needed a manual `chgrp` after every restart
 
-`/run/platform/helper.sock` was created `root:root 0755`, so `platformd` (uid
+`/run/platform/nginx.sock` was created `root:root 0755`, so `platformd` (uid
 `apps`) got `Permission denied` on the first tick after any helper restart.
 Fixed: the helper sets mode `0660` and chowns the socket to `PLATFORM_APPS_GID`
 at bind time. Verified that a restart now needs no manual step.
@@ -272,8 +272,8 @@ So each defect now has a test that pins the exact failure. They are pure — no
 systemd, podman, nginx or network — because the bug in every case was in what we
 *generate* or how we *interpret output*, which is checkable without the host.
 
-`crates/platform-control/tests/regressions.rs` and
-`crates/platform-helper/tests/nginx.rs` hold them.
+`crates/platformd/tests/regressions.rs` and
+`crates/platform-nginx/tests/nginx.rs` hold them.
 
 ## Proven to bite
 

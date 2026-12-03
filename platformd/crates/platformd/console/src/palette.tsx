@@ -1,0 +1,122 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search } from "lucide-react";
+
+import { usePalette } from "./api/hooks";
+import type { PaletteRow } from "./api/client";
+
+export function CommandPalette() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const results = usePalette(open ? query : "");
+  const rows: PaletteRow[] = useMemo(() => (open ? (results.data?.rows ?? []) : []), [open, results.data]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen((was) => !was);
+        return;
+      }
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActive(0);
+      input.current?.focus();
+    }
+  }, [open]);
+
+  useEffect(() => setActive(0), [results.data]);
+
+  const navigate = useNavigate();
+  const go = (row: PaletteRow | undefined) => {
+    if (!row) return;
+    setOpen(false);
+    void navigate({ href: row.url });
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((at) => Math.min(at + 1, Math.max(rows.length - 1, 0)));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((at) => Math.max(at - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      go(rows[active]);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="mb-2 mt-1 flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface-2 px-2 text-[12px] text-muted hover:border-border-strong hover:text-fg [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:m-0"
+        aria-label="Search pages and apps"
+        onClick={() => setOpen(true)}
+      >
+        <span className="flex items-center gap-2">
+          <Search aria-hidden="true" className="size-4 shrink-0" />
+          Search
+        </span>
+        <kbd className="rounded-[3px] border border-border px-1 text-[10.5px] text-faint">Ctrl + K</kbd>
+      </button>
+      {open ? (
+        <div
+          className="fixed inset-0 z-[70] grid items-start justify-items-center bg-scrim px-4 pt-[12vh]"
+          role="presentation"
+          onClick={() => setOpen(false)}
+        >
+          <div
+            className="w-[min(34rem,100%)] overflow-hidden rounded-card border border-border-strong bg-surface shadow-pop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Command palette"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <input
+              ref={input}
+              className="w-full border-0 border-b border-border bg-transparent px-[0.85rem] py-[0.7rem] text-[13px] text-fg focus:outline-none"
+              placeholder="Search pages and apps…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={onKeyDown}
+              aria-controls="palette-list"
+              aria-activedescendant={rows[active] ? `palette-row-${active}` : undefined}
+            />
+            <ul id="palette-list" className="m-0 max-h-[44vh] list-none overflow-y-auto p-1.5" role="listbox">
+              {rows.map((row, index) => (
+                <li key={`${row.url}-${row.label}`}>
+                  <button
+                    type="button"
+                    id={`palette-row-${index}`}
+                    role="option"
+                    aria-selected={index === active}
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-control border-0 bg-transparent px-[0.55rem] py-[0.4rem] text-left text-[12.5px] text-fg aria-selected:bg-surface-2"
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => go(row)}
+                  >
+                    <span>{row.label}</span>
+                    <span className="text-[11px] text-muted">{row.hint}</span>
+                  </button>
+                </li>
+              ))}
+              {rows.length === 0 && !results.isPending ? (
+                <li className="px-[0.55rem] py-[0.6rem] text-[12px] text-muted">Nothing matches “{query}”.</li>
+              ) : null}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

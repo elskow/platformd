@@ -289,11 +289,11 @@ Concrete guardrails grounded in the implementation. Values are exact where estab
 - **Do** render every numeral tabular, in stats, tables, meters, and footers alike.
 - **Do** keep a visible 2px focus ring on every interactive element, including icon-only buttons and palette rows.
 - **Do** hold AA contrast (4.5+) for all text in both themes; re-measure after any token change.
-- **Do** confirm destruction on a dedicated page; never delete, remove, or reset from a single click.
+- **Do** confirm destruction by name: the dialog asks for the exact name and the button stays disabled until it matches. Never delete, remove, or reset from a single click.
 - **Do** give every empty state a cause plus the one action that fills it.
 - **Do** keep touch targets at 36px or larger and input type at 16px on coarse viewports.
 - **Do** gate all motion on `prefers-reduced-motion` and keep swaps to opacity at ~120ms or less.
-- **Do** preserve no-JS parity: native forms, meta-refresh polling, and reachable navigation without scripts.
+- **Do** hold these instead of the old no-JS parity: every mutation is reachable by keyboard; every view has a loading, an empty, and an error state; a `<noscript>` line names the limitation and links to the login page. The console needs JavaScript now, and says so rather than pretending otherwise.
 
 ### Don't:
 

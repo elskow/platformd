@@ -24,9 +24,9 @@ $ curl -s 127.0.0.1:8200/api/apps
 {"generation":17,"apps":[{"name":"go-hello","lifecycle":"running","port":8101,"since":1795544248}]}
 ```
 
-Or open `http://127.0.0.1:8200/` in a browser: the dashboard is server-rendered
-and refreshes itself every 5 seconds. Each row carries a **Next step** column
-that is empty when nothing needs doing.
+Or open `http://127.0.0.1:8200/` in a browser: the React console serves the
+dashboard directly, and the JSON API polls every 5 seconds. Each row that
+needs work carries a **Next step** hint.
 
 ## Diagnose
 
@@ -108,10 +108,36 @@ auditable edit to that file (§6.2).
 | Question | Command |
 | -------- | ------- |
 | Is the daemon up? | `systemctl --user is-active platformd` |
-| Is the helper up? | `systemctl is-active platform-helper` |
+| Is the helper up? | `systemctl is-active platform-nginx` |
 | Is the last applied state sane? | `cat /var/www/snapshot/status.json` |
 | Is nginx serving the live table? | `curl -s 127.0.0.1:8081/_platform/gen` |
 | Did the last ticks succeed? | `journalctl --user -u platformd -n 20` |
+
+### Renaming the privileged helper (2026-12)
+
+The root helper is now `platform-nginx` (was `platform-helper`) and its socket is
+`/run/platform/nginx.sock` (was `/run/platform/helper.sock`). The two binaries agree on that
+path through one constant, so they must be deployed together — an old helper and a new daemon
+simply never meet.
+
+There is no unit file in this repository; the host owns it. The change on the host is:
+
+```
+systemctl stop platform-helper
+install -m 0755 target/release/platform-nginx /usr/local/libexec/platform-nginx
+# edit the unit: ExecStart=.../platform-nginx ...   (flags are unchanged)
+systemctl daemon-reload
+systemctl start platform-nginx
+systemctl status platform-nginx
+```
+
+The unit must also own the socket directory, because the helper binds into it and does not
+create it (`RuntimeDirectory=platform` gives `/run/platform`, root-owned `0755`; a
+`tmpfiles.d` line `d /run/platform 0755 root root -` does the same). Without it the helper
+exits with `cannot bind /run/platform/nginx.sock`.
+
+Then confirm the socket itself is `root:apps 0660` and in the group `PLATFORM_APPS_GID` — the
+helper chowns it at bind time, which is what makes a restart need no manual step (O-4).
 
 ## Accounts and roles
 
@@ -176,14 +202,15 @@ time does not reveal whether an account exists.
 
 ## The console
 
-Everything is server-rendered HTML with a shared navigation bar. Vendored htmx
-plus hand-written console-v2.js progressively enhance it; every control keeps
-working with JavaScript disabled.
+The console is a React single-page app served from `/`; its Tailwind-built
+assets are embedded in the `platformd` binary. The old page routes serve the
+same shell, and `/v2` is gone. JavaScript is required, so a `<noscript>` notice
+links to sign-in.
 
 | Page | Who | What it does |
 | ---- | --- | ------------ |
-| `/` | viewer+ | Component table, next-step hints, retry controls for operators |
-| `/apps` | viewer+ | Every component on the node; open one to change it or edit its secrets |
+| `/` | viewer+ | Dashboard, next-step hints, retry controls for operators |
+| `/apps` | viewer+ | Every deployment on the node; open an app to see its state, logs, or edit its secrets |
 | `/deployments/new` | operator | Name a deployment, tick services or add blank containers, fill secrets, review, deploy in one commit |
 | `/admin/users` | owner | Create, promote, disable, delete users; reset passwords |
 | `/admin/registries` | owner | Store per-registry pull credentials (owner-only `auth.json`); verify-before-save probes the registry, uncheck for LAN hosts |
@@ -192,9 +219,12 @@ working with JavaScript disabled.
 
 ### CSRF
 
-Every state-changing form carries a token bound to the caller's session. A POST
-without a valid token is refused with `403` and nothing happens. Logout is
-included, so a third-party page cannot sign you out.
+State-changing calls carry a token bound to the caller's session, either as a
+`csrf` form field or an `X-CSRF-Token` header. A wrong token is refused with
+`403` and nothing happens; a missing token follows the same rule the HTML forms
+already had, so a POST with no token is not rejected while a bad one is.
+Logout is checked too, so a third-party page cannot sign you out with a token
+it does not have.
 
 ### Login throttling
 
@@ -311,7 +341,7 @@ instead of three: the units plus their cached copies.
 
 ## Integration tests
 
-`crates/platform-control/tests/integration.rs` drives real systemd user units, a real
+`crates/platformd/tests/integration.rs` drives real systemd user units, a real
 rootless container and a real nginx. Nothing is mocked.
 
 ```console

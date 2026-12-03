@@ -1,0 +1,166 @@
+use platform_nginx::{nginx, protocol, security};
+
+const MAX_REQUEST_BYTES: usize = 16 * 1024;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    if args.iter().any(|arg| arg == "--selftest") {
+        selftest();
+        return;
+    }
+    if args.iter().any(|arg| arg == "--waking-page") {
+        print!("{}", nginx::WAKING_PAGE);
+        return;
+    }
+    if args.iter().any(|arg| arg == "--render-check") {
+        print!("{}", nginx::render(&sample_routes()));
+        return;
+    }
+    if args.iter().any(|arg| arg == "--bootstrap-check") {
+        let options = protocol::Options::from_args(&args);
+        print!(
+            "{}",
+            nginx::bootstrap::bootstrap_block(
+                &options.nginx_root.join("active"),
+                &options.waking_root
+            )
+        );
+        return;
+    }
+
+    serve(&protocol::Options::from_args(&args));
+}
+
+fn serve(options: &protocol::Options) {
+    let listener = match protocol::bind(&options.socket) {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("platform-nginx: {e}");
+            std::process::exit(1);
+        }
+    };
+    let expected_uid = match security::expected_uid() {
+        Ok(uid) => uid,
+        Err(e) => {
+            eprintln!("platform-nginx: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    for incoming in listener.incoming() {
+        let stream = match incoming {
+            Ok(stream) => stream,
+            Err(e) => {
+                eprintln!("platform-nginx: accept: {e}");
+                continue;
+            }
+        };
+
+        if let Err(e) = security::authorize(&stream, expected_uid) {
+            let _ =
+                protocol::write_response(&stream, &platform_domain::Response::Error { message: e });
+            continue;
+        }
+        if let Err(e) = handle(&stream, options) {
+            eprintln!("platform-nginx: {e}");
+        }
+    }
+}
+
+fn handle(
+    stream: &std::os::unix::net::UnixStream,
+    options: &protocol::Options,
+) -> Result<(), String> {
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .map_err(|e| e.to_string())?;
+
+    let raw = protocol::read_request(stream, MAX_REQUEST_BYTES)?;
+    let response = match protocol::parse(&raw)? {
+        platform_domain::Request::Ping => platform_domain::Response::Pong,
+        platform_domain::Request::Apply { generation, routes } => {
+            apply(generation, &routes, options)
+        }
+    };
+    protocol::write_response(stream, &response)
+}
+
+fn apply(
+    generation: u64,
+    routes: &[platform_domain::Route],
+    options: &protocol::Options,
+) -> platform_domain::Response {
+    let layout = nginx::Layout::at(&options.nginx_root);
+    let publication = nginx::Publication {
+        layout: &layout,
+        routes,
+        config: nginx::render_generation(routes, generation),
+        default_server: nginx::bootstrap::default_server_block(&options.waking_root),
+        bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
+        waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
+        not_found_page: Some((&options.waking_root, nginx::NOT_FOUND_PAGE)),
+        validate: options.reload,
+    };
+    match nginx::publish(&publication) {
+        Ok(_) => platform_domain::Response::Applied,
+        Err(message) => platform_domain::Response::Error { message },
+    }
+}
+
+fn sample_routes() -> Vec<platform_domain::Route> {
+    vec![
+        platform_domain::Route {
+            name: platform_domain::Name::new("go-hello").expect("valid"),
+            host: platform_domain::Host::new("go-hello.example.test").expect("valid"),
+            port: platform_domain::Port::new(8101).expect("valid"),
+        },
+        platform_domain::Route {
+            name: platform_domain::Name::new("py-worker").expect("valid"),
+            host: platform_domain::Host::new("py-worker.example.test").expect("valid"),
+            port: platform_domain::Port::new(8102).expect("valid"),
+        },
+    ]
+}
+
+fn selftest() {
+    let routes = sample_routes();
+    let config = nginx::render(&routes);
+    assert!(
+        config.contains("server_name go-hello.example.test;"),
+        "rendered nginx config must name the first route's host; got: {config}"
+    );
+    assert!(
+        config.contains("proxy_pass http://127.0.0.1:8101;"),
+        "rendered nginx config must proxy the first route's port; got: {config}"
+    );
+    assert!(
+        config.contains("server_name py-worker.example.test;"),
+        "rendered nginx config must name the second route's host; got: {config}"
+    );
+
+    let ping = platform_domain::Request::Ping.encode().expect("encode");
+    assert_eq!(
+        protocol::parse(&ping).expect("decode"),
+        platform_domain::Request::Ping,
+        "a Ping must survive encode/decode; encoded as: {ping}"
+    );
+
+    let apply = platform_domain::Request::Apply {
+        generation: 1,
+        routes,
+    }
+    .encode()
+    .expect("encode");
+    assert!(
+        protocol::parse(&apply).is_ok(),
+        "an Apply request must parse; encoded as: {apply}"
+    );
+
+    assert!(
+        nginx::WAKING_PAGE.contains("Waking up"),
+        "the waking page must tell the visitor the app is starting; got: {}",
+        nginx::WAKING_PAGE
+    );
+    println!("helper selftest ok");
+}

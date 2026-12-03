@@ -1,0 +1,376 @@
+use platform_domain::Name;
+use platformd::reconcile::Reconcile;
+use platformd::runtime::config::Config;
+use platformd::runtime::workloads::{Lifecycle, State};
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+
+const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+struct Fixture {
+    home: PathBuf,
+    config_path: PathBuf,
+}
+
+impl Fixture {
+    fn new(tag: &str) -> Self {
+        let home = std::env::temp_dir().join(format!("platform-e2e-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("envs")).expect("fixture: envs dir");
+        std::fs::create_dir_all(home.join("nginx")).expect("fixture: nginx dir");
+        let config_path = home.join("config.toml");
+        std::fs::write(
+            &config_path,
+            format!(
+                "manage_systemd = false\n\
+                 [git]\napps_yaml_path = \"apps.yaml\"\n\
+                 [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
+                 state = \"state.json\"\nsnapshot = \"status.json\"\n\
+                 helper_socket = \"{}/helper.sock\"\n",
+                home.display()
+            ),
+        )
+        .expect("fixture: config.toml");
+        Fixture { home, config_path }
+    }
+
+    fn config(&self) -> Config {
+        Config::load(&self.config_path).expect("fixture: config loads")
+    }
+
+    fn tick(&self) -> platformd::reconcile::report::Report {
+        Reconcile::new(self.config(), self.home.clone())
+            .tick()
+            .expect("tick")
+    }
+
+    fn dry_tick(&self) -> platformd::reconcile::report::Report {
+        Reconcile::dry_run(self.config(), self.home.clone())
+            .tick()
+            .expect("dry tick")
+    }
+
+    fn write_apps(&self, body: &str) {
+        std::fs::write(self.home.join("apps.yaml"), body).expect("fixture: write apps.yaml");
+    }
+
+    fn write_env(&self, name: &str, mode: u32) {
+        let path = self.home.join("envs").join(format!("{name}.env"));
+        std::fs::write(&path, "K=v").expect("fixture: write env file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+            .expect("fixture: chmod env file");
+    }
+
+    fn state(&self) -> State {
+        State::load(&self.home.join("state.json")).expect("fixture: state loads")
+    }
+
+    fn ports(&self) -> String {
+        std::fs::read_to_string(self.home.join("ports.tbl")).unwrap_or_default()
+    }
+
+    fn snapshot(&self) -> String {
+        std::fs::read_to_string(self.home.join("status.json")).unwrap_or_default()
+    }
+
+    fn unit_files(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for dir in [
+            self.home.join(".config/systemd/user"),
+            self.home.join(".config/containers/systemd"),
+        ] {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    found.push(entry.file_name().to_string_lossy().into_owned());
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+}
+
+fn single_app(name: &str, port: u16, env_file: &str) -> String {
+    format!(
+        "apps:\n  - name: {name}\n    profile: go\n    image: ghcr.io/x/{name}@sha256:{DIGEST}\n    port: {port}\n    env_file: {env_file}\n"
+    )
+}
+
+#[test]
+fn full_lifecycle_through_reconcile_ticks() {
+    let fixture = Fixture::new("lifecycle");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+
+    let first = fixture.tick();
+    assert_eq!(first.apps_seen, 1);
+    assert_eq!(first.configured, 1);
+    assert_eq!(first.routes, 1);
+    assert_eq!(first.generation, 1);
+    assert_eq!(fixture.ports(), "go-hello 8101\n");
+    assert_eq!(fixture.unit_files().len(), 3);
+    assert_eq!(
+        fixture.state().workloads["go-hello"].lifecycle,
+        Lifecycle::Asleep
+    );
+    assert!(fixture.snapshot().contains("\"name\":\"go-hello\""));
+
+    let second = fixture.tick();
+    assert!(second.transitions.is_empty(), "steady state is idempotent");
+    assert_eq!(second.generation, 1);
+}
+
+#[test]
+fn readiness_gates_routes_and_units_are_still_installed() {
+    let fixture = Fixture::new("readiness");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+
+    let report = fixture.tick();
+    assert_eq!(report.unconfigured, vec![Name::new("go-hello").unwrap()]);
+    assert_eq!(report.routes, 0, "unconfigured workloads get no route");
+    assert_eq!(
+        fixture.state().workloads["go-hello"].lifecycle,
+        Lifecycle::Unconfigured
+    );
+
+    fixture.write_env("go-hello", 0o600);
+    let promoted = fixture.tick();
+    assert_eq!(promoted.unconfigured, Vec::<platform_domain::Name>::new());
+    assert_eq!(promoted.routes, 1);
+    assert_eq!(
+        fixture.state().workloads["go-hello"].lifecycle,
+        Lifecycle::Asleep
+    );
+}
+
+#[test]
+fn a_config_only_commit_rerenders_the_units() {
+    let fixture = Fixture::new("drift");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+
+    let bridge_path = fixture
+        .home
+        .join(".config/systemd/user/app-go-hello-bridge.service");
+    let before = std::fs::read_to_string(&bridge_path).expect("bridge unit");
+    assert!(before.contains("--exit-idle-time=600"), "{before}");
+
+    fixture.write_apps(&format!(
+        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n    env_file: go-hello.env\n    idle_timeout: 3m\n"
+    ));
+    let report = fixture.tick();
+    assert!(
+        report.transitions.is_empty(),
+        "no lifecycle change expected"
+    );
+    assert_eq!(report.reinstalled, vec![Name::new("go-hello").unwrap()]);
+
+    let after = std::fs::read_to_string(&bridge_path).expect("bridge unit");
+    assert!(
+        after.contains("--exit-idle-time=180"),
+        "units must be re-rendered when the spec changes: {after}"
+    );
+}
+
+#[test]
+fn an_unchanged_spec_does_not_reinstall() {
+    let fixture = Fixture::new("stable");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+
+    let second = fixture.tick();
+    assert!(second.reinstalled.is_empty(), "no drift, no rewrite");
+}
+
+#[test]
+fn dry_run_changes_nothing_on_disk() {
+    let fixture = Fixture::new("dry");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+
+    let report = fixture.dry_tick();
+    assert_eq!(report.routes, 1);
+    assert_eq!(report.generation, 0);
+    assert_eq!(fixture.ports(), "");
+    assert_eq!(fixture.unit_files(), Vec::<String>::new());
+    assert!(!fixture.home.join("state.json").exists());
+    assert_eq!(fixture.snapshot(), "");
+}
+
+#[test]
+fn port_for_life_blocks_a_moved_port() {
+    let fixture = Fixture::new("ports");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+
+    fixture.write_apps(&single_app("go-hello", 8105, "go-hello.env"));
+    let err = Reconcile::new(fixture.config(), fixture.home.clone())
+        .tick()
+        .unwrap_err();
+    assert!(err.to_string().contains("port for life"), "{err}");
+    assert_eq!(fixture.ports(), "go-hello 8101\n");
+}
+
+#[test]
+fn removal_retires_and_uninstalls() {
+    let fixture = Fixture::new("retire");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+
+    fixture.write_apps("apps: []\n");
+    let report = fixture.tick();
+    assert!(
+        report.uninstalled.len() >= 3,
+        "units and their last-good copies must both go: {:?}",
+        report.uninstalled
+    );
+    assert_eq!(fixture.unit_files(), Vec::<String>::new());
+    let lastgood = fixture
+        .home
+        .join(".local/state/platformd/lastgood/go-hello");
+    assert!(
+        !lastgood.exists(),
+        "a retired workload must not leave a last-good directory behind"
+    );
+    assert!(fixture.state().workloads.is_empty());
+    assert!(fixture.snapshot().contains("\"apps\":[]"));
+    assert_eq!(
+        fixture.ports(),
+        "go-hello 8101\n",
+        "ports are never reclaimed"
+    );
+}
+
+#[test]
+fn structural_rejection_leaves_everything_untouched() {
+    let fixture = Fixture::new("reject");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+    let before = fixture.snapshot();
+
+    fixture.write_apps("apps:\n  - name: BAD NAME\n    profile: go\n    image: x\n    port: 1\n");
+    assert!(Reconcile::new(fixture.config(), fixture.home.clone())
+        .tick()
+        .is_err());
+    assert_eq!(
+        fixture.snapshot(),
+        before,
+        "state untouched on structural failure"
+    );
+    assert_eq!(fixture.ports(), "go-hello 8101\n");
+}
+
+#[test]
+fn git_mode_follows_commits() {
+    let fixture = Fixture::new("git");
+    let repo = fixture.home.join("origin");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {:?}: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    std::fs::write(
+        repo.join("apps.yaml"),
+        single_app("git-app", 8150, "git-app.env"),
+    )
+    .unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "first"]);
+
+    std::fs::write(
+        &fixture.config_path,
+        format!(
+            "[git]\nrepo_url = \"{}\"\nbranch = \"main\"\napps_yaml_path = \"apps.yaml\"\n\
+             [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
+             state = \"state.json\"\nsnapshot = \"status.json\"\n\
+             helper_socket = \"{}/helper.sock\"\n",
+            repo.display(),
+            fixture.home.display()
+        ),
+    )
+    .unwrap();
+    fixture.write_env("git-app", 0o600);
+
+    let first = fixture.tick();
+    assert_eq!(first.configured, 1);
+    assert_eq!(first.commit.as_deref().unwrap().len(), 40);
+    fixture.write_env("second-app", 0o600);
+
+    std::fs::write(
+        repo.join("apps.yaml"),
+        format!(
+            "{}{}",
+            single_app("git-app", 8150, "git-app.env"),
+            format!("  - name: second-app\n    profile: go\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
+                .replace("apps:\n", "")
+        ),
+    )
+    .unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "second"]);
+
+    let second = fixture.tick();
+    assert_ne!(first.commit, second.commit, "new commit is followed");
+    assert_eq!(second.apps_seen, 2);
+    assert_eq!(second.routes, 2);
+}
+
+#[test]
+fn tick_now_reports_the_summary() {
+    let fixture = Fixture::new("tick-now");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    let summary =
+        platformd::reconcile::commands::tick_now(&fixture.config(), &fixture.home).expect("tick");
+    assert_eq!(summary.apps_seen, 1);
+    assert_eq!(summary.configured, 0);
+    assert_eq!(summary.unconfigured, vec!["go-hello".to_string()]);
+    assert_eq!(summary.transitioned, vec!["go-hello".to_string()]);
+}
+
+#[test]
+fn tick_refuses_group_readable_registry_credentials() {
+    let fixture = Fixture::new("authmode");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    let path = fixture.home.join(".config/containers/auth.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let Err(platformd::reconcile::TickError::RegistryAuth(_)) =
+        Reconcile::new(fixture.config(), fixture.home).tick()
+    else {
+        panic!("expected the tick to refuse bad credential modes");
+    };
+}
+
+#[test]
+fn tick_reports_units_missing_from_the_spec() {
+    let fixture = Fixture::new("unmanaged");
+    fixture.write_apps("apps: []\n");
+    let units = platformd::runtime::install::InstallDirs::under_home(&fixture.home);
+    std::fs::create_dir_all(&units.user_units).unwrap();
+    std::fs::write(units.user_units.join("app-ghost.service"), "unit").unwrap();
+    let report = fixture.tick();
+    assert_eq!(report.unmanaged, vec!["ghost".to_string()]);
+}

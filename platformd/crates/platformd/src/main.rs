@@ -1,0 +1,285 @@
+use platformd::auth::{Accounts, AuthState, Sessions};
+use platformd::context::Api;
+use platformd::reconcile::Reconcile;
+use platformd::runtime::config::Config;
+use platformd::transport::{serve, Router};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_signal(_signal: i32) {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+}
+
+extern "C" {
+    fn signal(signal: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let dry_run = args.iter().any(|arg| arg == "--dry-run");
+    let daemon = args.iter().any(|arg| arg == "--daemon");
+
+    let config_path = arg_value(&args, "--config").map_or_else(
+        || home().join(".config/platformd/config.toml"),
+        PathBuf::from,
+    );
+
+    if args.iter().any(|arg| arg == "--check") {
+        let report = platformd::runtime::preflight::check_all();
+        for check in &report.checks {
+            let mark = if check.present {
+                "ok"
+            } else if check.need == platformd::runtime::preflight::Need::Optional {
+                "missing (optional)"
+            } else {
+                "MISSING"
+            };
+            match &check.version {
+                Some(version) => println!("{:<12} {mark:<19} {version}", check.name),
+                None => println!("{:<12} {mark}", check.name),
+            }
+            if !check.present {
+                println!("{:<12} → {}", "", check.remedy);
+            }
+        }
+        match platformd::runtime::preflight::systemd_user_ready() {
+            Ok(()) => println!(
+                "{:<12} ok                 user manager reachable",
+                "systemd-user"
+            ),
+            Err(e) => println!("{:<12} MISSING            {e}", "systemd-user"),
+        }
+        if let Ok(user) = std::env::var("USER") {
+            if platformd::runtime::preflight::linger_enabled(&user) == Some(false) {
+                println!(
+                    "linger       WARN               services stop when you log out; run: loginctl enable-linger {user}"
+                );
+            }
+        }
+        println!();
+        println!("{}", report.summary());
+        std::process::exit(i32::from(!report.is_healthy()));
+    }
+
+    let config = match Config::load(&config_path) {
+        Ok(config) => config,
+        Err(e) => fail(&e.to_string()),
+    };
+
+    if daemon {
+        run_daemon(&config);
+    } else {
+        let reconcile = if dry_run {
+            Reconcile::dry_run(config, home())
+        } else {
+            Reconcile::new(config, home())
+        };
+        match reconcile.tick() {
+            Ok(report) => println!("{report}"),
+            Err(e) => fail(&e.to_string()),
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "the daemon's start-up sequence: preflight, auth, the api thread, then the tick loop"
+)]
+fn run_daemon(config: &Config) {
+    let preflight = platformd::runtime::preflight::check_all();
+    if !preflight.is_healthy() {
+        eprintln!("platformd: {}", preflight.summary());
+        for check in preflight.blocking() {
+            eprintln!("  {} — {}", check.name, check.remedy);
+        }
+        eprintln!("run `platformd --check` for the full report; refusing to start");
+        std::process::exit(1);
+    }
+    if let Err(e) = platformd::runtime::preflight::systemd_user_ready() {
+        eprintln!("platformd: {e}");
+        eprintln!("  start a user systemd session, or run the daemon from a login shell");
+        std::process::exit(1);
+    }
+    if let Err(e) = platformd::runtime::preflight::podman_can_run() {
+        eprintln!("platformd: {e}");
+        eprintln!(
+            "  check `podman info` as this user; rootless podman needs subuid/subgid mappings"
+        );
+        std::process::exit(1);
+    }
+    if let Err(e) =
+        platformd::runtime::registry_auth::ensure_secure(&home().join(&config.paths.registry_auth))
+    {
+        eprintln!("platformd: {e}");
+        eprintln!("  registry credentials must be owner-only; fix the file mode and restart");
+        std::process::exit(1);
+    }
+
+    // SAFETY: `signal` takes an `extern "C" fn(i32)` and the handler only stores
+    // into a `static AtomicBool`, which is async-signal-safe. Registering these
+    // before any thread is spawned keeps the handlers in place for the whole run.
+    unsafe {
+        signal(SIGINT, on_signal);
+    }
+    // SAFETY: same contract as the `SIGINT` registration above; `on_signal` writes
+    // one `AtomicBool` and touches nothing else.
+    unsafe {
+        signal(SIGTERM, on_signal);
+    }
+
+    let home = home();
+    let shutdown = Arc::new(AtomicBool::new(false));
+
+    let state_dir = home.join(config.paths.accounts.parent().unwrap_or(Path::new(".")));
+    if let Err(e) = ensure_dir(&state_dir) {
+        fail(&format!("cannot secure {}: {e}", state_dir.display()));
+    }
+
+    let accounts_path = home.join(&config.paths.accounts);
+    let audit_path = home.join(&config.paths.audit);
+    let sessions_path = home.join(&config.paths.sessions);
+    let mut auth = AuthState::new(
+        Accounts::load(&accounts_path).unwrap_or_else(|e| fail(&e.to_string())),
+        Sessions::load(&sessions_path).unwrap_or_else(|e| fail(&e.to_string())),
+    );
+    auth.audit =
+        platformd::auth::AuditLog::load(&audit_path).unwrap_or_else(|e| fail(&e.to_string()));
+    auth.allow_registration = config.api.allow_registration;
+    if let Some(ttl) = config.api.session_ttl_secs {
+        auth.session_ttl_secs = ttl;
+    }
+    let pruned = auth.sessions.prune(platformd::unix_now());
+    if pruned > 0 {
+        let _ = auth.sessions.store(&sessions_path);
+    }
+
+    let api = Api::new(config.clone(), home.clone(), Arc::clone(&shutdown), auth);
+    let api_handle = std::sync::Arc::new(api);
+    {
+        let api = Arc::clone(&api_handle);
+        let route: Router = std::sync::Arc::new(platformd::handler::route);
+        std::thread::spawn(move || {
+            if let Err(e) = serve(api, route) {
+                eprintln!("platformd api stopped: {e}");
+            }
+        });
+    }
+
+    let reconcile = Reconcile::new(config.clone(), home.clone());
+    let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
+    let history_path = home.join(&config.paths.history);
+    let mut history = platformd::history::History::load(&history_path);
+    let mut last_requests = history.latest().map_or(0, |point| point.nginx_requests);
+
+    while !SHUTDOWN.load(Ordering::SeqCst) {
+        let (outcome, trace) = reconcile.tick_traced();
+        api_handle.record_trace(trace);
+        match outcome {
+            Ok(report) => println!("{report}"),
+            Err(e) => eprintln!("platformd tick failed: {e}"),
+        }
+        sample(config, &history_path, &mut history, &mut last_requests);
+        sweep(api_handle.as_ref());
+        let status_every = std::time::Duration::from_secs(config.paths.status_interval_secs.max(1));
+        let mut slept = std::time::Duration::ZERO;
+        let mut since_status = std::time::Duration::ZERO;
+        while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            slept += std::time::Duration::from_millis(250);
+            since_status += std::time::Duration::from_millis(250);
+            if since_status >= status_every {
+                since_status = std::time::Duration::ZERO;
+                match reconcile.refresh_status() {
+                    Ok(transitions) => {
+                        for transition in transitions {
+                            println!(
+                                "status: {} {} -> {} ({})",
+                                transition.name,
+                                transition.from.map_or(
+                                    "absent",
+                                    platformd::runtime::workloads::Lifecycle::as_str
+                                ),
+                                transition.to.map_or(
+                                    "retired",
+                                    platformd::runtime::workloads::Lifecycle::as_str
+                                ),
+                                transition.reason
+                            );
+                        }
+                    }
+                    Err(e) => eprintln!("platformd status refresh failed: {e}"),
+                }
+            }
+        }
+    }
+    shutdown.store(true, Ordering::SeqCst);
+}
+
+fn sample(
+    config: &Config,
+    history_path: &std::path::Path,
+    history: &mut platformd::history::History,
+    last_requests: &mut u64,
+) {
+    let mut sample = platformd::runtime::metrics::read();
+    sample.nginx = platformd::runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
+    let now = platformd::unix_now();
+    let point = platformd::history::sample_point(&sample, *last_requests, now);
+    if let Some(nginx) = sample.nginx {
+        *last_requests = nginx.requests;
+    }
+    history.record(point);
+    if let Err(e) = history.store(history_path) {
+        eprintln!("platformd: cannot store metrics history: {e}");
+    }
+}
+
+fn sweep(api: &Api) {
+    let now = platformd::unix_now();
+    let (report, changed) = match api.auth.write() {
+        Ok(mut auth) => {
+            let report = auth.housekeeping(now);
+            (report, report.changed())
+        }
+        Err(_) => return,
+    };
+    if changed {
+        platformd::handler::auth::persist(api);
+        println!(
+            "housekeeping: {} sessions, {} tokens, {} login records dropped",
+            report.sessions, report.csrf, report.attempts
+        );
+    }
+}
+
+fn ensure_dir(path: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|arg| arg == flag)
+        .and_then(|index| args.get(index + 1))
+        .map(String::as_str)
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("platformd: {message}");
+    std::process::exit(1)
+}
