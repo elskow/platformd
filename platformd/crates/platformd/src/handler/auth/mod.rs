@@ -130,7 +130,8 @@ pub(crate) fn authenticate(
             .map_err(|_| Response::error(500, "auth state unavailable"))?;
         crate::auth::login_prepare(&mut guard, username, now, request.client_ip)
     };
-    let proof = crate::auth::login_check(&attempt, password);
+    let proof = crate::auth::login_check(&attempt, password)
+        .map_err(|_| Response::error(503, "sign-in is temporarily unavailable"))?;
     let mut guard = api
         .auth
         .write()
@@ -142,6 +143,85 @@ pub(crate) fn authenticate(
         persist(api);
     }
     Ok(outcome)
+}
+
+/// How an account comes into existence before it signs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Provision {
+    Owner,
+    Viewer,
+}
+
+/// Why provisioning could not complete. Call sites decide how to render it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ProvisionError {
+    Message(String),
+    Unavailable,
+    State,
+}
+
+/// Create the account, then sign it in.
+///
+/// Creation and the session write are atomic; the expensive proof runs between
+/// them with no lock held, so an admin signup cannot stall every request.
+pub(crate) fn provision_and_sign_in(
+    api: &Api,
+    request: &Request,
+    username: &str,
+    password: &str,
+    kind: Provision,
+) -> Result<String, ProvisionError> {
+    let now = crate::unix_now();
+    with_auth_mut(api, |auth| {
+        match kind {
+            Provision::Owner => {
+                if !auth.accounts.is_empty() {
+                    return Err("setup is already complete".to_string());
+                }
+                auth.bootstrap_owner(username, password, now)?;
+            }
+            Provision::Viewer => {
+                if !auth.allow_registration {
+                    return Err("registration is closed".to_string());
+                }
+                let created = auth
+                    .accounts
+                    .register(username, password, Role::Viewer, now)
+                    .map_err(|e| e.to_string())?
+                    .username
+                    .clone();
+                auth.audit
+                    .record(&created, "registered", Some(&created), None, now);
+            }
+        }
+        Ok(())
+    })
+    .map_err(ProvisionError::Message)?;
+
+    // `with_auth_mut` persisted the new account; a proof failure cannot erase it.
+
+    let attempt = with_auth_mut(api, |auth| {
+        Ok(crate::auth::login_prepare(
+            auth,
+            username,
+            now,
+            request.client_ip,
+        ))
+    })
+    .map_err(|_| ProvisionError::State)?;
+
+    let proof =
+        crate::auth::login_check(&attempt, password).map_err(|_| ProvisionError::Unavailable)?;
+
+    with_auth_mut(api, |auth| {
+        match crate::auth::login_finish(auth, attempt, proof, now) {
+            LoginOutcome::Session(id) => Ok(id),
+            LoginOutcome::Rejected | LoginOutcome::Locked { .. } => {
+                Err("account created but sign-in failed".to_string())
+            }
+        }
+    })
+    .map_err(ProvisionError::Message)
 }
 
 pub(crate) fn with_auth_mut<T>(

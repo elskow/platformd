@@ -1,8 +1,7 @@
 use crate::auth::LoginOutcome;
-use crate::auth::{login_check, login_finish, login_prepare};
 use crate::context::Api;
 use crate::handler::auth::authenticate;
-use crate::handler::auth::{session_cookie, with_auth_mut};
+use crate::handler::auth::{provision_and_sign_in, session_cookie, Provision, ProvisionError};
 use crate::handler::session;
 use crate::transport::{Request, Response};
 use serde::Deserialize;
@@ -99,18 +98,21 @@ pub(crate) fn setup(request: &Request, api: &Api) -> Response {
             );
         }
         let next = crate::handler::safe_next(request, "/");
-        let outcome = with_auth_mut(api, |auth| {
-            auth.bootstrap_owner(&body.username, &body.password, crate::unix_now())?;
-            let attempt = login_prepare(auth, &body.username, crate::unix_now(), request.client_ip);
-            let proof = login_check(&attempt, &body.password);
-            match login_finish(auth, attempt, proof, crate::unix_now()) {
-                LoginOutcome::Session(id) => Ok(id),
-                LoginOutcome::Rejected | LoginOutcome::Locked { .. } => {
-                    Err("account created but sign-in failed".to_string())
-                }
+        match provision_and_sign_in(
+            api,
+            request,
+            &body.username,
+            &body.password,
+            Provision::Owner,
+        ) {
+            Ok(id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
+                .with_cookie(session_cookie(&id, api)),
+            Err(ProvisionError::Message(message)) => Response::error(400, &message),
+            Err(ProvisionError::Unavailable) => {
+                Response::error(503, "sign-in is temporarily unavailable")
             }
-        });
-        finish_session(outcome, &next, api)
+            Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
+        }
     })
 }
 
@@ -124,43 +126,20 @@ pub(crate) fn register(request: &Request, api: &Api) -> Response {
             return Response::error(400, "The two passwords do not match.");
         }
         let next = crate::handler::safe_next(request, "/");
-        let outcome = with_auth_mut(api, |auth| {
-            if !auth.allow_registration {
-                return Err("registration is closed".to_string());
+        match provision_and_sign_in(
+            api,
+            request,
+            &body.username,
+            &body.password,
+            Provision::Viewer,
+        ) {
+            Ok(id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
+                .with_cookie(session_cookie(&id, api)),
+            Err(ProvisionError::Message(message)) => Response::error(400, &message),
+            Err(ProvisionError::Unavailable) => {
+                Response::error(503, "sign-in is temporarily unavailable")
             }
-            let created = auth
-                .accounts
-                .register(
-                    &body.username,
-                    &body.password,
-                    crate::auth::Role::Viewer,
-                    crate::unix_now(),
-                )
-                .map_err(|e| e.to_string())?
-                .username
-                .clone();
-            auth.audit.record(
-                &created,
-                "registered",
-                Some(&created),
-                None,
-                crate::unix_now(),
-            );
-            let attempt = login_prepare(auth, &body.username, crate::unix_now(), request.client_ip);
-            let proof = login_check(&attempt, &body.password);
-            match login_finish(auth, attempt, proof, crate::unix_now()) {
-                LoginOutcome::Session(id) => Ok(id),
-                _ => Err("account created but sign-in failed".to_string()),
-            }
-        });
-        finish_session(outcome, &next, api)
+            Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
+        }
     })
-}
-
-fn finish_session(outcome: Result<String, String>, next: &str, api: &Api) -> Response {
-    match outcome {
-        Ok(session_id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
-            .with_cookie(session_cookie(&session_id, api)),
-        Err(message) => Response::error(400, &message),
-    }
 }

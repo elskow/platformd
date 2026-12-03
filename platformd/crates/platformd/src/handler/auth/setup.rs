@@ -1,9 +1,7 @@
-use crate::auth::account::Role;
-use crate::auth::{login_check, login_finish, login_prepare, LoginOutcome};
 use crate::context::Api;
 use crate::transport::{Request, Response};
 
-use super::{auth_shell, session_cookie, with_auth_mut};
+use super::{auth_shell, provision_and_sign_in, session_cookie, Provision, ProvisionError};
 
 pub fn setup_page(api: &Api, request: &Request) -> Response {
     let _ = request;
@@ -29,21 +27,13 @@ pub fn setup_submit(api: &Api, request: &Request) -> Response {
         return Response::redirect("/auth/login");
     }
 
-    let outcome = with_auth_mut(api, |auth| {
-        auth.bootstrap_owner(&username, &password, crate::unix_now())?;
-        let attempt = login_prepare(auth, &username, crate::unix_now(), request.client_ip);
-        let proof = login_check(&attempt, &password);
-        match login_finish(auth, attempt, proof, crate::unix_now()) {
-            LoginOutcome::Session(id) => Ok(id),
-            LoginOutcome::Rejected | LoginOutcome::Locked { .. } => {
-                Err("account created but sign-in failed".to_string())
-            }
-        }
-    });
-
-    match outcome {
+    match provision_and_sign_in(api, request, &username, &password, Provision::Owner) {
         Ok(session_id) => Response::redirect(&next).with_cookie(session_cookie(&session_id, api)),
-        Err(message) => super::render_error("setup", &next, &message),
+        Err(ProvisionError::Message(message)) => super::render_error("setup", &next, &message),
+        Err(ProvisionError::Unavailable) => {
+            Response::error(503, "sign-in is temporarily unavailable")
+        }
+        Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
     }
 }
 
@@ -71,33 +61,12 @@ pub fn register_submit(api: &Api, request: &Request) -> Response {
         return super::render_error("register", &next, "The two passwords do not match.");
     }
 
-    let outcome = with_auth_mut(api, |auth| {
-        if !auth.allow_registration {
-            return Err("registration is closed".to_string());
-        }
-        let created = auth
-            .accounts
-            .register(&username, &password, Role::Viewer, crate::unix_now())
-            .map_err(|e| e.to_string())?
-            .username
-            .clone();
-        auth.audit.record(
-            &created,
-            "registered",
-            Some(&created),
-            None,
-            crate::unix_now(),
-        );
-        let attempt = login_prepare(auth, &username, crate::unix_now(), request.client_ip);
-        let proof = login_check(&attempt, &password);
-        match login_finish(auth, attempt, proof, crate::unix_now()) {
-            LoginOutcome::Session(id) => Ok(id),
-            _ => Err("account created but sign-in failed".to_string()),
-        }
-    });
-
-    match outcome {
+    match provision_and_sign_in(api, request, &username, &password, Provision::Viewer) {
         Ok(session_id) => Response::redirect(&next).with_cookie(session_cookie(&session_id, api)),
-        Err(message) => super::render_error("register", &next, &message),
+        Err(ProvisionError::Message(message)) => super::render_error("register", &next, &message),
+        Err(ProvisionError::Unavailable) => {
+            Response::error(503, "sign-in is temporarily unavailable")
+        }
+        Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
     }
 }
