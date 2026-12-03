@@ -66,7 +66,9 @@ impl AuthState {
         client: Option<std::net::IpAddr>,
     ) -> LoginOutcome {
         let attempt = login_prepare(self, username, now, client);
-        let proof = login_check(&attempt, provided);
+        // Test/CLI convenience: a dead proof pool is indistinguishable from a
+        // rejection here. The HTTP handlers use the `Result` and answer 503.
+        let proof = login_check(&attempt, provided).unwrap_or(Proof::Rejected);
         login_finish(self, attempt, proof, now)
     }
 
@@ -167,28 +169,25 @@ impl std::fmt::Debug for LoginAttempt {
     }
 }
 
-/// Proof that a password was verified against the hash carried by a [`LoginAttempt`].
-///
-/// Only [`login_check`] can build one: `Proof` holds a private token, so no call
-/// site can assert a verification it did not perform.
+/// The outcome of a password check. Unavailability is a separate `Result`
+/// error, so `login_finish` can never be handed a proof that never ran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Proof(Option<Verified>);
-
-/// Unconstructible outside this module: the field is private and there is no `new`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Verified;
+pub enum Proof {
+    Verified,
+    Rejected,
+}
 
 impl Proof {
-    /// The only way to assert a successful verification, private to `login_check`.
-    const VERIFIED: Proof = Proof(Some(Verified));
-    /// A failed (or never attempted) verification.
-    pub const REJECTED: Proof = Proof(None);
-
-    /// Whether the password matched the stored hash.
     pub fn is_verified(self) -> bool {
-        self.0.is_some()
+        matches!(self, Proof::Verified)
     }
 }
+
+/// The proof workers could not run (spawn failed, or a worker died). Login
+/// handlers answer 503 and must not charge the attempt to the limiter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the password proof workers are unavailable")]
+pub struct ProofUnavailable;
 
 pub fn login_prepare(
     auth: &mut AuthState,
@@ -230,64 +229,71 @@ struct ProofPool {
     next: std::sync::atomic::AtomicUsize,
 }
 
-static PROOF_POOL: std::sync::LazyLock<ProofPool> = std::sync::LazyLock::new(|| {
-    let mut workers = Vec::new();
-    for index in 0..proof_limit() {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<ProofJob>(8);
-        std::thread::Builder::new()
-            .name(format!("proof-{index}"))
-            .spawn(move || {
-                while let Ok(job) = rx.recv() {
-                    let ok = if let Some(hash) = job.hash {
-                        password::verify(&job.provided, &hash)
-                    } else {
-                        password::dummy_verify(&job.provided);
-                        false
-                    };
-                    let _ = job.reply.send(ok);
-                }
-            })
-            .expect("spawn the password proof worker");
-        workers.push(tx);
-    }
-    ProofPool {
-        workers,
-        next: std::sync::atomic::AtomicUsize::new(0),
-    }
-});
+static PROOF_POOL: std::sync::OnceLock<Option<ProofPool>> = std::sync::OnceLock::new();
 
-fn proof_limit() -> usize {
-    std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, 4)
+/// Build the proof workers once, from the composition root's policy.
+pub fn init_proof_pool(policy: crate::runtime::policy::AuthPolicy) {
+    PROOF_POOL.get_or_init(|| ProofPool::new(policy));
 }
 
-fn prove(hash: Option<&str>, provided: &str) -> bool {
-    let pool = &*PROOF_POOL;
-    let index = pool
-        .next
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        % pool.workers.len();
+impl ProofPool {
+    fn new(policy: crate::runtime::policy::AuthPolicy) -> Option<Self> {
+        let mut workers = Vec::with_capacity(policy.workers());
+        for index in 0..policy.workers() {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<ProofJob>(policy.proof_queue.get());
+            let spawned = std::thread::Builder::new()
+                .name(format!("proof-{index}"))
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        let ok = if let Some(hash) = job.hash {
+                            password::verify(&job.provided, &hash)
+                        } else {
+                            password::dummy_verify(&job.provided);
+                            false
+                        };
+                        let _ = job.reply.send(ok);
+                    }
+                });
+            if spawned.is_err() {
+                // Dropping the senders closes the started workers' queues.
+                return None;
+            }
+            workers.push(tx);
+        }
+        Some(ProofPool {
+            workers,
+            next: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+}
+
+fn prove(hash: Option<&str>, provided: &str) -> Result<bool, ProofUnavailable> {
+    let pool =
+        PROOF_POOL.get_or_init(|| ProofPool::new(crate::runtime::policy::AuthPolicy::default()));
+    let Some(pool) = pool.as_ref() else {
+        return Err(ProofUnavailable);
+    };
+    let index = pool.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % pool.workers.len();
     let (reply, wait) = std::sync::mpsc::sync_channel(0);
     let job = ProofJob {
         hash: hash.map(str::to_owned),
         provided: provided.to_owned(),
         reply,
     };
-    if pool.workers[index].send(job).is_err() {
-        return false;
-    }
-    wait.recv().unwrap_or(false)
+    pool.workers[index]
+        .send(job)
+        .map_err(|_| ProofUnavailable)?;
+    wait.recv().map_err(|_| ProofUnavailable)
 }
 
-pub fn login_check(attempt: &LoginAttempt, provided: &str) -> Proof {
+pub fn login_check(attempt: &LoginAttempt, provided: &str) -> Result<Proof, ProofUnavailable> {
     match attempt {
-        LoginAttempt::Locked { .. } => Proof::REJECTED,
+        LoginAttempt::Locked { .. } => Ok(Proof::Rejected),
         LoginAttempt::Check { hash, .. } => {
-            if prove(hash.as_deref(), provided) {
-                Proof::VERIFIED
+            if prove(hash.as_deref(), provided)? {
+                Ok(Proof::Verified)
             } else {
-                Proof::REJECTED
+                Ok(Proof::Rejected)
             }
         }
     }

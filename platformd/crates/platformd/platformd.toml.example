@@ -32,9 +32,21 @@ audit = ".local/state/platformd/audit.json"
 backups = ".local/state/platformd/backups"
 history = ".local/state/platformd/history.tbl"        # metric ring
 nginx_status = "127.0.0.1:8080"                      # stub_status for edge metrics
-# How often workload state is re-read from systemd, in seconds.
-status_interval_secs = 5
 registry_auth = ".config/containers/auth.json"        # registry credentials, mode 0600
+
+[policy.refresh]
+# Observe while a console is polling, and once a minute when idle.
+watched = 5
+idle = 60
+quantum = 250
+
+# [policy.api]
+# max_connections = 64
+# shed_drain_bytes = 16384
+
+# [policy.auth]
+# proof_workers = 2      # omitted = one per core, clamped to 4
+# proof_queue = 8
 
 [api]
 # Set true once TLS terminates in front of platformd.

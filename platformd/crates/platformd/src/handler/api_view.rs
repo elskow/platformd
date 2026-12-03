@@ -58,12 +58,7 @@ pub(super) fn view(
     Ok(view_apps(&apps, state, suffix, lastgood))
 }
 
-pub(super) fn view_apps(
-    apps: &[App],
-    state: &State,
-    suffix: &str,
-    lastgood: &Path,
-) -> ConsoleView {
+pub(super) fn view_apps(apps: &[App], state: &State, suffix: &str, lastgood: &Path) -> ConsoleView {
     let mut view = ConsoleView::default();
     let mut rollup_input = Vec::new();
     let mut members: std::collections::BTreeMap<String, Vec<AppRow>> =

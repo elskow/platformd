@@ -14,7 +14,8 @@ pub(crate) fn api_routes(request: &Request, api: &Api) -> Response {
         ("POST", "/api/reconcile") => {
             with_session(request, api, Role::Operator, |api, _| reconcile_api(api))
         }
-        ("GET", "/api/session") => with_session(request, api, Role::Viewer, |_, current| {
+        ("GET", "/api/session") => with_session(request, api, Role::Viewer, |api, current| {
+            api.interest.touch();
             session_api(current)
         }),
         ("GET", "/api/palette") => super::api_apps::palette(request, api),
@@ -416,6 +417,8 @@ fn list_apps(api: &Api) -> Response {
 }
 
 fn console_apps(api: &Api) -> Response {
+    // The console polls this: it is what keeps the observation cadence hot.
+    api.interest.touch();
     let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),

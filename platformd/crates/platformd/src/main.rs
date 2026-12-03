@@ -121,6 +121,8 @@ fn run_daemon(config: &Config) {
         std::process::exit(1);
     }
 
+    platformd::auth::init_proof_pool(config.policy.auth);
+
     // SAFETY: `signal` takes an `extern "C" fn(i32)` and the handler only stores
     // into a `static AtomicBool`, which is async-signal-safe. Registering these
     // before any thread is spawned keeps the handlers in place for the whole run.
@@ -179,7 +181,7 @@ fn run_daemon(config: &Config) {
     // These live across ticks: a tick's own observation must not look like a
     // burst of client requests, and the idle heartbeat must actually elapse.
     let mut since_refresh = std::time::Duration::ZERO;
-    let mut last_requests_seen = api_handle.requests.load(Ordering::Relaxed);
+    let mut last_requests_seen = api_handle.interest.seen();
 
     while !SHUTDOWN.load(Ordering::SeqCst) {
         let (outcome, trace) = reconcile.tick_traced();
@@ -190,23 +192,27 @@ fn run_daemon(config: &Config) {
         }
         sample(config, &history_path, &mut history, &mut last_requests);
         sweep(api_handle.as_ref());
-        let status_every = std::time::Duration::from_secs(config.paths.status_interval_secs.max(1));
-        let idle_refresh = std::time::Duration::from_secs(60);
+        let refresh = config.policy.refresh;
+        let quantum = refresh.quantum.get();
+        let status_every = refresh.watched.get();
         let mut slept = std::time::Duration::ZERO;
         let mut since_status = std::time::Duration::ZERO;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            slept += std::time::Duration::from_millis(250);
-            since_status += std::time::Duration::from_millis(250);
-            since_refresh += std::time::Duration::from_millis(250);
+            std::thread::sleep(quantum);
+            slept += quantum;
+            since_status += quantum;
+            since_refresh += quantum;
             if since_status >= status_every {
                 since_status = std::time::Duration::ZERO;
-                // Refresh for a watching console at `status_interval`, and once a
-                // minute otherwise: a `systemctl show` for nobody is pure cost.
-                let requests = api_handle.requests.load(Ordering::Relaxed);
-                let watched = requests != last_requests_seen;
-                last_requests_seen = requests;
-                if !watched && since_refresh < idle_refresh {
+                let seen = api_handle.interest.seen();
+                let activity = if seen == last_requests_seen {
+                    platformd::runtime::policy::Activity::Idle
+                } else {
+                    platformd::runtime::policy::Activity::Watched
+                };
+                last_requests_seen = seen;
+                if refresh.due(activity, since_refresh) == platformd::runtime::policy::Refresh::Skip
+                {
                     continue;
                 }
                 since_refresh = std::time::Duration::ZERO;

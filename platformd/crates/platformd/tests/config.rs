@@ -7,7 +7,10 @@ fn an_empty_config_gets_sane_defaults() {
     assert!(config.manage_systemd, "managing units is the whole point");
     assert_eq!(config.git.branch, "main");
     assert_eq!(config.git.poll_interval_secs, 120);
-    assert_eq!(config.paths.status_interval_secs, 5);
+    assert_eq!(
+        config.policy.refresh.watched.get(),
+        std::time::Duration::from_secs(5)
+    );
     assert_eq!(
         config.paths.state,
         Path::new(".local/state/platformd/state.json")
@@ -34,7 +37,10 @@ fn a_partial_section_keeps_the_defaults_for_its_other_keys() {
         Path::new(".local/state/platformd/ports.tbl"),
         "one key set must not zero the rest"
     );
-    assert_eq!(config.paths.status_interval_secs, 5);
+    assert_eq!(
+        config.policy.refresh.watched.get(),
+        std::time::Duration::from_secs(5)
+    );
 }
 
 #[test]

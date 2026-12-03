@@ -20,13 +20,28 @@ pub(crate) struct Written {
 
 const TRACE_RING: usize = 20;
 
+/// Requests that read state, counted so the refresh loop can tell a console
+/// from a probe: a liveness check must not keep the observation hot.
+#[derive(Debug, Default)]
+pub struct Interest(AtomicU64);
+
+impl Interest {
+    pub fn touch(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn seen(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 type SpecCache = Mutex<Option<(u64, u64, Arc<Vec<platform_domain::App>>)>>;
 
 pub struct Api {
     pub config: Config,
     pub home: PathBuf,
     pub shutdown: Arc<AtomicBool>,
-    pub requests: AtomicU64,
+    pub interest: Interest,
     pub auth: RwLock<AuthState>,
     pub store: StateStore,
     /// Revisions of each store last written to disk; see `persist_locked`.
@@ -57,7 +72,7 @@ impl std::fmt::Debug for Api {
             .field("written", &self.written)
             .field("persist", &"<serialiser>")
             .field("traces", &"<ring>")
-            .field("requests", &self.requests)
+            .field("interest", &self.interest)
             .field("spec_cache", &"<cache>")
             .field("secure_cookies", &self.secure_cookies)
             .finish()
@@ -76,7 +91,7 @@ impl Api {
             config,
             home: home.into(),
             shutdown,
-            requests: AtomicU64::new(0),
+            interest: Interest::default(),
             auth: RwLock::new(auth),
             store: StateStore::new(),
             written: Mutex::new(Written::default()),

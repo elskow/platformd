@@ -6,6 +6,7 @@ pub mod helper;
 pub mod install;
 pub mod logs;
 pub mod metrics;
+pub mod policy;
 pub mod ports;
 pub mod preflight;
 pub mod registry_auth;

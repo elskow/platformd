@@ -20,7 +20,7 @@ fn auth() -> AuthState {
 
 fn attempt(auth: &mut AuthState, user: &str, provided: &str, now: u64) -> LoginOutcome {
     let prepared = login_prepare(auth, user, now, None);
-    let proof = login_check(&prepared, provided);
+    let proof = login_check(&prepared, provided).expect("the proof pool is available");
     login_finish(auth, prepared, proof, now)
 }
 
@@ -70,7 +70,9 @@ fn an_unknown_account_still_runs_the_dummy_verify_and_fails() {
     };
     assert!(hash.is_none(), "there is no stored hash to compare");
     assert!(
-        !login_check(&prepared, "anything").is_verified(),
+        !login_check(&prepared, "anything")
+            .expect("the proof pool is available")
+            .is_verified(),
         "an unknown account can never authenticate"
     );
 }
@@ -85,8 +87,8 @@ fn a_disabled_account_is_treated_as_unknown() {
     };
     assert!(hash.is_none(), "a disabled account leaks no hash");
     assert_eq!(
-        login_check(&prepared, "viewer-password"),
-        Proof::REJECTED,
+        login_check(&prepared, "viewer-password").expect("the proof pool is available"),
+        Proof::Rejected,
         "a disabled account must not verify"
     );
 }
@@ -97,7 +99,7 @@ fn the_lock_key_separates_clients_by_ip() {
     let first: IpAddr = "203.0.113.9".parse().expect("ip");
     for tick in 0..8u64 {
         let prepared = login_prepare(&mut auth, "owner", T0 + tick, Some(first));
-        let proof = login_check(&prepared, "wrong-password");
+        let proof = login_check(&prepared, "wrong-password").expect("the proof pool is available");
         login_finish(&mut auth, prepared, proof, T0 + tick);
     }
     let other: IpAddr = "198.51.100.4".parse().expect("ip");
@@ -125,12 +127,10 @@ fn the_attempt_debug_never_shows_the_password_hash() {
 
 #[test]
 fn disabling_an_account_after_the_password_check_denies_the_session() {
-    // The hash is read under one lock and the session minted under another; a
-    // disable in between must not let the pending sign-in through.
     let mut auth = auth();
-    // The viewer, not the owner: the last owner deliberately cannot be disabled.
+
     let prepared = login_prepare(&mut auth, "viewer", T0, None);
-    let proof = login_check(&prepared, "viewer-password");
+    let proof = login_check(&prepared, "viewer-password").expect("the proof pool is available");
     assert!(proof.is_verified(), "the password itself is correct");
     auth.accounts.disable("viewer").expect("disable");
     assert_eq!(
