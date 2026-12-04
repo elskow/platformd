@@ -1,4 +1,4 @@
-use platform_domain::{App, Health, Kind};
+use platform_domain::{App, Kind};
 use std::fmt::Write;
 
 pub const NETWORK: &str = "app-network";
@@ -123,10 +123,7 @@ fn container_unit(app: &App, header: &str) -> String {
     if let Some(deployment) = app.deployment_name() {
         unit.field("PartOf", &format!("deployment-{deployment}.target"));
     }
-    // A link is an ordering edge as well as an environment variable: the
-    // provider starts first and stops last. `Wants` pulls it in when this unit
-    // is started on its own (socket activation), where `After` alone would be a
-    // no-op because the provider is not in that transaction.
+
     for link in &app.links {
         unit.field("After", &format!("app-{link}.service"));
         unit.field("Wants", &format!("app-{link}.service"));
@@ -178,13 +175,6 @@ fn container_unit(app: &App, header: &str) -> String {
     unit.finish()
 }
 
-pub fn probe_target(app: &App) -> Option<u16> {
-    match app.health {
-        Health::Http | Health::Tcp => Some(app.port.container()),
-        Health::None => None,
-    }
-}
-
 const STOP_GRACE_SECS: u64 = 20;
 
 struct UnitWriter(String);
@@ -203,8 +193,6 @@ impl UnitWriter {
         self.push(name);
     }
 
-    /// `Environment=` needs quoting: systemd splits the value on whitespace, so
-    /// `JAVA_OPTS=-Xmx1g -Dfoo=bar` would silently become `JAVA_OPTS=-Xmx1g`.
     fn environment(&mut self, key: &str, value: &str) {
         let tainted = |text: &str| text.bytes().any(|byte| byte == b'\n' || byte == b'\r');
         if tainted(key) || tainted(value) {

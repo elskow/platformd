@@ -91,10 +91,6 @@ impl AuthState {
         true
     }
 
-    pub fn has_csrf_token(&self, session_id: &str, now: u64) -> bool {
-        self.csrf.current(session_id, CSRF_TTL_SECS, now).is_some()
-    }
-
     pub fn csrf_for(&self, session_id: &str, now: u64) -> Option<String> {
         self.csrf.current(session_id, CSRF_TTL_SECS, now)
     }

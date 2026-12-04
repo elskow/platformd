@@ -202,15 +202,10 @@ pub fn podman_can_run() -> Result<(), String> {
     Ok(())
 }
 
-pub fn helper_present(socket: &Path) -> bool {
-    socket.exists()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Whether the tool being described is installed.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Installed {
         Yes,

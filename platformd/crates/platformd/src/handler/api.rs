@@ -188,11 +188,10 @@ fn api_item_routes(request: &Request, api: &Api) -> Response {
     if request.path.starts_with("/api/") {
         return Response::error(404, "not found");
     }
-    not_found_page(api, request)
+    not_found_page()
 }
 
-pub(crate) fn not_found_page(_api: &Api, request: &Request) -> Response {
-    let _ = request;
+pub(crate) fn not_found_page() -> Response {
     Response {
         status: 404,
         content_type: "text/html; charset=utf-8",

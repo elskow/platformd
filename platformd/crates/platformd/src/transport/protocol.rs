@@ -3,14 +3,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::net::TcpStream;
 
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
-/// Cap on one request or header line. The peer controls the length, so the read
-/// itself is bounded, not just the total seen so far.
+
 pub const MAX_LINE_BYTES: usize = 8 * 1024;
-/// Cap on all header lines together.
+
 pub const MAX_HEADER_BYTES: usize = 32 * 1024;
 
-/// Why [`Request::read`] stopped. `Option` could not tell an empty connection from
-/// a body too large to accept, and both need different answers.
 #[derive(Debug)]
 pub enum ReadOutcome {
     Request(Request),
@@ -133,8 +130,6 @@ impl Request {
             .get("content-length")
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(0);
-        // Refuse rather than clamp: a truncated body would either fail confusingly
-        // or, worse, parse as a document the client never sent.
         if declared > MAX_BODY_BYTES {
             return ReadOutcome::TooLarge;
         }
@@ -154,12 +149,10 @@ impl Request {
     }
 }
 
-/// One line, refusing to grow past [`MAX_LINE_BYTES`] no matter what the peer sends.
 fn read_bounded(reader: &mut BufReader<&TcpStream>, out: &mut String) -> Option<usize> {
     let cap = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     let read = reader.by_ref().take(cap).read_line(out).ok()?;
     if read >= MAX_LINE_BYTES && !out.ends_with('\n') {
-        // The cap was hit before a newline: the line is longer than we accept.
         return None;
     }
     Some(read)
@@ -178,9 +171,7 @@ fn authority(raw: &str) -> Option<String> {
         Some((_, after)) => after,
         None => rest.split('/').next()?,
     };
-    // A bracketed IPv6 literal runs to the closing bracket; anything else to the
-    // port separator. Splitting on ':' alone would reduce `[::1]:8200` to "[" and
-    // make every IPv6 origin compare equal to every other (CVE-class bypass).
+
     let host = match host_port.strip_prefix('[') {
         Some(bracketed) => bracketed.split_once(']')?.0,
         None => host_port.split(':').next()?,
@@ -250,7 +241,6 @@ pub struct Response {
 
 impl std::fmt::Debug for Response {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Headers carry `Set-Cookie`, so the values are redacted rather than printed.
         f.debug_struct("Response")
             .field("status", &self.status)
             .field("content_type", &self.content_type)
@@ -307,10 +297,6 @@ impl Response {
     pub fn with_cookie(mut self, cookie: String) -> Self {
         self.headers.push(("Set-Cookie".into(), cookie));
         self
-    }
-
-    pub fn html_error(status: u16, summary: &str, detail: &str) -> Self {
-        Response::error(status, &format!("{summary} {detail}"))
     }
 
     pub fn server_error(error: impl std::fmt::Display) -> Self {

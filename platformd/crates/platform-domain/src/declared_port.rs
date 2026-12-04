@@ -1,5 +1,5 @@
 use crate::kind::Kind;
-use crate::port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
+use crate::port::{Port, PortRangeError, SOCKET_RANGE};
 use serde::{Deserialize, Deserializer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,12 +79,6 @@ impl<'de> Deserialize<'de> for DeclaredPort {
         DeclaredPort::new(raw).map_err(serde::de::Error::custom)
     }
 }
-
-pub const NATIVE_MIN: u16 = 1;
-pub const NATIVE_MAX: u16 = 65535;
-pub const MANAGED_MAX: u16 = *SOCKET_RANGE.end();
-pub const MANAGED_MIN: u16 = *SOCKET_RANGE.start();
-pub const OFFSET: u16 = CONTAINER_OFFSET;
 
 #[cfg(test)]
 mod tests {

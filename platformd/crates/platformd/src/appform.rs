@@ -32,11 +32,6 @@ pub struct VolumeForm {
     pub name: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ProfileOption {
-    pub label: String,
-    pub floor: u32,
-}
 pub fn env_has_values(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.trim();

@@ -13,10 +13,6 @@ impl<'a> DeploymentGroup<'a> {
         format!("deployment-{}.target", self.name)
     }
 
-    pub fn member_names(&self) -> Vec<&'a Name> {
-        self.members.iter().map(|app| &app.name).collect()
-    }
-
     pub fn public_members(&self) -> Vec<&&'a App> {
         self.members
             .iter()
@@ -25,11 +21,6 @@ impl<'a> DeploymentGroup<'a> {
     }
 }
 
-/// Members in dependency order: a link's target comes before the app that links
-/// to it. Ties keep the spec's order, so the result is deterministic.
-///
-/// This is what makes a shutdown sequential rather than simultaneous: stop the
-/// order backwards and the application goes down before its database, not with it.
 pub fn start_order<'a>(members: &[&'a App]) -> Vec<&'a App> {
     let index: BTreeMap<&str, usize> = members
         .iter()
@@ -58,8 +49,7 @@ pub fn start_order<'a>(members: &[&'a App]) -> Vec<&'a App> {
             }
         }
     }
-    // Validation rejects cycles, so this only guards a caller that skipped it:
-    // never drop a member just because it could not be ordered.
+
     if order.len() != members.len() {
         let placed: std::collections::BTreeSet<&str> =
             order.iter().map(|app| app.name.as_str()).collect();
@@ -72,7 +62,6 @@ pub fn start_order<'a>(members: &[&'a App]) -> Vec<&'a App> {
     order
 }
 
-/// Dependents first: the reverse of [`start_order`].
 pub fn stop_order<'a>(members: &[&'a App]) -> Vec<&'a App> {
     let mut order = start_order(members);
     order.reverse();

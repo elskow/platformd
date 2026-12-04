@@ -1,22 +1,11 @@
 pub const LOGIN: &str = "/auth/login";
-pub const SETUP: &str = "/auth/setup";
-pub const REGISTER: &str = "/auth/register";
-pub const LOGOUT: &str = "/auth/logout";
 pub const APPS: &str = "/apps";
-pub const APPS_VALIDATE: &str = "/apps/validate";
 pub const DEPLOYMENTS_NEW: &str = "/deployments/new";
-pub const DEPLOYMENTS_CREATE: &str = "/deployments/create";
-pub const DEPLOYMENTS_VALIDATE: &str = "/deployments/validate";
 pub const BACKUPS: &str = "/backups";
 pub const AUDIT: &str = "/admin/audit";
 pub const USERS: &str = "/admin/users";
-pub const USERS_CREATE: &str = "/admin/users/create";
 pub const REGISTRIES: &str = "/admin/registries";
-pub const REGISTRIES_ADD: &str = "/admin/registries/add";
-pub const REGISTRIES_REMOVE: &str = "/admin/registries/remove";
-pub const PALETTE: &str = "/palette";
 pub const APPS_GROUP: &str = "/apps/group";
-pub const IMAGES_RESOLVE: &str = "/images/resolve";
 
 pub fn with_flash(target: &str, notice: Option<&str>, error: Option<&str>) -> String {
     let (path, fragment) = match target.split_once('#') {
@@ -43,24 +32,8 @@ pub fn login_with_next(path: &str) -> String {
     format!("{LOGIN}?next={}", encode(path))
 }
 
-pub fn app_edit(name: &str) -> String {
-    format!("{APPS}/{name}/edit")
-}
-
 pub fn app_detail(name: &str) -> String {
     format!("{APPS}/{name}")
-}
-
-pub fn app_restore(name: &str) -> String {
-    format!("{APPS}/{name}/restore")
-}
-
-pub fn app_update(name: &str) -> String {
-    format!("{APPS}/{name}/update")
-}
-
-pub fn app_delete(name: &str) -> String {
-    format!("{APPS}/{name}/delete")
 }
 
 pub fn app_env(name: &str) -> String {
@@ -69,30 +42,6 @@ pub fn app_env(name: &str) -> String {
 
 pub fn workload_retry(name: &str) -> String {
     format!("/workloads/{name}/retry")
-}
-
-pub fn workload_restore(name: &str) -> String {
-    format!("/workloads/{name}/restore")
-}
-
-pub fn workload_backup(name: &str) -> String {
-    format!("/workloads/{name}/backup")
-}
-
-pub fn user_role(name: &str) -> String {
-    format!("{USERS}/{name}/role")
-}
-
-pub fn user_toggle(name: &str) -> String {
-    format!("{USERS}/{name}/toggle")
-}
-
-pub fn user_delete(name: &str) -> String {
-    format!("{USERS}/{name}/delete")
-}
-
-pub fn user_password(name: &str) -> String {
-    format!("{USERS}/{name}/password")
 }
 
 fn encode(raw: &str) -> String {

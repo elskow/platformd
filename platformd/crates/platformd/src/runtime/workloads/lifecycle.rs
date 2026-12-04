@@ -1,5 +1,5 @@
 use super::state::State;
-use platform_domain::{has_flapped, App, CheckedApp, Name, Port, Readiness, UnitStatus};
+use platform_domain::{has_flapped, App, CheckedApp, Name, Readiness, UnitStatus};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -199,11 +199,5 @@ impl State {
             self.generation += 1;
         }
         vec![transition]
-    }
-
-    pub fn port_of(&self, name: &Name) -> Option<Port> {
-        self.workloads
-            .get(name.as_str())
-            .and_then(|w| Port::new(w.port).ok())
     }
 }

@@ -1,5 +1,4 @@
 use crate::app::App;
-use crate::profile::Profile;
 
 // Deployment limits are configuration (`Limits`); the constants below are
 // safety bounds and accounting invariants that an operator must not widen.
@@ -102,9 +101,5 @@ impl Violation {
             profile: app.profile.label(),
             floor: app.profile.mem_floor_mib(),
         }
-    }
-
-    pub fn floor_for(profile: Profile) -> u32 {
-        profile.mem_floor_mib()
     }
 }

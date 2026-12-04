@@ -1,8 +1,5 @@
 use std::collections::BTreeMap;
 
-pub const CSRF_COOKIE: &str = "platformd_csrf";
-pub const CSRF_FIELD: &str = "csrf";
-
 #[derive(Default)]
 pub struct CsrfTokens {
     issued: BTreeMap<String, Issued>,
@@ -17,7 +14,6 @@ struct Issued {
 
 impl std::fmt::Debug for CsrfTokens {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // The keys are live CSRF tokens; a count is what debugging needs.
         f.debug_struct("CsrfTokens")
             .field("issued", &self.issued.len())
             .field("by_session", &self.by_session.len())
@@ -51,7 +47,6 @@ impl CsrfTokens {
         token
     }
 
-    /// The live token for a session, if it has one and it has not expired.
     pub fn current(&self, session_id: &str, ttl_secs: u64, now: u64) -> Option<String> {
         let current = self.by_session.get(&fingerprint(session_id))?;
         let issued = self.issued.get(current)?;

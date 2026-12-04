@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Memory {
@@ -20,14 +20,6 @@ impl Memory {
     }
 }
 
-/// A counter as `f32`, via 16-bit halves so the conversion stays exact.
-///
-/// This reproduces `n as f32` bit-for-bit for every value that fits in `u32`;
-/// counters too large for that saturate at `u32::MAX` instead of rounding.
-/// `u64 -> f32` for counters, rounded once exactly as `n as f32` does.
-///
-/// Exact up to 2^24; above that the single addition rounds to nearest. Saturates
-/// at `u32::MAX` rather than wrapping: a counter that large is already a bug.
 pub fn count_as_f32(n: u64) -> f32 {
     let n = u32::try_from(n).unwrap_or(u32::MAX);
     let high = f32::from(u16::try_from(n >> 16).unwrap_or(u16::MAX));
@@ -35,9 +27,6 @@ pub fn count_as_f32(n: u64) -> f32 {
     high * 65_536.0 + low
 }
 
-/// `u64 -> f64` for counters, rounded once exactly as `n as f64` does.
-///
-/// Exact up to 2^53; above that it rounds to nearest, as the cast does.
 pub fn count_as_f64(n: u64) -> f64 {
     let high = f64::from(u32::try_from(n >> 32).unwrap_or(u32::MAX));
     let low = f64::from(u32::try_from(n & 0xffff_ffff).unwrap_or(u32::MAX));
@@ -143,8 +132,6 @@ pub fn read_uptime(path: &Path) -> Uptime {
         .and_then(|v| v.parse::<f32>().ok())
         .unwrap_or(0.0);
     Uptime {
-        // `as u64` truncated toward zero and saturated: negatives gave 0, infinities
-        // gave u64::MAX. Clamping the sign first and saturating on overflow keeps both.
         seconds: std::time::Duration::try_from_secs_f32(seconds.max(0.0))
             .map_or(u64::MAX, |elapsed| elapsed.as_secs()),
     }
@@ -205,40 +192,4 @@ pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     stream.take(8192).read_to_string(&mut raw).ok()?;
     let body = raw.split("\r\n\r\n").nth(1).unwrap_or(&raw);
     parse_nginx_status(body)
-}
-
-pub fn read_unit_memory(unit: &str) -> Option<u64> {
-    let output = std::process::Command::new("systemctl")
-        .args(["--user", "show", unit, "-p", "MemoryCurrent", "--value"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let raw = String::from_utf8_lossy(&output.stdout);
-    raw.trim().parse().ok()
-}
-
-pub fn read_cgroup_memory(path: &Path) -> Option<u64> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    raw.trim().parse().ok()
-}
-
-pub fn discover_units(root: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("app-") && name.ends_with(".service") {
-            found.push(path);
-        }
-    }
-    found
 }

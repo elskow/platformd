@@ -16,21 +16,8 @@ pub struct AppRow {
 }
 
 impl AppRow {
-    pub fn has_route(&self) -> bool {
-        self.url.is_some()
-    }
-
     pub fn route(&self) -> &str {
         self.url.as_deref().unwrap_or_default()
-    }
-
-    pub fn route_label(&self) -> &str {
-        let url = self.route();
-        url.strip_prefix("https://").unwrap_or(url)
-    }
-
-    pub fn wants_retry(&self) -> bool {
-        matches!(self.lifecycle, "failed" | "unconfigured")
     }
 }
 

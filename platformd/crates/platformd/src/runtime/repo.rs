@@ -53,14 +53,6 @@ impl Repo {
         })
     }
 
-    pub fn is_dirty(&self) -> Result<bool, RepoError> {
-        if !self.workdir.join(".git").exists() {
-            return Ok(false);
-        }
-        let out = self.git(&["status", "--porcelain"])?;
-        Ok(!out.is_empty())
-    }
-
     pub fn commit(&self, message: &str) -> Result<String, RepoError> {
         if self.git(&["status", "--porcelain"])?.is_empty() {
             return Ok(self.head());

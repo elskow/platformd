@@ -31,9 +31,6 @@ fn static_routes(request: &Request) -> Option<Response> {
 }
 
 pub fn route(request: &Request, api: &Api) -> Response {
-    if request.path == "/v2" || request.path.starts_with("/v2/") {
-        return Response::error(404, "not found");
-    }
     if let Some(response) = static_routes(request) {
         return response;
     }
