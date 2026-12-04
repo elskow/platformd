@@ -83,30 +83,6 @@ pub(crate) fn gate_shell(api: &Api, request: &Request, role: Role) -> Response {
     }
 }
 
-pub(crate) async fn dto_bridge(
-    api: Arc<Api>,
-    request: HttpRequest,
-    handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
-) -> HttpResponse {
-    let client_ip = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
-    let (parts, body) = request.into_parts();
-    let body = match Limited::new(body, MAX_BODY_BYTES).collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"),
-    };
-    let dto = to_dto(parts, &body, client_ip);
-    match tokio::task::spawn_blocking(move || handler(&api, &dto)).await {
-        Ok(response) => into_http(response),
-        Err(_) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "request handler panicked",
-        ),
-    }
-}
-
 pub(crate) async fn api_bridge(
     api: Arc<Api>,
     request: HttpRequest,
@@ -131,6 +107,24 @@ pub(crate) async fn api_bridge(
     }
 }
 
+pub(crate) async fn dto_bridge(
+    api: Arc<Api>,
+    request: HttpRequest,
+    handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
+) -> HttpResponse {
+    api_bridge(api, request, move |request, api| handler(api, request)).await
+}
+
+macro_rules! page_route {
+    ($method:ident, $handler:path) => {
+        $method(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                dto_bridge(api, request, $handler).await
+            },
+        )
+    };
+}
+
 fn auth_page_routes() -> Router<Arc<Api>> {
     use crate::handler::auth::{
         login_page, login_submit, logout, register_page, register_submit, setup_page, setup_submit,
@@ -138,58 +132,20 @@ fn auth_page_routes() -> Router<Arc<Api>> {
     Router::new()
         .route(
             "/auth/login",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, login_page).await
-                },
-            )
-            .post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, login_submit).await
-                },
-            ),
+            page_route!(get, login_page).post(page_route!(post, login_submit)),
         )
         .route(
             "/auth/setup",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, setup_page).await
-                },
-            )
-            .post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, setup_submit).await
-                },
-            ),
+            page_route!(get, setup_page).post(page_route!(post, setup_submit)),
         )
         .route(
             "/auth/register",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, register_page).await
-                },
-            )
-            .post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, register_submit).await
-                },
-            ),
+            page_route!(get, register_page).post(page_route!(post, register_submit)),
         )
-        .route(
-            "/auth/logout",
-            post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, logout).await
-                },
-            ),
-        )
+        .route("/auth/logout", page_route!(post, logout))
         .route(
             "/images/resolve",
-            post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, crate::handler::images::resolve).await
-                },
-            ),
+            page_route!(post, crate::handler::images::resolve),
         )
 }
 
@@ -218,104 +174,50 @@ fn shell_routes() -> Router<Arc<Api>> {
     routes
 }
 
+macro_rules! owner_route {
+    ($handler:path) => {
+        |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+            guarded(api, request, None, $handler).await
+        }
+    };
+}
+
+macro_rules! owner_named {
+    ($handler:path) => {
+        |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+            guarded(api, request, Some(name), $handler).await
+        }
+    };
+}
+
 fn admin_routes() -> Router<Arc<Api>> {
     use crate::handler::{audit, registries, users};
     Router::new()
-        .route(
-            "/admin/users",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, users::page).await
-                },
-            )
-        )
+        .route("/admin/users", get(owner_route!(users::page)))
         .route(
             "/admin/users/{name}/delete",
-            get(
-                |State(api): State<Arc<Api>>,
-                 Path(name): Path<String>,
-                 request: HttpRequest| async move {
-                    guarded(api, request, Some(name), users::delete_confirm).await
-                },
-            )
-            .post(
-                |State(api): State<Arc<Api>>,
-                 Path(name): Path<String>,
-                 request: HttpRequest| async move {
-                    guarded(api, request, Some(name), users::delete).await
-                },
-            )
+            get(owner_named!(users::delete_confirm)).post(owner_named!(users::delete)),
         )
-        .route(
-            "/admin/users/create",
-            post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, users::create).await
-                },
-            )
-        )
+        .route("/admin/users/create", post(owner_route!(users::create)))
         .route(
             "/admin/users/{name}/role",
-            post(
-                |State(api): State<Arc<Api>>,
-                 Path(name): Path<String>,
-                 request: HttpRequest| async move {
-                    guarded(api, request, Some(name), users::set_role).await
-                },
-            )
+            post(owner_named!(users::set_role)),
         )
         .route(
             "/admin/users/{name}/toggle",
-            post(
-                |State(api): State<Arc<Api>>,
-                 Path(name): Path<String>,
-                 request: HttpRequest| async move {
-                    guarded(api, request, Some(name), users::toggle).await
-                },
-            )
+            post(owner_named!(users::toggle)),
         )
         .route(
             "/admin/users/{name}/password",
-            post(
-                |State(api): State<Arc<Api>>,
-                 Path(name): Path<String>,
-                 request: HttpRequest| async move {
-                    guarded(api, request, Some(name), users::reset_password).await
-                },
-            )
+            post(owner_named!(users::reset_password)),
         )
-        .route(
-            "/admin/registries",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, registries::page).await
-                },
-            )
-        )
-        .route(
-            "/admin/registries/add",
-            post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, registries::add).await
-                },
-            )
-        )
+        .route("/admin/registries", get(owner_route!(registries::page)))
+        .route("/admin/registries/add", post(owner_route!(registries::add)))
         .route(
             "/admin/registries/remove",
-            post(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, registries::remove).await
-                },
-            )
+            post(owner_route!(registries::remove)),
         )
-        .route(
-            "/admin/audit",
-            get(
-                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    guarded(api, request, None, audit::page).await
-                },
-            )
-        )
+        .route("/admin/audit", get(owner_route!(audit::page)))
 }
 
 async fn guard_request(

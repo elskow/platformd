@@ -49,18 +49,18 @@ macro_rules! api_route {
 macro_rules! api_name_route {
     ($router:expr, $method:ident, $path:expr, $handler:path) => {
         $router.route(
-                    $path,
-                    $method(
-                        |State(api): State<Arc<Api>>,
-                         Path(name): Path<String>,
-                         request: HttpRequest| async move {
-                            dto_bridge(api, request, move |api, request| {
-                                $handler(request, api, &name)
-                            })
-                            .await
-                        },
-                    ),
-                )
+                                    $path,
+                                    $method(
+                                        |State(api): State<Arc<Api>>,
+                                         Path(name): Path<String>,
+                                         request: HttpRequest| async move {
+                                            dto_bridge(api, request, move |api, request| {
+                                                $handler(request, api, &name)
+                                            })
+                                            .await
+                                        },
+                                    ),
+                                )
     };
 }
 
@@ -289,66 +289,23 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             },
         ),
     );
-    let router = router.route(
-        "/api/workloads/{name}/retry",
-        post(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                api_bridge(api, request, move |request, api| {
-                    with_role(request, api, Role::Operator, |api| retry_api(&name, api))
-                })
-                .await
-            },
-        ),
-    );
-    let router = router.route(
-        "/api/apps/{name}/retry",
-        post(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                api_bridge(api, request, move |request, api| {
-                    with_role(request, api, Role::Operator, |api| retry_api(&name, api))
-                })
-                .await
-            },
-        ),
-    );
+    let retry = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |request, api| {
+            with_role(request, api, Role::Operator, |api| retry_api(&name, api))
+        })
+        .await
+    };
+    let router = router
+        .route("/api/workloads/{name}/retry", post(retry))
+        .route("/api/apps/{name}/retry", post(retry));
 
-    let router = router.route(
-        "/api/apps/{name}/env",
-        get(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                dto_bridge(api, request, move |api, request| {
-                    crate::handler::api_apps::env_route(request, api, &name)
-                })
-                .await
-            },
-        )
-        .put(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                dto_bridge(api, request, move |api, request| {
-                    crate::handler::api_apps::env_route(request, api, &name)
-                })
-                .await
-            },
-        )
-        .post(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                dto_bridge(api, request, move |api, request| {
-                    crate::handler::api_apps::env_route(request, api, &name)
-                })
-                .await
-            },
-        ),
-    );
+    let env = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        dto_bridge(api, request, move |api, request| {
+            crate::handler::api_apps::env_route(request, api, &name)
+        })
+        .await
+    };
+    let router = router.route("/api/apps/{name}/env", get(env).put(env).post(env));
     let router = api_name_route!(
         router,
         post,
@@ -362,6 +319,12 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         crate::handler::api_apps::edit_form
     );
 
+    let save = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        dto_bridge(api, request, move |api, request| {
+            crate::handler::api_apps::save_form(request, api, &name)
+        })
+        .await
+    };
     let router = router.route(
         "/api/apps/{name}",
         get(
@@ -381,26 +344,8 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
                 .await
             },
         )
-        .put(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                dto_bridge(api, request, move |api, request| {
-                    crate::handler::api_apps::save_form(request, api, &name)
-                })
-                .await
-            },
-        )
-        .patch(
-            |State(api): State<Arc<Api>>,
-             Path(name): Path<String>,
-             request: HttpRequest| async move {
-                dto_bridge(api, request, move |api, request| {
-                    crate::handler::api_apps::save_form(request, api, &name)
-                })
-                .await
-            },
-        )
+        .put(save)
+        .patch(save)
         .delete(
             |State(api): State<Arc<Api>>,
              Path(name): Path<String>,
