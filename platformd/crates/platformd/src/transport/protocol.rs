@@ -1,20 +1,6 @@
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
-use std::net::TcpStream;
 
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
-
-pub const MAX_LINE_BYTES: usize = 8 * 1024;
-
-pub const MAX_HEADER_BYTES: usize = 32 * 1024;
-
-#[derive(Debug)]
-pub enum ReadOutcome {
-    Request(Request),
-    TooLarge,
-    Malformed,
-    Empty,
-}
 
 #[derive(Debug)]
 pub struct Request {
@@ -85,83 +71,6 @@ impl Request {
 
     pub fn cookie(&self, name: &str) -> Option<String> {
         crate::auth::parse_cookie(self.header("cookie"), name)
-    }
-
-    pub fn read(stream: &mut TcpStream) -> ReadOutcome {
-        let mut reader = BufReader::new(&*stream);
-        let mut line = String::new();
-        match read_bounded(&mut reader, &mut line) {
-            Some(0) => return ReadOutcome::Empty,
-            Some(_) => {}
-            None => return ReadOutcome::Malformed,
-        }
-        let mut parts = line.split_whitespace();
-        let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
-            return ReadOutcome::Malformed;
-        };
-        let method = method.to_string();
-        let (path, query) = split_target(target);
-
-        let mut headers = BTreeMap::new();
-        let mut header_count = 0usize;
-        let mut header_bytes = 0usize;
-        loop {
-            let mut header = String::new();
-            match read_bounded(&mut reader, &mut header) {
-                Some(0) => break,
-                Some(_) => {}
-                None => return ReadOutcome::Malformed,
-            }
-            let header = header.trim_end();
-            if header.is_empty() {
-                break;
-            }
-            header_count += 1;
-            header_bytes += header.len();
-            if header_count > 100 || header_bytes > MAX_HEADER_BYTES {
-                return ReadOutcome::Malformed;
-            }
-            if let Some((name, value)) = header.split_once(':') {
-                headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
-            }
-        }
-
-        let declared = headers
-            .get("content-length")
-            .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(0);
-        if declared > MAX_BODY_BYTES {
-            return ReadOutcome::TooLarge;
-        }
-        let mut raw = vec![0u8; declared];
-        if declared > 0 && reader.read_exact(&mut raw).is_err() {
-            return ReadOutcome::Malformed;
-        }
-
-        ReadOutcome::Request(Request {
-            method,
-            path,
-            query,
-            headers,
-            body: String::from_utf8_lossy(&raw).into_owned(),
-            client_ip: stream.peer_addr().ok().map(|addr| addr.ip()),
-        })
-    }
-}
-
-fn read_bounded(reader: &mut BufReader<&TcpStream>, out: &mut String) -> Option<usize> {
-    let cap = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
-    let read = reader.by_ref().take(cap).read_line(out).ok()?;
-    if read >= MAX_LINE_BYTES && !out.ends_with('\n') {
-        return None;
-    }
-    Some(read)
-}
-
-fn split_target(target: &str) -> (String, BTreeMap<String, String>) {
-    match target.split_once('?') {
-        Some((path, query)) => (path.to_string(), parse_pairs(query)),
-        None => (target.to_string(), BTreeMap::new()),
     }
 }
 
