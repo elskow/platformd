@@ -50,7 +50,10 @@ fn grouping_answers_without_waiting_for_the_node() {
     );
     let (id, csrf) = {
         let mut g = api.auth.write().unwrap();
-        let id = match g.login("owner", "correct-horse-battery", platformd::unix_now()) {
+        let id = match g
+            .login("owner", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized")
+        {
             LoginOutcome::Session(id) => id,
             o => panic!("{o:?}"),
         };

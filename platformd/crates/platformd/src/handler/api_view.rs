@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::path::Path;
 
 use crate::runtime::workloads::{deployments, Lifecycle, State};
-use platform_domain::{parse, App, Kind};
+use platform_domain::{App, Kind};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub(super) struct AppRow {
@@ -39,23 +39,6 @@ impl ConsoleView {
     pub(super) fn to_json(&self) -> String {
         serde_json::to_string(self).expect("console view holds only serialisable fields")
     }
-}
-
-pub(super) fn view(
-    raw_yaml: &str,
-    state: &State,
-    suffix: &str,
-    lastgood: &Path,
-) -> Result<ConsoleView, platform_domain::ParseError> {
-    let apps = match parse(raw_yaml) {
-        Ok(apps) => apps,
-        Err(e) if raw_yaml.trim().is_empty() => {
-            let _ = e;
-            Vec::new()
-        }
-        Err(e) => return Err(e),
-    };
-    Ok(view_apps(&apps, state, suffix, lastgood))
 }
 
 pub(super) fn view_apps(apps: &[App], state: &State, suffix: &str, lastgood: &Path) -> ConsoleView {

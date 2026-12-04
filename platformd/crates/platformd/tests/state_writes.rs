@@ -49,7 +49,10 @@ fn request(method: &str, path: &str) -> Request {
 fn login(api: &platformd::context::Api) -> (String, String) {
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut guard = api.auth.write().expect("fixture: auth lock");
-    let id = match guard.login("owner", "correct-horse-battery", platformd::unix_now()) {
+    let id = match guard
+        .login("owner", "correct-horse-battery", platformd::unix_now())
+        .expect("the proof pool is initialized")
+    {
         platformd::auth::LoginOutcome::Session(id) => id,
         other => panic!("expected a session, got {other:?}"),
     };

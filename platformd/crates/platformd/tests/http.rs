@@ -78,6 +78,7 @@ fn session_of(outcome: LoginOutcome) -> String {
 }
 
 fn api_with_owner() -> platformd::context::Api {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
@@ -185,17 +186,20 @@ fn login_issues_a_session_for_valid_credentials() {
 #[test]
 fn a_valid_session_reaches_the_api() {
     let api = api_with_owner();
-    let session = session_of(api.auth.write().unwrap().login(
-        "owner",
-        "correct-horse-battery",
-        platformd::unix_now(),
-    ));
+    let session = session_of(
+        api.auth
+            .write()
+            .unwrap()
+            .login("owner", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let response = route(&request_with_cookie("GET", "/api/apps", &session), &api);
     assert_ne!(response.status, 401);
 }
 
 #[test]
 fn viewer_cannot_operate() {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
@@ -207,12 +211,15 @@ fn viewer_cannot_operate() {
             platformd::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("viewer", "viewer-password", platformd::unix_now()));
+    let session = session_of(
+        auth.login("viewer", "viewer-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = build_api(auth);
 
     let read = route(&request_with_cookie("GET", "/api/apps", &session), &api);
-    assert_eq!(read.status, 200);
+    assert_eq!(read.status, 200, "{}", read.body);
 
     let mut write = request_with_cookie("POST", "/api/reconcile", &session);
     write.headers.insert("x-csrf-token".into(), csrf);
@@ -222,6 +229,7 @@ fn viewer_cannot_operate() {
 
 #[test]
 fn only_owners_can_open_user_administration() {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
@@ -233,7 +241,10 @@ fn only_owners_can_open_user_administration() {
             platformd::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("operator", "operator-password", platformd::unix_now()));
+    let session = session_of(
+        auth.login("operator", "operator-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let api = build_api(auth);
 
     let response = route(&request_with_cookie("GET", "/admin/users", &session), &api);
@@ -272,8 +283,10 @@ fn logout_clears_the_cookie() {
     let api = api_with_owner();
     let (session, csrf) = {
         let mut auth = api.auth.write().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+        let session = session_of(
+            auth.login("owner", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
+        );
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
@@ -296,8 +309,10 @@ fn a_sign_out_is_audited_as_a_sign_out_and_drops_the_token() {
     let api = api_with_owner();
     let (session, csrf) = {
         let mut auth = api.auth.write().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+        let session = session_of(
+            auth.login("owner", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
+        );
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
@@ -332,8 +347,10 @@ fn the_api_logout_answers_json_and_clears_the_cookie() {
     let api = api_with_owner();
     let (session, csrf) = {
         let mut auth = api.auth.write().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+        let session = session_of(
+            auth.login("owner", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
+        );
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
@@ -370,8 +387,10 @@ fn the_api_logout_refuses_a_cross_origin_post() {
     let api = api_with_owner();
     let (session, csrf) = {
         let mut auth = api.auth.write().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+        let session = session_of(
+            auth.login("owner", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
+        );
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
@@ -397,8 +416,10 @@ fn the_api_logout_refuses_a_tokenless_request() {
     let api = api_with_owner();
     let (session, ()) = {
         let mut auth = api.auth.write().unwrap();
-        let session =
-            session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+        let session = session_of(
+            auth.login("owner", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
+        );
         (session, ())
     };
     let response = route(
@@ -457,10 +478,14 @@ fn created_users_are_written_to_disk() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
 
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
-    let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+    let session = session_of(
+        auth.login("owner", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
@@ -505,7 +530,10 @@ fn created_users_are_written_to_disk() {
 
 fn session_and_csrf(api: &platformd::context::Api) -> (String, String) {
     let mut auth = api.auth.write().expect("fixture: auth lock");
-    let session = session_of(auth.login("owner", "correct-horse-battery", platformd::unix_now()));
+    let session = session_of(
+        auth.login("owner", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     (session, csrf)
 }
@@ -593,6 +621,7 @@ fn audit_records_are_written_for_logins_and_user_changes() {
 
 #[test]
 fn audit_page_is_owner_only() {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
@@ -604,7 +633,10 @@ fn audit_page_is_owner_only() {
             platformd::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("operator", "operator-password", platformd::unix_now()));
+    let session = session_of(
+        auth.login("operator", "operator-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let api = build_api(auth);
     let response = route(&request_with_cookie("GET", "/admin/audit", &session), &api);
     assert_eq!(response.status, 403);
@@ -612,6 +644,7 @@ fn audit_page_is_owner_only() {
 
 #[test]
 fn dashboard_retry_action_requires_operator() {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
@@ -623,7 +656,10 @@ fn dashboard_retry_action_requires_operator() {
             platformd::unix_now(),
         )
         .unwrap();
-    let session = session_of(auth.login("vieweruser", "viewer-password", platformd::unix_now()));
+    let session = session_of(
+        auth.login("vieweruser", "viewer-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = build_api(auth);
 
@@ -667,6 +703,7 @@ fn wizard_home(tag: &str) -> std::path::PathBuf {
 }
 
 fn wizard_api(home: &std::path::Path) -> platformd::context::Api {
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
@@ -730,6 +767,7 @@ fn palette_api() -> platformd::context::Api {
     let home = std::env::temp_dir().join(format!("platform-palette-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("fixture: palette home");
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("fixture: bootstrap owner");
@@ -782,11 +820,13 @@ fn palette_api() -> platformd::context::Api {
 #[test]
 fn palette_returns_matching_workloads_for_viewers() {
     let api = palette_api();
-    let session = session_of(api.auth.write().unwrap().login(
-        "viewer",
-        "viewer-password",
-        platformd::unix_now(),
-    ));
+    let session = session_of(
+        api.auth
+            .write()
+            .unwrap()
+            .login("viewer", "viewer-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
     let mut request = request_with_cookie("GET", "/api/palette", &session);
     request.query.insert("q".into(), "shop".into());
     let response = route(&request, &api);
@@ -928,6 +968,7 @@ fn html_pages_opt_out_of_caching() {
 
 fn api_with_home(home: std::path::PathBuf) -> platformd::context::Api {
     std::fs::create_dir_all(&home).expect("home");
+    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");

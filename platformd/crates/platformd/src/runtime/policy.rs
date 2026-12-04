@@ -47,9 +47,10 @@ impl Default for ApiPolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthPolicy {
-    /// Worker threads running Argon2 proofs. Omitted means one per core,
-    /// clamped so a misconfiguration cannot multiply Argon2's 19 MiB per run.
-    #[serde(default)]
+    /// Worker threads running Argon2 proofs. Omitted means one per core
+    /// (clamped to the same ceiling so a large host cannot multiply Argon2's
+    /// 19 MiB per run); a configured value above the ceiling is a parse error.
+    #[serde(default, deserialize_with = "deserialize_workers")]
     pub proof_workers: Option<NonZeroUsize>,
 
     /// Jobs queued per worker before a login waits.
@@ -67,13 +68,15 @@ impl Default for AuthPolicy {
 }
 
 impl AuthPolicy {
-    /// The worker count the pool should run with.
+    /// The worker count the pool should run with. Configuration above the
+    /// ceiling is rejected at parse; this clamps programmatic construction so
+    /// a manually built policy still cannot multiply Argon2's memory.
     pub fn workers(self) -> usize {
         let configured = self.proof_workers.map_or_else(
             || std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
             NonZeroUsize::get,
         );
-        configured.clamp(1, 4)
+        configured.clamp(1, WORKER_CEILING)
     }
 }
 
@@ -134,6 +137,9 @@ impl RefreshPolicy {
 pub struct Seconds(NonZeroU64);
 
 impl Seconds {
+    /// # Panics
+    /// Panics if `raw` is zero. The callers are const defaults; configuration
+    /// values go through `Deserialize`, which rejects zero with an error.
     pub const fn from_static(raw: u64) -> Self {
         match NonZeroU64::new(raw) {
             Some(value) => Seconds(value),
@@ -160,6 +166,9 @@ impl<'de> Deserialize<'de> for Seconds {
 pub struct Millis(NonZeroU64);
 
 impl Millis {
+    /// # Panics
+    /// Panics if `raw` is zero. The callers are const defaults; configuration
+    /// values go through `Deserialize`, which rejects zero with an error.
     pub const fn from_static(raw: u64) -> Self {
         match NonZeroU64::new(raw) {
             Some(value) => Millis(value),
@@ -196,6 +205,23 @@ fn default_max_connections() -> NonZeroUsize {
 
 fn default_drain_bytes() -> NonZeroUsize {
     nonzero(16 * 1024)
+}
+
+/// Argon2 holds ~19 MiB per running proof; four workers is the ceiling the
+/// memory budget can absorb on a small node.
+const WORKER_CEILING: usize = 4;
+
+fn deserialize_workers<'de, D>(deserializer: D) -> Result<Option<NonZeroUsize>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Option::<NonZeroUsize>::deserialize(deserializer)?;
+    match raw {
+        Some(value) if value.get() > WORKER_CEILING => Err(<D::Error as serde::de::Error>::custom(
+            format!("proof_workers must be at most {WORKER_CEILING}"),
+        )),
+        other => Ok(other),
+    }
 }
 
 fn default_proof_queue() -> NonZeroUsize {

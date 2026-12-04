@@ -44,6 +44,14 @@ fn a_partial_section_keeps_the_defaults_for_its_other_keys() {
 }
 
 #[test]
+fn a_pre_policy_config_points_at_its_new_key() {
+    let error = Config::parse("budget_mib = 512\n").expect_err("the key moved");
+    assert!(error.to_string().contains("[policy.fleet]"), "{error}");
+    let error = Config::parse("[paths]\nstatus_interval_secs = 5\n").expect_err("the key moved");
+    assert!(error.to_string().contains("[policy.refresh]"), "{error}");
+}
+
+#[test]
 fn a_wrong_value_type_is_rejected_rather_than_coerced() {
     let error = Config::parse("manage_systemd = \"yes\"").expect_err("a string is not a bool");
     assert!(error.to_string().contains("invalid config"), "{error}");

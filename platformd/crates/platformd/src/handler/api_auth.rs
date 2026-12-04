@@ -22,7 +22,12 @@ pub(super) fn with_session(
         return Response::error(403, "bad origin");
     }
     match require_api_write(api, request, needed) {
-        Ok(current) => handler(api, &current),
+        Ok(current) => {
+            if request.method == "GET" {
+                api.note_read();
+            }
+            handler(api, &current)
+        }
         Err(response) => response,
     }
 }

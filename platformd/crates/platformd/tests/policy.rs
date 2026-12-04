@@ -74,6 +74,15 @@ fn refresh_is_due_when_watched_or_when_the_heartbeat_elapsed() {
 }
 
 #[test]
+fn an_oversized_proof_pool_is_a_config_error() {
+    assert!(
+        toml::from_str::<Policy>("[auth]\nproof_workers = 8").is_err(),
+        "silently clamping a configured 8 to 4 hides operator error"
+    );
+    assert!(toml::from_str::<Policy>("[auth]\nproof_workers = 2").is_ok());
+}
+
+#[test]
 fn proof_workers_default_to_the_cores_and_are_clamped() {
     let workers = Policy::default().auth.workers();
     assert!((1..=4).contains(&workers), "{workers}");

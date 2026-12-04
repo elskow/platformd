@@ -7,10 +7,6 @@ use std::sync::{Arc, Mutex, RwLock};
 
 pub const SESSION_MAX_AGE_SECS: u64 = 7 * 24 * 3600;
 
-/// Revisions last written to disk, per state component.
-///
-/// Lives on the `Api` rather than in a global: a server that rotates homes, or a
-/// test process with many `Api` values, would otherwise leak one entry per home.
 #[derive(Debug, Default)]
 pub(crate) struct Written {
     pub accounts: Option<u64>,
@@ -35,22 +31,47 @@ impl Interest {
     }
 }
 
-type SpecCache = Mutex<Option<(u64, u64, Arc<Vec<platform_domain::App>>)>>;
+type SpecCache = Mutex<Option<(SpecKey, Result<Arc<[platform_domain::App]>, String>)>>;
+
+fn empty_spec() -> Arc<[platform_domain::App]> {
+    Arc::from(Vec::new())
+}
+
+/// Identity of the checkout's `apps.yaml`: any rewrite changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SpecKey {
+    mtime_ns: u64,
+    len: u64,
+}
+
+impl SpecKey {
+    fn of(meta: &std::fs::Metadata) -> Option<Self> {
+        let mtime_ns = u64::try_from(
+            meta.modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos(),
+        )
+        .ok()?;
+        Some(SpecKey {
+            mtime_ns,
+            len: meta.len(),
+        })
+    }
+}
 
 pub struct Api {
     pub config: Config,
     pub home: PathBuf,
     pub shutdown: Arc<AtomicBool>,
-    pub interest: Interest,
+    interest: Interest,
     pub auth: RwLock<AuthState>,
     pub store: StateStore,
-    /// Revisions of each store last written to disk; see `persist_locked`.
+
     pub(crate) written: Mutex<Written>,
-    /// The last few business operations, newest first.
+
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
-    /// Serialises persistence. State is snapshotted under the auth read lock and
-    /// written under this one, so a write never blocks readers and two writers
-    /// cannot interleave their files.
 
     spec_cache: SpecCache,
 
@@ -58,9 +79,6 @@ pub struct Api {
     pub secure_cookies: bool,
 }
 
-// `auth` holds password hashes and live session tokens, so it is deliberately
-// opaque here: this impl exists to keep the type nameable in debug output, not
-// to dump the auth state.
 impl std::fmt::Debug for Api {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Api")
@@ -80,6 +98,16 @@ impl std::fmt::Debug for Api {
 }
 
 impl Api {
+    /// A state read happened: this is what keeps the observation cadence hot.
+    pub fn note_read(&self) {
+        self.interest.touch();
+    }
+
+    /// How many state reads have happened, for the refresh gate.
+    pub fn reads(&self) -> u64 {
+        self.interest.seen()
+    }
+
     pub fn new(
         config: Config,
         home: impl Into<PathBuf>,
@@ -102,7 +130,6 @@ impl Api {
         }
     }
 
-    /// Keep the last `TRACE_RING` operations for the diagnostics endpoint.
     pub fn record_trace(&self, trace: crate::trace::Trace) {
         let Ok(mut traces) = self.traces.lock() else {
             return;
@@ -111,7 +138,6 @@ impl Api {
         traces.truncate(TRACE_RING);
     }
 
-    /// Recent operations, newest first.
     pub fn traces(&self) -> Vec<crate::trace::Trace> {
         self.traces
             .lock()
@@ -154,47 +180,51 @@ impl Api {
         self.config.paths.nginx_status.as_str()
     }
 
-    /// The unit/last-good directory layout under this node's home.
     pub fn install_dirs(&self) -> crate::runtime::install::InstallDirs {
         crate::runtime::install::InstallDirs::under_home(&self.home)
     }
 
-    /// The apps.yaml source: a git checkout, or the home directory itself.
     pub fn repo(&self) -> Result<crate::runtime::repo::Repo, crate::runtime::repo::RepoError> {
         crate::runtime::repo::Repo::open(&self.config, &self.home)
     }
 
-    /// The parsed spec, cached by the checkout's mtime and size.
+    /// The parsed spec, cached by the checkout's identity.
     ///
     /// `GET /api/apps` runs on every console poll; re-reading and re-parsing
     /// the yaml is the bulk of its cost. A checkout always rewrites the file,
-    /// so mtime+len catch every change.
-    pub fn parsed_spec(&self) -> Option<Arc<Vec<platform_domain::App>>> {
-        let repo = self.repo().ok()?;
+    /// so mtime+len catch every change. Failures are cached under the same
+    /// key: a broken spec must not be re-parsed per poll either.
+    pub fn parsed_spec(&self) -> Result<Arc<[platform_domain::App]>, String> {
+        // Before the first checkout, and whenever the file cannot be read, the
+        // console shows an empty fleet: the first-run behaviour the page had.
+        let Ok(repo) = self.repo() else {
+            return Ok(empty_spec());
+        };
         let yaml = repo.yaml_path();
-        let meta = std::fs::metadata(&yaml).ok()?;
-        let mtime = u64::try_from(
-            meta.modified()
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .as_nanos(),
-        )
-        .ok()?;
-        let key = (mtime, meta.len());
+        let Ok(meta) = std::fs::metadata(&yaml) else {
+            return Ok(empty_spec());
+        };
+        let Some(key) = SpecKey::of(&meta) else {
+            return Ok(empty_spec());
+        };
         if let Ok(cache) = self.spec_cache.lock() {
-            if let Some((cached_mtime, cached_len, apps)) = cache.as_ref() {
-                if (*cached_mtime, *cached_len) == key {
-                    return Some(Arc::clone(apps));
+            if let Some((cached, outcome)) = cache.as_ref() {
+                if *cached == key {
+                    return outcome.clone();
                 }
             }
         }
-        let raw = repo.read().ok()?;
-        let apps = Arc::new(platform_domain::parse(&raw).ok()?);
+        let outcome = match repo.read() {
+            Ok(raw) if raw.trim().is_empty() => Ok(empty_spec()),
+            Ok(raw) => platform_domain::parse(&raw)
+                .map(Arc::from)
+                .map_err(|e| format!("apps.yaml does not parse: {e}")),
+            Err(_) => Ok(empty_spec()),
+        };
         if let Ok(mut cache) = self.spec_cache.lock() {
-            *cache = Some((key.0, key.1, Arc::clone(&apps)));
+            *cache = Some((key, outcome.clone()));
         }
-        Some(apps)
+        outcome
     }
 }
 
@@ -204,8 +234,6 @@ pub struct Session {
     pub csrf: String,
 }
 
-// The CSRF token must never reach a log line, and `Account` derives a `Debug`
-// that prints its password hash, so both are redacted here instead of derived.
 impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")

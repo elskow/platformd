@@ -113,6 +113,9 @@ impl Config {
     }
 
     pub fn parse(raw: &str) -> Result<Self, ConfigError> {
+        if let Some(hint) = moved_key(raw) {
+            return Err(ConfigError::Moved(hint));
+        }
         toml::from_str(raw).map_err(|source| ConfigError::Toml(source.to_string()))
     }
 }
@@ -127,4 +130,22 @@ pub enum ConfigError {
     },
     #[error("invalid config: {0}")]
     Toml(String),
+    #[error("invalid config: {0}")]
+    Moved(String),
+}
+
+/// Point a pre-policy config at its new home instead of "unknown field".
+fn moved_key(raw: &str) -> Option<String> {
+    let value: toml::Value = toml::from_str(raw).ok()?;
+    if value.get("budget_mib").is_some() {
+        return Some("budget_mib moved to [policy.fleet] budget_mib".into());
+    }
+    if value
+        .get("paths")
+        .and_then(|paths| paths.get("status_interval_secs"))
+        .is_some()
+    {
+        return Some("paths.status_interval_secs moved to [policy.refresh] watched".into());
+    }
+    None
 }

@@ -1,6 +1,8 @@
 use crate::app::App;
 use crate::profile::Profile;
 
+// Deployment limits are configuration (`Limits`); the constants below are
+// safety bounds and accounting invariants that an operator must not widen.
 pub const BUDGET_LIMIT_MIB: u32 = 1536;
 pub const PER_WORKLOAD_OVERHEAD_MIB: u32 = 32;
 pub const MAX_APPS: usize = 24;

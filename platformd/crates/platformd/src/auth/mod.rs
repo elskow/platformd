@@ -54,7 +54,12 @@ impl AuthState {
         }
     }
 
-    pub fn login(&mut self, username: &str, provided: &str, now: u64) -> LoginOutcome {
+    pub fn login(
+        &mut self,
+        username: &str,
+        provided: &str,
+        now: u64,
+    ) -> Result<LoginOutcome, ProofUnavailable> {
         self.login_from(username, provided, now, None)
     }
 
@@ -64,12 +69,10 @@ impl AuthState {
         provided: &str,
         now: u64,
         client: Option<std::net::IpAddr>,
-    ) -> LoginOutcome {
+    ) -> Result<LoginOutcome, ProofUnavailable> {
         let attempt = login_prepare(self, username, now, client);
-        // Test/CLI convenience: a dead proof pool is indistinguishable from a
-        // rejection here. The HTTP handlers use the `Result` and answer 503.
-        let proof = login_check(&attempt, provided).unwrap_or(Proof::Rejected);
-        login_finish(self, attempt, proof, now)
+        let proof = login_check(&attempt, provided)?;
+        Ok(login_finish(self, attempt, proof, now))
     }
 
     pub fn account_for(&self, session_id: &str, now: u64) -> Option<&Account> {

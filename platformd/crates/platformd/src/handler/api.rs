@@ -14,8 +14,7 @@ pub(crate) fn api_routes(request: &Request, api: &Api) -> Response {
         ("POST", "/api/reconcile") => {
             with_session(request, api, Role::Operator, |api, _| reconcile_api(api))
         }
-        ("GET", "/api/session") => with_session(request, api, Role::Viewer, |api, current| {
-            api.interest.touch();
+        ("GET", "/api/session") => with_session(request, api, Role::Viewer, |_, current| {
             session_api(current)
         }),
         ("GET", "/api/palette") => super::api_apps::palette(request, api),
@@ -417,24 +416,19 @@ fn list_apps(api: &Api) -> Response {
 }
 
 fn console_apps(api: &Api) -> Response {
-    // The console polls this: it is what keeps the observation cadence hot.
-    api.interest.touch();
     let state = match api.store.load(&api.state_path()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
     let lastgood = api.install_dirs().lastgood;
-    let Some(apps) = api.parsed_spec() else {
-        // Unreadable or unparsable: reproduce the exact error the view reports.
-        let raw = api.repo().and_then(|repo| repo.read()).unwrap_or_default();
-        return match super::api_view::view(&raw, &state, &api.config.dns.suffix, &lastgood) {
-            Ok(view) => Response::json(200, view.to_json()),
-            Err(e) => Response::error(500, &format!("apps.yaml does not parse: {e}")),
-        };
+    let apps = match api.parsed_spec() {
+        Ok(apps) => apps,
+        Err(message) => return Response::error(500, &message),
     };
     Response::json(
         200,
-        super::api_view::view_apps(&apps, &state, &api.config.dns.suffix, &lastgood).to_json(),
+        super::api_view::view_apps(apps.as_ref(), &state, &api.config.dns.suffix, &lastgood)
+            .to_json(),
     )
 }
 

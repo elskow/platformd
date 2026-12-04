@@ -60,7 +60,10 @@ fn owner() -> AuthState {
 
 fn login(api: &platformd::context::Api) -> (String, String) {
     let mut guard = api.auth.write().expect("fixture: auth lock");
-    let id = match guard.login("owner", "correct-horse-battery", platformd::unix_now()) {
+    let id = match guard
+        .login("owner", "correct-horse-battery", platformd::unix_now())
+        .expect("the proof pool is initialized")
+    {
         LoginOutcome::Session(id) => id,
         other => panic!("expected a session, got {other:?}"),
     };
@@ -122,6 +125,20 @@ fn session_names_the_caller_and_hands_out_a_csrf_token() {
         body["csrf"].as_str().is_some_and(|token| !token.is_empty()),
         "the SPA needs a token to mutate: {body}"
     );
+}
+
+#[test]
+fn only_authenticated_reads_keep_observation_hot() {
+    let api = api_with_auth(owner(), home("interest"));
+    let (id, _) = login(&api);
+    let before = api.reads();
+    let read = route(&with_cookie(request("GET", "/api/session"), &id), &api);
+    assert_eq!(read.status, 200);
+    assert_eq!(api.reads(), before + 1, "an authorized read counts");
+    let _ = route(&request("GET", "/api/auth/mode"), &api);
+    assert_eq!(api.reads(), before + 1, "a public probe does not");
+    let _ = route(&request("GET", "/api/session"), &api);
+    assert_eq!(api.reads(), before + 1, "an unauthorized read does not");
 }
 
 #[test]
@@ -368,7 +385,10 @@ fn a_viewer_can_read_but_not_mutate() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let (id, csrf) = {
         let mut guard = api.auth.write().unwrap();
-        let id = match guard.login("viewer", "viewer-password", platformd::unix_now()) {
+        let id = match guard
+            .login("viewer", "viewer-password", platformd::unix_now())
+            .expect("the proof pool is initialized")
+        {
             LoginOutcome::Session(id) => id,
             other => panic!("{other:?}"),
         };
@@ -490,7 +510,10 @@ fn a_viewer_reads_the_app_but_not_its_logs() {
     let api = api_with_auth(auth, dir);
     let id = {
         let mut guard = api.auth.write().unwrap();
-        match guard.login("watcher", "correct-horse-battery", platformd::unix_now()) {
+        match guard
+            .login("watcher", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized")
+        {
             LoginOutcome::Session(id) => id,
             other => panic!("expected a session, got {other:?}"),
         }
@@ -726,7 +749,10 @@ fn a_viewer_cannot_group_apps() {
     let api = api_with_auth(auth, dir);
     let (id, csrf) = {
         let mut guard = api.auth.write().unwrap();
-        let id = match guard.login("watcher", "correct-horse-battery", platformd::unix_now()) {
+        let id = match guard
+            .login("watcher", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized")
+        {
             LoginOutcome::Session(id) => id,
             other => panic!("expected a session, got {other:?}"),
         };
@@ -816,7 +842,9 @@ fn a_created_user_can_sign_in() {
     let mut guard = api.auth.write().unwrap();
     assert!(
         matches!(
-            guard.login("ops", "correct-horse-battery", platformd::unix_now()),
+            guard
+                .login("ops", "correct-horse-battery", platformd::unix_now())
+                .expect("the proof pool is initialized"),
             LoginOutcome::Session(_)
         ),
         "the password the owner set is the one that works"
@@ -858,7 +886,10 @@ fn an_operator_cannot_reach_the_admin_api() {
     let api = api_with_auth(auth, dir);
     let (id, ()) = {
         let mut guard = api.auth.write().unwrap();
-        let id = match guard.login("ops", "correct-horse-battery", platformd::unix_now()) {
+        let id = match guard
+            .login("ops", "correct-horse-battery", platformd::unix_now())
+            .expect("the proof pool is initialized")
+        {
             LoginOutcome::Session(id) => id,
             other => panic!("expected a session, got {other:?}"),
         };
