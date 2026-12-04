@@ -1,0 +1,191 @@
+use super::State;
+use crate::runtime::activation::{Activation, OperationError};
+use platform_domain::{App, DesiredState, Kind, Lifecycle, Transition};
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Debug, Default)]
+pub struct SleepOutcome {
+    pub transitions: Vec<Transition>,
+    pub errors: Vec<OperationError>,
+}
+
+pub fn sleep_services(
+    node: &dyn Activation,
+    desired: &DesiredState,
+    state: &mut State,
+    now: u64,
+) -> SleepOutcome {
+    let apps: Vec<&App> = desired.deployed().collect();
+    let needed = needed_services(&apps, state);
+    let candidates = apps
+        .iter()
+        .copied()
+        .filter(|app| app.kind == Kind::Service)
+        .filter(|app| !is_stopped(app, state))
+        .filter(|app| !needed.contains(app.name.as_str()))
+        .filter(|app| {
+            state
+                .workloads
+                .get(app.name.as_str())
+                .is_some_and(|workload| workload.lifecycle == Lifecycle::Running)
+        })
+        .filter(|app| idle(app, &apps, state, now))
+        .collect::<Vec<_>>();
+
+    let mut outcome = SleepOutcome::default();
+    for app in platform_domain::deployment::stop_order(&candidates) {
+        match node.stop_unit(&app.name) {
+            Ok(()) => {
+                if let Some(transition) = state.mark_asleep(&app.name, now) {
+                    outcome.transitions.push(transition);
+                }
+            }
+            Err(source) => outcome.errors.push(OperationError {
+                target: app.name.to_string(),
+                source,
+            }),
+        }
+    }
+    outcome
+}
+
+pub(super) fn needed_services(apps: &[&App], state: &State) -> BTreeSet<String> {
+    let by_name = apps
+        .iter()
+        .map(|app| (app.name.as_str(), *app))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut needed = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    let mut queue = apps
+        .iter()
+        .copied()
+        .filter(|app| !is_stopped(app, state))
+        .filter(|app| {
+            state
+                .workloads
+                .get(app.name.as_str())
+                .is_some_and(|workload| {
+                    matches!(workload.lifecycle, Lifecycle::Running | Lifecycle::Waking)
+                })
+        })
+        .collect::<VecDeque<_>>();
+
+    while let Some(app) = queue.pop_front() {
+        if !visited.insert(app.name.as_str()) {
+            continue;
+        }
+        for link in &app.links {
+            let Some(provider) = by_name.get(link.as_str()) else {
+                continue;
+            };
+            if is_stopped(provider, state) {
+                continue;
+            }
+            if provider.kind == Kind::Service {
+                needed.insert(provider.name.to_string());
+            }
+            queue.push_back(provider);
+        }
+    }
+    needed
+}
+
+fn is_stopped(app: &App, state: &State) -> bool {
+    app.deployment_name()
+        .is_some_and(|deployment| state.stopped_deployments.contains(deployment))
+}
+
+fn idle(app: &App, apps: &[&App], state: &State, now: u64) -> bool {
+    let Some(workload) = state.workloads.get(app.name.as_str()) else {
+        return false;
+    };
+    let mut last_active = workload.since;
+    for dependent in apps.iter().copied().filter(|candidate| {
+        candidate
+            .links
+            .iter()
+            .any(|link| link.as_str() == app.name.as_str())
+    }) {
+        let Some(dependent) = state.workloads.get(dependent.name.as_str()) else {
+            return false;
+        };
+        if matches!(dependent.lifecycle, Lifecycle::Running | Lifecycle::Waking) {
+            return false;
+        }
+        last_active = last_active.max(dependent.since);
+    }
+    now.saturating_sub(last_active) >= app.idle_timeout.secs_value()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use platform_domain::{App, CheckedApp, DesiredState, Readiness};
+    use std::collections::BTreeMap;
+
+    fn app(name: &str, kind: Kind, links: &[&str]) -> App {
+        let yaml = format!(
+            "name: {name}\nkind: {}\nprofile: generic\nmem: 128MiB\nimage: ghcr.io/x/{name}@sha256:{}\nport: 8101\nidle_timeout: 10m\nlinks: [{}]\n",
+            kind.label(),
+            "a".repeat(64),
+            links.join(", ")
+        );
+        let mut app: App = serde_yaml::from_str(&yaml).expect("app");
+        app.kind = kind;
+        app
+    }
+
+    fn desired(apps: Vec<App>) -> DesiredState {
+        DesiredState {
+            apps: apps
+                .into_iter()
+                .map(|app| CheckedApp {
+                    app,
+                    readiness: Readiness::Ready,
+                })
+                .collect(),
+        }
+    }
+
+    fn workload(lifecycle: Lifecycle, since: u64) -> super::super::WorkloadState {
+        super::super::WorkloadState {
+            lifecycle,
+            port: 8101,
+            kind: Kind::Service,
+            deployment: None,
+            missing_env_file: None,
+            since,
+        }
+    }
+
+    #[test]
+    fn an_active_dependent_requires_its_service() {
+        let apps = desired(vec![
+            app("shop-web", Kind::Web, &["shop-db"]),
+            app("shop-db", Kind::Service, &[]),
+        ]);
+        let deployed = apps.deployed().collect::<Vec<_>>();
+        let state = State {
+            workloads: BTreeMap::from([("shop-web".into(), workload(Lifecycle::Running, 0))]),
+            ..State::default()
+        };
+        assert!(needed_services(&deployed, &state).contains("shop-db"));
+    }
+
+    #[test]
+    fn a_service_chain_requires_every_link() {
+        let apps = desired(vec![
+            app("shop-web", Kind::Web, &["shop-db"]),
+            app("shop-db", Kind::Service, &["shop-cache"]),
+            app("shop-cache", Kind::Service, &[]),
+        ]);
+        let deployed = apps.deployed().collect::<Vec<_>>();
+        let state = State {
+            workloads: BTreeMap::from([("shop-web".into(), workload(Lifecycle::Running, 0))]),
+            ..State::default()
+        };
+        let needed = needed_services(&deployed, &state);
+        assert!(needed.contains("shop-db"));
+        assert!(needed.contains("shop-cache"));
+    }
+}

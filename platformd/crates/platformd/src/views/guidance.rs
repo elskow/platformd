@@ -32,7 +32,10 @@ pub fn for_workload(workload: &WorkloadState) -> Guidance {
         },
         Lifecycle::Asleep => Guidance {
             remedy: None,
-            detail: Some("Sleeping until the next request."),
+            detail: Some(match workload.kind {
+                platform_domain::Kind::Service => "Sleeping until a linked app starts.",
+                _ => "Sleeping until the next request.",
+            }),
         },
         Lifecycle::Stopped => Guidance {
             remedy: Some("Start the deployment to resume traffic.".into()),

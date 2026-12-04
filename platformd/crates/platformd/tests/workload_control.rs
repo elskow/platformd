@@ -5,9 +5,11 @@
 mod common;
 
 use common::{Call, Recording};
-use platform_domain::{App, Kind, Name};
+use platform_domain::{App, Kind, Lifecycle, Name};
 use platformd::runtime::activation::{DeploymentAction, Noop};
-use platformd::runtime::workloads::{activate, control_deployment, heal, refresh_bridges, warm_up};
+use platformd::runtime::workloads::{
+    activate, control_deployment, heal, refresh_bridges, warm_up, State, WorkloadState,
+};
 use platformd::trace::Trace;
 use std::collections::BTreeSet;
 
@@ -124,7 +126,7 @@ fn a_failing_disarm_stops_the_shutdown_before_anything_goes_down() {
 fn heal_skips_stopped_deployments_and_started_targets() {
     let node = Recording::new();
     let desired = platform_domain::parse(
-        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
+        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
     )
     .expect("spec");
     let desired = platform_domain::DesiredState {
@@ -136,8 +138,9 @@ fn heal_skips_stopped_deployments_and_started_targets() {
             })
             .collect(),
     };
-    let stopped = std::collections::BTreeSet::from(["shop".to_string()]);
-    let errors = heal(&node, &desired, &stopped);
+    let mut state = State::default();
+    state.stopped_deployments.insert("shop".into());
+    let errors = heal(&node, &desired, &state);
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
         node.calls(),
@@ -150,7 +153,7 @@ fn heal_skips_stopped_deployments_and_started_targets() {
 fn heal_reasserts_an_running_deployment() {
     let node = Recording::new();
     let desired = platform_domain::parse(
-        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
+        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
     )
     .expect("spec");
     let desired = platform_domain::DesiredState {
@@ -162,8 +165,19 @@ fn heal_reasserts_an_running_deployment() {
             })
             .collect(),
     };
-    let empty = std::collections::BTreeSet::new();
-    heal(&node, &desired, &empty);
+    let mut state = State::default();
+    state.workloads.insert(
+        "shop-web".into(),
+        WorkloadState {
+            lifecycle: Lifecycle::Running,
+            port: 8101,
+            kind: Kind::Web,
+            deployment: Some("shop".into()),
+            missing_env_file: None,
+            since: 0,
+        },
+    );
+    heal(&node, &desired, &state);
     let calls = node.calls();
     assert!(
         calls.contains(&Call::EnsureSocket(Name::new("shop-web").expect("name"))),
@@ -171,7 +185,7 @@ fn heal_reasserts_an_running_deployment() {
     );
     assert!(
         calls.contains(&Call::Start(Name::new("shop-db").expect("name"))),
-        "the always-on member is started: {calls:?}"
+        "the linked service is started while its web workload is active: {calls:?}"
     );
     assert!(
         calls.iter().any(|call| matches!(
@@ -186,8 +200,7 @@ fn heal_reasserts_an_running_deployment() {
 fn heal_against_noop_is_a_noop() {
     let node = Noop;
     let desired = platform_domain::DesiredState { apps: Vec::new() };
-    let empty = std::collections::BTreeSet::new();
-    assert!(heal(&node, &desired, &empty).is_empty());
+    assert!(heal(&node, &desired, &State::default()).is_empty());
 }
 
 fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<(Name, Kind, Option<String>)> {

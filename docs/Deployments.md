@@ -39,22 +39,23 @@ restarts in 634 ms, infra container at 49 kB.
 
 Rejected because a pod is all-or-nothing. Socket activation inside a pod
 requires the application to accept an inherited file descriptor
-(`--preserve-fds=1`), which no database does. There is no way to sleep one
-service of a pod and wake it on traffic. We would save ~2–4 MiB per stack and
-lose scale-to-zero entirely.
+(`--preserve-fds=1`), which no database does, and there is no per-service
+stop/start without tearing down the pod. Dependency-aware service sleep is
+impossible inside one pod. We would save ~2–4 MiB per stack and lose
+scale-to-zero entirely.
 
 ### per-container quadlet + a systemd target — chosen
 
 Measured:
 
 ```
-systemctl start deployment-shop.target  → all members active
-systemctl stop  deployment-shop.target  → all members inactive
-stop one member (PartOf=)               → the whole deployment goes down
+systemctl start deployment-shop.target  → jobs start; services and web sleep
+systemctl stop  deployment-shop.target  → members stop explicitly, web sockets disarm
+stop a service                          → its deployment stays up
 ```
 
-Zero memory cost, atomic start and stop, and every member keeps its own
-socket so a web workload can still sleep.
+Zero memory cost, atomic deployment start/stop, and every web member keeps its
+own socket so it can still sleep.
 
 ## How it is expressed
 
@@ -77,20 +78,31 @@ Rules:
 - Workloads that share `deployment:` become one card in the console.
 - `links` may not cross a deployment boundary (`Violation::CrossDeploymentLink`).
   An ungrouped workload is its own namespace.
-- A member renders `PartOf=deployment-<name>.target`.
-- The target renders `Requires=` and `After=` for its **always-on** members
-  only. A sleeping member stays out: starting it from the target starts its
-  bridge without a socket fd and `systemd-socket-proxyd` exits with
-  `Didn't get any sockets passed in`. Sleeping members come up when their
-  socket fires.
-- Start is **arm, then start the target**; Stop is **stop the target, then
-  disarm**. A member carries `PartOf=`, so stopping one member while the
-  target is up tears the whole deployment down. Arming a socket also stops
-  its bridge first, because systemd refuses to listen while the triggered
-  service is already active.
+- A web member and a job render `PartOf=deployment-<name>.target`. A service
+  does not: the sleep controller stops a service without stopping its
+  deployment. Deployment stop still stops every member explicitly.
+- The target renders `Requires=` and `After=` for jobs only. Services and web
+  workloads stay out. A sleeping member comes up when a dependent's
+  `Wants=` edge starts it, or when an operator starts the deployment.
+- Start is **arm, then start the target**; Stop is **disarm, stop members in
+  reverse link order, then stop the target**. Arming a socket also stops its
+  bridge first, because systemd refuses to listen while the triggered service
+  is already active.
 - Stopping a deployment stops its members' sockets and bridges. A request then
   gets `503` from nginx and never reaches a container; nothing wakes it. The
   stop is recorded in `state.json` and survives a reconcile.
+
+### Service sleep
+
+Services have no listening socket of their own. A service sleeps only after
+every workload that links to it has been idle for its `idle_timeout`; the timer
+starts when the last direct dependent leaves `running`/`waking`. Transitive
+dependents are considered, so a service chain drains from the edge inwards.
+
+A service wakes through the existing `Wants=app-<name>.service` edge in its
+dependent's unit. Starting a web container therefore starts its database
+before the web unit, and a direct connection to a stopped service cannot wake
+it. A service stop is recorded as `asleep`, not `stopped`.
 
 ## Lifecycle
 
@@ -98,14 +110,16 @@ Rules:
 |---|---|
 | `unconfigured` | readiness failed (missing env file, wrong mode) |
 | `stopped` | deliberately stopped by an operator; reconcile will not restart it |
-| `asleep` | web workload idle; socket armed; next request wakes it |
+| `asleep` | web has no traffic; service has no active dependents |
 | `waking` | container starting |
 | `running` | serving |
 | `failed` | restarting repeatedly or unit latched |
 
-A **sleeping web workload is healthy**; a sleeping service is not. The
-deployment card is `running` when every member is healthy under that rule,
-`stopped` when nothing is running and every member is idle, `partial` otherwise.
+A **sleeping web workload is healthy**; a sleeping service is not. A service
+only sleeps when it has no active dependents, so a deployment cannot report
+healthy while a running workload needs a stopped service. The deployment card
+is `running` when every member is healthy under that rule, `stopped` when
+nothing is running and every member is idle, `partial` otherwise.
 
 ## Budget
 

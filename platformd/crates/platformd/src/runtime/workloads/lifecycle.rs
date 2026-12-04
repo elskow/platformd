@@ -133,4 +133,20 @@ impl State {
         }
         vec![transition]
     }
+
+    pub fn mark_asleep(&mut self, name: &Name, now: u64) -> Option<Transition> {
+        let workload = self.workloads.get_mut(name.as_str())?;
+        if workload.lifecycle != Lifecycle::Running {
+            return None;
+        }
+        workload.lifecycle = Lifecycle::Asleep;
+        workload.since = now;
+        self.generation += 1;
+        Some(Transition {
+            name: name.clone(),
+            from: Some(Lifecycle::Running),
+            to: Some(Lifecycle::Asleep),
+            reason: "idle; no active dependents".into(),
+        })
+    }
 }

@@ -53,7 +53,7 @@ pub fn deployment_target(
     body.push('\n');
     let always_on = members
         .iter()
-        .filter(|member| !member.kind.sleeps())
+        .filter(|member| member.kind == Kind::Job)
         .collect::<Vec<_>>();
     for member in &always_on {
         let _ = writeln!(body, "Requires=app-{}.service", member.name);
@@ -137,7 +137,9 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
     }
     unit.field("After", &format!("{NETWORK}.network"));
     if let Some(deployment) = app.deployment_name() {
-        unit.field("PartOf", &format!("deployment-{deployment}.target"));
+        if app.kind != Kind::Service {
+            unit.field("PartOf", &format!("deployment-{deployment}.target"));
+        }
     }
 
     for link in &app.links {
@@ -146,7 +148,11 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
     }
     unit.field(
         "StartLimitIntervalSec",
-        if app.kind.sleeps() { "0" } else { "300" },
+        if matches!(app.kind, Kind::Web | Kind::Service) {
+            "0"
+        } else {
+            "300"
+        },
     );
 
     unit.section("[Container]");

@@ -105,6 +105,16 @@ visitor -> nginx -> 127.0.0.1:81NN -> bridge -> container 127.0.0.1:91NN
 
 The bridge pulls in the container with `Wants=`, and the container is `BindsTo=` the bridge. `PartOf=` would not work here: it propagates explicit stop and restart jobs, not a unit exiting on its own.
 
+### 4.3.1 Service sleep
+
+Services are dependency-aware rather than socket-aware. A service has no
+socket or bridge; the reconciler stops it after `idle_timeout` once every direct
+dependent is no longer `running` or `waking`. A dependent's existing
+`Wants=app-NAME.service` edge starts the service again when that dependent
+starts, so a web wake also wakes its database. A direct connection to a
+sleeping service does not wake it. A stop issued by the sleep controller is
+recorded as `asleep`; an operator stop remains `stopped`.
+
 **Measured on systemd 257: the idle timer only arms once a connection has been accepted.** A bridge that has never carried a connection runs indefinitely. Measured directly with a dedicated socket unit:
 
 ```text

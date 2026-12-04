@@ -14,11 +14,15 @@ fn app(deployment: Option<&str>) -> App {
 }
 
 #[test]
-fn a_service_carries_its_deployment_into_the_unit() {
+fn a_service_is_not_tied_to_the_deployment_target() {
     let unit = platformd::runtime::units::render(&app(Some("shop")), "c").container;
     assert!(
-        unit.contains("PartOf=deployment-shop.target"),
-        "a member must follow its deployment's lifecycle:\n{unit}"
+        !unit.contains("PartOf=deployment-shop.target"),
+        "stopping a sleeping service must not tear down its deployment:\n{unit}"
+    );
+    assert!(
+        unit.contains("StartLimitIntervalSec=0"),
+        "a service must be able to wake repeatedly:\n{unit}"
     );
 }
 
@@ -29,12 +33,12 @@ fn an_ungrouped_workload_has_no_partof() {
 }
 
 #[test]
-fn the_target_requires_its_always_on_members() {
+fn the_target_does_not_require_sleepable_services() {
     let db = app(Some("shop"));
     let members = vec![&db];
     let unit = platformd::runtime::units::deployment_target("c", "shop", &members);
-    assert!(unit.contains("Requires=app-shop-db.service"));
-    assert!(unit.contains("After=app-shop-db.service"));
+    assert!(!unit.contains("Requires=app-shop-db.service"));
+    assert!(!unit.contains("After=app-shop-db.service"));
     assert!(unit.contains("Description=Deployment shop"));
 }
 
@@ -57,5 +61,8 @@ fn the_target_leaves_sleeping_members_to_the_socket() {
         !unit.contains("app-shop-web"),
         "a web member started by the target gets a bridge without a socket fd:\n{unit}"
     );
-    assert!(unit.contains("Requires=app-shop-db.service"), "{unit}");
+    assert!(
+        !unit.contains("Requires=app-shop-db.service"),
+        "a target start must not wake a sleeping service: {unit}"
+    );
 }

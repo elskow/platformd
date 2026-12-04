@@ -234,8 +234,14 @@ impl Reconcile {
                         now,
                     );
                     report.transitions.extend(observed);
+                    let sleeping =
+                        crate::runtime::workloads::sleep_services(node, &desired, &mut *state, now);
+                    report.transitions.extend(sleeping.transitions);
+                    report
+                        .activation_errors
+                        .extend(sleeping.errors.into_iter().map(|error| error.to_string()));
                     report.activation_errors.extend(
-                        crate::runtime::workloads::heal(node, &desired, &state.stopped_deployments)
+                        crate::runtime::workloads::heal(node, &desired, state)
                             .into_iter()
                             .map(|error| error.to_string()),
                     );

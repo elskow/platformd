@@ -1,29 +1,31 @@
 use crate::runtime::activation::{Activation, DeploymentAction, OperationError};
+use crate::runtime::workloads::state::State;
 use crate::trace::Trace;
 use platform_domain::{App, DesiredState, Kind, Name};
 use std::collections::BTreeSet;
 
-pub fn heal(
-    node: &dyn Activation,
-    desired: &DesiredState,
-    stopped: &BTreeSet<String>,
-) -> Vec<OperationError> {
+pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec<OperationError> {
     let mut errors = Vec::new();
     let deployed: Vec<&App> = desired.deployed().collect();
+    let needed = super::sleep::needed_services(&deployed, state);
 
     let mut services = Vec::new();
     let mut sleeping = Vec::new();
     for app in platform_domain::deployment::start_order(&deployed) {
         if app
             .deployment_name()
-            .is_some_and(|group| stopped.contains(group))
+            .is_some_and(|group| state.stopped_deployments.contains(group))
         {
             continue;
         }
         match app.kind {
             Kind::Job => {}
-            kind if kind.sleeps() => sleeping.push(app.name.clone()),
-            _ => services.push(app.name.clone()),
+            Kind::Service => {
+                if needed.contains(app.name.as_str()) {
+                    services.push(app.name.clone());
+                }
+            }
+            Kind::Web => sleeping.push(app.name.clone()),
         }
     }
     for (name, source) in node.start_units(&services) {
@@ -41,7 +43,7 @@ pub fn heal(
     let mut targets = Vec::new();
     let grouped: Vec<App> = desired.deployed().cloned().collect();
     for deployment in platform_domain::deployment::groups(&grouped).into_keys() {
-        if stopped.contains(&deployment) {
+        if state.stopped_deployments.contains(&deployment) {
             continue;
         }
         targets.push(deployment);
