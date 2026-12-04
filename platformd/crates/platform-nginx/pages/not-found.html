@@ -2,38 +2,139 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <title>Not found</title>
+        <title>Nothing here</title>
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <script>
+            (() => {
+                try {
+                    const saved = localStorage.getItem("platformd-theme");
+                    if (saved === "light" || saved === "dark") {
+                        document.documentElement.dataset.theme = saved;
+                    }
+                } catch (_) {}
+            })();
+        </script>
         <style>
             :root {
-                color-scheme: light dark;
-                --bg: #fafafa;
-                --surface: #fff;
-                --border: #e5e5e7;
-                --fg: #0a0a0a;
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --metal-top: #ffffff;
+                --metal-mid: #f4f4f6;
+                --metal-bot: #e4e4e9;
+                --recess: #f1f1f4;
+                --hw-stroke: #18181b;
+                --hw-stroke-soft: rgba(24, 24, 27, 0.35);
+                --prong: #27272a;
+                --cable: #18181b;
+                --cable-highlight: rgba(255, 255, 255, 0.45);
+                --sheen: rgba(255, 255, 255, 0.96);
+                --shadow-opacity: 0.08;
+                --refl-opacity: 0.2;
+                --fg: #18181b;
                 --muted: #71717a;
-                --radius: 10px;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --btn-hover: #f4f4f5;
+                --spark-hot: #ffffff;
+                --spark-cyan: #38bdf8;
+                --spark-mid: #0284c7;
+                --spark: #2563eb;
             }
             @media (prefers-color-scheme: dark) {
-                :root {
-                    --bg: #000;
-                    --surface: #0c0c0d;
-                    --border: #232326;
-                    --fg: #fafafa;
-                    --muted: #8b8b93;
+                :root:not([data-theme="light"]) {
+                    color-scheme: dark;
+                    --bg: #09090b;
+                    --surface: #111114;
+                    --metal-top: #26262d;
+                    --metal-mid: #1a1a20;
+                    --metal-bot: #121216;
+                    --recess: #0b0b0e;
+                    --hw-stroke: #3c3c46;
+                    --hw-stroke-soft: #292932;
+                    --prong: #a1a1aa;
+                    --cable: #2b2b34;
+                    --cable-highlight: rgba(255, 255, 255, 0.22);
+                    --sheen: rgba(255, 255, 255, 0.22);
+                    --shadow-opacity: 0.65;
+                    --refl-opacity: 0.28;
+                    --fg: #f4f4f5;
+                    --muted: #8b8b95;
+                    --faint: #52525b;
+                    --border: #232329;
+                    --btn-hover: #1a1a1f;
+                    --spark-hot: #ffffff;
+                    --spark-cyan: #bae6fd;
+                    --spark-mid: #38bdf8;
+                    --spark: #2563eb;
                 }
             }
-            * {
+            :root[data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #09090b;
+                --surface: #111114;
+                --metal-top: #26262d;
+                --metal-mid: #1a1a20;
+                --metal-bot: #121216;
+                --recess: #0b0b0e;
+                --hw-stroke: #3c3c46;
+                --hw-stroke-soft: #292932;
+                --prong: #a1a1aa;
+                --cable: #2b2b34;
+                --cable-highlight: rgba(255, 255, 255, 0.22);
+                --sheen: rgba(255, 255, 255, 0.22);
+                --shadow-opacity: 0.65;
+                --refl-opacity: 0.28;
+                --fg: #f4f4f5;
+                --muted: #8b8b95;
+                --faint: #52525b;
+                --border: #232329;
+                --btn-hover: #1a1a1f;
+                --spark-hot: #ffffff;
+                --spark-cyan: #bae6fd;
+                --spark-mid: #38bdf8;
+                --spark: #2563eb;
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --metal-top: #ffffff;
+                --metal-mid: #f4f4f6;
+                --metal-bot: #e4e4e9;
+                --recess: #f1f1f4;
+                --hw-stroke: #18181b;
+                --hw-stroke-soft: rgba(24, 24, 27, 0.35);
+                --prong: #27272a;
+                --cable: #18181b;
+                --cable-highlight: rgba(255, 255, 255, 0.45);
+                --sheen: rgba(255, 255, 255, 0.96);
+                --shadow-opacity: 0.08;
+                --refl-opacity: 0.2;
+                --fg: #18181b;
+                --muted: #71717a;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --btn-hover: #f4f4f5;
+                --spark-hot: #ffffff;
+                --spark-cyan: #38bdf8;
+                --spark-mid: #0284c7;
+                --spark: #2563eb;
+            }
+            *,
+            *::before,
+            *::after {
                 box-sizing: border-box;
             }
             body {
                 margin: 0;
-                min-height: 100vh;
+                min-height: 100dvh;
                 display: grid;
                 place-items: center;
                 padding: 1.5rem;
                 font:
-                    13px/1.5 "Inter",
+                    14px/1.5 "Inter",
                     system-ui,
                     -apple-system,
                     "Segoe UI",
@@ -41,51 +142,808 @@
                 background: var(--bg);
                 color: var(--fg);
                 -webkit-font-smoothing: antialiased;
+                transition:
+                    background-color 180ms ease,
+                    color 180ms ease;
+                overflow-x: hidden;
             }
-            .panel {
-                width: min(24rem, 100%);
-                background: var(--surface);
-                border: 1px solid var(--border);
-                border-radius: var(--radius);
-                padding: 1.5rem 1.4rem;
-            }
-            .brand {
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-                font-weight: 600;
-                font-size: 13px;
-                margin-bottom: 1.1rem;
-            }
-            .mark {
-                width: 22px;
-                height: 22px;
+            .theme-btn {
+                position: fixed;
+                top: 1.25rem;
+                right: 1.25rem;
+                z-index: 50;
+                width: 36px;
+                height: 36px;
                 display: grid;
                 place-items: center;
-                border-radius: 6px;
-                background: var(--fg);
-                color: var(--bg);
-                font-size: 11px;
-                font-weight: 700;
+                border-radius: 999px;
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--muted);
+                cursor: pointer;
+                transition:
+                    background-color 140ms ease,
+                    color 140ms ease,
+                    border-color 140ms ease,
+                    transform 120ms ease;
+            }
+            .theme-btn:hover {
+                background: var(--btn-hover);
+                color: var(--fg);
+            }
+            .theme-btn:active {
+                transform: scale(0.94);
+            }
+            .theme-btn svg {
+                width: 15px;
+                height: 15px;
+                pointer-events: none;
+            }
+            .icon-sun {
+                display: none;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme="light"]) .icon-moon {
+                    display: none;
+                }
+                :root:not([data-theme="light"]) .icon-sun {
+                    display: block;
+                }
+            }
+            :root[data-theme="dark"] .icon-moon {
+                display: none;
+            }
+            :root[data-theme="dark"] .icon-sun {
+                display: block;
+            }
+            main {
+                width: min(24rem, 100%);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+            }
+            .stage {
+                position: relative;
+                width: 312px;
+                height: 136px;
+                margin-bottom: 1rem;
+                touch-action: none;
+                user-select: none;
+            }
+            .stage svg {
+                width: 100%;
+                height: 100%;
+                overflow: visible;
+            }
+            #plug-group {
+                cursor: grab;
+                outline: none;
+            }
+            #plug-group.dragging {
+                cursor: grabbing;
+            }
+            #plug-group:focus-visible .plug-housing {
+                stroke: var(--spark-mid);
             }
             h1 {
-                font-size: 15px;
-                font-weight: 600;
-                margin: 0 0 0.25rem;
-                letter-spacing: -0.01em;
+                margin: 0;
+                font-size: 28px;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                line-height: 1.15;
             }
             p {
-                margin: 0;
+                margin: 0.5rem 0 0;
+                font-size: 13.5px;
                 color: var(--muted);
+                text-wrap: balance;
+            }
+            .back {
+                margin-top: 1.4rem;
+                display: inline-block;
                 font-size: 12.5px;
+                font-weight: 500;
+                color: var(--fg);
+                text-decoration: underline;
+                text-decoration-color: var(--faint);
+                text-underline-offset: 4px;
+                transition: text-decoration-color 140ms ease;
+            }
+            .back:hover {
+                text-decoration-color: var(--fg);
+            }
+            footer {
+                position: fixed;
+                bottom: 1.5rem;
+                left: 0;
+                right: 0;
+                text-align: center;
+                font-size: 12px;
+                font-weight: 500;
+                color: var(--faint);
+                letter-spacing: -0.01em;
+                pointer-events: none;
             }
         </style>
     </head>
     <body>
-        <div class="panel">
-            <div class="brand"><span class="mark">p</span><span>platformd</span></div>
-            <h1>Nothing here</h1>
-            <p>No app answers this address. Check the hostname and try again.</p>
-        </div>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle color theme">
+            <svg
+                class="icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg
+                class="icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <circle cx="12" cy="12" r="4" />
+                <path
+                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+                />
+            </svg>
+        </button>
+
+        <main>
+            <div class="stage" id="stage">
+                <svg
+                    id="rig"
+                    viewBox="0 0 320 138"
+                    fill="none"
+                    role="img"
+                    aria-label="Interactive unplugged patch cable"
+                >
+                    <defs>
+                        <!-- Brushed cylindrical hardware gradient -->
+                        <linearGradient id="metal-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--metal-top)" />
+                            <stop offset="35%" stop-color="var(--metal-mid)" />
+                            <stop offset="82%" stop-color="var(--metal-bot)" />
+                            <stop offset="100%" stop-color="var(--metal-mid)" />
+                        </linearGradient>
+
+                        <!-- Recessed socket well gradient -->
+                        <linearGradient id="recess-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--metal-bot)" />
+                            <stop offset="45%" stop-color="var(--recess)" />
+                            <stop offset="100%" stop-color="var(--surface)" />
+                        </linearGradient>
+
+                        <!-- Studio floor reflection fade mask -->
+                        <linearGradient id="refl-mask-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+                            <stop offset="65%" stop-color="#ffffff" stop-opacity="0.06" />
+                            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+                        </linearGradient>
+                        <mask id="refl-mask">
+                            <rect x="16" y="96" width="288" height="36" fill="url(#refl-mask-grad)" />
+                        </mask>
+
+                        <!-- Bounded electric-blue glow filter -->
+                        <filter id="electric-glow" x="-45%" y="-45%" width="190%" height="190%">
+                            <feGaussianBlur in="SourceGraphic" stdDeviation="1.3" result="blur-tight" />
+                            <feGaussianBlur in="SourceGraphic" stdDeviation="3.2" result="blur-wide" />
+                            <feMerge>
+                                <feMergeNode in="blur-wide" />
+                                <feMergeNode in="blur-tight" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    <!-- Studio Surface Reflection (soft gradient silhouettes, no harsh outlines) -->
+                    <g mask="url(#refl-mask)" opacity="var(--refl-opacity)" aria-hidden="true">
+                        <ellipse id="refl-flash" cx="82" cy="104" rx="34" ry="8" fill="var(--spark-mid)" opacity="0" />
+                        <rect id="refl-socket" x="28" y="98" width="58" height="26" rx="9" fill="url(#metal-grad)" />
+                        <path d="M 294 98 H 287 C 283.5 98, 281 100.5, 281 104 V 118 H 294" fill="url(#metal-grad)" />
+                        <path
+                            id="refl-cable"
+                            d="M 184 114 C 218 118, 248 112, 281 112"
+                            stroke="var(--cable)"
+                            stroke-width="3.5"
+                            stroke-linecap="round"
+                        />
+                        <g id="refl-plug" transform="translate(154 114) scale(1 -0.65) rotate(-10)">
+                            <rect x="-14" y="-13" width="29" height="26" rx="5.5" fill="url(#metal-grad)" />
+                        </g>
+                    </g>
+
+                    <!-- True Black Grounded Contact Shadows -->
+                    <ellipse cx="57" cy="96" rx="30" ry="2.6" fill="#000000" opacity="var(--shadow-opacity)" />
+                    <ellipse
+                        id="plug-ground-shadow"
+                        cx="154"
+                        cy="96"
+                        rx="22"
+                        ry="2.4"
+                        fill="#000000"
+                        opacity="var(--shadow-opacity)"
+                    />
+
+                    <!-- Wall / Rack Socket -->
+                    <g id="socket-group">
+                        <rect
+                            x="28"
+                            y="37"
+                            width="58"
+                            height="56"
+                            rx="11"
+                            fill="url(#metal-grad)"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.75"
+                        />
+                        <!-- Top Bevel Specular Highlight -->
+                        <line
+                            x1="36"
+                            y1="40"
+                            x2="78"
+                            y2="40"
+                            stroke="var(--sheen)"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                        />
+                        <!-- Recessed Port Cavity -->
+                        <rect
+                            x="37"
+                            y="49"
+                            width="40"
+                            height="32"
+                            rx="6"
+                            fill="url(#recess-grad)"
+                            stroke="var(--hw-stroke-soft)"
+                            stroke-width="1.35"
+                        />
+                        <!-- Contact Slots -->
+                        <rect
+                            id="slot-top"
+                            x="46"
+                            y="57"
+                            width="12"
+                            height="3.5"
+                            rx="1.75"
+                            fill="var(--prong)"
+                            opacity="0.85"
+                        />
+                        <rect
+                            id="slot-bot"
+                            x="46"
+                            y="69.5"
+                            width="12"
+                            height="3.5"
+                            rx="1.75"
+                            fill="var(--prong)"
+                            opacity="0.85"
+                        />
+                    </g>
+
+                    <!-- Right Anchor Collar -->
+                    <g>
+                        <path
+                            d="M 294 49 H 287 C 283.5 49, 281 51.5, 281 55 V 75 C 281 78.5, 283.5 81, 287 81 H 294"
+                            fill="url(#metal-grad)"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                        />
+                        <line
+                            x1="286"
+                            y1="52"
+                            x2="292"
+                            y2="52"
+                            stroke="var(--sheen)"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                        />
+                    </g>
+
+                    <!-- Dynamic Patch Cord -->
+                    <path
+                        id="cable-shadow"
+                        d="M 184 74 C 218 82, 248 68, 281 68"
+                        stroke="#000000"
+                        stroke-opacity="var(--shadow-opacity)"
+                        stroke-width="7.5"
+                        stroke-linecap="round"
+                    />
+                    <path
+                        id="cable"
+                        d="M 184 71 C 218 79, 248 65, 281 65"
+                        stroke="var(--cable)"
+                        stroke-width="4.6"
+                        stroke-linecap="round"
+                    />
+                    <path
+                        id="cable-sheen"
+                        d="M 184 69.8 C 218 77.8, 248 63.8, 281 63.8"
+                        stroke="var(--cable-highlight)"
+                        stroke-width="1.15"
+                        stroke-linecap="round"
+                    />
+
+                    <!-- Proximity & Rejection Lightning Arcs -->
+                    <g filter="url(#electric-glow)">
+                        <path
+                            id="arc-halo"
+                            d=""
+                            stroke="var(--spark)"
+                            stroke-width="4.4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            opacity="0"
+                        />
+                        <path
+                            id="arc-mid"
+                            d=""
+                            stroke="var(--spark-mid)"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            opacity="0"
+                        />
+                        <path
+                            id="arc-core"
+                            d=""
+                            stroke="var(--spark-hot)"
+                            stroke-width="0.95"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            opacity="0"
+                        />
+                    </g>
+
+                    <!-- Velocity-Stretched Electric Sparks Layer -->
+                    <g id="sparks-layer" filter="url(#electric-glow)"></g>
+
+                    <!-- Draggable Connector Plug -->
+                    <g
+                        id="plug-group"
+                        tabindex="0"
+                        role="button"
+                        aria-label="Unplugged connector — drag toward socket or press Enter to flick"
+                        transform="translate(154 71) rotate(-10)"
+                    >
+                        <!-- Invisible generous hit target for easy grabbing -->
+                        <rect x="-34" y="-24" width="68" height="48" fill="transparent" />
+                        <!-- Brushed Metallic Prongs -->
+                        <line
+                            x1="-26"
+                            y1="-6"
+                            x2="-13"
+                            y2="-6"
+                            stroke="var(--prong)"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                        />
+                        <line
+                            x1="-26"
+                            y1="6"
+                            x2="-13"
+                            y2="6"
+                            stroke="var(--prong)"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                        />
+                        <!-- Strain Relief Boot -->
+                        <rect
+                            x="14"
+                            y="-6.5"
+                            width="12"
+                            height="13"
+                            rx="3"
+                            fill="url(#metal-grad)"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.75"
+                        />
+                        <!-- Plug Housing -->
+                        <rect
+                            class="plug-housing"
+                            x="-14"
+                            y="-13"
+                            width="29"
+                            height="26"
+                            rx="5.5"
+                            fill="url(#metal-grad)"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.85"
+                        />
+                        <!-- Top Specular Catchlight -->
+                        <line
+                            x1="-9"
+                            y1="-9.8"
+                            x2="10"
+                            y2="-9.8"
+                            stroke="var(--sheen)"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                        />
+                        <!-- Tactile Grip Grooves -->
+                        <line
+                            x1="-3"
+                            y1="-6"
+                            x2="-3"
+                            y2="6"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            opacity="0.55"
+                        />
+                        <line
+                            x1="3"
+                            y1="-6"
+                            x2="3"
+                            y2="6"
+                            stroke="var(--hw-stroke)"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            opacity="0.55"
+                        />
+                    </g>
+                </svg>
+            </div>
+
+            <h1>Nothing here.</h1>
+            <p>The link&rsquo;s broken, or the page has moved on.</p>
+            <a href="https://helmyl.com" class="back">Back home</a>
+        </main>
+
+        <footer>platformd</footer>
+
+        <script>
+            (() => {
+                // 1. Theme toggle
+                const root = document.documentElement;
+                const toggle = document.getElementById("theme-toggle");
+
+                function isDark() {
+                    const explicit = root.dataset.theme;
+                    if (explicit === "dark" || explicit === "light") return explicit === "dark";
+                    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+                }
+
+                toggle.addEventListener("click", () => {
+                    const next = isDark() ? "light" : "dark";
+                    root.dataset.theme = next;
+                    toggle.setAttribute("aria-pressed", String(next === "dark"));
+                    try {
+                        localStorage.setItem("platformd-theme", next);
+                    } catch (_) {}
+                });
+
+                // 2. Interactive Patch Cable & Electric Arc Physics
+                const rig = document.getElementById("rig");
+                const socketGroup = document.getElementById("socket-group");
+                const reflSocket = document.getElementById("refl-socket");
+                const reflFlash = document.getElementById("refl-flash");
+                const slotTop = document.getElementById("slot-top");
+                const slotBot = document.getElementById("slot-bot");
+                const plugGroup = document.getElementById("plug-group");
+                const reflPlug = document.getElementById("refl-plug");
+                const plugGroundShadow = document.getElementById("plug-ground-shadow");
+                const cable = document.getElementById("cable");
+                const cableSheen = document.getElementById("cable-sheen");
+                const cableShadow = document.getElementById("cable-shadow");
+                const reflCable = document.getElementById("refl-cable");
+                const arcHalo = document.getElementById("arc-halo");
+                const arcMid = document.getElementById("arc-mid");
+                const arcCore = document.getElementById("arc-core");
+                const sparksLayer = document.getElementById("sparks-layer");
+
+                const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const SVG_NS = "http://www.w3.org/2000/svg";
+                const ANCHOR = { x: 281, y: 65 };
+                const REST = { x: 154, y: 71 };
+
+                let px = REST.x;
+                let py = REST.y;
+                let vx = 0;
+                let vy = 0;
+                let dragging = false;
+                let pointerDown = false;
+                let movedDistance = 0;
+                let dragOffset = { x: 0, y: 0 };
+                let hover = { active: false, x: REST.x, y: REST.y };
+                let socketRecoil = 0;
+                let flashTimer = 0;
+                let sparks = [];
+                let lastTime = performance.now();
+
+                function clientToSvg(clientX, clientY) {
+                    const rect = rig.getBoundingClientRect();
+                    return {
+                        x: ((clientX - rect.left) / rect.width) * 320,
+                        y: ((clientY - rect.top) / rect.height) * 138,
+                    };
+                }
+
+                function emitSparks(x, y, count) {
+                    for (let i = 0; i < count; i++) {
+                        const angle = (Math.random() - 0.5) * Math.PI * 1.45;
+                        const speed = 1.8 + Math.random() * 4.2;
+                        const width = 1.0 + Math.random() * 0.85;
+                        const el = document.createElementNS(SVG_NS, "line");
+                        el.setAttribute("stroke-linecap", "round");
+                        el.setAttribute("stroke-width", width.toFixed(2));
+                        el.setAttribute("stroke", "var(--spark-hot)");
+                        sparksLayer.appendChild(el);
+                        sparks.push({
+                            el,
+                            x,
+                            y,
+                            vx: Math.cos(angle) * speed,
+                            vy: Math.sin(angle) * speed - 0.65,
+                            width,
+                            life: 1,
+                            decay: 0.032 + Math.random() * 0.024,
+                        });
+                    }
+                }
+
+                function flickPlug() {
+                    vx = 5.2 + Math.random() * 2.2;
+                    vy = -6.8 - Math.random() * 2;
+                    flashTimer = 180;
+                    emitSparks(px - 24, py, 9);
+                }
+
+                plugGroup.addEventListener("pointerdown", (e) => {
+                    e.preventDefault();
+                    const pt = clientToSvg(e.clientX, e.clientY);
+                    pointerDown = true;
+                    dragging = true;
+                    movedDistance = 0;
+                    dragOffset = { x: px - pt.x, y: py - pt.y };
+                    plugGroup.classList.add("dragging");
+                    plugGroup.setPointerCapture(e.pointerId);
+                });
+
+                plugGroup.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        flickPlug();
+                    }
+                });
+
+                window.addEventListener("pointermove", (e) => {
+                    const pt = clientToSvg(e.clientX, e.clientY);
+                    hover = { active: true, x: pt.x, y: pt.y };
+
+                    if (!dragging) return;
+                    const nextX = pt.x + dragOffset.x;
+                    const nextY = pt.y + dragOffset.y;
+                    movedDistance += Math.hypot(nextX - px, nextY - py);
+
+                    // Constrain cord length around right anchor
+                    const dx = nextX - ANCHOR.x;
+                    const dy = nextY - ANCHOR.y;
+                    const dist = Math.hypot(dx, dy);
+                    const maxReach = 215;
+                    if (dist > maxReach) {
+                        px = ANCHOR.x + (dx / dist) * maxReach;
+                        py = ANCHOR.y + (dy / dist) * maxReach;
+                    } else {
+                        px = nextX;
+                        py = nextY;
+                    }
+                    vx = 0;
+                    vy = 0;
+
+                    // Reject connection if pushed into the socket
+                    if (px < 104 && Math.abs(py - 65) < 22) {
+                        dragging = false;
+                        pointerDown = false;
+                        plugGroup.classList.remove("dragging");
+                        px = 112;
+                        vx = 9.2;
+                        vy = (Math.random() - 0.5) * 7.5;
+                        socketRecoil = -3.8;
+                        flashTimer = 260;
+                        emitSparks(88, py, 16);
+                    }
+                });
+
+                function endDrag() {
+                    if (!pointerDown) return;
+                    if (dragging && movedDistance < 5) {
+                        flickPlug();
+                    }
+                    dragging = false;
+                    pointerDown = false;
+                    plugGroup.classList.remove("dragging");
+                }
+
+                window.addEventListener("pointerup", endDrag);
+                window.addEventListener("pointercancel", endDrag);
+                rig.addEventListener("pointerleave", () => {
+                    hover.active = false;
+                });
+
+                function buildLightningPath(x1, y1, x2, y2, amp) {
+                    const steps = 5;
+                    let d = `M ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+                    for (let i = 1; i < steps; i++) {
+                        const t = i / steps;
+                        const env = Math.sin(t * Math.PI);
+                        const bx = x1 + (x2 - x1) * t + (Math.random() - 0.5) * amp * 0.7 * env;
+                        const by = y1 + (y2 - y1) * t + (Math.random() - 0.5) * amp * env;
+                        d += ` L ${bx.toFixed(1)} ${by.toFixed(1)}`;
+                    }
+                    d += ` L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+                    return d;
+                }
+
+                function render(now) {
+                    const dt = Math.min((now - lastTime) / 16.67, 2);
+                    const elapsedMs = now - lastTime;
+                    lastTime = now;
+                    const t = now * 0.001;
+
+                    if (flashTimer > 0) {
+                        flashTimer = Math.max(0, flashTimer - elapsedMs);
+                    }
+
+                    if (!dragging) {
+                        let targetX = REST.x + (reducedMotion ? 0 : Math.cos(t * 1.1) * 2);
+                        let targetY = REST.y + (reducedMotion ? 0 : Math.sin(t * 1.7) * 3.5);
+
+                        // Subtle magnetic pull when cursor hovers near the plug
+                        if (hover.active && !reducedMotion) {
+                            const hx = hover.x - px;
+                            const hy = hover.y - py;
+                            const hDist = Math.hypot(hx, hy);
+                            if (hDist < 92 && hDist > 1) {
+                                const pull = (1 - hDist / 92) * 14;
+                                targetX += (hx / hDist) * pull;
+                                targetY += (hy / hDist) * pull;
+                            }
+                        }
+
+                        const ax = (targetX - px) * 0.085;
+                        const ay = (targetY - py) * 0.085;
+                        vx = (vx + ax * dt) * Math.pow(0.84, dt);
+                        vy = (vy + ay * dt) * Math.pow(0.84, dt);
+                        px += vx * dt;
+                        py += vy * dt;
+                    }
+
+                    // Socket recoil & contact slot flash
+                    if (Math.abs(socketRecoil) > 0.04) {
+                        socketGroup.setAttribute("transform", `translate(${socketRecoil.toFixed(2)} 0)`);
+                        reflSocket.setAttribute("x", (28 + socketRecoil).toFixed(2));
+                        socketRecoil *= Math.pow(0.7, dt);
+                    } else {
+                        socketGroup.removeAttribute("transform");
+                        reflSocket.setAttribute("x", "28");
+                    }
+
+                    const flashing = flashTimer > 0;
+                    slotTop.setAttribute("fill", flashing ? "var(--spark-cyan)" : "var(--prong)");
+                    slotBot.setAttribute("fill", flashing ? "var(--spark-cyan)" : "var(--prong)");
+                    slotTop.setAttribute("opacity", flashing ? "1" : "0.85");
+                    slotBot.setAttribute("opacity", flashing ? "1" : "0.85");
+
+                    // Orient plug toward the socket with velocity tilt
+                    const toSocketX = 65 - px;
+                    const toSocketY = 65 - py;
+                    const baseAngle = Math.atan2(toSocketY, toSocketX) + Math.PI;
+                    const tiltDeg = Math.max(-38, Math.min(38, ((baseAngle * 180) / Math.PI) * 0.55 + vy * 1.4 - 6));
+                    const rad = (tiltDeg * Math.PI) / 180;
+
+                    plugGroup.setAttribute(
+                        "transform",
+                        `translate(${px.toFixed(2)} ${py.toFixed(2)}) rotate(${tiltDeg.toFixed(2)})`,
+                    );
+                    plugGroundShadow.setAttribute("cx", px.toFixed(1));
+
+                    // Mirror plug in floor reflection
+                    const reflY = 98 + Math.max(4, (96 - py) * 0.45);
+                    reflPlug.setAttribute(
+                        "transform",
+                        `translate(${px.toFixed(2)} ${reflY.toFixed(2)}) scale(1 -0.62) rotate(${tiltDeg.toFixed(2)})`,
+                    );
+
+                    // Proximity electric-blue arc between plug prongs & socket when close
+                    const prongTipX = px - Math.cos(rad) * 26;
+                    const prongTipY = py - Math.sin(rad) * 26;
+                    const distToPort = Math.hypot(prongTipX - 66, prongTipY - 65);
+
+                    if ((dragging && distToPort < 58) || flashing) {
+                        const strength = flashing ? flashTimer / 260 : Math.max(0.25, 1 - distToPort / 58);
+                        const bolt = buildLightningPath(62, 63, prongTipX, prongTipY, 6 + strength * 4);
+                        const flicker = 0.72 + Math.random() * 0.28;
+                        arcHalo.setAttribute("d", bolt);
+                        arcMid.setAttribute("d", bolt);
+                        arcCore.setAttribute("d", bolt);
+                        arcHalo.setAttribute("opacity", (0.45 * strength * flicker).toFixed(2));
+                        arcMid.setAttribute("opacity", (0.9 * flicker).toFixed(2));
+                        arcCore.setAttribute("opacity", (0.98 * flicker).toFixed(2));
+                        reflFlash.setAttribute("opacity", (0.28 * strength * flicker).toFixed(2));
+                    } else {
+                        arcHalo.setAttribute("opacity", "0");
+                        arcMid.setAttribute("opacity", "0");
+                        arcCore.setAttribute("opacity", "0");
+                        reflFlash.setAttribute("opacity", "0");
+                    }
+
+                    // Compute strain-relief boot tail position for smooth Bezier cable
+                    const bootX = px + Math.cos(rad) * 25;
+                    const bootY = py + Math.sin(rad) * 25;
+                    const span = Math.max(24, Math.hypot(ANCHOR.x - bootX, ANCHOR.y - bootY));
+                    const sag = Math.max(0, 26 - span * 0.14);
+
+                    const c1x = bootX + Math.cos(rad) * span * 0.42;
+                    const c1y = bootY + Math.sin(rad) * span * 0.42 + sag * 0.5;
+                    const c2x = ANCHOR.x - span * 0.42;
+                    const c2y = ANCHOR.y + sag;
+
+                    const d = `M ${bootX.toFixed(1)} ${bootY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${ANCHOR.x} ${ANCHOR.y}`;
+                    cable.setAttribute("d", d);
+                    cableSheen.setAttribute(
+                        "d",
+                        `M ${bootX.toFixed(1)} ${(bootY - 1.2).toFixed(1)} C ${c1x.toFixed(1)} ${(c1y - 1.2).toFixed(1)}, ${c2x.toFixed(1)} ${(c2y - 1.2).toFixed(1)}, ${ANCHOR.x} ${ANCHOR.y - 1.2}`,
+                    );
+                    cableShadow.setAttribute(
+                        "d",
+                        `M ${bootX.toFixed(1)} ${(bootY + 4).toFixed(1)} C ${c1x.toFixed(1)} ${(c1y + 5).toFixed(1)}, ${c2x.toFixed(1)} ${(c2y + 5).toFixed(1)}, ${ANCHOR.x} ${ANCHOR.y + 4}`,
+                    );
+
+                    const rBootY = 98 + Math.max(4, (96 - bootY) * 0.45);
+                    const rC1Y = 98 + Math.max(4, (96 - c1y) * 0.45);
+                    const rC2Y = 98 + Math.max(4, (96 - c2y) * 0.45);
+                    reflCable.setAttribute(
+                        "d",
+                        `M ${bootX.toFixed(1)} ${rBootY.toFixed(1)} C ${c1x.toFixed(1)} ${rC1Y.toFixed(1)}, ${c2x.toFixed(1)} ${rC2Y.toFixed(1)}, ${ANCHOR.x} 112`,
+                    );
+
+                    // Update velocity-stretched electric-blue sparks
+                    for (let i = sparks.length - 1; i >= 0; i--) {
+                        const s = sparks[i];
+                        s.x += s.vx * dt;
+                        s.y += s.vy * dt;
+                        s.vy += 0.16 * dt;
+                        s.vx *= Math.pow(0.985, dt);
+                        s.life -= s.decay * dt;
+
+                        if (s.life <= 0) {
+                            s.el.remove();
+                            sparks.splice(i, 1);
+                        } else {
+                            const streak = 2.1;
+                            const color =
+                                s.life > 0.68
+                                    ? "var(--spark-hot)"
+                                    : s.life > 0.34
+                                      ? "var(--spark-cyan)"
+                                      : "var(--spark-mid)";
+
+                            s.el.setAttribute("x1", (s.x - s.vx * streak).toFixed(1));
+                            s.el.setAttribute("y1", (s.y - s.vy * streak).toFixed(1));
+                            s.el.setAttribute("x2", s.x.toFixed(1));
+                            s.el.setAttribute("y2", s.y.toFixed(1));
+                            s.el.setAttribute("stroke", color);
+                            s.el.setAttribute("stroke-width", (s.width * (0.45 + 0.55 * s.life)).toFixed(2));
+                            s.el.setAttribute("opacity", Math.min(1, s.life * 1.25).toFixed(2));
+                        }
+                    }
+
+                    requestAnimationFrame(render);
+                }
+
+                requestAnimationFrame(render);
+            })();
+        </script>
     </body>
 </html>

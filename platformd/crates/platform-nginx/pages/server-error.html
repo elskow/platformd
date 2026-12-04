@@ -4,36 +4,149 @@
         <meta charset="utf-8" />
         <title>Something went wrong</title>
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <script>
+            (() => {
+                try {
+                    const saved = localStorage.getItem("platformd-theme");
+                    if (saved === "light" || saved === "dark") {
+                        document.documentElement.dataset.theme = saved;
+                    }
+                } catch (_) {}
+            })();
+        </script>
         <style>
             :root {
-                color-scheme: light dark;
-                --bg: #fafafa;
-                --surface: #fff;
-                --border: #e5e5e7;
-                --fg: #0a0a0a;
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --cap-top: #ffffff;
+                --cap-mid: #f4f4f6;
+                --cap-bot: #e4e4e9;
+                --hw-stroke: #18181b;
+                --glass-stroke: #18181b;
+                --filament: #27272a;
+                --glass-top: rgba(255, 255, 255, 0.92);
+                --glass-mid: rgba(244, 246, 250, 0.35);
+                --glass-bot: rgba(226, 232, 240, 0.65);
+                --glass-sheen: rgba(255, 255, 255, 0.98);
+                --glass-rim: rgba(255, 255, 255, 0.85);
+                --scorch: rgba(15, 23, 42, 0.05);
+                --shadow-opacity: 0.08;
+                --refl-opacity: 0.22;
+                --fg: #18181b;
                 --muted: #71717a;
-                --radius: 10px;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --btn-hover: #27272a;
+                --toggle-hover: #f4f4f5;
+                --spark-hot: #ffffff;
+                --spark-cyan: #38bdf8;
+                --spark-mid: #0284c7;
+                --spark: #2563eb;
             }
             @media (prefers-color-scheme: dark) {
-                :root {
-                    --bg: #000;
-                    --surface: #0c0c0d;
-                    --border: #232326;
-                    --fg: #fafafa;
-                    --muted: #8b8b93;
+                :root:not([data-theme="light"]) {
+                    color-scheme: dark;
+                    --bg: #09090b;
+                    --surface: #111114;
+                    --cap-top: #26262d;
+                    --cap-mid: #1a1a20;
+                    --cap-bot: #121216;
+                    --hw-stroke: #3c3c46;
+                    --glass-stroke: rgba(255, 255, 255, 0.22);
+                    --filament: #a1a1aa;
+                    --glass-top: rgba(255, 255, 255, 0.12);
+                    --glass-mid: rgba(24, 24, 28, 0.34);
+                    --glass-bot: rgba(148, 163, 184, 0.1);
+                    --glass-sheen: rgba(255, 255, 255, 0.22);
+                    --glass-rim: rgba(255, 255, 255, 0.13);
+                    --scorch: rgba(2, 6, 23, 0.5);
+                    --shadow-opacity: 0.68;
+                    --refl-opacity: 0.28;
+                    --fg: #f4f4f5;
+                    --muted: #8b8b95;
+                    --faint: #52525b;
+                    --border: #232329;
+                    --btn-hover: #e4e4e7;
+                    --toggle-hover: #1a1a1f;
+                    --spark-hot: #ffffff;
+                    --spark-cyan: #bae6fd;
+                    --spark-mid: #38bdf8;
+                    --spark: #2563eb;
                 }
             }
-            * {
+            :root[data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #09090b;
+                --surface: #111114;
+                --cap-top: #26262d;
+                --cap-mid: #1a1a20;
+                --cap-bot: #121216;
+                --hw-stroke: #3c3c46;
+                --glass-stroke: rgba(255, 255, 255, 0.22);
+                --filament: #a1a1aa;
+                --glass-top: rgba(255, 255, 255, 0.12);
+                --glass-mid: rgba(24, 24, 28, 0.34);
+                --glass-bot: rgba(148, 163, 184, 0.1);
+                --glass-sheen: rgba(255, 255, 255, 0.22);
+                --glass-rim: rgba(255, 255, 255, 0.13);
+                --scorch: rgba(2, 6, 23, 0.5);
+                --shadow-opacity: 0.68;
+                --refl-opacity: 0.28;
+                --fg: #f4f4f5;
+                --muted: #8b8b95;
+                --faint: #52525b;
+                --border: #232329;
+                --btn-hover: #e4e4e7;
+                --toggle-hover: #1a1a1f;
+                --spark-hot: #ffffff;
+                --spark-cyan: #bae6fd;
+                --spark-mid: #38bdf8;
+                --spark: #2563eb;
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --cap-top: #ffffff;
+                --cap-mid: #f4f4f6;
+                --cap-bot: #e4e4e9;
+                --hw-stroke: #18181b;
+                --glass-stroke: #18181b;
+                --filament: #27272a;
+                --glass-top: rgba(255, 255, 255, 0.92);
+                --glass-mid: rgba(244, 246, 250, 0.35);
+                --glass-bot: rgba(226, 232, 240, 0.65);
+                --glass-sheen: rgba(255, 255, 255, 0.98);
+                --glass-rim: rgba(255, 255, 255, 0.85);
+                --scorch: rgba(15, 23, 42, 0.05);
+                --shadow-opacity: 0.08;
+                --refl-opacity: 0.22;
+                --fg: #18181b;
+                --muted: #71717a;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --btn-hover: #27272a;
+                --toggle-hover: #f4f4f5;
+                --spark-hot: #ffffff;
+                --spark-cyan: #38bdf8;
+                --spark-mid: #0284c7;
+                --spark: #2563eb;
+            }
+            *,
+            *::before,
+            *::after {
                 box-sizing: border-box;
             }
             body {
                 margin: 0;
-                min-height: 100vh;
+                min-height: 100dvh;
                 display: grid;
                 place-items: center;
                 padding: 1.5rem;
                 font:
-                    13px/1.5 "Inter",
+                    14px/1.5 "Inter",
                     system-ui,
                     -apple-system,
                     "Segoe UI",
@@ -41,51 +154,865 @@
                 background: var(--bg);
                 color: var(--fg);
                 -webkit-font-smoothing: antialiased;
+                transition:
+                    background-color 180ms ease,
+                    color 180ms ease;
+                overflow-x: hidden;
             }
-            .panel {
-                width: min(24rem, 100%);
-                background: var(--surface);
-                border: 1px solid var(--border);
-                border-radius: var(--radius);
-                padding: 1.5rem 1.4rem;
-            }
-            .brand {
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-                font-weight: 600;
-                font-size: 13px;
-                margin-bottom: 1.1rem;
-            }
-            .mark {
-                width: 22px;
-                height: 22px;
+            .theme-btn {
+                position: fixed;
+                top: 1.25rem;
+                right: 1.25rem;
+                z-index: 50;
+                width: 36px;
+                height: 36px;
                 display: grid;
                 place-items: center;
-                border-radius: 6px;
-                background: var(--fg);
-                color: var(--bg);
-                font-size: 11px;
-                font-weight: 700;
+                border-radius: 999px;
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--muted);
+                cursor: pointer;
+                transition:
+                    background-color 140ms ease,
+                    color 140ms ease,
+                    border-color 140ms ease,
+                    transform 120ms ease;
+            }
+            .theme-btn:hover {
+                background: var(--toggle-hover);
+                color: var(--fg);
+            }
+            .theme-btn:active {
+                transform: scale(0.94);
+            }
+            .theme-btn svg {
+                width: 15px;
+                height: 15px;
+                pointer-events: none;
+            }
+            .icon-sun {
+                display: none;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme="light"]) .icon-moon {
+                    display: none;
+                }
+                :root:not([data-theme="light"]) .icon-sun {
+                    display: block;
+                }
+            }
+            :root[data-theme="dark"] .icon-moon {
+                display: none;
+            }
+            :root[data-theme="dark"] .icon-sun {
+                display: block;
+            }
+            main {
+                width: min(24rem, 100%);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+            }
+            .stage {
+                position: relative;
+                width: 272px;
+                height: 120px;
+                margin-bottom: 1.15rem;
+                touch-action: none;
+                user-select: none;
+                cursor: grab;
+            }
+            .stage.dragging {
+                cursor: grabbing;
+            }
+            .stage svg {
+                width: 100%;
+                height: 100%;
+                overflow: visible;
+            }
+            .code {
+                font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+                font-size: 12px;
+                font-weight: 500;
+                letter-spacing: 0.04em;
+                color: var(--muted);
             }
             h1 {
-                font-size: 15px;
-                font-weight: 600;
-                margin: 0 0 0.25rem;
-                letter-spacing: -0.01em;
+                margin: 0.35rem 0 0;
+                font-size: 28px;
+                font-weight: 700;
+                letter-spacing: -0.03em;
+                line-height: 1.15;
             }
             p {
-                margin: 0;
+                margin: 0.5rem 0 0;
+                font-size: 13.5px;
                 color: var(--muted);
-                font-size: 12.5px;
+                text-wrap: balance;
+            }
+            .retry {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-top: 1.45rem;
+                height: 36px;
+                padding: 0 1.15rem;
+                border-radius: 8px;
+                background: var(--fg);
+                color: var(--bg);
+                font: 500 13px/1 inherit;
+                text-decoration: none;
+                transition:
+                    background-color 140ms ease,
+                    transform 120ms ease;
+            }
+            .retry:hover {
+                background: var(--btn-hover);
+            }
+            .retry:active {
+                transform: scale(0.97);
+            }
+            footer {
+                position: fixed;
+                bottom: 1.5rem;
+                left: 0;
+                right: 0;
+                text-align: center;
+                font-size: 12px;
+                font-weight: 500;
+                color: var(--faint);
+                letter-spacing: -0.01em;
+                pointer-events: none;
             }
         </style>
     </head>
     <body>
-        <div class="panel">
-            <div class="brand"><span class="mark">p</span><span>platformd</span></div>
-            <h1>Something broke</h1>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle color theme">
+            <svg
+                class="icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg
+                class="icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <circle cx="12" cy="12" r="4" />
+                <path
+                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+                />
+            </svg>
+        </button>
+
+        <main role="alert">
+            <div class="stage" id="stage">
+                <svg id="rig" viewBox="0 0 280 124" fill="none" role="img" aria-label="Interactive blown glass fuse">
+                    <defs>
+                        <!-- Cylindrical glass body reflection -->
+                        <linearGradient id="glass-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--glass-top)" />
+                            <stop offset="22%" stop-color="var(--glass-mid)" />
+                            <stop offset="76%" stop-color="var(--glass-mid)" />
+                            <stop offset="100%" stop-color="var(--glass-bot)" />
+                        </linearGradient>
+
+                        <!-- Brushed cylindrical metal end-cap gradient -->
+                        <linearGradient id="cap-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="var(--cap-top)" />
+                            <stop offset="32%" stop-color="var(--cap-mid)" />
+                            <stop offset="78%" stop-color="var(--cap-bot)" />
+                            <stop offset="100%" stop-color="var(--cap-mid)" />
+                        </linearGradient>
+
+                        <!-- Electric blue plasma radial bloom -->
+                        <radialGradient id="plasma-radial" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="var(--spark-cyan)" stop-opacity="0.45" />
+                            <stop offset="45%" stop-color="var(--spark-mid)" stop-opacity="0.22" />
+                            <stop offset="100%" stop-color="var(--spark)" stop-opacity="0" />
+                        </radialGradient>
+
+                        <!-- Subtle scorch smudge on upper glass -->
+                        <radialGradient id="scorch-mark" cx="50%" cy="32%" r="55%">
+                            <stop offset="0%" stop-color="var(--scorch)" stop-opacity="1" />
+                            <stop offset="100%" stop-color="var(--scorch)" stop-opacity="0" />
+                        </radialGradient>
+
+                        <!-- Studio floor reflection fade mask -->
+                        <linearGradient id="refl-mask-grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+                            <stop offset="65%" stop-color="#ffffff" stop-opacity="0.06" />
+                            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+                        </linearGradient>
+                        <mask id="refl-mask">
+                            <rect x="20" y="84" width="240" height="32" fill="url(#refl-mask-grad)" />
+                        </mask>
+
+                        <!-- Multi-stage electric glow filter -->
+                        <filter id="lightning-glow" x="-45%" y="-45%" width="190%" height="190%">
+                            <feGaussianBlur in="SourceGraphic" stdDeviation="1.4" result="blur-tight" />
+                            <feGaussianBlur in="SourceGraphic" stdDeviation="3.6" result="blur-wide" />
+                            <feMerge>
+                                <feMergeNode in="blur-wide" />
+                                <feMergeNode in="blur-tight" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
+
+                        <clipPath id="tube-clip">
+                            <rect id="tube-clip-rect" x="82" y="34" width="116" height="44" rx="4" />
+                        </clipPath>
+                    </defs>
+
+                    <g id="fuse-root">
+                        <!-- Glossy Surface Reflection Below Fuse (soft gradient silhouettes, no wireframe outlines) -->
+                        <g mask="url(#refl-mask)" opacity="var(--refl-opacity)" aria-hidden="true">
+                            <!-- Reflected blue lightning flash on floor -->
+                            <ellipse
+                                id="refl-glow"
+                                cx="140"
+                                cy="94"
+                                rx="42"
+                                ry="9"
+                                fill="var(--spark-mid)"
+                                opacity="0.16"
+                            />
+                            <!-- Reflected glass barrel -->
+                            <rect
+                                id="refl-glass"
+                                x="82"
+                                y="88"
+                                width="116"
+                                height="22"
+                                rx="4"
+                                fill="url(#glass-grad)"
+                            />
+                            <!-- Reflected left cap -->
+                            <g id="refl-left">
+                                <rect x="42" y="88" width="36" height="24" rx="8" fill="url(#cap-grad)" />
+                            </g>
+                            <!-- Reflected right cap -->
+                            <g id="refl-right">
+                                <rect x="202" y="88" width="36" height="24" rx="8" fill="url(#cap-grad)" />
+                            </g>
+                        </g>
+
+                        <!-- True Black Contact Shadow Under Fuse -->
+                        <ellipse
+                            id="ground-shadow"
+                            cx="140"
+                            cy="86"
+                            rx="96"
+                            ry="3.2"
+                            fill="#000000"
+                            opacity="var(--shadow-opacity)"
+                        />
+
+                        <!-- Glass Tube Barrel -->
+                        <rect
+                            id="glass-body"
+                            x="82"
+                            y="34"
+                            width="116"
+                            height="44"
+                            rx="4"
+                            fill="url(#glass-grad)"
+                            stroke="var(--glass-stroke)"
+                            stroke-width="1.65"
+                        />
+
+                        <!-- Clipped Interior: Scorch, Plasma Glow, Filaments, Lightning & Sparks -->
+                        <g clip-path="url(#tube-clip)">
+                            <!-- Subtle blown-fuse scorch smudge -->
+                            <ellipse cx="140" cy="42" rx="34" ry="14" fill="url(#scorch-mark)" />
+
+                            <!-- Electric blue ambient plasma bloom inside glass -->
+                            <circle
+                                id="glow-circle"
+                                cx="140"
+                                cy="56"
+                                r="38"
+                                fill="url(#plasma-radial)"
+                                opacity="0.55"
+                            />
+
+                            <!-- Primary Upper Specular Glass Highlight -->
+                            <rect
+                                id="glass-sheen"
+                                x="86"
+                                y="38.5"
+                                width="108"
+                                height="4"
+                                rx="2"
+                                fill="var(--glass-sheen)"
+                            />
+                            <!-- Secondary Thin Upper Edge Glint -->
+                            <rect
+                                id="glass-sheen-sub"
+                                x="92"
+                                y="44.5"
+                                width="96"
+                                height="1.4"
+                                rx="0.7"
+                                fill="var(--glass-sheen)"
+                                opacity="0.55"
+                            />
+                            <!-- Lower Rim Bounce Reflection -->
+                            <rect
+                                id="glass-rim-bottom"
+                                x="88"
+                                y="72.5"
+                                width="104"
+                                height="2.2"
+                                rx="1.1"
+                                fill="var(--glass-rim)"
+                            />
+
+                            <!-- Left Broken Filament -->
+                            <g id="filament-left">
+                                <path
+                                    d="M 84 56 H 102 L 109 48 L 118 63 L 126 52"
+                                    stroke="var(--filament)"
+                                    stroke-width="1.9"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                />
+                                <circle
+                                    id="tip-left-halo"
+                                    cx="126"
+                                    cy="52"
+                                    r="5"
+                                    fill="var(--spark-mid)"
+                                    opacity="0.3"
+                                />
+                                <circle id="tip-left" cx="126" cy="52" r="1.8" fill="var(--spark-hot)" />
+                            </g>
+
+                            <!-- Right Broken Filament -->
+                            <g id="filament-right">
+                                <path
+                                    d="M 196 56 H 178 L 171 64 L 162 49 L 154 60"
+                                    stroke="var(--filament)"
+                                    stroke-width="1.9"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                />
+                                <circle
+                                    id="tip-right-halo"
+                                    cx="154"
+                                    cy="60"
+                                    r="5"
+                                    fill="var(--spark-mid)"
+                                    opacity="0.3"
+                                />
+                                <circle id="tip-right" cx="154" cy="60" r="1.8" fill="var(--spark-hot)" />
+                            </g>
+
+                            <!-- High-Voltage Electric Blue Lightning Arc -->
+                            <g filter="url(#lightning-glow)">
+                                <path
+                                    id="arc-halo"
+                                    d=""
+                                    stroke="var(--spark)"
+                                    stroke-width="5.2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    opacity="0"
+                                />
+                                <path
+                                    id="arc-mid"
+                                    d=""
+                                    stroke="var(--spark-mid)"
+                                    stroke-width="2.3"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    opacity="0"
+                                />
+                                <path
+                                    id="arc-core"
+                                    d=""
+                                    stroke="var(--spark-hot)"
+                                    stroke-width="1.15"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    opacity="0"
+                                />
+                                <path
+                                    id="arc-branch"
+                                    d=""
+                                    stroke="var(--spark-cyan)"
+                                    stroke-width="1.1"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    opacity="0"
+                                />
+                            </g>
+
+                            <!-- Velocity-Stretched Electric Sparks Inside Glass -->
+                            <g id="sparks-layer" filter="url(#lightning-glow)"></g>
+                        </g>
+
+                        <!-- Left Brushed Metal End-Cap -->
+                        <g id="cap-left">
+                            <rect
+                                x="42"
+                                y="30"
+                                width="36"
+                                height="52"
+                                rx="9"
+                                fill="url(#cap-grad)"
+                                stroke="var(--hw-stroke)"
+                                stroke-width="1.8"
+                            />
+                            <rect
+                                x="74"
+                                y="33"
+                                width="10"
+                                height="46"
+                                rx="2.5"
+                                fill="url(#cap-grad)"
+                                stroke="var(--hw-stroke)"
+                                stroke-width="1.7"
+                            />
+                            <!-- Metallic shoulder specular highlights -->
+                            <line
+                                x1="48"
+                                y1="35.5"
+                                x2="69"
+                                y2="35.5"
+                                stroke="var(--glass-sheen)"
+                                stroke-width="2.2"
+                                stroke-linecap="round"
+                            />
+                            <line
+                                x1="50"
+                                y1="76.5"
+                                x2="67"
+                                y2="76.5"
+                                stroke="var(--glass-rim)"
+                                stroke-width="1.4"
+                                stroke-linecap="round"
+                            />
+                        </g>
+
+                        <!-- Right Brushed Metal End-Cap -->
+                        <g id="cap-right">
+                            <rect
+                                x="202"
+                                y="30"
+                                width="36"
+                                height="52"
+                                rx="9"
+                                fill="url(#cap-grad)"
+                                stroke="var(--hw-stroke)"
+                                stroke-width="1.8"
+                            />
+                            <rect
+                                x="196"
+                                y="33"
+                                width="10"
+                                height="46"
+                                rx="2.5"
+                                fill="url(#cap-grad)"
+                                stroke="var(--hw-stroke)"
+                                stroke-width="1.7"
+                            />
+                            <!-- Metallic shoulder specular highlights -->
+                            <line
+                                x1="211"
+                                y1="35.5"
+                                x2="232"
+                                y2="35.5"
+                                stroke="var(--glass-sheen)"
+                                stroke-width="2.2"
+                                stroke-linecap="round"
+                            />
+                            <line
+                                x1="213"
+                                y1="76.5"
+                                x2="230"
+                                y2="76.5"
+                                stroke="var(--glass-rim)"
+                                stroke-width="1.4"
+                                stroke-linecap="round"
+                            />
+                        </g>
+                    </g>
+                </svg>
+            </div>
+
+            <h1>Something broke.</h1>
             <p>The app hit an internal error. Try again in a moment.</p>
-        </div>
+            <a href="" class="retry">Try again</a>
+        </main>
+
+        <footer>platformd</footer>
+
+        <script>
+            (() => {
+                // 1. Theme toggle
+                const root = document.documentElement;
+                const toggle = document.getElementById("theme-toggle");
+
+                function isDark() {
+                    const explicit = root.dataset.theme;
+                    if (explicit === "dark" || explicit === "light") return explicit === "dark";
+                    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+                }
+
+                toggle.addEventListener("click", () => {
+                    const next = isDark() ? "light" : "dark";
+                    root.dataset.theme = next;
+                    toggle.setAttribute("aria-pressed", String(next === "dark"));
+                    try {
+                        localStorage.setItem("platformd-theme", next);
+                    } catch (_) {}
+                });
+
+                // 2. Interactive Blown Fuse Lightning Physics
+                const stage = document.getElementById("stage");
+                const rig = document.getElementById("rig");
+                const fuseRoot = document.getElementById("fuse-root");
+                const capLeft = document.getElementById("cap-left");
+                const capRight = document.getElementById("cap-right");
+                const reflLeft = document.getElementById("refl-left");
+                const reflRight = document.getElementById("refl-right");
+                const reflGlass = document.getElementById("refl-glass");
+                const reflGlow = document.getElementById("refl-glow");
+                const filamentLeft = document.getElementById("filament-left");
+                const filamentRight = document.getElementById("filament-right");
+                const tipLeft = document.getElementById("tip-left");
+                const tipRight = document.getElementById("tip-right");
+                const tipLeftHalo = document.getElementById("tip-left-halo");
+                const tipRightHalo = document.getElementById("tip-right-halo");
+                const glassBody = document.getElementById("glass-body");
+                const glassSheen = document.getElementById("glass-sheen");
+                const glassSheenSub = document.getElementById("glass-sheen-sub");
+                const glassRimBottom = document.getElementById("glass-rim-bottom");
+                const tubeClipRect = document.getElementById("tube-clip-rect");
+                const groundShadow = document.getElementById("ground-shadow");
+                const glowCircle = document.getElementById("glow-circle");
+                const arcHalo = document.getElementById("arc-halo");
+                const arcMid = document.getElementById("arc-mid");
+                const arcCore = document.getElementById("arc-core");
+                const arcBranch = document.getElementById("arc-branch");
+                const sparksLayer = document.getElementById("sparks-layer");
+
+                const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const SVG_NS = "http://www.w3.org/2000/svg";
+
+                let squeeze = 0;
+                let squeezeVel = 0;
+                let dragging = false;
+                let pointerDown = false;
+                let moved = false;
+                let dragSide = 0;
+                let startSvgX = 0;
+                let startSqueeze = 0;
+                let pulseTimer = 0;
+                let recoilX = 0;
+                let recoilY = 0;
+                let sparks = [];
+                let lastTime = performance.now();
+
+                function clientToSvgX(clientX) {
+                    const rect = rig.getBoundingClientRect();
+                    return ((clientX - rect.left) / rect.width) * 280;
+                }
+
+                function emitSparks(x, y, count) {
+                    for (let i = 0; i < count; i++) {
+                        const baseAngle = (i % 2 === 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2.2;
+                        const speed = 1.8 + Math.random() * 4.0;
+                        const width = 1.0 + Math.random() * 0.85;
+                        const el = document.createElementNS(SVG_NS, "line");
+                        el.setAttribute("stroke-linecap", "round");
+                        el.setAttribute("stroke-width", width.toFixed(2));
+                        el.setAttribute("stroke", "var(--spark-hot)");
+                        sparksLayer.appendChild(el);
+                        sparks.push({
+                            el,
+                            x: x + (Math.random() - 0.5) * 4,
+                            y: y + (Math.random() - 0.5) * 4,
+                            vx: Math.cos(baseAngle) * speed,
+                            vy: Math.sin(baseAngle) * speed - 0.4,
+                            width,
+                            life: 1,
+                            decay: 0.028 + Math.random() * 0.024,
+                        });
+                    }
+                }
+
+                function blowSurge(intensity) {
+                    dragging = false;
+                    pointerDown = false;
+                    stage.classList.remove("dragging");
+                    squeezeVel = -6.8 * intensity;
+                    pulseTimer = 300;
+                    if (!reducedMotion) {
+                        recoilX = (Math.random() - 0.5) * 3.0 * intensity;
+                        recoilY = (Math.random() - 0.5) * 3.0 * intensity;
+                    }
+                    emitSparks(140, 56, Math.round(20 * intensity));
+                }
+
+                stage.addEventListener("pointerdown", (e) => {
+                    e.preventDefault();
+                    const x = clientToSvgX(e.clientX);
+                    pointerDown = true;
+                    dragging = true;
+                    moved = false;
+                    startSvgX = x;
+                    startSqueeze = squeeze;
+                    squeezeVel = 0;
+                    dragSide = x < 120 ? -1 : x > 160 ? 1 : 0;
+                    stage.classList.add("dragging");
+                    stage.setPointerCapture(e.pointerId);
+                });
+
+                window.addEventListener("pointermove", (e) => {
+                    if (!dragging) return;
+                    const x = clientToSvgX(e.clientX);
+                    const dx = x - startSvgX;
+                    if (Math.abs(dx) > 3) moved = true;
+
+                    let delta = 0;
+                    if (dragSide === -1) {
+                        delta = dx * 0.65;
+                    } else if (dragSide === 1) {
+                        delta = -dx * 0.65;
+                    } else {
+                        delta = Math.abs(dx) * 0.45;
+                    }
+
+                    const prevSqueeze = squeeze;
+                    squeeze = Math.max(-3, Math.min(13.5, startSqueeze + delta));
+
+                    if (squeeze > 7.2 && squeeze > prevSqueeze && Math.random() < 0.35) {
+                        emitSparks(140, 56, 2);
+                    }
+
+                    if (squeeze >= 12.2) {
+                        blowSurge(1.2);
+                    }
+                });
+
+                function endPointer() {
+                    if (!pointerDown) return;
+                    if (dragging && !moved) {
+                        blowSurge(1.0);
+                        return;
+                    }
+                    dragging = false;
+                    pointerDown = false;
+                    stage.classList.remove("dragging");
+                }
+
+                window.addEventListener("pointerup", endPointer);
+                window.addEventListener("pointercancel", endPointer);
+
+                function buildLightningPath(x1, y1, x2, y2, jitterAmp) {
+                    const segments = 8;
+                    const pts = [{ x: x1, y: y1 }];
+                    let d = `M ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+                    for (let i = 1; i < segments; i++) {
+                        const t = i / segments;
+                        const env = Math.sin(t * Math.PI);
+                        const px = x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitterAmp * 0.7 * env;
+                        const py = y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitterAmp * 1.15 * env;
+                        pts.push({ x: px, y: py });
+                        d += ` L ${px.toFixed(1)} ${py.toFixed(1)}`;
+                    }
+                    pts.push({ x: x2, y: y2 });
+                    d += ` L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+
+                    // Secondary forked lightning tendril off a mid-node
+                    const forkOrigin = pts[3];
+                    const dir = Math.random() > 0.5 ? -1 : 1;
+                    const f1x = forkOrigin.x + (Math.random() - 0.2) * 8;
+                    const f1y = forkOrigin.y + dir * (4 + Math.random() * 5);
+                    const f2x = f1x + (Math.random() - 0.3) * 7;
+                    const f2y = f1y + dir * (3 + Math.random() * 4);
+                    const branchD = `M ${forkOrigin.x.toFixed(1)} ${forkOrigin.y.toFixed(1)} L ${f1x.toFixed(1)} ${f1y.toFixed(1)} L ${f2x.toFixed(1)} ${f2y.toFixed(1)}`;
+
+                    return { d, branchD };
+                }
+
+                function render(now) {
+                    const dt = Math.min((now - lastTime) / 16.67, 2);
+                    const elapsedMs = now - lastTime;
+                    lastTime = now;
+                    const t = now * 0.001;
+
+                    if (!dragging) {
+                        const force = -squeeze * 0.16;
+                        squeezeVel = (squeezeVel + force * dt) * Math.pow(0.76, dt);
+                        squeeze += squeezeVel * dt;
+                    }
+
+                    if (pulseTimer > 0) {
+                        pulseTimer = Math.max(0, pulseTimer - elapsedMs);
+                    }
+
+                    const s = squeeze;
+                    capLeft.setAttribute("transform", `translate(${s.toFixed(2)} 0)`);
+                    capRight.setAttribute("transform", `translate(${(-s).toFixed(2)} 0)`);
+                    reflLeft.setAttribute("transform", `translate(${s.toFixed(2)} 0)`);
+                    reflRight.setAttribute("transform", `translate(${(-s).toFixed(2)} 0)`);
+                    filamentLeft.setAttribute("transform", `translate(${s.toFixed(2)} 0)`);
+                    filamentRight.setAttribute("transform", `translate(${(-s).toFixed(2)} 0)`);
+
+                    const glassX = 82 + s;
+                    const glassW = Math.max(60, 116 - s * 2);
+                    glassBody.setAttribute("x", glassX.toFixed(2));
+                    glassBody.setAttribute("width", glassW.toFixed(2));
+                    reflGlass.setAttribute("x", glassX.toFixed(2));
+                    reflGlass.setAttribute("width", glassW.toFixed(2));
+                    tubeClipRect.setAttribute("x", glassX.toFixed(2));
+                    tubeClipRect.setAttribute("width", glassW.toFixed(2));
+
+                    glassSheen.setAttribute("x", (glassX + 4).toFixed(2));
+                    glassSheen.setAttribute("width", Math.max(20, glassW - 8).toFixed(2));
+                    glassSheenSub.setAttribute("x", (glassX + 10).toFixed(2));
+                    glassSheenSub.setAttribute("width", Math.max(16, glassW - 20).toFixed(2));
+                    glassRimBottom.setAttribute("x", (glassX + 6).toFixed(2));
+                    glassRimBottom.setAttribute("width", Math.max(18, glassW - 12).toFixed(2));
+                    groundShadow.setAttribute("rx", Math.max(62, 96 - s).toFixed(1));
+
+                    // Electric blue lightning arc when squeezed close or surging
+                    const proximity = Math.max(0, Math.min(1, s / 12.2));
+                    const surging = pulseTimer > 0;
+                    const activeArc = proximity > 0.5 || surging;
+
+                    const leftTipX = 126 + s;
+                    const rightTipX = 154 - s;
+
+                    if (activeArc) {
+                        const strength = surging ? pulseTimer / 300 : proximity;
+                        const { d, branchD } = buildLightningPath(leftTipX, 52, rightTipX, 60, 6.5 + strength * 5.5);
+                        arcHalo.setAttribute("d", d);
+                        arcMid.setAttribute("d", d);
+                        arcCore.setAttribute("d", d);
+                        arcBranch.setAttribute("d", branchD);
+
+                        const flicker = 0.72 + Math.random() * 0.28;
+                        arcHalo.setAttribute("opacity", (0.45 * strength * flicker).toFixed(2));
+                        arcMid.setAttribute("opacity", (0.9 * flicker).toFixed(2));
+                        arcCore.setAttribute("opacity", (0.98 * flicker).toFixed(2));
+                        arcBranch.setAttribute(
+                            "opacity",
+                            (Math.random() > 0.35 ? 0.75 * strength * flicker : 0).toFixed(2),
+                        );
+
+                        glowCircle.setAttribute("opacity", (0.7 + 0.3 * strength).toFixed(2));
+                        reflGlow.setAttribute("opacity", (0.18 + 0.32 * strength * flicker).toFixed(2));
+                        tipLeft.setAttribute("r", (1.8 + strength * 0.9).toFixed(2));
+                        tipRight.setAttribute("r", (1.8 + strength * 0.9).toFixed(2));
+                        tipLeftHalo.setAttribute("opacity", (0.35 + 0.55 * strength).toFixed(2));
+                        tipRightHalo.setAttribute("opacity", (0.35 + 0.55 * strength).toFixed(2));
+                    } else {
+                        arcHalo.setAttribute("opacity", "0");
+                        arcMid.setAttribute("opacity", "0");
+                        arcCore.setAttribute("opacity", "0");
+                        arcBranch.setAttribute("opacity", "0");
+
+                        const idlePulse = reducedMotion ? 0.55 : 0.38 + 0.24 * (0.5 + 0.5 * Math.sin(t * 2.6));
+                        glowCircle.setAttribute("opacity", idlePulse.toFixed(2));
+                        reflGlow.setAttribute("opacity", (idlePulse * 0.28).toFixed(2));
+                        tipLeft.setAttribute("r", "1.8");
+                        tipRight.setAttribute("r", "1.8");
+                        tipLeftHalo.setAttribute("opacity", (idlePulse * 0.55).toFixed(2));
+                        tipRightHalo.setAttribute("opacity", (idlePulse * 0.55).toFixed(2));
+                    }
+
+                    // Recoil decay
+                    if (Math.abs(recoilX) > 0.04 || Math.abs(recoilY) > 0.04) {
+                        fuseRoot.setAttribute("transform", `translate(${recoilX.toFixed(2)} ${recoilY.toFixed(2)})`);
+                        recoilX *= Math.pow(0.68, dt);
+                        recoilY *= Math.pow(0.68, dt);
+                    } else {
+                        fuseRoot.removeAttribute("transform");
+                    }
+
+                    // Update velocity-stretched electric blue sparks inside glass barrel
+                    const minX = glassX + 3;
+                    const maxX = glassX + glassW - 3;
+                    const minY = 37;
+                    const maxY = 75;
+
+                    for (let i = sparks.length - 1; i >= 0; i--) {
+                        const sp = sparks[i];
+                        sp.x += sp.vx * dt;
+                        sp.y += sp.vy * dt;
+                        sp.vy += 0.13 * dt;
+                        sp.vx *= Math.pow(0.985, dt);
+                        sp.vy *= Math.pow(0.985, dt);
+
+                        if (sp.x < minX) {
+                            sp.x = minX;
+                            sp.vx = Math.abs(sp.vx) * 0.64;
+                            sp.vy += (Math.random() - 0.5) * 0.8;
+                        } else if (sp.x > maxX) {
+                            sp.x = maxX;
+                            sp.vx = -Math.abs(sp.vx) * 0.64;
+                            sp.vy += (Math.random() - 0.5) * 0.8;
+                        }
+                        if (sp.y < minY) {
+                            sp.y = minY;
+                            sp.vy = Math.abs(sp.vy) * 0.55;
+                            sp.vx += (Math.random() - 0.5) * 0.8;
+                        } else if (sp.y > maxY) {
+                            sp.y = maxY;
+                            sp.vy = -Math.abs(sp.vy) * 0.45;
+                            sp.vx *= 0.82;
+                        }
+
+                        sp.life -= sp.decay * dt;
+                        if (sp.life <= 0) {
+                            sp.el.remove();
+                            sparks.splice(i, 1);
+                        } else {
+                            const streak = 2.0;
+                            const tailX = Math.max(minX, Math.min(maxX, sp.x - sp.vx * streak));
+                            const tailY = Math.max(minY, Math.min(maxY, sp.y - sp.vy * streak));
+
+                            // Cool from blinding white -> ice cyan -> electric blue
+                            const color =
+                                sp.life > 0.7
+                                    ? "var(--spark-hot)"
+                                    : sp.life > 0.36
+                                      ? "var(--spark-cyan)"
+                                      : "var(--spark-mid)";
+
+                            sp.el.setAttribute("x1", tailX.toFixed(1));
+                            sp.el.setAttribute("y1", tailY.toFixed(1));
+                            sp.el.setAttribute("x2", sp.x.toFixed(1));
+                            sp.el.setAttribute("y2", sp.y.toFixed(1));
+                            sp.el.setAttribute("stroke", color);
+                            sp.el.setAttribute("stroke-width", (sp.width * (0.45 + 0.55 * sp.life)).toFixed(2));
+                            sp.el.setAttribute("opacity", Math.min(1, sp.life * 1.3).toFixed(2));
+                        }
+                    }
+
+                    requestAnimationFrame(render);
+                }
+
+                requestAnimationFrame(render);
+            })();
+        </script>
     </body>
 </html>

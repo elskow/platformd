@@ -4,36 +4,89 @@
         <meta charset="utf-8" />
         <title>Waking up</title>
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <script>
+            (() => {
+                try {
+                    const saved = localStorage.getItem("platformd-theme");
+                    if (saved === "light" || saved === "dark") {
+                        document.documentElement.dataset.theme = saved;
+                    }
+                } catch (_) {}
+            })();
+        </script>
         <style>
             :root {
-                color-scheme: light dark;
-                --bg: #fafafa;
-                --surface: #fff;
-                --border: #e5e5e7;
-                --fg: #0a0a0a;
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --fg: #18181b;
                 --muted: #71717a;
-                --radius: 10px;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --track: #e4e4e7;
+                --btn-hover: #27272a;
+                --toggle-hover: #f4f4f5;
+                --accent: #2563eb;
+                --ready: #16a34a;
             }
             @media (prefers-color-scheme: dark) {
-                :root {
-                    --bg: #000;
-                    --surface: #0c0c0d;
-                    --border: #232326;
-                    --fg: #fafafa;
-                    --muted: #8b8b93;
+                :root:not([data-theme="light"]) {
+                    color-scheme: dark;
+                    --bg: #09090b;
+                    --surface: #111114;
+                    --fg: #f4f4f5;
+                    --muted: #8b8b95;
+                    --faint: #52525b;
+                    --border: #232329;
+                    --track: #232329;
+                    --btn-hover: #e4e4e7;
+                    --toggle-hover: #1a1a1f;
+                    --accent: #38bdf8;
+                    --ready: #22c55e;
                 }
             }
-            * {
+            :root[data-theme="dark"] {
+                color-scheme: dark;
+                --bg: #09090b;
+                --surface: #111114;
+                --fg: #f4f4f5;
+                --muted: #8b8b95;
+                --faint: #52525b;
+                --border: #232329;
+                --track: #232329;
+                --btn-hover: #e4e4e7;
+                --toggle-hover: #1a1a1f;
+                --accent: #38bdf8;
+                --ready: #22c55e;
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --bg: #fafaf9;
+                --surface: #ffffff;
+                --fg: #18181b;
+                --muted: #71717a;
+                --faint: #a1a1aa;
+                --border: #e4e4e7;
+                --track: #e4e4e7;
+                --btn-hover: #27272a;
+                --toggle-hover: #f4f4f5;
+                --accent: #2563eb;
+                --ready: #16a34a;
+            }
+            *,
+            *::before,
+            *::after {
                 box-sizing: border-box;
             }
             body {
                 margin: 0;
-                min-height: 100vh;
+                min-height: 100dvh;
                 display: grid;
                 place-items: center;
                 padding: 1.5rem;
                 font:
-                    13px/1.5 "Inter",
+                    14px/1.5 "Inter",
                     system-ui,
                     -apple-system,
                     "Segoe UI",
@@ -41,105 +94,867 @@
                 background: var(--bg);
                 color: var(--fg);
                 -webkit-font-smoothing: antialiased;
+                transition:
+                    background-color 180ms ease,
+                    color 180ms ease;
+                overflow-x: hidden;
             }
-            .panel {
-                width: min(24rem, 100%);
-                background: var(--surface);
-                border: 1px solid var(--border);
-                border-radius: var(--radius);
-                padding: 1.5rem 1.4rem;
-            }
-            .brand {
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-                font-weight: 600;
-                font-size: 13px;
-                margin-bottom: 1.1rem;
-            }
-            .mark {
-                width: 22px;
-                height: 22px;
+            .theme-btn {
+                position: fixed;
+                top: 1.25rem;
+                right: 1.25rem;
+                z-index: 50;
+                width: 36px;
+                height: 36px;
                 display: grid;
                 place-items: center;
-                border-radius: 6px;
-                background: var(--fg);
-                color: var(--bg);
-                font-size: 11px;
-                font-weight: 700;
+                border-radius: 999px;
+                border: 1px solid var(--border);
+                background: var(--surface);
+                color: var(--muted);
+                cursor: pointer;
+                transition:
+                    background-color 140ms ease,
+                    color 140ms ease,
+                    border-color 140ms ease,
+                    transform 120ms ease;
+            }
+            .theme-btn:hover {
+                background: var(--toggle-hover);
+                color: var(--fg);
+            }
+            .theme-btn:active {
+                transform: scale(0.94);
+            }
+            .theme-btn svg {
+                width: 15px;
+                height: 15px;
+                pointer-events: none;
+            }
+            .icon-sun {
+                display: none;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root:not([data-theme="light"]) .icon-moon {
+                    display: none;
+                }
+                :root:not([data-theme="light"]) .icon-sun {
+                    display: block;
+                }
+            }
+            :root[data-theme="dark"] .icon-moon {
+                display: none;
+            }
+            :root[data-theme="dark"] .icon-sun {
+                display: block;
+            }
+            main {
+                width: min(22rem, 100%);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+            }
+            .stage {
+                position: relative;
+                width: 320px;
+                height: 192px;
+                margin-bottom: 0.5rem;
+                touch-action: none;
+                user-select: none;
+                cursor: grab;
+            }
+            .stage.dragging {
+                cursor: grabbing;
+            }
+            .stage canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
             }
             h1 {
-                font-size: 15px;
-                font-weight: 600;
-                margin: 0 0 0.25rem;
-                letter-spacing: -0.01em;
+                margin: 0;
+                font-size: 22px;
+                font-weight: 700;
+                letter-spacing: -0.025em;
+                line-height: 1.2;
             }
             #status {
-                margin: 0;
+                margin: 0.4rem 0 0;
                 color: var(--muted);
-                font-size: 12.5px;
+                font-size: 13.5px;
+                text-wrap: balance;
             }
             .bar {
-                margin-top: 1.1rem;
-                height: 3px;
-                background: var(--border);
+                margin-top: 1.5rem;
+                width: 10.5rem;
+                height: 2.5px;
+                background: var(--track);
                 border-radius: 999px;
                 overflow: hidden;
             }
             .bar span {
                 display: block;
                 height: 100%;
-                width: 40%;
-                background: var(--fg);
+                width: 38%;
+                background: var(--accent);
                 border-radius: 999px;
-                animation: slide 1.6s ease-in-out infinite;
+                animation: slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+                transition:
+                    width 260ms ease,
+                    background-color 220ms ease;
+            }
+            [data-state="ready"] .bar span {
+                animation: none;
+                transform: none;
+                width: 100%;
+                background: var(--ready);
+            }
+            [data-state="timeout"] .bar {
+                display: none;
+            }
+            .retry {
+                display: none;
+                margin-top: 1.45rem;
+                height: 36px;
+                padding: 0 1.15rem;
+                border: 0;
+                border-radius: 8px;
+                background: var(--fg);
+                color: var(--bg);
+                font: 500 13px/1 inherit;
+                cursor: pointer;
+                transition:
+                    background-color 140ms ease,
+                    transform 120ms ease;
+            }
+            .retry:hover {
+                background: var(--btn-hover);
+            }
+            .retry:active {
+                transform: scale(0.97);
+            }
+            [data-state="timeout"] .retry {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            footer {
+                position: fixed;
+                bottom: 1.5rem;
+                left: 0;
+                right: 0;
+                text-align: center;
+                font-size: 12px;
+                font-weight: 500;
+                color: var(--faint);
+                letter-spacing: -0.01em;
+                pointer-events: none;
             }
             @keyframes slide {
                 0% {
-                    transform: translateX(-100%);
+                    transform: translateX(-115%);
                 }
                 100% {
-                    transform: translateX(350%);
+                    transform: translateX(315%);
                 }
             }
             @media (prefers-reduced-motion: reduce) {
                 .bar span {
                     animation: none;
                     width: 100%;
-                    opacity: 0.4;
+                    opacity: 0.45;
                 }
             }
         </style>
     </head>
     <body>
-        <div class="panel">
-            <div class="brand"><span class="mark">p</span><span>platformd</span></div>
-            <h1>Waking the app up</h1>
-            <p id="status">Starting the container&hellip;</p>
-            <div class="bar"><span></span></div>
-        </div>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle color theme">
+            <svg
+                class="icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg
+                class="icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <circle cx="12" cy="12" r="4" />
+                <path
+                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+                />
+            </svg>
+        </button>
+
+        <main id="app" data-state="waking" role="status" aria-live="polite">
+            <div class="stage" id="stage">
+                <canvas id="scene" role="img" aria-label="Interactive 3D particle lattice"></canvas>
+            </div>
+
+            <h1 id="headline">Waking up</h1>
+            <p id="status">Getting your app ready. You&rsquo;ll be redirected automatically.</p>
+            <div class="bar" aria-hidden="true"><span></span></div>
+            <button type="button" class="retry" id="retry-btn">Try again</button>
+        </main>
+
+        <footer>platformd</footer>
+
         <script>
-            const started = Date.now();
-            const GIVE_UP_MS = 60000;
-            let delay = 300;
-            async function poll() {
-                try {
-                    const response = await fetch(location.href, { cache: "no-store" });
-                    if (response.ok) {
-                        location.reload();
+            (() => {
+                // 1. Theme toggle
+                const root = document.documentElement;
+                const toggle = document.getElementById("theme-toggle");
+
+                function isDark() {
+                    const explicit = root.dataset.theme;
+                    if (explicit === "dark" || explicit === "light") return explicit === "dark";
+                    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+                }
+
+                toggle.addEventListener("click", () => {
+                    const next = isDark() ? "light" : "dark";
+                    root.dataset.theme = next;
+                    toggle.setAttribute("aria-pressed", String(next === "dark"));
+                    try {
+                        localStorage.setItem("platformd-theme", next);
+                    } catch (_) {}
+                });
+
+                // 2. Crisp 3D Geodesic Particle Lattice + Orbital Sparks
+                const stage = document.getElementById("stage");
+                const canvas = document.getElementById("scene");
+                const ctx = canvas.getContext("2d");
+
+                const WIDTH = 320;
+                const HEIGHT = 192;
+                const CX = WIDTH * 0.5;
+                const CY = 78;
+                const FLOOR_Y = 152;
+                const FOV = 290;
+                const SPHERE_RADIUS = 50;
+                const NODE_COUNT = 76;
+
+                const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+                function resizeCanvas() {
+                    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+                    canvas.width = WIDTH * dpr;
+                    canvas.height = HEIGHT * dpr;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                }
+                resizeCanvas();
+                window.addEventListener("resize", resizeCanvas);
+
+                // Build Fibonacci sphere vertices + nearest-neighbor edges
+                const nodes = [];
+                const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+                for (let i = 0; i < NODE_COUNT; i++) {
+                    const y = 1 - (i / (NODE_COUNT - 1)) * 2;
+                    const r = Math.sqrt(Math.max(0, 1 - y * y));
+                    const theta = goldenAngle * i;
+                    nodes.push({
+                        ux: Math.cos(theta) * r,
+                        uy: y,
+                        uz: Math.sin(theta) * r,
+                        phase: Math.random() * Math.PI * 2,
+                        freq: 1.2 + Math.random() * 1.4,
+                        rOffset: 0,
+                        rVel: 0,
+                        isPrimary: i % 3 === 0,
+                        wx: 0,
+                        wy: 0,
+                        wz: 0,
+                        sx: 0,
+                        sy: 0,
+                        sz: 0,
+                        scale: 1,
+                    });
+                }
+
+                // Precompute structural 3D edges between nearby sphere nodes
+                const edges = [];
+                for (let i = 0; i < NODE_COUNT; i++) {
+                    for (let j = i + 1; j < NODE_COUNT; j++) {
+                        const dx = nodes[i].ux - nodes[j].ux;
+                        const dy = nodes[i].uy - nodes[j].uy;
+                        const dz = nodes[i].uz - nodes[j].uz;
+                        const dist = Math.hypot(dx, dy, dz);
+                        if (dist < 0.54) {
+                            edges.push({ a: i, b: j, dist });
+                        }
+                    }
+                }
+
+                // Two tilted 3D orbital spark rings around the sphere
+                const rings = [
+                    { radius: 66, tiltX: 0.48, tiltZ: -0.36, speed: 1.55, count: 14 },
+                    { radius: 71, tiltX: -0.44, tiltZ: 0.42, speed: -1.25, count: 12 },
+                ];
+
+                const orbiters = [];
+                rings.forEach((ring, ringIdx) => {
+                    for (let i = 0; i < ring.count; i++) {
+                        orbiters.push({
+                            ringIdx,
+                            angle: (i / ring.count) * Math.PI * 2 + ringIdx * 0.7,
+                            speed: ring.speed * (0.9 + Math.random() * 0.2),
+                            size: i % 3 === 0 ? 1.85 : 1.25,
+                            trailLen: i % 3 === 0 ? 0.34 : 0.2,
+                        });
+                    }
+                });
+
+                let state = "waking";
+                let started = 0;
+                let rotX = 0.22;
+                let rotY = 0.4;
+                let velX = 0;
+                let velY = 0.0075;
+                let dragging = false;
+                let pointerDown = false;
+                let moved = false;
+                let lastPtrX = 0;
+                let lastPtrY = 0;
+                let hover = { active: false, x: CX, y: CY };
+                let pulseTimer = 0;
+                let lastManualProbe = 0;
+                let lastTime = performance.now();
+
+                function triggerPulse(strength) {
+                    if (state !== "waking") return;
+                    pulseTimer = 380;
+                    velY += (Math.random() > 0.5 ? 1 : -1) * 0.042 * strength;
+
+                    for (let i = 0; i < nodes.length; i++) {
+                        nodes[i].rVel += (2.4 + Math.random() * 2.2) * strength;
+                    }
+
+                    const now = Date.now();
+                    if (now - lastManualProbe > 1000) {
+                        lastManualProbe = now;
+                        clearTimeout(pollTimer);
+                        poll();
+                    }
+                }
+
+                stage.addEventListener("pointerdown", (e) => {
+                    e.preventDefault();
+                    pointerDown = true;
+                    dragging = true;
+                    moved = false;
+                    lastPtrX = e.clientX;
+                    lastPtrY = e.clientY;
+                    velX = 0;
+                    velY = 0;
+                    stage.classList.add("dragging");
+                    stage.setPointerCapture(e.pointerId);
+                });
+
+                window.addEventListener("pointermove", (e) => {
+                    const rect = canvas.getBoundingClientRect();
+                    hover = {
+                        active: true,
+                        x: ((e.clientX - rect.left) / rect.width) * WIDTH,
+                        y: ((e.clientY - rect.top) / rect.height) * HEIGHT,
+                    };
+
+                    if (!dragging) return;
+                    const dx = e.clientX - lastPtrX;
+                    const dy = e.clientY - lastPtrY;
+                    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) moved = true;
+
+                    velY = dx * 0.008;
+                    velX = dy * 0.0065;
+                    rotY += velY;
+                    rotX = Math.max(-1.05, Math.min(1.05, rotX + velX));
+
+                    lastPtrX = e.clientX;
+                    lastPtrY = e.clientY;
+                });
+
+                function endPointer() {
+                    if (!pointerDown) return;
+                    const wasTap = dragging && !moved;
+                    dragging = false;
+                    pointerDown = false;
+                    stage.classList.remove("dragging");
+
+                    if (wasTap) {
+                        triggerPulse(1.1);
+                    }
+                }
+
+                window.addEventListener("pointerup", endPointer);
+                window.addEventListener("pointercancel", endPointer);
+                stage.addEventListener("pointerleave", () => {
+                    hover.active = false;
+                });
+
+                function rotate3D(x, y, z, cosX, sinX, cosY, sinY) {
+                    const x1 = x * cosY - z * sinY;
+                    const z1 = x * sinY + z * cosY;
+                    const y2 = y * cosX - z1 * sinX;
+                    const z2 = y * sinX + z1 * cosX;
+                    return { x: x1, y: y2, z: z2 };
+                }
+
+                function project3D(x, y, z) {
+                    const scale = FOV / (FOV + z);
+                    return {
+                        sx: CX + x * scale,
+                        sy: CY + y * scale,
+                        sz: z,
+                        scale,
+                    };
+                }
+
+                function ringPoint3D(ring, angle, radiusScale) {
+                    const r = ring.radius * radiusScale;
+                    const x0 = Math.cos(angle) * r;
+                    const z0 = Math.sin(angle) * r;
+
+                    // Tilt around X then Z
+                    const cx = Math.cos(ring.tiltX);
+                    const sx = Math.sin(ring.tiltX);
+                    const y1 = -z0 * sx;
+                    const z1 = z0 * cx;
+
+                    const cz = Math.cos(ring.tiltZ);
+                    const sz = Math.sin(ring.tiltZ);
+                    return {
+                        x: x0 * cz - y1 * sz,
+                        y: x0 * sz + y1 * cz,
+                        z: z1,
+                    };
+                }
+
+                function render(now) {
+                    const dt = Math.min((now - lastTime) / 16.67, 2);
+                    const elapsedMs = now - lastTime;
+                    lastTime = now;
+                    const t = now * 0.001;
+                    const dark = isDark();
+
+                    if (pulseTimer > 0) {
+                        pulseTimer = Math.max(0, pulseTimer - elapsedMs);
+                    }
+                    const surge = pulseTimer > 0 ? pulseTimer / 380 : 0;
+
+                    // Smooth rotational inertia + subtle hover parallax
+                    if (!dragging) {
+                        const baseSpin = reducedMotion
+                            ? 0.0012
+                            : state === "ready"
+                              ? 0.015
+                              : state === "timeout"
+                                ? 0.0022
+                                : 0.0062;
+                        velY = velY * Math.pow(0.92, dt) + baseSpin * (1 - Math.pow(0.92, dt));
+                        velX *= Math.pow(0.9, dt);
+                        rotY += velY * dt;
+
+                        let targetRotX = 0.22;
+                        if (hover.active && !reducedMotion) {
+                            const dy = (hover.y - CY) / HEIGHT;
+                            const dx = (hover.x - CX) / WIDTH;
+                            if (Math.hypot(dx, dy) < 0.7) {
+                                targetRotX = 0.22 - dy * 0.48;
+                                rotY += dx * 0.01 * dt;
+                            }
+                        }
+                        rotX += (targetRotX - rotX) * 0.08 * dt + velX * dt;
+                    }
+
+                    const cosY = Math.cos(rotY);
+                    const sinY = Math.sin(rotY);
+                    const cosX = Math.cos(rotX);
+                    const sinX = Math.sin(rotX);
+
+                    const radiusScale = state === "ready" ? 0.84 : state === "timeout" ? 1.04 : 1.0;
+
+                    // Update sphere nodes
+                    for (let i = 0; i < nodes.length; i++) {
+                        const n = nodes[i];
+                        const force = -n.rOffset * 0.13;
+                        n.rVel = (n.rVel + force * dt) * Math.pow(0.8, dt);
+                        n.rOffset += n.rVel * dt;
+
+                        const breathe = reducedMotion ? 0 : Math.sin(t * n.freq + n.phase) * 1.6;
+                        const r = SPHERE_RADIUS * radiusScale + n.rOffset + breathe;
+
+                        const rot = rotate3D(n.ux * r, n.uy * r, n.uz * r, cosX, sinX, cosY, sinY);
+                        const proj = project3D(rot.x, rot.y, rot.z);
+                        n.wx = rot.x;
+                        n.wy = rot.y;
+                        n.wz = rot.z;
+                        n.sx = proj.sx;
+                        n.sy = proj.sy;
+                        n.sz = proj.sz;
+                        n.scale = proj.scale;
+                    }
+
+                    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+                    // 1. Crisp Contact Shadow & Subtle Floor Reflection
+                    const shadowGrad = ctx.createRadialGradient(CX, FLOOR_Y, 2, CX, FLOOR_Y, 64);
+                    shadowGrad.addColorStop(0, dark ? "rgba(0, 0, 0, 0.55)" : "rgba(24, 24, 27, 0.09)");
+                    shadowGrad.addColorStop(0.6, dark ? "rgba(0, 0, 0, 0.2)" : "rgba(24, 24, 27, 0.03)");
+                    shadowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+                    ctx.save();
+                    ctx.translate(CX, FLOOR_Y);
+                    ctx.scale(1, 0.2);
+                    ctx.fillStyle = shadowGrad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 64, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+
+                    // Mirror front-most sphere nodes & orbital sparks onto floor plane
+                    for (let i = 0; i < nodes.length; i++) {
+                        const n = nodes[i];
+                        if (n.sz > 12) continue; // only reflect front hemisphere
+                        const distAboveFloor = FLOOR_Y - n.sy;
+                        if (distAboveFloor <= 4) continue;
+
+                        const reflY = FLOOR_Y + distAboveFloor * 0.26;
+                        const depthFade = Math.max(0, 1 - (n.sz + 50) / 65);
+                        const heightFade = Math.max(0, 1 - distAboveFloor / 115);
+                        const alpha = depthFade * heightFade * 0.22;
+                        if (alpha < 0.015) continue;
+
+                        ctx.fillStyle =
+                            state === "ready"
+                                ? dark
+                                    ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
+                                    : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
+                                : state === "timeout"
+                                  ? `rgba(113, 113, 122, ${(alpha * 0.6).toFixed(3)})`
+                                  : dark
+                                    ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+                                    : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+
+                        ctx.beginPath();
+                        ctx.ellipse(n.sx, reflY, 1.5 * n.scale, 0.7 * n.scale, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // 2. Render 3D Orbital Rings (segmented by Z so back passes behind & front passes in front)
+                    const ringSteps = 44;
+                    rings.forEach((ring) => {
+                        for (let s = 0; s < ringSteps; s++) {
+                            const a0 = (s / ringSteps) * Math.PI * 2;
+                            const a1 = ((s + 1) / ringSteps) * Math.PI * 2;
+
+                            const p0 = ringPoint3D(ring, a0, radiusScale);
+                            const p1 = ringPoint3D(ring, a1, radiusScale);
+                            const r0 = rotate3D(p0.x, p0.y, p0.z, cosX, sinX, cosY, sinY);
+                            const r1 = rotate3D(p1.x, p1.y, p1.z, cosX, sinX, cosY, sinY);
+
+                            const midZ = (r0.z + r1.z) * 0.5;
+                            const depthNorm = Math.max(0, Math.min(1, (68 - midZ) / 136));
+                            const alpha =
+                                state === "timeout"
+                                    ? 0.04 + depthNorm * 0.08
+                                    : 0.05 + depthNorm * (0.22 + surge * 0.18);
+
+                            const proj0 = project3D(r0.x, r0.y, r0.z);
+                            const proj1 = project3D(r1.x, r1.y, r1.z);
+
+                            ctx.strokeStyle =
+                                state === "ready"
+                                    ? dark
+                                        ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
+                                        : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
+                                    : state === "timeout"
+                                      ? `rgba(113, 113, 122, ${alpha.toFixed(3)})`
+                                      : dark
+                                        ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+                                        : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+                            ctx.lineWidth = 0.65 + depthNorm * 0.45;
+                            ctx.beginPath();
+                            ctx.moveTo(proj0.sx, proj0.sy);
+                            ctx.lineTo(proj1.sx, proj1.sy);
+                            ctx.stroke();
+                        }
+                    });
+
+                    // 3. Render 3D Geodesic Lattice Edges (depth-attenuated hairlines)
+                    for (let i = 0; i < edges.length; i++) {
+                        const e = edges[i];
+                        const a = nodes[e.a];
+                        const b = nodes[e.b];
+                        const midZ = (a.sz + b.sz) * 0.5;
+                        const depthNorm = Math.max(0, Math.min(1, (52 - midZ) / 104));
+                        const alpha =
+                            state === "timeout" ? 0.04 + depthNorm * 0.1 : 0.04 + depthNorm * (0.26 + surge * 0.22);
+
+                        ctx.strokeStyle =
+                            state === "ready"
+                                ? dark
+                                    ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
+                                    : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
+                                : state === "timeout"
+                                  ? `rgba(113, 113, 122, ${alpha.toFixed(3)})`
+                                  : dark
+                                    ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+                                    : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+                        ctx.lineWidth = 0.55 + depthNorm * 0.35;
+                        ctx.beginPath();
+                        ctx.moveTo(a.sx, a.sy);
+                        ctx.lineTo(b.sx, b.sy);
+                        ctx.stroke();
+                    }
+
+                    // 4. Depth-Sort & Render Sphere Nodes + Orbital Spark Particles
+                    const drawList = [];
+
+                    for (let i = 0; i < nodes.length; i++) {
+                        const n = nodes[i];
+                        drawList.push({
+                            type: "node",
+                            z: n.sz,
+                            sx: n.sx,
+                            sy: n.sy,
+                            scale: n.scale,
+                            isPrimary: n.isPrimary,
+                        });
+                    }
+
+                    const spinBoost = state === "ready" ? 2.2 : state === "timeout" ? 0.25 : 1 + surge * 2.4;
+                    for (let i = 0; i < orbiters.length; i++) {
+                        const orb = orbiters[i];
+                        if (!reducedMotion) {
+                            orb.angle += orb.speed * 0.016 * spinBoost * dt;
+                        }
+                        const ring = rings[orb.ringIdx];
+                        const head3D = ringPoint3D(ring, orb.angle, radiusScale);
+                        const rotHead = rotate3D(head3D.x, head3D.y, head3D.z, cosX, sinX, cosY, sinY);
+                        const projHead = project3D(rotHead.x, rotHead.y, rotHead.z);
+
+                        const tailAngle = orb.angle - Math.sign(orb.speed) * orb.trailLen * (1 + surge * 0.8);
+                        const tail3D = ringPoint3D(ring, tailAngle, radiusScale);
+                        const rotTail = rotate3D(tail3D.x, tail3D.y, tail3D.z, cosX, sinX, cosY, sinY);
+                        const projTail = project3D(rotTail.x, rotTail.y, rotTail.z);
+
+                        drawList.push({
+                            type: "spark",
+                            z: rotHead.z,
+                            sx: projHead.sx,
+                            sy: projHead.sy,
+                            tx: projTail.sx,
+                            ty: projTail.sy,
+                            scale: projHead.scale,
+                            size: orb.size,
+                        });
+                    }
+
+                    drawList.sort((a, b) => b.z - a.z);
+
+                    for (let i = 0; i < drawList.length; i++) {
+                        const item = drawList[i];
+                        const depthNorm = Math.max(0.15, Math.min(1, (68 - item.z) / 136));
+
+                        if (item.type === "spark") {
+                            const alpha = state === "timeout" ? 0.25 * depthNorm : 0.22 + depthNorm * 0.78;
+                            const strokeCol =
+                                state === "ready"
+                                    ? dark
+                                        ? `rgba(134, 239, 172, ${alpha.toFixed(3)})`
+                                        : `rgba(22, 163, 74, ${alpha.toFixed(3)})`
+                                    : state === "timeout"
+                                      ? `rgba(113, 113, 122, ${alpha.toFixed(3)})`
+                                      : dark
+                                        ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+                                        : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+
+                            // Tapered spark trail
+                            const grad = ctx.createLinearGradient(item.tx, item.ty, item.sx, item.sy);
+                            grad.addColorStop(0, "rgba(0,0,0,0)");
+                            grad.addColorStop(1, strokeCol);
+                            ctx.strokeStyle = grad;
+                            ctx.lineWidth = item.size * item.scale * 1.15;
+                            ctx.lineCap = "round";
+                            ctx.beginPath();
+                            ctx.moveTo(item.tx, item.ty);
+                            ctx.lineTo(item.sx, item.sy);
+                            ctx.stroke();
+
+                            // Crisp spark head
+                            const r = item.size * item.scale * (0.95 + surge * 0.25);
+                            ctx.fillStyle =
+                                state === "timeout"
+                                    ? strokeCol
+                                    : dark
+                                      ? `rgba(255, 255, 255, ${alpha.toFixed(3)})`
+                                      : strokeCol;
+                            ctx.beginPath();
+                            ctx.arc(item.sx, item.sy, r, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            // Crisp 3D sphere node
+                            const r = (item.isPrimary ? 2.15 : 1.45) * item.scale * (1 + surge * 0.18);
+                            const alpha = state === "timeout" ? 0.22 + depthNorm * 0.35 : 0.25 + depthNorm * 0.75;
+
+                            let fillCol;
+                            if (state === "ready") {
+                                fillCol = dark
+                                    ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
+                                    : `rgba(22, 163, 74, ${alpha.toFixed(3)})`;
+                            } else if (state === "timeout") {
+                                fillCol = `rgba(113, 113, 122, ${alpha.toFixed(3)})`;
+                            } else if (dark) {
+                                fillCol = item.isPrimary
+                                    ? `rgba(125, 211, 252, ${alpha.toFixed(3)})`
+                                    : `rgba(56, 189, 248, ${(alpha * 0.85).toFixed(3)})`;
+                            } else {
+                                fillCol = item.isPrimary
+                                    ? `rgba(29, 78, 216, ${alpha.toFixed(3)})`
+                                    : `rgba(2, 132, 199, ${(alpha * 0.88).toFixed(3)})`;
+                            }
+
+                            ctx.fillStyle = fillCol;
+                            ctx.beginPath();
+                            ctx.arc(item.sx, item.sy, r, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            // Tiny sharp specular glint on foreground primary nodes
+                            if (item.isPrimary && depthNorm > 0.62 && state !== "timeout") {
+                                ctx.fillStyle = `rgba(255, 255, 255, ${(depthNorm * 0.9).toFixed(2)})`;
+                                ctx.beginPath();
+                                ctx.arc(item.sx - r * 0.28, item.sy - r * 0.28, r * 0.36, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                    }
+
+                    requestAnimationFrame(render);
+                }
+
+                // 3. Health Polling & Lifecycle
+                const GIVE_UP_MS = 60000;
+                const PROBE_TIMEOUT_MS = 8000;
+                const INITIAL_DELAY_MS = 300;
+                const MAX_DELAY_MS = 2000;
+
+                const app = document.getElementById("app");
+                const headline = document.getElementById("headline");
+                const statusEl = document.getElementById("status");
+                const retryBtn = document.getElementById("retry-btn");
+
+                let delay = INITIAL_DELAY_MS;
+                let pollTimer = null;
+                let copyTimer = null;
+                let inFlight = false;
+
+                function clearTimers() {
+                    clearTimeout(pollTimer);
+                    clearInterval(copyTimer);
+                    pollTimer = null;
+                    copyTimer = null;
+                }
+
+                function updateCopy() {
+                    if (state !== "waking") return;
+                    const elapsed = Date.now() - started;
+                    if (elapsed > 22000) {
+                        statusEl.textContent = "Taking a bit longer than usual. Hang tight.";
+                    } else if (elapsed > 8000) {
+                        statusEl.textContent = "Still starting up, almost there.";
+                    }
+                }
+
+                function markReady() {
+                    state = "ready";
+                    clearTimers();
+                    app.dataset.state = "ready";
+                    for (let i = 0; i < nodes.length; i++) {
+                        nodes[i].rVel = -2.0;
+                    }
+                    statusEl.textContent = "Ready. Opening your app…";
+                    setTimeout(() => location.reload(), 260);
+                }
+
+                function markTimeout() {
+                    state = "timeout";
+                    clearTimers();
+                    app.dataset.state = "timeout";
+                    headline.textContent = "Unable to reach this app";
+                    statusEl.textContent = "It didn't respond in time. Try again in a moment.";
+                }
+
+                async function poll() {
+                    if (state !== "waking" || inFlight) return;
+                    inFlight = true;
+
+                    let abortTimer = null;
+                    try {
+                        const opts = { cache: "no-store" };
+                        if (typeof AbortController !== "undefined") {
+                            const controller = new AbortController();
+                            opts.signal = controller.signal;
+                            abortTimer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+                        }
+                        const response = await fetch(location.href, opts);
+                        if (response.ok) {
+                            markReady();
+                            return;
+                        }
+                    } catch (_) {
+                    } finally {
+                        clearTimeout(abortTimer);
+                        inFlight = false;
+                    }
+
+                    if (Date.now() - started >= GIVE_UP_MS) {
+                        markTimeout();
                         return;
                     }
-                } catch (e) {}
-                if (Date.now() - started > GIVE_UP_MS) {
-                    document.getElementById("status").textContent =
-                        "This app is unavailable right now. Try again in a moment.";
-                    document.querySelector(".bar span").style.animation = "none";
-                    return;
+
+                    delay = Math.min(Math.round(delay * 1.5), MAX_DELAY_MS);
+                    pollTimer = setTimeout(poll, delay);
                 }
-                delay = Math.min(delay * 1.5, 2000);
-                setTimeout(poll, delay);
-            }
-            setTimeout(poll, delay);
+
+                function start() {
+                    clearTimers();
+                    state = "waking";
+                    started = Date.now();
+                    delay = INITIAL_DELAY_MS;
+
+                    app.dataset.state = "waking";
+                    headline.textContent = "Waking up";
+                    statusEl.textContent = "Getting your app ready. You'll be redirected automatically.";
+                    triggerPulse(0.95);
+
+                    copyTimer = setInterval(updateCopy, 1000);
+                    pollTimer = setTimeout(poll, delay);
+                }
+
+                document.addEventListener("visibilitychange", () => {
+                    if (document.visibilityState === "visible" && state === "waking") {
+                        clearTimeout(pollTimer);
+                        poll();
+                    }
+                });
+
+                retryBtn.addEventListener("click", start);
+                start();
+                requestAnimationFrame(render);
+            })();
         </script>
     </body>
 </html>
