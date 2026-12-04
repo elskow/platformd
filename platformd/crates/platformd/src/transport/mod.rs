@@ -19,9 +19,9 @@ struct Slot {
 }
 
 impl Slot {
-    fn acquire(live: &Arc<AtomicUsize>, max: std::num::NonZeroUsize) -> Option<Self> {
+    fn acquire(live: &Arc<AtomicUsize>, cap: usize) -> Option<Self> {
         live.try_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
-            (live < max.get()).then_some(live + 1)
+            (live < cap).then_some(live + 1)
         })
         .ok()
         .map(|_| Slot {
@@ -45,6 +45,7 @@ pub fn serve(api: Arc<Api>, route: Router) -> std::io::Result<()> {
         route,
         policy,
         live: Arc::new(AtomicUsize::new(0)),
+        shed_live: Arc::new(AtomicUsize::new(0)),
     }
     .accept_loop();
     Ok(())
@@ -59,6 +60,7 @@ pub fn serve_once(listener: TcpListener, api: Arc<Api>, route: Router) -> std::i
         route,
         policy,
         live: Arc::new(AtomicUsize::new(0)),
+        shed_live: Arc::new(AtomicUsize::new(0)),
     }
     .respond_once()
 }
@@ -69,30 +71,36 @@ struct Server {
     route: Router,
     policy: ApiPolicy,
     live: Arc<AtomicUsize>,
+    shed_live: Arc<AtomicUsize>,
 }
 
 impl Server {
     fn accept_loop(&self) {
-        // A blocking accept: an idle server costs no wakeups. The process exits
-        // through `shutdown`, which drops this thread with it.
         for incoming in self.listener.incoming() {
             if self.api.shutdown.load(Ordering::Relaxed) {
                 break;
             }
             match incoming {
-                Ok(mut stream) => {
-                    let Some(slot) = Slot::acquire(&self.live, self.policy.max_connections) else {
-                        // Read the buffered head first: closing a socket with
-                        // unread data sends RST, which clients report as a reset.
-                        Self::drain_head(&mut stream, self.policy.shed_drain_bytes);
-                        let _ = Response::error(503, "too many connections").write(&mut stream);
+                Ok(stream) => {
+                    let max = self.policy.max_connections.get();
+                    let Some(slot) = Slot::acquire(&self.live, max) else {
+                        // Shed on its own bounded thread: read the head so the
+                        // client can read the 503 instead of a reset, without
+                        // ever stalling the acceptor on a silent connection.
+                        let shed_cap = max.saturating_mul(2);
+                        let Some(shed) = Slot::acquire(&self.shed_live, shed_cap) else {
+                            continue;
+                        };
+                        let budget = self.policy.shed_drain_bytes;
+                        std::thread::spawn(move || {
+                            let _shed = shed;
+                            shed_response(stream, budget);
+                        });
                         continue;
                     };
                     let api = Arc::clone(&self.api);
                     let route = Arc::clone(&self.route);
                     std::thread::spawn(move || {
-                        // `slot` is dropped with the thread, including on a panic in
-                        // the router; a leaked slot would wedge the server at the cap.
                         let _slot = slot;
                         if let Err(e) = respond(stream, &api, &route) {
                             eprintln!("platformd api: {e}");
@@ -107,34 +115,39 @@ impl Server {
         }
     }
 
-    fn drain_head(stream: &mut TcpStream, budget: std::num::NonZeroUsize) {
-        // Never wait on the client: the accept loop is one thread, and a slow
-        // shed connection must not stall every other connection.
-        let _ = stream.set_nonblocking(true);
-        let mut buf = [0u8; 1024];
-        let mut tail = [0u8; 4];
-        let mut drained = 0usize;
-        while drained < budget.get() {
-            match stream.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    drained += n;
-                    for &byte in &buf[..n] {
-                        tail = [tail[1], tail[2], tail[3], byte];
-                        if tail == *b"\r\n\r\n" {
-                            return;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     fn respond_once(&self) -> std::io::Result<()> {
         if let Ok(stream) = self.listener.accept() {
             respond(stream.0, &self.api, &self.route)?;
         }
         Ok(())
+    }
+}
+
+/// Answer a shed connection on its own thread: read the request head (bounded)
+/// so the close does not turn the 503 into an RST.
+fn shed_response(mut stream: TcpStream, budget: std::num::NonZeroUsize) {
+    drain_head(&mut stream, budget);
+    let _ = Response::error(503, "too many connections").write(&mut stream);
+}
+
+fn drain_head(stream: &mut TcpStream, budget: std::num::NonZeroUsize) {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(250)));
+    let mut buf = [0u8; 1024];
+    let mut tail = [0u8; 4];
+    let mut drained = 0usize;
+    while drained < budget.get() {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                drained += n;
+                for &byte in &buf[..n] {
+                    tail = [tail[1], tail[2], tail[3], byte];
+                    if tail == *b"\r\n\r\n" {
+                        return;
+                    }
+                }
+            }
+        }
     }
 }
 
