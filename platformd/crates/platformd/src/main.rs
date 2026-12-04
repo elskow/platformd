@@ -181,7 +181,7 @@ fn run_daemon(config: &Config) {
     // These live across ticks: a tick's own observation must not look like a
     // burst of client requests, and the idle heartbeat must actually elapse.
     let mut since_refresh = std::time::Duration::ZERO;
-    let mut last_requests_seen = api_handle.interest.seen();
+    let mut last_requests_seen = api_handle.reads();
 
     while !SHUTDOWN.load(Ordering::SeqCst) {
         let (outcome, trace) = reconcile.tick_traced();
@@ -204,7 +204,7 @@ fn run_daemon(config: &Config) {
             since_refresh += quantum;
             if since_status >= status_every {
                 since_status = std::time::Duration::ZERO;
-                let seen = api_handle.interest.seen();
+                let seen = api_handle.reads();
                 let activity = if seen == last_requests_seen {
                     platformd::runtime::policy::Activity::Idle
                 } else {
