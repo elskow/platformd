@@ -13,7 +13,7 @@ pub struct UnitStatus {
 
 impl UnitStatus {
     pub fn serving(&self, kind: Kind) -> bool {
-        self.active && (self.bridge_active || !kind.sleeps())
+        self.active && (self.bridge_active || !kind.socket_activated())
     }
 }
 

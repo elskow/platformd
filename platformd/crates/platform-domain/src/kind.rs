@@ -18,7 +18,7 @@ impl Kind {
         }
     }
 
-    pub fn sleeps(self) -> bool {
+    pub fn socket_activated(self) -> bool {
         matches!(self, Kind::Web)
     }
 
@@ -60,9 +60,9 @@ mod tests {
 
     #[test]
     fn a_web_workload_sleeps_services_do_not() {
-        assert!(Kind::Web.sleeps());
-        assert!(!Kind::Service.sleeps());
-        assert!(!Kind::Job.sleeps());
+        assert!(Kind::Web.socket_activated());
+        assert!(!Kind::Service.socket_activated());
+        assert!(!Kind::Job.socket_activated());
     }
 
     #[test]

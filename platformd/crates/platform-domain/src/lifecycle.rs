@@ -44,7 +44,7 @@ pub fn next_from_readiness(
             Some(Lifecycle::Waking | Lifecycle::Running | Lifecycle::Asleep | Lifecycle::Stopped),
         )
         | (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
-        (Readiness::Ready, _) if !kind.sleeps() => Some(Lifecycle::Running),
+        (Readiness::Ready, _) if !kind.socket_activated() => Some(Lifecycle::Running),
         (Readiness::Ready, _) => Some(Lifecycle::Asleep),
         (Readiness::MissingEnvFile { .. }, _) => Some(Lifecycle::Unconfigured),
     }
@@ -66,7 +66,9 @@ pub fn next_from_status(status: &UnitStatus, current: Lifecycle, kind: Kind) -> 
         }
         Lifecycle::Waking if status.activating => None,
         Lifecycle::Waking => Some(Lifecycle::Asleep),
-        Lifecycle::Running if !status.serving(kind) && kind.sleeps() => Some(Lifecycle::Asleep),
+        Lifecycle::Running if !status.serving(kind) && kind.socket_activated() => {
+            Some(Lifecycle::Asleep)
+        }
         Lifecycle::Running if !status.active || !status.serving(kind) => Some(Lifecycle::Stopped),
         _ => None,
     }

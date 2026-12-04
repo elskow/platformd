@@ -83,7 +83,7 @@ fn a_service_restarts_on_failure() {
 fn a_service_starts_when_installed_rather_than_waiting_for_traffic() {
     let mut app = service();
     app.kind = platform_domain::Kind::Service;
-    assert!(!app.kind.sleeps());
+    assert!(!app.kind.socket_activated());
 }
 
 #[test]

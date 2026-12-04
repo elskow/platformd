@@ -71,10 +71,10 @@ pub fn render(app: &App, commit: &str) -> Units {
 
 pub fn render_with_env(app: &App, commit: &str, env_dir: &str) -> Units {
     let header = header(commit);
-    let sleeps = app.kind.sleeps();
+    let socket_activated = app.kind.socket_activated();
     Units {
-        socket: sleeps.then(|| socket_unit(app, &header)),
-        bridge: sleeps.then(|| bridge_unit(app, &header)),
+        socket: socket_activated.then(|| socket_unit(app, &header)),
+        bridge: socket_activated.then(|| bridge_unit(app, &header)),
         container: container_unit(app, &header, env_dir),
     }
 }
@@ -166,7 +166,7 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
         );
     }
     unit.environment("PORT", &app.port.container().to_string());
-    if app.kind.sleeps() {
+    if app.kind.socket_activated() {
         unit.environment("SERVICE_URL", app.name.as_str());
     }
     for (key, target) in app.link_env() {

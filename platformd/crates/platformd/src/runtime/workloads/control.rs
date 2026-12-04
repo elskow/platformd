@@ -70,7 +70,7 @@ pub fn control_deployment(
     match action {
         DeploymentAction::Start => {
             for app in platform_domain::deployment::start_order(members) {
-                if app.kind.sleeps() {
+                if app.kind.socket_activated() {
                     continue;
                 }
                 trace
@@ -79,7 +79,7 @@ pub fn control_deployment(
             }
 
             for app in members {
-                if app.kind.sleeps() {
+                if app.kind.socket_activated() {
                     trace
                         .step(format!("arm {}", app.name), || {
                             node.enable_socket(&app.name)
@@ -96,7 +96,7 @@ pub fn control_deployment(
         }
         DeploymentAction::Stop => {
             for app in members {
-                if app.kind.sleeps() {
+                if app.kind.socket_activated() {
                     trace
                         .step(format!("disarm {}", app.name), || {
                             node.disable_socket(&app.name)
@@ -142,7 +142,7 @@ pub fn activate(
     }
 
     let mut ordered: Vec<&(Name, Kind, Option<String>)> = installed.iter().collect();
-    ordered.sort_by_key(|(_, kind, _)| kind.sleeps());
+    ordered.sort_by_key(|(_, kind, _)| kind.socket_activated());
     for (name, kind, deployment) in ordered {
         if deployment
             .as_deref()
@@ -150,7 +150,7 @@ pub fn activate(
         {
             continue;
         }
-        let outcome = if kind.sleeps() {
+        let outcome = if kind.socket_activated() {
             node.enable_socket(name)
         } else {
             node.start_unit(name)
