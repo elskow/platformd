@@ -8,7 +8,7 @@ export type Lifecycle =
   | "stopped"
   | "unconfigured";
 
-export type DeploymentState = "running" | "partial" | "stopped";
+export type DeploymentState = "running" | "asleep" | "partial" | "stopped";
 
 export interface AppRow {
   name: string;

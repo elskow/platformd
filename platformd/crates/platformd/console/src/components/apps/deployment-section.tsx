@@ -13,6 +13,7 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
   const anythingUp = card.running > 0;
   const failure = action.error instanceof ApiError ? action.error.message : null;
   const pendingAction = action.isPending ? action.variables?.action : null;
+  const asleep = card.state === "asleep";
 
   return (
     <section
@@ -40,7 +41,13 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
               size="sm"
               className="h-7 gap-1.5 border border-border bg-bg px-2.5 text-[12px]"
               disabled={complete || action.isPending}
-              title={complete ? "Every app in this deployment is already up." : undefined}
+              title={
+                asleep
+                  ? "Start every app in this deployment."
+                  : complete
+                    ? "Every app in this deployment is already up."
+                    : undefined
+              }
               onClick={() => action.mutate({ name: card.name, action: "start" })}
             >
               {pendingAction === "start" ? (

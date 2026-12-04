@@ -119,8 +119,9 @@ it. A service stop is recorded as `asleep`, not `stopped`.
 A **sleeping web workload is healthy**; a sleeping service is not. A service
 only sleeps when it has no active dependents, so a deployment cannot report
 healthy while a running workload needs a stopped service. The deployment card
-is `running` when every member is healthy under that rule, `stopped` when
-nothing is running and every member is idle, `partial` otherwise.
+is `running` when every member is healthy under that rule, `asleep` when every
+member is asleep, `stopped` when nothing is running and every member is idle
+but at least one is stopped, and `partial` otherwise.
 
 ## Budget
 

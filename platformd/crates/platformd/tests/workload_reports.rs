@@ -8,8 +8,9 @@ use common::Recording;
 use platform_domain::{Kind, Name, UnitStatus};
 use platformd::runtime::activation::Activation;
 use platformd::runtime::workloads::{
-    count_lifecycles, health::is_healthy, health::is_idle, observe_recorded, Lifecycle,
-    LifecycleCounts, State, StateError, StateStore, WorkloadState,
+    count_lifecycles, health::deployment_status, health::is_healthy, health::is_idle,
+    observe_recorded, DeploymentState, Lifecycle, LifecycleCounts, State, StateError, StateStore,
+    WorkloadState,
 };
 
 #[test]
@@ -224,4 +225,54 @@ fn a_failed_update_leaves_the_file_alone() {
         count, 1,
         "a failed update must not persist its partial work"
     );
+}
+
+#[test]
+fn an_all_asleep_deployment_reads_as_asleep() {
+    let status = deployment_status(
+        "shop".into(),
+        &[
+            (Lifecycle::Asleep, Kind::Web),
+            (Lifecycle::Asleep, Kind::Service),
+        ],
+    );
+    assert_eq!(status.state, DeploymentState::Asleep);
+    assert_eq!(status.healthy, 0, "sleeping services are not serving");
+    assert_eq!(status.running, 0);
+}
+
+#[test]
+fn a_mixed_idle_deployment_reads_as_stopped() {
+    let status = deployment_status(
+        "shop".into(),
+        &[
+            (Lifecycle::Asleep, Kind::Web),
+            (Lifecycle::Stopped, Kind::Service),
+        ],
+    );
+    assert_eq!(status.state, DeploymentState::Stopped);
+}
+
+#[test]
+fn a_web_asleep_with_its_service_running_stays_running() {
+    let status = deployment_status(
+        "shop".into(),
+        &[
+            (Lifecycle::Asleep, Kind::Web),
+            (Lifecycle::Running, Kind::Service),
+        ],
+    );
+    assert_eq!(status.state, DeploymentState::Running);
+}
+
+#[test]
+fn a_failed_member_makes_the_deployment_partial() {
+    let status = deployment_status(
+        "shop".into(),
+        &[
+            (Lifecycle::Asleep, Kind::Web),
+            (Lifecycle::Failed, Kind::Service),
+        ],
+    );
+    assert_eq!(status.state, DeploymentState::Partial);
 }

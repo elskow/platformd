@@ -15,6 +15,7 @@ pub fn is_idle(lifecycle: Lifecycle) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeploymentState {
     Running,
+    Asleep,
     Stopped,
     Partial,
 }
@@ -23,6 +24,7 @@ impl DeploymentState {
     pub fn as_str(self) -> &'static str {
         match self {
             DeploymentState::Running => "running",
+            DeploymentState::Asleep => "asleep",
             DeploymentState::Stopped => "stopped",
             DeploymentState::Partial => "partial",
         }
@@ -38,7 +40,7 @@ pub struct DeploymentStatus {
     pub state: DeploymentState,
 }
 
-pub(crate) fn deployment_status(name: String, members: &[(Lifecycle, Kind)]) -> DeploymentStatus {
+pub fn deployment_status(name: String, members: &[(Lifecycle, Kind)]) -> DeploymentStatus {
     let running = members
         .iter()
         .filter(|(lifecycle, _)| *lifecycle == Lifecycle::Running)
@@ -48,7 +50,14 @@ pub(crate) fn deployment_status(name: String, members: &[(Lifecycle, Kind)]) -> 
         .filter(|(lifecycle, kind)| is_healthy(*lifecycle, kind))
         .count();
     let total = members.len();
-    let state = if healthy == total {
+    let all_asleep = total > 0
+        && members
+            .iter()
+            .all(|(lifecycle, _)| *lifecycle == Lifecycle::Asleep);
+    let state = if all_asleep {
+        healthy = 0;
+        DeploymentState::Asleep
+    } else if healthy == total {
         DeploymentState::Running
     } else if running == 0 && members.iter().all(|(lifecycle, _)| is_idle(*lifecycle)) {
         healthy = 0;
