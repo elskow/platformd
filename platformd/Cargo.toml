@@ -11,6 +11,10 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
+axum = "0.8"
+bytes = "1"
+http-body-util = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "io-util"] }
 argon2 = "0.5"
 base64 = "0.22"
 rand = "0.9"

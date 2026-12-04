@@ -14,6 +14,7 @@ pub mod presets;
 pub mod reconcile;
 pub mod registry;
 pub mod runtime;
+pub mod server;
 pub mod trace;
 pub mod transport;
 pub mod urls;

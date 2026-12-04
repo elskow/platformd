@@ -2,7 +2,6 @@ use platformd::auth::{Accounts, AuthState, Sessions};
 use platformd::context::Api;
 use platformd::reconcile::Reconcile;
 use platformd::runtime::config::Config;
-use platformd::transport::{serve, Router};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -163,15 +162,28 @@ fn run_daemon(config: &Config) {
 
     let api = Api::new(config.clone(), home.clone(), Arc::clone(&shutdown), auth);
     let api_handle = std::sync::Arc::new(api);
-    {
+    let api_thread = {
         let api = Arc::clone(&api_handle);
-        let route: Router = std::sync::Arc::new(platformd::handler::route);
-        std::thread::spawn(move || {
-            if let Err(e) = serve(api, route) {
-                eprintln!("platformd api stopped: {e}");
-            }
-        });
-    }
+        std::thread::Builder::new()
+            .name("platformd-http".into())
+            .spawn(move || {
+                let runtime = match tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .max_blocking_threads(128)
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(e) => {
+                        eprintln!("platformd api: cannot start tokio: {e}");
+                        return;
+                    }
+                };
+                if let Err(e) = runtime.block_on(platformd::server::serve(api)) {
+                    eprintln!("platformd api stopped: {e}");
+                }
+            })
+            .expect("spawn the http thread")
+    };
 
     let reconcile = Reconcile::new(config.clone(), home.clone());
     let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
@@ -240,6 +252,7 @@ fn run_daemon(config: &Config) {
         }
     }
     shutdown.store(true, Ordering::SeqCst);
+    let _ = api_thread.join();
 }
 
 fn sample(
