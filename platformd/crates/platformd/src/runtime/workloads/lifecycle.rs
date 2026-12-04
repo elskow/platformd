@@ -1,7 +1,7 @@
 use super::state::State;
 use platform_domain::{
-    next_from_readiness, next_from_status, App, CheckedApp, Lifecycle, Name, Readiness, Transition,
-    UnitStatus,
+    next_from_readiness, next_from_status, App, CheckedApp, Kind, Lifecycle, Name, Readiness,
+    Transition, UnitStatus,
 };
 
 impl State {
@@ -118,7 +118,7 @@ impl State {
                     status.restart_count,
                     platform_domain::FAILURE_WINDOW_SECS
                 )
-            } else if !status.bridge_active {
+            } else if kind == Kind::Web && !status.bridge_active {
                 "bridge is down; nothing is serving".into()
             } else if status.activating {
                 "container is starting".into()
