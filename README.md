@@ -158,7 +158,7 @@ and `/auth` to the dev server.
 
 ## Implementation status
 
-445 tests, clippy-clean, `cargo fmt` clean.
+499 tests, clippy-clean, `cargo fmt` clean.
 
 | Area | State |
 | ---- | ----- |
