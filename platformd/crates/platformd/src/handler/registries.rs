@@ -2,18 +2,21 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::apps::audit_record;
-use crate::handler::auth::{require_page, require_page_csrf};
+use crate::handler::routing::{Ctx, Method, Pattern, Route};
 use crate::handler::Guarded;
 use crate::registry::{api_host, auth_keys, real_fetch, FetchRequest, FetchResponse};
-use crate::transport::{Request, Response};
+use crate::transport::Response;
 use std::path::PathBuf;
 
 fn auth_path(api: &Api) -> PathBuf {
     api.registry_auth_path()
 }
 
-pub fn page(api: &Api, request: &Request) -> Guarded {
-    let _owner = require_page(api, request, Role::Owner)?;
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "every routed handler shares the Guarded contract so the dispatcher settles uniformly"
+)]
+pub(crate) fn page(_ctx: &Ctx<'_>) -> Guarded {
     Ok(crate::handler::spa_shell())
 }
 
@@ -31,8 +34,9 @@ pub enum Verify {
     No,
 }
 
-pub fn add(api: &Api, request: &Request) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn add(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let request = ctx.request;
     let host = request.form("host").unwrap_or_default();
     let username = request.form("username").unwrap_or_default();
     let password = request.form("password").unwrap_or_default();
@@ -42,7 +46,7 @@ pub fn add(api: &Api, request: &Request) -> Guarded {
         Verify::No
     };
     Ok(
-        match add_credentials(api, &actor, &host, &username, &password, verify) {
+        match add_credentials(ctx.api, actor, &host, &username, &password, verify) {
             Ok(host) => back(Some(&format!("Saved credentials for {host}.")), None),
             Err(message) => back(None, Some(&message)),
         },
@@ -79,10 +83,11 @@ pub fn add_credentials(
     Ok(host)
 }
 
-pub fn remove(api: &Api, request: &Request) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn remove(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let request = ctx.request;
     let host = request.form("host").unwrap_or_default();
-    Ok(match remove_credentials(api, &actor, &host) {
+    Ok(match remove_credentials(ctx.api, actor, &host) {
         Ok(host) => back(Some(&format!("Removed credentials for {host}.")), None),
         Err(message) => back(None, Some(&message)),
     })
@@ -135,6 +140,28 @@ fn probe(
     }
 }
 
+pub(crate) fn routes() -> Vec<Route> {
+    vec![
+        Route::page(
+            Method::Get,
+            Pattern::exact("/admin/registries"),
+            Role::Owner,
+            page,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::exact("/admin/registries/add"),
+            Role::Owner,
+            add,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::exact("/admin/registries/remove"),
+            Role::Owner,
+            remove,
+        ),
+    ]
+}
 #[cfg(test)]
 mod tests {
     use super::*;

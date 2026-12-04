@@ -5,7 +5,6 @@ use crate::handler::auth::{
     login_page, login_submit, logout, register_page, register_submit, require_page, setup_page,
     setup_submit, verify_csrf,
 };
-use crate::handler::{audit, registries, settle, users};
 use crate::runtime::workloads::StateError;
 use crate::transport::{Request, Response};
 use platform_domain::Name;
@@ -34,10 +33,10 @@ pub fn route(request: &Request, api: &Api) -> Response {
     if let Some(response) = static_routes(request) {
         return response;
     }
-    if let Some(response) = auth_routes(request, api) {
+    if let Some(response) = super::routing::dispatch(api, request) {
         return response;
     }
-    if let Some(response) = user_routes(request, api) {
+    if let Some(response) = auth_routes(request, api) {
         return response;
     }
     if let Some(response) = page_routes(request, api) {
@@ -59,71 +58,6 @@ fn auth_routes(request: &Request, api: &Api) -> Option<Response> {
     })
 }
 
-fn user_routes(request: &Request, api: &Api) -> Option<Response> {
-    let path = request.path.as_str();
-    if path == "/admin/audit" {
-        return Some(match request.method.as_str() {
-            "GET" => settle(audit::page(api, request)),
-            _ => Response::error(405, "method not allowed"),
-        });
-    }
-    if let Some(response) = registries_routes(request, api) {
-        return Some(response);
-    }
-    if !path.starts_with("/admin/users") {
-        return None;
-    }
-    if request.method == "GET" && (path == "/admin/users" || path == "/admin/users/") {
-        return Some(settle(users::page(api, request)));
-    }
-    if request.method == "GET" {
-        let rest = path.strip_prefix("/admin/users/")?;
-        let (target, action) = rest.rsplit_once('/')?;
-        if action == "delete" {
-            return Some(settle(users::delete_confirm(api, request, target)));
-        }
-        return Some(Response::error(405, "method not allowed"));
-    }
-    if request.method != "POST" {
-        return Some(Response::error(405, "method not allowed"));
-    }
-    if path == "/admin/users/create" {
-        return Some(settle(users::create(api, request)));
-    }
-    let rest = path.strip_prefix("/admin/users/")?;
-    let (target, action) = rest.rsplit_once('/')?;
-    Some(match action {
-        "role" => settle(users::set_role(api, request, target)),
-        "toggle" => settle(users::toggle(api, request, target)),
-        "delete" => settle(users::delete(api, request, target)),
-        "password" => settle(users::reset_password(api, request, target)),
-        _ => Response::error(404, "not found"),
-    })
-}
-
-fn registries_routes(request: &Request, api: &Api) -> Option<Response> {
-    let path = request.path.as_str();
-    if path == "/admin/registries" || path == "/admin/registries/" {
-        return Some(match request.method.as_str() {
-            "GET" => settle(registries::page(api, request)),
-            _ => Response::error(405, "method not allowed"),
-        });
-    }
-    if path == "/admin/registries/add" {
-        if request.method != "POST" {
-            return Some(Response::error(405, "method not allowed"));
-        }
-        return Some(settle(registries::add(api, request)));
-    }
-    if path == "/admin/registries/remove" {
-        if request.method != "POST" {
-            return Some(Response::error(405, "method not allowed"));
-        }
-        return Some(settle(registries::remove(api, request)));
-    }
-    None
-}
-
 fn page_routes(request: &Request, api: &Api) -> Option<Response> {
     if request.method == "POST" && request.path == "/images/resolve" {
         return Some(crate::handler::images::resolve(api, request));
@@ -141,8 +75,6 @@ fn page_routes(request: &Request, api: &Api) -> Option<Response> {
         "/" | "/dashboard" | "/backups" | "/apps" | "/deployments/new" | "/palette" => {
             gate(Role::Viewer)
         }
-        "/admin/audit" | "/admin/users" | "/admin/users/" | "/admin/registries"
-        | "/admin/registries/" => gate(Role::Owner),
         _ => {
             if let Some(response) = apps_routes(request, api) {
                 return Some(response);

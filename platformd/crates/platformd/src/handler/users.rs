@@ -2,25 +2,33 @@ use crate::auth::account::{validate_password, Role};
 use crate::auth::accounts::MIN_PASSWORD_LEN;
 use crate::context::Api;
 use crate::context::Session;
-use crate::handler::{require_page, require_page_csrf, Guarded};
-use crate::transport::{Request, Response};
+use crate::handler::routing::{Ctx, Method, Pattern, Route};
+use crate::handler::Guarded;
+use crate::transport::Response;
 
-pub fn page(api: &Api, request: &Request) -> Guarded {
-    let _owner = require_page(api, request, Role::Owner)?;
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "every routed handler shares the Guarded contract so the dispatcher settles uniformly"
+)]
+pub(crate) fn page(_ctx: &Ctx<'_>) -> Guarded {
     Ok(crate::handler::spa_shell())
 }
 
-pub fn delete_confirm(api: &Api, request: &Request, _target: &str) -> Guarded {
-    let _owner = require_page(api, request, Role::Owner)?;
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "every routed handler shares the Guarded contract so the dispatcher settles uniformly"
+)]
+pub(crate) fn delete_confirm(_ctx: &Ctx<'_>) -> Guarded {
     Ok(crate::handler::spa_shell())
 }
 
-pub fn create(api: &Api, request: &Request) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn create(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let request = ctx.request;
     let username = request.form("username").unwrap_or_default();
     let password = request.form("password").unwrap_or_default();
 
-    let outcome = mutate(api, &actor, |auth| {
+    let outcome = mutate(ctx.api, actor, |auth| {
         let created = auth
             .accounts
             .register(&username, &password, Role::Viewer, crate::unix_now())
@@ -43,8 +51,10 @@ pub fn create(api: &Api, request: &Request) -> Guarded {
     })
 }
 
-pub fn set_role(api: &Api, request: &Request, target: &str) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn set_role(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let request = ctx.request;
+    let target = ctx.param()?;
     if actor.account.username == target {
         return Ok(back(None, Some("You cannot change your own role.")));
     }
@@ -54,7 +64,7 @@ pub fn set_role(api: &Api, request: &Request, target: &str) -> Guarded {
         Err(e) => return Ok(back(None, Some(&e.to_string()))),
     };
 
-    let outcome = mutate(api, &actor, |auth| {
+    let outcome = mutate(ctx.api, actor, |auth| {
         auth.accounts
             .set_role(target, role)
             .map_err(|e| e.to_string())?;
@@ -74,13 +84,14 @@ pub fn set_role(api: &Api, request: &Request, target: &str) -> Guarded {
     })
 }
 
-pub fn toggle(api: &Api, request: &Request, target: &str) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn toggle(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let target = ctx.param()?;
     if actor.account.username == target {
         return Ok(back(None, Some("You cannot disable yourself.")));
     }
 
-    let outcome = mutate(api, &actor, |auth| {
+    let outcome = mutate(ctx.api, actor, |auth| {
         let disabled = auth.accounts.get(target).is_some_and(|a| a.disabled);
         if disabled {
             auth.accounts.enable(target)
@@ -117,13 +128,14 @@ pub fn toggle(api: &Api, request: &Request, target: &str) -> Guarded {
     })
 }
 
-pub fn delete(api: &Api, request: &Request, target: &str) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn delete(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let target = ctx.param()?;
     if actor.account.username == target {
         return Ok(back(None, Some("You cannot delete yourself.")));
     }
 
-    let outcome = mutate(api, &actor, |auth| {
+    let outcome = mutate(ctx.api, actor, |auth| {
         auth.accounts
             .remove(target)
             .map(|_| ())
@@ -145,14 +157,16 @@ pub fn delete(api: &Api, request: &Request, target: &str) -> Guarded {
     })
 }
 
-pub fn reset_password(api: &Api, request: &Request, target: &str) -> Guarded {
-    let actor = require_page_csrf(api, request, Role::Owner)?;
+pub(crate) fn reset_password(ctx: &Ctx<'_>) -> Guarded {
+    let actor = ctx.session()?;
+    let request = ctx.request;
+    let target = ctx.param()?;
     let password = request.form("password").unwrap_or_default();
     if let Err(e) = validate_password(&password, MIN_PASSWORD_LEN) {
         return Ok(back(None, Some(&e.to_string())));
     }
 
-    let outcome = mutate(api, &actor, |auth| {
+    let outcome = mutate(ctx.api, actor, |auth| {
         auth.accounts
             .set_password(target, &password)
             .map_err(|e| e.to_string())?;
@@ -294,4 +308,51 @@ pub fn set_user_password(
         );
         Ok(())
     })
+}
+
+pub(crate) fn routes() -> Vec<Route> {
+    vec![
+        Route::page(
+            Method::Get,
+            Pattern::exact("/admin/users"),
+            Role::Owner,
+            page,
+        ),
+        Route::page(
+            Method::Get,
+            Pattern::one("/admin/users/", "/delete"),
+            Role::Owner,
+            delete_confirm,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::exact("/admin/users/create"),
+            Role::Owner,
+            create,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::one("/admin/users/", "/role"),
+            Role::Owner,
+            set_role,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::one("/admin/users/", "/toggle"),
+            Role::Owner,
+            toggle,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::one("/admin/users/", "/delete"),
+            Role::Owner,
+            delete,
+        ),
+        Route::page(
+            Method::Post,
+            Pattern::one("/admin/users/", "/password"),
+            Role::Owner,
+            reset_password,
+        ),
+    ]
 }

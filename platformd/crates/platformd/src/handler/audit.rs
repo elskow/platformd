@@ -1,9 +1,17 @@
 use crate::auth::account::Role;
-use crate::context::Api;
-use crate::handler::{require_page, Guarded};
-use crate::transport::Request;
+use crate::handler::routing::{Ctx, Method, Pattern, Route};
+use crate::handler::Guarded;
 
-pub fn page(api: &Api, request: &Request) -> Guarded {
-    let _owner = require_page(api, request, Role::Owner)?;
+pub(crate) fn page(ctx: &Ctx<'_>) -> Guarded {
+    let _owner = ctx.session()?;
     Ok(crate::handler::spa_shell())
+}
+
+pub(crate) fn routes() -> Vec<Route> {
+    vec![Route::page(
+        Method::Get,
+        Pattern::exact("/admin/audit"),
+        Role::Owner,
+        page,
+    )]
 }

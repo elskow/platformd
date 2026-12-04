@@ -13,6 +13,7 @@ pub mod images;
 pub mod palette;
 pub mod registries;
 pub mod router;
+pub(crate) mod routing;
 pub mod users;
 
 use crate::transport::{Request, Response};
