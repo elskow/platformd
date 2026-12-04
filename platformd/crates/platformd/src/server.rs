@@ -69,7 +69,29 @@ pub fn app(api: Arc<Api>) -> Router {
                 }
             }),
         )
+        .fallback(console_route)
         .with_state(api)
+}
+
+async fn console_route(State(api): State<Arc<Api>>, request: HttpRequest) -> HttpResponse {
+    let path = request.uri().path();
+    let wants_html = request
+        .headers()
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("text/html"));
+    if request.method() != axum::http::Method::GET
+        || !wants_html
+        || path.starts_with("/api/")
+        || path.starts_with("/assets/")
+        || path.starts_with("/images/")
+    {
+        return error(StatusCode::NOT_FOUND, "not found");
+    }
+    api_bridge(api, request, |api, request| {
+        gate_shell(api, request, Role::Viewer)
+    })
+    .await
 }
 
 fn auth_page_routes() -> Router<Arc<Api>> {

@@ -97,3 +97,22 @@ async fn the_legacy_table_keeps_404_and_405_behind_axum() {
     assert!(wrong_method.starts_with("HTTP/1.1 405"), "{wrong_method}");
     stop(&api, handle).await;
 }
+
+#[tokio::test]
+async fn an_html_deep_link_reaches_the_console_shell_rules() {
+    let (addr, api, handle) = start("deep-link").await;
+    let console = raw(
+        addr,
+        b"GET /not-a-console-route HTTP/1.1\r\nHost: console.helmyl.com\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
+    )
+    .await;
+    assert!(console.starts_with("HTTP/1.1 303"), "{console}");
+    assert!(console.contains("location: /auth/"), "{console}");
+    let api_miss = raw(
+        addr,
+        b"GET /api/not-a-route HTTP/1.1\r\nHost: console.helmyl.com\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
+    )
+    .await;
+    assert!(api_miss.starts_with("HTTP/1.1 404"), "{api_miss}");
+    stop(&api, handle).await;
+}
