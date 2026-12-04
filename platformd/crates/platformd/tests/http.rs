@@ -1,9 +1,11 @@
 use platformd::auth::{Accounts, AuthState, LoginOutcome, Role, Sessions};
-use platformd::handler::route;
 use platformd::transport::{Request, Response};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+
+mod support;
+use support::call;
 
 fn request(method: &str, path: &str) -> Request {
     Request {
@@ -77,7 +79,7 @@ fn session_of(outcome: LoginOutcome) -> String {
     }
 }
 
-fn api_with_owner() -> platformd::context::Api {
+fn api_with_owner() -> std::sync::Arc<platformd::context::Api> {
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
@@ -85,9 +87,9 @@ fn api_with_owner() -> platformd::context::Api {
     build_api(auth)
 }
 
-fn build_api(auth: AuthState) -> platformd::context::Api {
+fn build_api(auth: AuthState) -> std::sync::Arc<platformd::context::Api> {
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
-    platformd::context::Api::new(
+    std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",
         )
@@ -95,13 +97,13 @@ fn build_api(auth: AuthState) -> platformd::context::Api {
         std::env::temp_dir(),
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 #[test]
 fn unclaimed_instance_sends_you_to_setup() {
     let api = build_api(AuthState::new(Accounts::default(), Sessions::default()));
-    let response = route(&request("GET", "/"), &api);
+    let response = call(&api, &request("GET", "/"));
     assert_eq!(response.status, 303);
     assert!(response
         .headers
@@ -112,7 +114,7 @@ fn unclaimed_instance_sends_you_to_setup() {
 #[test]
 fn api_is_closed_without_a_session() {
     let api = api_with_owner();
-    let response = route(&request("GET", "/api/apps"), &api);
+    let response = call(&api, &request("GET", "/api/apps"));
     assert_eq!(response.status, 401);
     assert!(response.body.contains("sign in required"));
 }
@@ -120,7 +122,7 @@ fn api_is_closed_without_a_session() {
 #[test]
 fn dashboard_redirects_to_login_with_a_next_path() {
     let api = api_with_owner();
-    let response = route(&request("GET", "/"), &api);
+    let response = call(&api, &request("GET", "/"));
     assert_eq!(response.status, 303);
     let location = response
         .headers
@@ -134,13 +136,13 @@ fn dashboard_redirects_to_login_with_a_next_path() {
 #[test]
 fn login_rejects_a_wrong_password() {
     let api = api_with_owner();
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/login",
             "username=owner&password=wrong&next=/",
         ),
-        &api,
     );
     assert_eq!(response.status, 303, "sends the browser back to the form");
     let location = location_of(&response);
@@ -164,13 +166,13 @@ fn login_rejects_a_wrong_password() {
 #[test]
 fn login_issues_a_session_for_valid_credentials() {
     let api = api_with_owner();
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/login",
             "username=owner&password=correct-horse-battery&next=/",
         ),
-        &api,
     );
     assert_eq!(response.status, 303);
     let cookie = response
@@ -193,7 +195,7 @@ fn a_valid_session_reaches_the_api() {
             .login("owner", "correct-horse-battery", platformd::unix_now())
             .expect("the proof pool is initialized"),
     );
-    let response = route(&request_with_cookie("GET", "/api/apps", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/api/apps", &session));
     assert_ne!(response.status, 401);
 }
 
@@ -218,12 +220,12 @@ fn viewer_cannot_operate() {
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = build_api(auth);
 
-    let read = route(&request_with_cookie("GET", "/api/apps", &session), &api);
+    let read = call(&api, &request_with_cookie("GET", "/api/apps", &session));
     assert_eq!(read.status, 200, "{}", read.body);
 
     let mut write = request_with_cookie("POST", "/api/reconcile", &session);
     write.headers.insert("x-csrf-token".into(), csrf);
-    let write = route(&write, &api);
+    let write = call(&api, &write);
     assert_eq!(write.status, 403);
 }
 
@@ -247,20 +249,20 @@ fn only_owners_can_open_user_administration() {
     );
     let api = build_api(auth);
 
-    let response = route(&request_with_cookie("GET", "/admin/users", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/admin/users", &session));
     assert_eq!(response.status, 403);
 }
 
 #[test]
 fn open_redirect_is_refused() {
     let api = api_with_owner();
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/login",
             "username=owner&password=correct-horse-battery&next=https://evil.example",
         ),
-        &api,
     );
     let location = response
         .headers
@@ -274,7 +276,7 @@ fn open_redirect_is_refused() {
 #[test]
 fn registration_is_closed_by_default() {
     let api = api_with_owner();
-    let response = route(&request("GET", "/auth/register"), &api);
+    let response = call(&api, &request("GET", "/auth/register"));
     assert_eq!(response.status, 403);
 }
 
@@ -290,9 +292,9 @@ fn logout_clears_the_cookie() {
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
-    let response = route(
-        &request_with_cookie_and_form("POST", "/auth/logout", &session, &format!("csrf={csrf}")),
+    let response = call(
         &api,
+        &request_with_cookie_and_form("POST", "/auth/logout", &session, &format!("csrf={csrf}")),
     );
     assert_eq!(response.status, 303);
     let cookie = response
@@ -316,9 +318,9 @@ fn a_sign_out_is_audited_as_a_sign_out_and_drops_the_token() {
         let csrf = auth.issue_csrf(&session, platformd::unix_now());
         (session, csrf)
     };
-    let response = route(
-        &request_with_cookie_and_form("POST", "/auth/logout", &session, &format!("csrf={csrf}")),
+    let response = call(
         &api,
+        &request_with_cookie_and_form("POST", "/auth/logout", &session, &format!("csrf={csrf}")),
     );
     assert_eq!(response.status, 303);
     let auth = api.auth.read().unwrap();
@@ -357,7 +359,7 @@ fn the_api_logout_answers_json_and_clears_the_cookie() {
 
     let mut request = request_with_cookie("POST", "/api/auth/logout", &session);
     request.headers.insert("x-csrf-token".into(), csrf);
-    let response = route(&request, &api);
+    let response = call(&api, &request);
 
     assert_eq!(
         response.status, 200,
@@ -375,7 +377,7 @@ fn the_api_logout_answers_json_and_clears_the_cookie() {
         response.headers
     );
 
-    let after = route(&request_with_cookie("GET", "/api/session", &session), &api);
+    let after = call(&api, &request_with_cookie("GET", "/api/session", &session));
     assert_eq!(
         after.status, 401,
         "the session is gone, not just the cookie"
@@ -402,9 +404,9 @@ fn the_api_logout_refuses_a_cross_origin_post() {
     request
         .headers
         .insert("origin".into(), "https://evil.example.com".into());
-    let response = route(&request, &api);
+    let response = call(&api, &request);
     assert_eq!(response.status, 403, "{}", response.body);
-    let still_there = route(&request_with_cookie("GET", "/api/session", &session), &api);
+    let still_there = call(&api, &request_with_cookie("GET", "/api/session", &session));
     assert_eq!(
         still_there.status, 200,
         "the session survives a refused origin"
@@ -422,12 +424,12 @@ fn the_api_logout_refuses_a_tokenless_request() {
         );
         (session, ())
     };
-    let response = route(
-        &request_with_cookie("POST", "/api/auth/logout", &session),
+    let response = call(
         &api,
+        &request_with_cookie("POST", "/api/auth/logout", &session),
     );
     assert_eq!(response.status, 403, "{}", response.body);
-    let still_there = route(&request_with_cookie("GET", "/api/session", &session), &api);
+    let still_there = call(&api, &request_with_cookie("GET", "/api/session", &session));
     assert_eq!(
         still_there.status, 200,
         "a refused logout must not end the session"
@@ -437,13 +439,13 @@ fn the_api_logout_refuses_a_tokenless_request() {
 #[test]
 fn setup_creates_the_first_owner() {
     let api = build_api(AuthState::new(Accounts::default(), Sessions::default()));
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/setup",
             "username=admin&password=first-owner-password&confirm=first-owner-password&next=/",
         ),
-        &api,
     );
     assert_eq!(response.status, 303);
     assert!(api.auth.write().unwrap().accounts.get("admin").is_some());
@@ -452,13 +454,13 @@ fn setup_creates_the_first_owner() {
 #[test]
 fn setup_is_refused_once_an_owner_exists() {
     let api = api_with_owner();
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/setup",
             "username=sneaky&password=another-password&confirm=another-password",
         ),
-        &api,
     );
     assert_eq!(response.status, 303);
     assert!(api.auth.write().unwrap().accounts.get("sneaky").is_none());
@@ -487,7 +489,7 @@ fn created_users_are_written_to_disk() {
             .expect("the proof pool is initialized"),
     );
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
-    let api = platformd::context::Api::new(
+    let api = std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\naccounts = \"accounts.json\"\nsessions = \"sessions.json\"\n",
         )
@@ -495,16 +497,16 @@ fn created_users_are_written_to_disk() {
         home.clone(),
         Arc::new(AtomicBool::new(false)),
         auth,
-    );
+    ));
 
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/admin/users/create",
             &session,
             &format!("username=bob&password=bob-password-123&csrf={csrf}"),
         ),
-        &api,
     );
     assert_eq!(response.status, 303);
     assert_eq!(flash_of(&response).0.as_deref(), Some("Created bob."));
@@ -542,14 +544,14 @@ fn session_and_csrf(api: &platformd::context::Api) -> (String, String) {
 fn a_form_without_a_csrf_token_is_refused() {
     let api = api_with_owner();
     let (session, _) = session_and_csrf(&api);
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/admin/users/create",
             &session,
             "username=bob&password=bob-password-123",
         ),
-        &api,
     );
     assert_eq!(response.status, 403);
     assert!(api.auth.write().unwrap().accounts.get("bob").is_none());
@@ -559,14 +561,14 @@ fn a_form_without_a_csrf_token_is_refused() {
 fn a_foreign_csrf_token_is_refused() {
     let api = api_with_owner();
     let (session, _) = session_and_csrf(&api);
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/admin/users/create",
             &session,
             "username=bob&password=bob-password-123&csrf=not-a-real-token",
         ),
-        &api,
     );
     assert_eq!(response.status, 403);
 }
@@ -575,18 +577,18 @@ fn a_foreign_csrf_token_is_refused() {
 fn repeated_failures_lock_the_account() {
     let api = api_with_owner();
     for _ in 0..platformd::auth::limiter::MAX_ATTEMPTS {
-        route(
-            &request_with_form("POST", "/auth/login", "username=owner&password=wrong"),
+        call(
             &api,
+            &request_with_form("POST", "/auth/login", "username=owner&password=wrong"),
         );
     }
-    let response = route(
+    let response = call(
+        &api,
         &request_with_form(
             "POST",
             "/auth/login",
             "username=owner&password=correct-horse-battery",
         ),
-        &api,
     );
     assert_eq!(response.status, 303, "the shell redirects with the reason");
     assert!(
@@ -600,14 +602,14 @@ fn repeated_failures_lock_the_account() {
 fn audit_records_are_written_for_logins_and_user_changes() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
-    route(
+    call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/admin/users/create",
             &session,
             &format!("username=carol&password=carol-password-123&csrf={csrf}"),
         ),
-        &api,
     );
     let log = api.auth.write().unwrap().audit.clone();
     assert!(
@@ -638,7 +640,7 @@ fn audit_page_is_owner_only() {
             .expect("the proof pool is initialized"),
     );
     let api = build_api(auth);
-    let response = route(&request_with_cookie("GET", "/admin/audit", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/admin/audit", &session));
     assert_eq!(response.status, 403);
 }
 
@@ -663,14 +665,14 @@ fn dashboard_retry_action_requires_operator() {
     let csrf = auth.issue_csrf(&session, platformd::unix_now());
     let api = build_api(auth);
 
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/workloads/go-hello/retry",
             &session,
             &format!("csrf={csrf}"),
         ),
-        &api,
     );
     assert_eq!(response.status, 403);
 }
@@ -702,12 +704,12 @@ fn wizard_home(tag: &str) -> std::path::PathBuf {
     home
 }
 
-fn wizard_api(home: &std::path::Path) -> platformd::context::Api {
+fn wizard_api(home: &std::path::Path) -> std::sync::Arc<platformd::context::Api> {
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
-    platformd::context::Api::new(
+    std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",
         )
@@ -715,7 +717,7 @@ fn wizard_api(home: &std::path::Path) -> platformd::context::Api {
         home,
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 fn wizard_body(csrf: &str, db_port: &str) -> String {
@@ -740,14 +742,14 @@ fn wizard_creates_a_deployment_in_one_commit() {
     let home = wizard_home("create");
     let api = wizard_api(&home);
     let (session, csrf) = session_and_csrf(&api);
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/deployments/create",
             &session,
             &wizard_body(&csrf, "5432"),
         ),
-        &api,
     );
     assert_eq!(response.status, 303);
     assert_eq!(last_commit(&home), "add deployment shop (2 apps)");
@@ -763,7 +765,7 @@ fn wizard_creates_a_deployment_in_one_commit() {
         .is_some_and(|name| name.as_str() == "shop")));
 }
 
-fn palette_api() -> platformd::context::Api {
+fn palette_api() -> std::sync::Arc<platformd::context::Api> {
     let home = std::env::temp_dir().join(format!("platform-palette-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("fixture: palette home");
@@ -779,7 +781,7 @@ fn palette_api() -> platformd::context::Api {
             platformd::unix_now(),
         )
         .expect("fixture: register viewer");
-    let api = platformd::context::Api::new(
+    let api = std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",
         )
@@ -787,7 +789,7 @@ fn palette_api() -> platformd::context::Api {
         &home,
         Arc::new(AtomicBool::new(false)),
         auth,
-    );
+    ));
     api.store
         .update(&api.state_path(), |state| {
             for (name, deployment, port) in [
@@ -829,12 +831,12 @@ fn palette_returns_matching_workloads_for_viewers() {
     );
     let mut request = request_with_cookie("GET", "/api/palette", &session);
     request.query.insert("q".into(), "shop".into());
-    let response = route(&request, &api);
+    let response = call(&api, &request);
     assert_eq!(response.status, 200);
     assert!(response.body.contains("shop-web"), "{}", response.body);
     assert!(response.body.contains("shop-db"), "{}", response.body);
     assert!(!response.body.contains("other-app"), "{}", response.body);
-    let unfiltered = route(&request_with_cookie("GET", "/api/palette", &session), &api);
+    let unfiltered = call(&api, &request_with_cookie("GET", "/api/palette", &session));
     assert!(
         unfiltered.body.contains("\"label\":\"Apps\""),
         "pages come first: {}",
@@ -856,7 +858,7 @@ fn palette_returns_matching_workloads_for_viewers() {
 fn palette_without_a_query_lists_pages_first() {
     let api = palette_api();
     let (session, _) = session_and_csrf(&api);
-    let response = route(&request_with_cookie("GET", "/api/palette", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/api/palette", &session));
     assert_eq!(response.status, 200);
     let body = response.body;
     let first_app = body.find("\"app\"").expect("an app row");
@@ -870,7 +872,7 @@ fn palette_without_a_query_lists_pages_first() {
 #[test]
 fn palette_redirects_anonymous_visitors_to_login() {
     let api = api_with_owner();
-    let response = route(&request("GET", "/palette"), &api);
+    let response = call(&api, &request("GET", "/palette"));
     assert_eq!(response.status, 303);
     let location = response
         .headers
@@ -885,9 +887,9 @@ fn palette_redirects_anonymous_visitors_to_login() {
 fn workload_delete_confirm_serves_the_shell() {
     let api = api_with_home(home_with_apps("delete-confirm"));
     let (session, _) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie("GET", "/apps/shop-web/delete", &session),
+    let response = call(
         &api,
+        &request_with_cookie("GET", "/apps/shop-web/delete", &session),
     );
     assert_eq!(response.status, 200);
     assert!(response.body.contains("<div id=\"root\">"));
@@ -897,9 +899,9 @@ fn workload_delete_confirm_serves_the_shell() {
 fn user_delete_confirm_serves_the_shell() {
     let api = api_with_owner();
     let (session, _) = session_and_csrf(&api);
-    let response = route(
-        &request_with_cookie("GET", "/admin/users/bob/delete", &session),
+    let response = call(
         &api,
+        &request_with_cookie("GET", "/admin/users/bob/delete", &session),
     );
     assert_eq!(response.status, 200);
     assert!(response.body.contains("<div id=\"root\">"));
@@ -910,7 +912,7 @@ fn page_gets_serve_the_shell_with_their_role_gates() {
     let api = api_with_home(home_with_apps("page-gates"));
     let (session, _) = session_and_csrf(&api);
     for path in ["/apps/shop-web/edit", "/apps/shop-web/env", "/admin/users"] {
-        let response = route(&request_with_cookie("GET", path, &session), &api);
+        let response = call(&api, &request_with_cookie("GET", path, &session));
         assert_eq!((path, response.status), (path, 200), "{path}");
         assert!(response.body.contains("<div id=\"root\">"), "{path}");
     }
@@ -921,14 +923,14 @@ fn image_resolve_passes_pinned_input_through() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
     let pinned = "redis:7@sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5";
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/images/resolve",
             &session,
             &format!("csrf={csrf}&image={pinned}"),
         ),
-        &api,
     );
     assert_eq!(response.status, 200);
     assert!(response.body.contains(pinned));
@@ -938,14 +940,14 @@ fn image_resolve_passes_pinned_input_through() {
 fn image_resolve_rejects_garbage_without_fetching() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
-    let response = route(
+    let response = call(
+        &api,
         &request_with_cookie_and_form(
             "POST",
             "/images/resolve",
             &session,
             &format!("csrf={csrf}&image=not%20an%20image"),
         ),
-        &api,
     );
     assert_eq!(response.status, 422);
     assert!(response.body.contains("not an image reference"));
@@ -954,7 +956,7 @@ fn image_resolve_rejects_garbage_without_fetching() {
 #[test]
 fn html_pages_opt_out_of_caching() {
     let api = api_with_owner();
-    let response = route(&request("GET", "/auth/login"), &api);
+    let response = call(&api, &request("GET", "/auth/login"));
     assert_eq!(response.status, 200);
     assert!(
         response
@@ -966,13 +968,13 @@ fn html_pages_opt_out_of_caching() {
     );
 }
 
-fn api_with_home(home: std::path::PathBuf) -> platformd::context::Api {
+fn api_with_home(home: std::path::PathBuf) -> std::sync::Arc<platformd::context::Api> {
     std::fs::create_dir_all(&home).expect("home");
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
-    platformd::context::Api::new(
+    std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",
         )
@@ -980,7 +982,7 @@ fn api_with_home(home: std::path::PathBuf) -> platformd::context::Api {
         home,
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 fn unique_home(tag: &str) -> std::path::PathBuf {
@@ -992,9 +994,9 @@ fn validate_reports_one_field_error_as_text() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
     let body = format!("csrf={csrf}&field=image&image=redis:7");
-    let response = route(
-        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+    let response = call(
         &api,
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
     );
     assert_eq!(response.status, 200);
     assert!(
@@ -1008,9 +1010,9 @@ fn validate_returns_empty_for_clean_field() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
     let body = format!("csrf={csrf}&field=port&port=8100&image=redis:7");
-    let response = route(
-        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+    let response = call(
         &api,
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
     );
     assert_eq!(response.status, 200);
     assert!(
@@ -1025,9 +1027,9 @@ fn validate_rejects_unknown_field() {
     let api = api_with_owner();
     let (session, csrf) = session_and_csrf(&api);
     let body = format!("csrf={csrf}&field=bogus");
-    let response = route(
-        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
+    let response = call(
         &api,
+        &request_with_cookie_and_form("POST", "/apps/validate", &session, &body),
     );
     assert_eq!(response.status, 400);
 }
@@ -1035,9 +1037,9 @@ fn validate_rejects_unknown_field() {
 #[test]
 fn validate_refuses_anonymous_calls() {
     let api = api_with_owner();
-    let response = route(
-        &request_with_form("POST", "/apps/validate", "field=port&port=8100"),
+    let response = call(
         &api,
+        &request_with_form("POST", "/apps/validate", "field=port&port=8100"),
     );
     assert!(
         response.status == 303 || response.status == 401 || response.status == 403,
@@ -1050,7 +1052,7 @@ fn validate_refuses_anonymous_calls() {
 fn backups_page_serves_the_shell() {
     let api = api_with_home(unique_home("backups-missing"));
     let (session, _) = session_and_csrf(&api);
-    let response = route(&request_with_cookie("GET", "/backups", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/backups", &session));
     assert_eq!(response.status, 200);
     assert!(response.body.contains("<div id=\"root\">"));
 }
@@ -1062,7 +1064,7 @@ fn backups_api_still_500s_on_corrupt_spec() {
     std::fs::write(home.join("apps.yaml"), "{{{\n").expect("garbage");
     let api = api_with_home(home);
     let (session, _) = session_and_csrf(&api);
-    let response = route(&request_with_cookie("GET", "/api/backups", &session), &api);
+    let response = call(&api, &request_with_cookie("GET", "/api/backups", &session));
     assert_eq!(response.status, 500);
 }
 
@@ -1096,7 +1098,7 @@ fn home_with_apps(tag: &str) -> std::path::PathBuf {
 #[test]
 fn the_spa_shell_needs_a_session() {
     let api = api_with_owner();
-    let anonymous = route(&request("GET", "/apps"), &api);
+    let anonymous = call(&api, &request("GET", "/apps"));
     assert_eq!(anonymous.status, 303, "anonymous is sent to sign in");
     assert!(
         location_of(&anonymous).starts_with("/auth/login"),
@@ -1105,13 +1107,13 @@ fn the_spa_shell_needs_a_session() {
     );
 
     let (session, _) = session_and_csrf(&api);
-    let signed_in = route(&request_with_cookie("GET", "/apps", &session), &api);
+    let signed_in = call(&api, &request_with_cookie("GET", "/apps", &session));
     assert_eq!(signed_in.status, 200, "a session gets the shell");
     assert!(
         signed_in.body.contains("/assets/"),
         "the shell loads its bundle: {}",
         signed_in.body
     );
-    let gone = route(&request_with_cookie("GET", "/v2/apps", &session), &api);
+    let gone = call(&api, &request_with_cookie("GET", "/v2/apps", &session));
     assert_eq!(gone.status, 404, "the alias is gone");
 }

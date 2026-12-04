@@ -1,6 +1,7 @@
+mod support;
+
 use platformd::assets;
 use platformd::auth::{Accounts, AuthState, Sessions};
-use platformd::handler::route;
 use platformd::transport::Request;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -36,13 +37,13 @@ fn signed_in(api: &platformd::context::Api, path: &str) -> Request {
     request
 }
 
-fn api() -> platformd::context::Api {
+fn api() -> std::sync::Arc<platformd::context::Api> {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .expect("bootstrap");
     let home = std::env::temp_dir().join(format!("platformd-console-test-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&home);
-    platformd::context::Api::new(
+    std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n",
         )
@@ -50,13 +51,13 @@ fn api() -> platformd::context::Api {
         home,
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 #[test]
 fn the_shell_is_served_at_the_root() {
     let api = api();
-    let response = route(&signed_in(&api, "/"), &api);
+    let response = support::call(&api, &signed_in(&api, "/"));
     assert_eq!(response.status, 200);
     assert_eq!(response.content_type, "text/html; charset=utf-8");
     assert!(
@@ -80,7 +81,7 @@ fn the_shell_is_served_at_the_root() {
 fn client_routes_all_serve_the_shell() {
     let api = api();
     for path in ["/apps", "/apps/shop-web", "/deployments/new"] {
-        let response = route(&signed_in(&api, path), &api);
+        let response = support::call(&api, &signed_in(&api, path));
         assert_eq!(response.status, 200, "{path}");
         assert!(response.body.contains("<div id=\"root\">"), "{path}");
     }
@@ -90,7 +91,7 @@ fn client_routes_all_serve_the_shell() {
 fn the_v2_alias_is_gone() {
     let api = api();
     for path in ["/v2", "/v2/apps"] {
-        let response = route(&signed_in(&api, path), &api);
+        let response = support::call(&api, &signed_in(&api, path));
         assert_eq!(response.status, 404, "{path}");
     }
 }
@@ -100,7 +101,7 @@ fn built_assets_are_served_and_immutable() {
     let name = assets::paths()
         .find(|name| name.to_ascii_lowercase().ends_with(".js"))
         .expect("the build emits a script");
-    let response = route(&request("GET", &format!("/assets/{name}")), &api());
+    let response = support::call(&api(), &request("GET", &format!("/assets/{name}")));
     assert_eq!(response.status, 200);
     assert_eq!(
         response.content_type,
@@ -118,7 +119,7 @@ fn built_assets_are_served_and_immutable() {
 
 #[test]
 fn unknown_assets_are_not_the_shell() {
-    let response = route(&request("GET", "/assets/does-not-exist.js"), &api());
+    let response = support::call(&api(), &request("GET", "/assets/does-not-exist.js"));
     assert_eq!(
         response.status, 404,
         "a missing asset must not silently return HTML"
@@ -134,7 +135,7 @@ fn path_traversal_is_refused() {
 
 #[test]
 fn the_html_console_still_serves() {
-    let response = route(&request("GET", "/"), &api());
+    let response = support::call(&api(), &request("GET", "/"));
     assert!(
         response.is_redirect() || response.content_type.starts_with("text/html"),
         "the old console keeps working during the dual run"

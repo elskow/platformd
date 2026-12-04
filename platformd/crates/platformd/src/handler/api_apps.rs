@@ -2,38 +2,6 @@ use crate::auth::Role;
 use crate::context::{Api, Session};
 use crate::transport::{Request, Response};
 
-pub(super) fn items(request: &Request, api: &Api) -> Option<Response> {
-    if let Some(name) = env_target(&request.path) {
-        return Some(env_route(request, api, name));
-    }
-    if request.method == "POST" {
-        if let Some(name) = backup_target(&request.path) {
-            return Some(backup_now(request, api, name));
-        }
-    }
-    if let Some(name) = form_target(&request.path) {
-        if request.method == "GET" && request.path.ends_with("/form") {
-            return Some(edit_form(request, api, name));
-        }
-    }
-    if let Some(name) = app_target(&request.path) {
-        if request.method == "PUT" || request.method == "PATCH" {
-            return Some(save_form(request, api, name));
-        }
-    }
-    if request.method == "DELETE" {
-        if let Some(name) = delete_target(&request.path) {
-            return Some(super::api_auth::with_session(
-                request,
-                api,
-                Role::Operator,
-                |api, current| delete_app(api, current, name, request),
-            ));
-        }
-    }
-    None
-}
-
 pub(super) fn palette(request: &Request, api: &Api) -> Response {
     super::api_auth::with_session(request, api, Role::Viewer, |api, current| {
         Response::json(200, crate::handler::palette::search(api, current, request))
@@ -143,22 +111,9 @@ struct MemberBody {
     env_text: String,
 }
 
-pub(super) fn deployment_action_target(path: &str) -> Option<(&str, &'static str)> {
-    let rest = path.strip_prefix("/api/deployments/")?;
-    let (name, action) = rest.rsplit_once('/')?;
-    if name.is_empty() {
-        return None;
-    }
-    match action {
-        "start" => Some((name, "start")),
-        "stop" => Some((name, "stop")),
-        _ => None,
-    }
-}
-
 pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Response {
     use crate::runtime::activation::DeploymentAction;
-    // The declared spec, not the state file: ordering needs `links`.
+
     let declared: Vec<platform_domain::App> = crate::handler::declared_apps(api)
         .unwrap_or_default()
         .into_iter()
@@ -194,12 +149,6 @@ pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Resp
     }
 }
 
-fn env_target(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix("/api/apps/")?;
-    let name = rest.strip_suffix("/env")?;
-    (!name.is_empty() && !name.contains('/')).then_some(name)
-}
-
 pub(super) fn backup_now(request: &Request, api: &Api, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
         match crate::handler::run_backup(api, name) {
@@ -209,29 +158,7 @@ pub(super) fn backup_now(request: &Request, api: &Api, name: &str) -> Response {
     })
 }
 
-fn backup_target(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/apps/")?
-        .strip_suffix("/backup")
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-}
-
-fn form_target(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/apps/")?
-        .strip_suffix("/form")
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-}
-
-fn app_target(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/apps/")
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-}
-
-fn delete_target(path: &str) -> Option<&str> {
-    path.strip_prefix("/api/apps/")
-        .filter(|name| !name.is_empty() && !name.contains('/'))
-}
-
-fn env_route(request: &Request, api: &Api, name: &str) -> Response {
+pub(super) fn env_route(request: &Request, api: &Api, name: &str) -> Response {
     if platform_domain::Name::new(name).is_err() {
         return Response::error(400, "invalid app name");
     }
@@ -265,7 +192,7 @@ fn env_route(request: &Request, api: &Api, name: &str) -> Response {
     }
 }
 
-fn delete_app(api: &Api, current: &Session, name: &str, request: &Request) -> Response {
+pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Request) -> Response {
     #[derive(serde::Deserialize)]
     struct Body {
         #[serde(default)]

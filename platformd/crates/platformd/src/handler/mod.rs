@@ -1,5 +1,7 @@
 pub(crate) mod api;
-pub(crate) use router::{declared_apps, load_plans, run_backup};
+pub(crate) mod api_routes;
+pub(crate) use actions::{declared_apps, load_plans, run_backup};
+pub(crate) mod actions;
 pub(crate) mod api_apps;
 pub(crate) mod api_auth;
 pub(crate) mod api_auth_pages;
@@ -12,19 +14,55 @@ pub mod deployments;
 pub mod images;
 pub mod palette;
 pub mod registries;
-pub mod router;
-pub(crate) mod routing;
 pub mod users;
+pub(crate) mod web_routes;
 
+use crate::context::Api;
 use crate::transport::{Request, Response};
 
 pub use auth::{
     require_api, require_api_write, require_page, require_page_csrf, session, verify_csrf,
 };
-pub use router::route;
 
 /// A routed handler's outcome: the response, or the denial a guard prepared.
 pub(crate) type Guarded = Result<Response, Response>;
+/// What a routed handler sees: the request, the validated session (the
+/// middleware inserted it), and the captured path segment.
+pub(crate) struct Ctx<'a> {
+    pub api: &'a Api,
+    pub request: &'a Request,
+    capture: Option<&'a str>,
+    session: Option<crate::context::Session>,
+}
+
+impl<'a> Ctx<'a> {
+    pub(crate) fn new(
+        api: &'a Api,
+        request: &'a Request,
+        capture: Option<&'a str>,
+        session: Option<crate::context::Session>,
+    ) -> Self {
+        Ctx {
+            api,
+            request,
+            capture,
+            session,
+        }
+    }
+
+    /// The actor the route's guard validated. `Err` is an internal invariant
+    /// violation, never an authorization decision.
+    pub(crate) fn session(&self) -> Result<&crate::context::Session, Response> {
+        self.session
+            .as_ref()
+            .ok_or_else(|| Response::error(500, "route is not guarded"))
+    }
+
+    pub(crate) fn param(&self) -> Result<&'a str, Response> {
+        self.capture
+            .ok_or_else(|| Response::error(500, "route capture missing"))
+    }
+}
 
 /// Flatten a guarded handler for the dispatcher.
 pub(crate) fn settle(outcome: Guarded) -> Response {

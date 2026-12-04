@@ -1,6 +1,7 @@
+mod support;
+
 use platformd::auth::{Accounts, AuthState, LoginOutcome, Sessions};
 use platformd::context::Api;
-use platformd::handler::route;
 use platformd::transport::Request;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -39,7 +40,7 @@ fn grouping_answers_without_waiting_for_the_node() {
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
         .unwrap();
-    let api = Api::new(
+    let api = Arc::new(Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n[dns]\nsuffix = \"helmyl.com\"\n",
         )
@@ -47,7 +48,7 @@ fn grouping_answers_without_waiting_for_the_node() {
         dir.clone(),
         Arc::new(AtomicBool::new(false)),
         auth,
-    );
+    ));
     let (id, csrf) = {
         let mut g = api.auth.write().unwrap();
         let id = match g
@@ -76,7 +77,7 @@ fn grouping_answers_without_waiting_for_the_node() {
         .headers
         .insert("content-type".into(), "application/json".into());
     let started = std::time::Instant::now();
-    let response = route(&request, &api);
+    let response = support::call(&api, &request);
     let elapsed = started.elapsed();
     assert_eq!(response.status, 200, "{}", response.body);
     assert!(

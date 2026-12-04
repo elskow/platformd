@@ -1,5 +1,6 @@
+mod support;
+
 use platformd::auth::{Accounts, AuthState, Sessions};
-use platformd::handler::route;
 use platformd::transport::Request;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -15,8 +16,8 @@ fn home(tag: &str) -> std::path::PathBuf {
     path
 }
 
-fn api(dir: &std::path::Path, auth: AuthState) -> platformd::context::Api {
-    platformd::context::Api::new(
+fn api(dir: &std::path::Path, auth: AuthState) -> std::sync::Arc<platformd::context::Api> {
+    std::sync::Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\naccounts = \"accounts.json\"\n\
              sessions = \"sessions.json\"\naudit = \"audit.json\"\n",
@@ -25,7 +26,7 @@ fn api(dir: &std::path::Path, auth: AuthState) -> platformd::context::Api {
         dir.to_path_buf(),
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 fn owner() -> AuthState {
@@ -79,14 +80,14 @@ fn a_sign_in_does_not_rewrite_the_account_file() {
     let dir = home("login-accounts");
     let api = api(&dir, owner());
 
-    assert_eq!(route(&login_request("/"), &api).status, 200);
+    assert_eq!(support::call(&api, &login_request("/")).status, 200);
     assert!(
         dir.join("accounts.json").exists(),
         "fixture: baseline written"
     );
 
     std::fs::remove_file(dir.join("accounts.json")).expect("fixture: drop accounts");
-    let response = route(&login_request("/"), &api);
+    let response = support::call(&api, &login_request("/"));
     assert_eq!(response.status, 200, "{}", response.body);
     assert!(
         !dir.join("accounts.json").exists(),
@@ -105,7 +106,7 @@ fn an_audit_only_change_does_not_rewrite_the_session_file() {
         .insert("cookie".into(), format!("platformd_session={id}"));
     post.headers.insert("x-csrf-token".into(), csrf);
     std::fs::remove_file(dir.join("sessions.json")).ok();
-    let response = route(&post, &api);
+    let response = support::call(&api, &post);
     assert_ne!(response.status, 403, "{}", response.body);
     assert!(
         !dir.join("sessions.json").exists(),

@@ -1,8 +1,7 @@
-use crate::auth::Role;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::apps::audit_record;
-use crate::handler::routing::{Ctx, Method, Pattern, Route};
+use crate::handler::Ctx;
 use crate::handler::Guarded;
 use crate::registry::{api_host, auth_keys, real_fetch, FetchRequest, FetchResponse};
 use crate::transport::Response;
@@ -140,28 +139,6 @@ fn probe(
     }
 }
 
-pub(crate) fn routes() -> Vec<Route> {
-    vec![
-        Route::page(
-            Method::Get,
-            Pattern::exact("/admin/registries"),
-            Role::Owner,
-            page,
-        ),
-        Route::page(
-            Method::Post,
-            Pattern::exact("/admin/registries/add"),
-            Role::Owner,
-            add,
-        ),
-        Route::page(
-            Method::Post,
-            Pattern::exact("/admin/registries/remove"),
-            Role::Owner,
-            remove,
-        ),
-    ]
-}
 #[cfg(test)]
 mod tests {
     use super::*;

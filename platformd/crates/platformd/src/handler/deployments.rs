@@ -61,8 +61,6 @@ fn operate(api: &Api, request: &Request, name: &str, action: DeploymentAction) -
     }
 }
 
-/// The deployment's members, from the declared spec: the state file records no
-/// `links`, and the ordering depends on them.
 fn deployment_members(api: &Api, name: &str) -> Vec<platform_domain::App> {
     crate::handler::declared_apps(api)
         .unwrap_or_default()
@@ -84,15 +82,4 @@ fn record_stop(api: &Api, name: &str, action: DeploymentAction) -> Result<(), St
             Ok::<(), StateError>(())
         })
         .map_err(|e| e.to_string())
-}
-
-pub fn target(request: &Request) -> Option<(String, &'static str)> {
-    let rest = request.path.strip_prefix("/deployments/")?;
-    let (name, action) = rest.rsplit_once('/')?;
-    let name = platform_domain::Name::new(name).ok()?;
-    match action {
-        "start" => Some((name.to_string(), "start")),
-        "stop" => Some((name.to_string(), "stop")),
-        _ => None,
-    }
 }

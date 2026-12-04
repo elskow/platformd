@@ -1,11 +1,6 @@
 use platformd::auth::{Accounts, AuthState, Role, Sessions};
 use platformd::context::Api;
-use platformd::handler::route;
-use platformd::transport::Request;
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -192,73 +187,16 @@ fn main() {
         "home is wiped and reseeded on every start: {}",
         home.display()
     );
-    let listener = TcpListener::bind(("127.0.0.1", PORT)).expect("bind dev server");
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream else {
-            continue;
-        };
-        let api = Arc::clone(&api);
-        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
-            let mut line = String::new();
-            if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                return;
-            }
-            let mut parts = line.split_whitespace();
-            let method = parts.next().unwrap_or("GET").to_string();
-            let raw = parts.next().unwrap_or("/").to_string();
-            let (path, qs) = raw
-                .split_once('?')
-                .map(|(p, q)| (p.to_string(), q.to_string()))
-                .unwrap_or((raw.clone(), String::new()));
-            let mut query = BTreeMap::new();
-            for pair in qs.split('&').filter(|p| !p.is_empty()) {
-                let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-                query.insert(k.to_string(), v.to_string());
-            }
-            let mut headers = BTreeMap::new();
-            loop {
-                let mut h = String::new();
-                if reader.read_line(&mut h).unwrap_or(0) == 0 {
-                    break;
-                }
-                if h.trim().is_empty() {
-                    break;
-                }
-                if let Some((k, v)) = h.split_once(':') {
-                    headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
-                }
-            }
-            let len: usize = headers
-                .get("content-length")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
-            let mut body = vec![0u8; len];
-            if len > 0 {
-                let _ = reader.read_exact(&mut body);
-            }
-            let request = Request {
-                method,
-                path,
-                query,
-                headers,
-                body: String::from_utf8_lossy(&body).to_string(),
-                client_ip: None,
-            };
-            let r = route(&request, &api);
-            let mut head = format!(
-                "HTTP/1.1 {} OK\r\nContent-Type: {}\r\nContent-Length: {}\r\n",
-                r.status,
-                r.content_type,
-                r.body.len()
-            );
-            for (k, v) in &r.headers {
-                let _ = write!(head, "{k}: {v}\r\n");
-            }
-            head.push_str("Connection: close\r\n\r\n");
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(r.body.as_bytes());
-        });
-    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("devserve runtime");
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", PORT))
+            .await
+            .expect("bind dev server");
+        platformd::server::serve_on(listener, api)
+            .await
+            .expect("dev server");
+    });
 }

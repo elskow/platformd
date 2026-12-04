@@ -1,5 +1,6 @@
+mod support;
+
 use platformd::auth::{Accounts, AuthState, LoginOutcome, Role, Sessions};
-use platformd::handler::route;
 use platformd::transport::Request;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -38,9 +39,9 @@ fn home(tag: &str) -> std::path::PathBuf {
     path
 }
 
-fn api_with_auth(auth: AuthState, home: std::path::PathBuf) -> platformd::context::Api {
+fn api_with_auth(auth: AuthState, home: std::path::PathBuf) -> Arc<platformd::context::Api> {
     platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
-    platformd::context::Api::new(
+    Arc::new(platformd::context::Api::new(
         platformd::runtime::config::Config::parse(
             "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n[dns]\nsuffix = \"helmyl.com\"\n",
         )
@@ -48,7 +49,7 @@ fn api_with_auth(auth: AuthState, home: std::path::PathBuf) -> platformd::contex
         home,
         Arc::new(AtomicBool::new(false)),
         auth,
-    )
+    ))
 }
 
 fn owner() -> AuthState {
@@ -115,7 +116,7 @@ fn session_names_the_caller_and_hands_out_a_csrf_token() {
     let dir = home("session");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/session"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/session"), &id));
     assert_eq!(response.status, 200);
     let body = json(&response);
     assert_eq!(body["user"], "owner");
@@ -132,12 +133,12 @@ fn only_authenticated_reads_keep_observation_hot() {
     let api = api_with_auth(owner(), home("interest"));
     let (id, _) = login(&api);
     let before = api.reads();
-    let read = route(&with_cookie(request("GET", "/api/session"), &id), &api);
+    let read = support::call(&api, &with_cookie(request("GET", "/api/session"), &id));
     assert_eq!(read.status, 200);
     assert_eq!(api.reads(), before + 1, "an authorized read counts");
-    let _ = route(&request("GET", "/api/auth/mode"), &api);
+    let _ = support::call(&api, &request("GET", "/api/auth/mode"));
     assert_eq!(api.reads(), before + 1, "a public probe does not");
-    let _ = route(&request("GET", "/api/session"), &api);
+    let _ = support::call(&api, &request("GET", "/api/session"));
     assert_eq!(api.reads(), before + 1, "an unauthorized read does not");
 }
 
@@ -145,7 +146,7 @@ fn only_authenticated_reads_keep_observation_hot() {
 fn session_is_closed_without_one() {
     let dir = home("session-closed");
     let api = api_with_auth(owner(), dir);
-    let response = route(&request("GET", "/api/session"), &api);
+    let response = support::call(&api, &request("GET", "/api/session"));
     assert_eq!(response.status, 401);
     assert_eq!(json(&response)["error"], "sign in required");
 }
@@ -156,7 +157,7 @@ fn apps_are_grouped_by_deployment() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     assert_eq!(response.status, 200);
     let body = json(&response);
     let deployments = body["deployments"].as_array().expect("deployments");
@@ -176,7 +177,7 @@ fn a_service_carries_no_public_url() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     let body = json(&response);
     let members = body["deployments"][0]["members"].as_array().unwrap();
     let web = members.iter().find(|m| m["name"] == "e2e-web").unwrap();
@@ -192,7 +193,7 @@ fn an_unreconciled_app_is_pending_not_missing() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     let body = json(&response);
     let row = &body["ungrouped"][0];
     assert_eq!(row["lifecycle"], "unconfigured");
@@ -222,7 +223,7 @@ fn a_deployment_is_never_invented_from_state() {
         })
         .expect("fixture: seed state");
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     let body = json(&response);
     assert_eq!(
         body["deployments"].as_array().map(Vec::len),
@@ -237,7 +238,7 @@ fn an_empty_yaml_is_an_empty_view() {
     std::fs::write(dir.join("apps.yaml"), "").unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
     let body = json(&response);
     assert_eq!(
@@ -258,7 +259,7 @@ fn a_broken_yaml_is_an_error_not_a_panic() {
     std::fs::write(dir.join("apps.yaml"), "apps:\n  - name: x\n").unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     assert_eq!(response.status, 500, "{}", response.body);
     assert!(json(&response)["error"]
         .as_str()
@@ -274,7 +275,7 @@ fn the_client_csrf_header_is_accepted() {
     let mut post = request("POST", "/api/reconcile");
     post.body = String::new();
     let post = with_csrf_header(with_cookie(post, &id), &csrf);
-    let response = route(&post, &api);
+    let response = support::call(&api, &post);
     assert_ne!(
         response.status, 403,
         "the header form must satisfy CSRF: {}",
@@ -293,7 +294,7 @@ fn a_form_csrf_field_still_works() {
         "content-type".into(),
         "application/x-www-form-urlencoded".into(),
     );
-    let response = route(&with_cookie(post, &id), &api);
+    let response = support::call(&api, &with_cookie(post, &id));
     assert_ne!(response.status, 403, "{}", response.body);
 }
 
@@ -302,7 +303,7 @@ fn a_missing_token_blocks_an_authenticated_mutation() {
     let dir = home("csrf-missing");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let refused = route(&with_cookie(request("POST", "/api/reconcile"), &id), &api);
+    let refused = support::call(&api, &with_cookie(request("POST", "/api/reconcile"), &id));
     assert_eq!(
         refused.status, 403,
         "an authenticated POST still needs its token: {}",
@@ -312,9 +313,9 @@ fn a_missing_token_blocks_an_authenticated_mutation() {
         .as_str()
         .unwrap()
         .contains("missing security token"));
-    let accepted = route(
-        &with_csrf_header(with_cookie(request("POST", "/api/reconcile"), &id), &csrf),
+    let accepted = support::call(
         &api,
+        &with_csrf_header(with_cookie(request("POST", "/api/reconcile"), &id), &csrf),
     );
     assert_ne!(accepted.status, 403, "{}", accepted.body);
 }
@@ -324,12 +325,12 @@ fn a_wrong_token_is_refused() {
     let dir = home("csrf-wrong");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &with_csrf_header(
             with_cookie(request("POST", "/api/reconcile"), &id),
             "not-a-real-token",
         ),
-        &api,
     );
     assert_eq!(response.status, 403);
     assert!(json(&response)["error"]
@@ -349,7 +350,7 @@ fn a_foreign_origin_is_refused() {
     post.headers
         .insert("origin".into(), "https://evil.example.com".into());
     let post = with_csrf_header(with_cookie(post, &id), &csrf);
-    let response = route(&post, &api);
+    let response = support::call(&api, &post);
     assert_eq!(response.status, 403);
     assert_eq!(json(&response)["error"], "bad origin");
 }
@@ -365,7 +366,7 @@ fn the_matching_origin_passes() {
     post.headers
         .insert("origin".into(), "https://console.example.com".into());
     let post = with_csrf_header(with_cookie(post, &id), &csrf);
-    let response = route(&post, &api);
+    let response = support::call(&api, &post);
     assert_ne!(response.status, 403, "{}", response.body);
 }
 
@@ -395,11 +396,11 @@ fn a_viewer_can_read_but_not_mutate() {
         let csrf = guard.issue_csrf(&id, platformd::unix_now());
         (id, csrf)
     };
-    let read = route(&with_cookie(request("GET", "/api/apps"), &id), &api);
+    let read = support::call(&api, &with_cookie(request("GET", "/api/apps"), &id));
     assert_eq!(read.status, 200);
-    let write = route(
-        &with_csrf_header(with_cookie(request("POST", "/api/reconcile"), &id), &csrf),
+    let write = support::call(
         &api,
+        &with_csrf_header(with_cookie(request("POST", "/api/reconcile"), &id), &csrf),
     );
     assert_eq!(write.status, 403);
     assert_eq!(json(&write)["error"], "insufficient role");
@@ -430,7 +431,7 @@ fn the_snapshot_keeps_kind_and_deployment() {
             })
             .unwrap();
     }
-    let response = route(&with_cookie(request("GET", "/api/snapshot"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/snapshot"), &id));
     assert_eq!(response.status, 200);
     let body = json(&response);
     let app = &body["apps"][0];
@@ -444,7 +445,7 @@ fn app_detail_describes_the_declared_app() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/apps/e2e-db"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps/e2e-db"), &id));
     assert_eq!(response.status, 200);
     assert_json(&response);
     let body = json(&response);
@@ -473,9 +474,9 @@ fn a_web_app_reports_its_route() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let body = json(&route(
-        &with_cookie(request("GET", "/api/apps/e2e-web"), &id),
+    let body = json(&support::call(
         &api,
+        &with_cookie(request("GET", "/api/apps/e2e-web"), &id),
     ));
     assert_eq!(body["url"], "https://e2e-web.helmyl.com");
 }
@@ -486,9 +487,9 @@ fn an_undeclared_app_is_a_404_not_an_empty_page() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(
-        &with_cookie(request("GET", "/api/apps/ghost-app"), &id),
+    let response = support::call(
         &api,
+        &with_cookie(request("GET", "/api/apps/ghost-app"), &id),
     );
     assert_eq!(response.status, 404);
     assert_json(&response);
@@ -518,7 +519,7 @@ fn a_viewer_reads_the_app_but_not_its_logs() {
             other => panic!("expected a session, got {other:?}"),
         }
     };
-    let response = route(&with_cookie(request("GET", "/api/apps/e2e-db"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/apps/e2e-db"), &id));
     assert_eq!(response.status, 200, "a viewer may read the app");
     let body = json(&response);
     assert_eq!(body["logs_visible"], false);
@@ -595,14 +596,14 @@ fn grouping_moves_apps_and_reports_the_count() {
     let dir = committed_home("api-group");
     let api = api_with_auth(owner(), dir.clone());
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &post_json(
             "/api/apps/group",
             r#"{"deployment":"storefront","apps":["loose-app"]}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
@@ -621,14 +622,14 @@ fn grouping_refuses_an_unknown_app_with_a_400() {
     let dir = committed_home("api-group-missing");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &post_json(
             "/api/apps/group",
             r#"{"deployment":"storefront","apps":["ghost-app"]}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 400);
     assert_json(&response);
@@ -648,7 +649,7 @@ fn grouping_needs_a_json_body() {
         with_csrf_header(request("POST", "/api/apps/group"), &csrf),
         &id,
     );
-    let response = route(&request, &api);
+    let response = support::call(&api, &request);
     assert_eq!(
         response.status, 415,
         "a form body is refused, not silently parsed"
@@ -661,12 +662,12 @@ fn retry_refuses_an_app_that_is_not_failed() {
     let dir = committed_home("api-retry");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &with_cookie(
             with_csrf_header(request("POST", "/api/apps/e2e-db/retry"), &csrf),
             &id,
         ),
-        &api,
     );
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
@@ -701,12 +702,12 @@ fn retrying_a_failed_app_reports_true() {
         .expect("fixture: seed a failed workload");
 
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &with_cookie(
             with_csrf_header(request("POST", "/api/apps/e2e-db/retry"), &csrf),
             &id,
         ),
-        &api,
     );
     assert_eq!(response.status, 200, "{}", response.body);
     assert_eq!(
@@ -723,12 +724,12 @@ fn an_unknown_deployment_action_is_a_404() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &with_cookie(
             with_csrf_header(request("POST", "/api/deployments/e2e/explode"), &csrf),
             &id,
         ),
-        &api,
     );
     assert_eq!(response.status, 404);
 }
@@ -759,14 +760,14 @@ fn a_viewer_cannot_group_apps() {
         let csrf = guard.issue_csrf(&id, platformd::unix_now());
         (id, csrf)
     };
-    let response = route(
+    let response = support::call(
+        &api,
         &post_json(
             "/api/apps/group",
             r#"{"deployment":"storefront","apps":["loose-app"]}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 403, "a viewer may not regroup apps");
 }
@@ -777,9 +778,9 @@ fn retry_answers_on_both_paths_the_clients_use() {
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
     for path in ["/api/workloads/e2e-db/retry", "/api/apps/e2e-db/retry"] {
-        let response = route(
-            &with_cookie(with_csrf_header(request("POST", path), &csrf), &id),
+        let response = support::call(
             &api,
+            &with_cookie(with_csrf_header(request("POST", path), &csrf), &id),
         );
         assert_ne!(
             response.status, 404,
@@ -795,7 +796,7 @@ fn the_dashboard_api_reports_health_and_attention() {
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/dashboard"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/dashboard"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
     let body = json(&response);
@@ -811,7 +812,7 @@ fn users_api_lists_accounts_and_roles() {
     let dir = home("api-users");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/users"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/users"), &id));
     assert_eq!(response.status, 200);
     assert_json(&response);
     let body = json(&response);
@@ -828,14 +829,14 @@ fn a_created_user_can_sign_in() {
     let dir = home("api-user-create");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &post_json(
             "/api/users",
             r#"{"username":"ops","password":"correct-horse-battery"}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 201, "{}", response.body);
     assert_eq!(json(&response)["username"], "ops");
@@ -856,9 +857,9 @@ fn an_owner_cannot_change_their_own_role() {
     let dir = home("api-user-self-role");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
-        &post_json("/api/users/owner/role", r#"{"role":"viewer"}"#, &id, &csrf),
+    let response = support::call(
         &api,
+        &post_json("/api/users/owner/role", r#"{"role":"viewer"}"#, &id, &csrf),
     );
     assert_eq!(response.status, 400);
     assert!(
@@ -895,7 +896,7 @@ fn an_operator_cannot_reach_the_admin_api() {
         };
         (id, ())
     };
-    let response = route(&with_cookie(request("GET", "/api/users"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/users"), &id));
     assert_eq!(response.status, 403, "user admin is owner-only");
     assert_json(&response);
 }
@@ -905,7 +906,7 @@ fn registries_api_is_empty_until_something_is_stored() {
     let dir = home("api-registries");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/registries"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/registries"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
     assert_eq!(json(&response)["hosts"].as_array().map(Vec::len), Some(0));
@@ -916,16 +917,16 @@ fn audit_api_records_what_happened() {
     let dir = home("api-audit");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let _ = route(
+    let _ = support::call(
+        &api,
         &post_json(
             "/api/users",
             r#"{"username":"audited","password":"correct-horse-battery"}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
-    let response = route(&with_cookie(request("GET", "/api/audit"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/audit"), &id));
     assert_eq!(response.status, 200);
     assert_json(&response);
     let entries = json(&response)["entries"]
@@ -956,9 +957,9 @@ fn the_deploy_form_api_offers_the_blank_form_and_presets() {
     let dir = home("api-deploy-form");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(
-        &with_cookie(request("GET", "/api/deployments/new"), &id),
+    let response = support::call(
         &api,
+        &with_cookie(request("GET", "/api/deployments/new"), &id),
     );
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
@@ -981,7 +982,7 @@ fn a_deployment_is_created_from_json_and_committed() {
         member("shop-web", 8101, "web"),
         member("shop-db", 5432, "service")
     );
-    let response = route(&post_json("/api/deployments", &body, &id, &csrf), &api);
+    let response = support::call(&api, &post_json("/api/deployments", &body, &id, &csrf));
     assert_eq!(response.status, 201, "{}", response.body);
     assert_json(&response);
     let created = json(&response);
@@ -997,14 +998,14 @@ fn a_deployment_with_no_apps_is_refused() {
     let dir = committed_home("api-deploy-empty");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let response = route(
+    let response = support::call(
+        &api,
         &post_json(
             "/api/deployments",
             r#"{"deployment":"empty-one","members":[]}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 400);
     assert_json(&response);
@@ -1022,7 +1023,7 @@ fn the_palette_answers_json_for_the_shell() {
     let (id, _) = login(&api);
     let mut request = with_cookie(request("GET", "/api/palette"), &id);
     request.query.insert("q".into(), "apps".into());
-    let response = route(&request, &api);
+    let response = support::call(&api, &request);
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
     let body = json(&response);
@@ -1039,20 +1040,20 @@ fn an_env_file_reads_and_writes_through_json() {
     let dir = committed_home("api-env");
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
-    let saved = route(
+    let saved = support::call(
+        &api,
         &post_json(
             "/api/apps/e2e-db/env",
             r#"{"content":"DATABASE_URL=postgres://localhost/db\n"}"#,
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(saved.status, 200, "{}", saved.body);
     assert_eq!(json(&saved)["saved"], true);
-    let read = route(
-        &with_cookie(request("GET", "/api/apps/e2e-db/env"), &id),
+    let read = support::call(
         &api,
+        &with_cookie(request("GET", "/api/apps/e2e-db/env"), &id),
     );
     assert_eq!(read.status, 200, "{}", read.body);
     assert!(
@@ -1070,7 +1071,8 @@ fn deleting_requires_the_name_echoed_back() {
     let dir = committed_home("api-delete");
     let api = api_with_auth(owner(), dir.clone());
     let (id, csrf) = login(&api);
-    let wrong = route(
+    let wrong = support::call(
+        &api,
         &json_request(
             "DELETE",
             "/api/apps/e2e-web",
@@ -1078,10 +1080,10 @@ fn deleting_requires_the_name_echoed_back() {
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(wrong.status, 400, "a mismatched confirm is refused");
-    let response = route(
+    let response = support::call(
+        &api,
         &json_request(
             "DELETE",
             "/api/apps/e2e-web",
@@ -1089,7 +1091,6 @@ fn deleting_requires_the_name_echoed_back() {
             &id,
             &csrf,
         ),
-        &api,
     );
     assert_eq!(response.status, 200, "{}", response.body);
     let yaml = std::fs::read_to_string(dir.join("apps.yaml")).unwrap();
@@ -1101,9 +1102,9 @@ fn the_app_form_reads_the_saved_declaration() {
     let dir = committed_home("api-app-form");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(
-        &with_cookie(request("GET", "/api/apps/e2e-web/form"), &id),
+    let response = support::call(
         &api,
+        &with_cookie(request("GET", "/api/apps/e2e-web/form"), &id),
     );
     assert_eq!(response.status, 200, "{}", response.body);
     let body = json(&response);
@@ -1119,26 +1120,26 @@ fn saving_an_app_form_keeps_the_name_and_port() {
     let dir = committed_home("api-app-save");
     let api = api_with_auth(owner(), dir.clone());
     let (id, csrf) = login(&api);
-    let read = route(
-        &with_cookie(request("GET", "/api/apps/e2e-db/form"), &id),
+    let read = support::call(
         &api,
+        &with_cookie(request("GET", "/api/apps/e2e-db/form"), &id),
     );
     assert_eq!(read.status, 200, "{}", read.body);
     let mut form = json(&read)["form"].clone();
     form["name"] = serde_json::json!("renamed");
     let body = serde_json::json!({ "form": form }).to_string();
-    let refused = route(
-        &json_request("PUT", "/api/apps/e2e-db", &body, &id, &csrf),
+    let refused = support::call(
         &api,
+        &json_request("PUT", "/api/apps/e2e-db", &body, &id, &csrf),
     );
     assert_eq!(refused.status, 400, "a rename is refused: {}", refused.body);
 
     let mut form = json(&read)["form"].clone();
     form["links"] = serde_json::json!("e2e-web");
     let body = serde_json::json!({ "form": form }).to_string();
-    let saved = route(
-        &json_request("PUT", "/api/apps/e2e-db", &body, &id, &csrf),
+    let saved = support::call(
         &api,
+        &json_request("PUT", "/api/apps/e2e-db", &body, &id, &csrf),
     );
     assert_eq!(saved.status, 200, "{}", saved.body);
     let yaml = std::fs::read_to_string(dir.join("apps.yaml")).unwrap();
@@ -1150,7 +1151,7 @@ fn backups_answer_json() {
     let dir = committed_home("api-backups");
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/backups"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/backups"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
     assert_json(&response);
     let body = json(&response);
@@ -1184,7 +1185,7 @@ fn the_trace_endpoint_returns_the_ring() {
     let api = api_with_auth(owner(), dir);
     api.record_trace(platformd::trace::Trace::begin("deployment stop shop", 1).finish());
     let (id, _) = login(&api);
-    let response = route(&with_cookie(request("GET", "/api/trace"), &id), &api);
+    let response = support::call(&api, &with_cookie(request("GET", "/api/trace"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
     let body = json(&response);
     assert_eq!(body.as_array().map(Vec::len), Some(1));
