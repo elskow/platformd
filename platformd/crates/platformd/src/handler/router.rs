@@ -5,7 +5,7 @@ use crate::handler::auth::{
     login_page, login_submit, logout, register_page, register_submit, require_page, setup_page,
     setup_submit, verify_csrf,
 };
-use crate::handler::{audit, registries, users};
+use crate::handler::{audit, registries, settle, users};
 use crate::runtime::workloads::StateError;
 use crate::transport::{Request, Response};
 use platform_domain::Name;
@@ -63,7 +63,7 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
     let path = request.path.as_str();
     if path == "/admin/audit" {
         return Some(match request.method.as_str() {
-            "GET" => audit::page(api, request),
+            "GET" => settle(audit::page(api, request)),
             _ => Response::error(405, "method not allowed"),
         });
     }
@@ -74,13 +74,13 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
         return None;
     }
     if request.method == "GET" && (path == "/admin/users" || path == "/admin/users/") {
-        return Some(users::page(api, request));
+        return Some(settle(users::page(api, request)));
     }
     if request.method == "GET" {
         let rest = path.strip_prefix("/admin/users/")?;
         let (target, action) = rest.rsplit_once('/')?;
         if action == "delete" {
-            return Some(users::delete_confirm(api, request, target));
+            return Some(settle(users::delete_confirm(api, request, target)));
         }
         return Some(Response::error(405, "method not allowed"));
     }
@@ -88,15 +88,15 @@ fn user_routes(request: &Request, api: &Api) -> Option<Response> {
         return Some(Response::error(405, "method not allowed"));
     }
     if path == "/admin/users/create" {
-        return Some(users::create(api, request));
+        return Some(settle(users::create(api, request)));
     }
     let rest = path.strip_prefix("/admin/users/")?;
     let (target, action) = rest.rsplit_once('/')?;
     Some(match action {
-        "role" => users::set_role(api, request, target),
-        "toggle" => users::toggle(api, request, target),
-        "delete" => users::delete(api, request, target),
-        "password" => users::reset_password(api, request, target),
+        "role" => settle(users::set_role(api, request, target)),
+        "toggle" => settle(users::toggle(api, request, target)),
+        "delete" => settle(users::delete(api, request, target)),
+        "password" => settle(users::reset_password(api, request, target)),
         _ => Response::error(404, "not found"),
     })
 }
@@ -105,7 +105,7 @@ fn registries_routes(request: &Request, api: &Api) -> Option<Response> {
     let path = request.path.as_str();
     if path == "/admin/registries" || path == "/admin/registries/" {
         return Some(match request.method.as_str() {
-            "GET" => registries::page(api, request),
+            "GET" => settle(registries::page(api, request)),
             _ => Response::error(405, "method not allowed"),
         });
     }
@@ -113,13 +113,13 @@ fn registries_routes(request: &Request, api: &Api) -> Option<Response> {
         if request.method != "POST" {
             return Some(Response::error(405, "method not allowed"));
         }
-        return Some(registries::add(api, request));
+        return Some(settle(registries::add(api, request)));
     }
     if path == "/admin/registries/remove" {
         if request.method != "POST" {
             return Some(Response::error(405, "method not allowed"));
         }
-        return Some(registries::remove(api, request));
+        return Some(settle(registries::remove(api, request)));
     }
     None
 }

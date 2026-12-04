@@ -22,6 +22,17 @@ pub use auth::{
 };
 pub use router::route;
 
+/// A routed handler's outcome: the response, or the denial a guard prepared.
+pub(crate) type Guarded = Result<Response, Response>;
+
+/// Flatten a guarded handler for the dispatcher.
+pub(crate) fn settle(outcome: Guarded) -> Response {
+    match outcome {
+        Ok(response) => response,
+        Err(denial) => denial,
+    }
+}
+
 pub(crate) fn safe_next(request: &Request, fallback: &str) -> String {
     let raw = request
         .form("next")

@@ -2,33 +2,21 @@ use crate::auth::account::{validate_password, Role};
 use crate::auth::accounts::MIN_PASSWORD_LEN;
 use crate::context::Api;
 use crate::context::Session;
-use crate::handler::{require_page, verify_csrf};
+use crate::handler::{require_page, require_page_csrf, Guarded};
 use crate::transport::{Request, Response};
 
-pub fn page(api: &Api, request: &Request) -> Response {
-    let _owner = match require_page(api, request, Role::Owner) {
-        Ok(current) => current,
-        Err(response) => return response,
-    };
-    crate::handler::spa_shell()
+pub fn page(api: &Api, request: &Request) -> Guarded {
+    let _owner = require_page(api, request, Role::Owner)?;
+    Ok(crate::handler::spa_shell())
 }
 
-pub fn delete_confirm(api: &Api, request: &Request, _target: &str) -> Response {
-    let _owner = match require_page(api, request, Role::Owner) {
-        Ok(current) => current,
-        Err(response) => return response,
-    };
-    crate::handler::spa_shell()
+pub fn delete_confirm(api: &Api, request: &Request, _target: &str) -> Guarded {
+    let _owner = require_page(api, request, Role::Owner)?;
+    Ok(crate::handler::spa_shell())
 }
 
-pub fn create(api: &Api, request: &Request) -> Response {
-    let actor = match require_page(api, request, Role::Owner) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
-    if let Err(response) = verify_csrf(api, request, &actor) {
-        return response;
-    }
+pub fn create(api: &Api, request: &Request) -> Guarded {
+    let actor = require_page_csrf(api, request, Role::Owner)?;
     let username = request.form("username").unwrap_or_default();
     let password = request.form("password").unwrap_or_default();
 
@@ -49,27 +37,21 @@ pub fn create(api: &Api, request: &Request) -> Response {
         Ok(created)
     });
 
-    match outcome {
+    Ok(match outcome {
         Ok(name) => back(Some(&format!("Created {name}.")), None),
         Err(message) => back(None, Some(&message)),
-    }
+    })
 }
 
-pub fn set_role(api: &Api, request: &Request, target: &str) -> Response {
-    let actor = match require_page(api, request, Role::Owner) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
-    if let Err(response) = verify_csrf(api, request, &actor) {
-        return response;
-    }
+pub fn set_role(api: &Api, request: &Request, target: &str) -> Guarded {
+    let actor = require_page_csrf(api, request, Role::Owner)?;
     if actor.account.username == target {
-        return back(None, Some("You cannot change your own role."));
+        return Ok(back(None, Some("You cannot change your own role.")));
     }
     let raw = request.form("role").unwrap_or_default();
     let role = match raw.parse::<Role>() {
         Ok(role) => role,
-        Err(e) => return back(None, Some(&e.to_string())),
+        Err(e) => return Ok(back(None, Some(&e.to_string()))),
     };
 
     let outcome = mutate(api, &actor, |auth| {
@@ -86,22 +68,16 @@ pub fn set_role(api: &Api, request: &Request, target: &str) -> Response {
         Ok(())
     });
 
-    match outcome {
+    Ok(match outcome {
         Ok(()) => back(Some(&format!("{target} is now {role}.")), None),
         Err(message) => back(None, Some(&message)),
-    }
+    })
 }
 
-pub fn toggle(api: &Api, request: &Request, target: &str) -> Response {
-    let actor = match require_page(api, request, Role::Owner) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
-    if let Err(response) = verify_csrf(api, request, &actor) {
-        return response;
-    }
+pub fn toggle(api: &Api, request: &Request, target: &str) -> Guarded {
+    let actor = require_page_csrf(api, request, Role::Owner)?;
     if actor.account.username == target {
-        return back(None, Some("You cannot disable yourself."));
+        return Ok(back(None, Some("You cannot disable yourself.")));
     }
 
     let outcome = mutate(api, &actor, |auth| {
@@ -129,7 +105,7 @@ pub fn toggle(api: &Api, request: &Request, target: &str) -> Response {
         Ok(!disabled)
     });
 
-    match outcome {
+    Ok(match outcome {
         Ok(now_disabled) => back(
             Some(&format!(
                 "{target} is now {}.",
@@ -138,19 +114,13 @@ pub fn toggle(api: &Api, request: &Request, target: &str) -> Response {
             None,
         ),
         Err(message) => back(None, Some(&message)),
-    }
+    })
 }
 
-pub fn delete(api: &Api, request: &Request, target: &str) -> Response {
-    let actor = match require_page(api, request, Role::Owner) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
-    if let Err(response) = verify_csrf(api, request, &actor) {
-        return response;
-    }
+pub fn delete(api: &Api, request: &Request, target: &str) -> Guarded {
+    let actor = require_page_csrf(api, request, Role::Owner)?;
     if actor.account.username == target {
-        return back(None, Some("You cannot delete yourself."));
+        return Ok(back(None, Some("You cannot delete yourself.")));
     }
 
     let outcome = mutate(api, &actor, |auth| {
@@ -169,23 +139,17 @@ pub fn delete(api: &Api, request: &Request, target: &str) -> Response {
         Ok(())
     });
 
-    match outcome {
+    Ok(match outcome {
         Ok(()) => back(Some(&format!("Deleted {target}.")), None),
         Err(message) => back(None, Some(&message)),
-    }
+    })
 }
 
-pub fn reset_password(api: &Api, request: &Request, target: &str) -> Response {
-    let actor = match require_page(api, request, Role::Owner) {
-        Ok(session) => session,
-        Err(response) => return response,
-    };
-    if let Err(response) = verify_csrf(api, request, &actor) {
-        return response;
-    }
+pub fn reset_password(api: &Api, request: &Request, target: &str) -> Guarded {
+    let actor = require_page_csrf(api, request, Role::Owner)?;
     let password = request.form("password").unwrap_or_default();
     if let Err(e) = validate_password(&password, MIN_PASSWORD_LEN) {
-        return back(None, Some(&e.to_string()));
+        return Ok(back(None, Some(&e.to_string())));
     }
 
     let outcome = mutate(api, &actor, |auth| {
@@ -203,7 +167,7 @@ pub fn reset_password(api: &Api, request: &Request, target: &str) -> Response {
         Ok(())
     });
 
-    match outcome {
+    Ok(match outcome {
         Ok(()) => back(
             Some(&format!(
                 "Password reset for {target}; their sessions were signed out."
@@ -211,7 +175,7 @@ pub fn reset_password(api: &Api, request: &Request, target: &str) -> Response {
             None,
         ),
         Err(message) => back(None, Some(&message)),
-    }
+    })
 }
 
 fn back(notice: Option<&str>, error: Option<&str>) -> Response {
@@ -231,7 +195,6 @@ fn mutate<T>(
     let result = f(&mut guard);
     drop(guard);
     if result.is_ok() {
-        // Writes only the components whose revision advanced.
         crate::handler::auth::persist(api);
     }
     result
