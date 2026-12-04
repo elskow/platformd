@@ -92,6 +92,7 @@ reconcile tick — with their phases in milliseconds, newest first.
 | A new config knob | `runtime/config.rs` (`Paths`/`Config`) + `platformd.toml.example` |
 | A new external tool | `runtime/preflight.rs` (`TOOLS`) — the daemon refuses to start without it |
 | A new unit directive | `runtime/units/mod.rs` + a `tests/units.rs` contract assertion |
+| A new error page | `platform-nginx/pages/` + the matching `Publication` page field |
 | A new machine operation | a `runtime/` module, exposed as a helper the request layer may call |
 
 ## Tests

@@ -132,7 +132,8 @@ and `/auth` to the dev server.
 | Module | Responsibility |
 | ------ | -------------- |
 | `nginx/routes.rs` | Candidate → validate → promote → reload, with rollback to the previous tree. |
-| `nginx/mod.rs` | Renders server blocks and the waking page. |
+| `nginx/mod.rs` | Renders server blocks; page HTML lives in `pages/`. |
+| `pages/` | Standalone waking, 404, and 500 HTML, embedded at build time. |
 | `nginx/bootstrap.rs` | The `/_platform/gen` bootstrap block. |
 | `security.rs` | Peer-uid check (`SO_PEERCRED` on Linux, `getpeereid` on macOS). |
 | `protocol.rs` | HPL/1 framing over the Unix socket. |
