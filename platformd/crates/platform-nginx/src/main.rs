@@ -99,6 +99,7 @@ fn apply(
         bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
         waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
         not_found_page: Some((&options.waking_root, nginx::NOT_FOUND_PAGE)),
+        server_error_page: Some((&options.waking_root, nginx::SERVER_ERROR_PAGE)),
         validate: options.reload,
     };
     match nginx::publish(&publication) {
@@ -160,6 +161,11 @@ fn selftest() {
         nginx::WAKING_PAGE.contains("Waking up"),
         "the waking page must tell the visitor the app is starting; got: {}",
         nginx::WAKING_PAGE
+    );
+    assert!(
+        nginx::SERVER_ERROR_PAGE.contains("Something broke"),
+        "the error page must explain an internal failure; got: {}",
+        nginx::SERVER_ERROR_PAGE
     );
     println!("helper selftest ok");
 }

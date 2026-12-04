@@ -62,6 +62,7 @@ fn publish_stages_contract_files_without_touching_active_when_validation_is_off(
         default_server: String::from("# default\n"),
         waking_page: None,
         not_found_page: None,
+        server_error_page: None,
         validate: false,
     })
     .expect("publish");
@@ -123,6 +124,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
         default_server: String::from("# default\n"),
         waking_page: None,
         not_found_page: None,
+        server_error_page: None,
         validate: false,
     })
     .expect("seed");
@@ -137,6 +139,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
         default_server: String::from("# default\n"),
         waking_page: None,
         not_found_page: None,
+        server_error_page: None,
         validate: true,
     });
 
@@ -166,6 +169,7 @@ fn publish_installs_the_waking_page() {
         default_server: String::from("# default\n"),
         waking_page: Some((&waking, nginx::WAKING_PAGE)),
         not_found_page: None,
+        server_error_page: None,
         validate: false,
     })
     .expect("publish");
@@ -289,6 +293,7 @@ fn publish_installs_the_not_found_page() {
         default_server: String::from("# default\n"),
         waking_page: None,
         not_found_page: Some((&waking, nginx::NOT_FOUND_PAGE)),
+        server_error_page: None,
         validate: false,
     })
     .expect("publish");
@@ -314,5 +319,44 @@ fn render_uses_the_configured_waking_root() {
     assert!(
         !config.contains(nginx::bootstrap::WAKING_ROOT),
         "the default waking root must not leak into a configured render: {config}"
+    );
+}
+
+#[test]
+fn server_block_maps_upstream_500s_to_the_error_page() {
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
+    assert!(config.contains("proxy_intercept_errors on;"), "{config}");
+    assert!(config.contains("error_page 500 =500 /_platform-500.html;"));
+    assert!(config.contains("location = /_platform-500.html"));
+    assert!(config.contains("Retry-After 5"));
+    assert!(config.contains("try_files /500.html =500;"));
+}
+
+#[test]
+fn publish_installs_the_server_error_page() {
+    let root = temp_root("server-error");
+    let waking = root.join("www/waking");
+    let layout = Layout::at(&root.join("nginx"));
+    let routes = vec![route("go-hello", 8101)];
+
+    nginx::publish(&Publication {
+        layout: &layout,
+        routes: &routes,
+        config: nginx::render(&routes, default_root()),
+        bootstrap: String::from("# bootstrap\n"),
+        default_server: String::from("# default\n"),
+        waking_page: None,
+        not_found_page: None,
+        server_error_page: Some((&waking, nginx::SERVER_ERROR_PAGE)),
+        validate: false,
+    })
+    .expect("publish");
+
+    let page = std::fs::read_to_string(waking.join("500.html")).expect("500 page written");
+    assert!(page.contains("Something broke"));
+    assert!(page.contains("internal error"));
+    assert!(
+        !waking.join(".500.html.new").exists(),
+        "the staged copy must be renamed into place"
     );
 }

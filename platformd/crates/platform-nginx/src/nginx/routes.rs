@@ -40,6 +40,7 @@ pub struct Publication<'a> {
     pub default_server: String,
     pub waking_page: Option<(&'a std::path::Path, &'a str)>,
     pub not_found_page: Option<(&'a std::path::Path, &'a str)>,
+    pub server_error_page: Option<(&'a std::path::Path, &'a str)>,
     pub validate: bool,
 }
 
@@ -82,6 +83,9 @@ fn stage(publication: &Publication<'_>) -> Result<(), String> {
     }
     if let Some((root, page)) = publication.not_found_page {
         install_static_page(root, "404.html", page)?;
+    }
+    if let Some((root, page)) = publication.server_error_page {
+        install_static_page(root, "500.html", page)?;
     }
     let staging = publication.layout.staging();
     if staging.exists() {
