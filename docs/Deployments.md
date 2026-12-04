@@ -49,13 +49,13 @@ scale-to-zero entirely.
 Measured:
 
 ```
-systemctl start deployment-shop.target  → jobs start; services and web sleep
-systemctl stop  deployment-shop.target  → members stop explicitly, web sockets disarm
-stop a service                          → its deployment stays up
+systemctl start deployment-shop.target  → jobs start; services and web stay asleep
+systemctl stop  deployment-shop.target  → jobs stop; services stay until the daemon stops them
+stop a service                          → its deployment target stays up
 ```
 
-Zero memory cost, atomic deployment start/stop, and every web member keeps its
-own socket so it can still sleep.
+Zero memory cost, one daemon transaction for deployment start/stop, and every
+web member keeps its own socket so it can still sleep.
 
 ## How it is expressed
 
@@ -84,10 +84,11 @@ Rules:
 - The target renders `Requires=` and `After=` for jobs only. Services and web
   workloads stay out. A sleeping member comes up when a dependent's
   `Wants=` edge starts it, or when an operator starts the deployment.
-- Start is **arm, then start the target**; Stop is **disarm, stop members in
-  reverse link order, then stop the target**. Arming a socket also stops its
-  bridge first, because systemd refuses to listen while the triggered service
-  is already active.
+- The daemon's Start is **arm, then start the target**; its Stop is
+  **disarm, stop members in reverse link order, then stop the target**. A raw
+  target stop does not stop services, because they have no `PartOf=`. Arming a
+  socket also stops its bridge first, because systemd refuses to listen while
+  the triggered service is already active.
 - Stopping a deployment stops its members' sockets and bridges. A request then
   gets `503` from nginx and never reaches a container; nothing wakes it. The
   stop is recorded in `state.json` and survives a reconcile.
