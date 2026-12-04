@@ -95,6 +95,7 @@ fn publish_promotes_and_keeps_the_previous_generation() {
             default_server: String::from("# default\n"),
             waking_page: None,
             not_found_page: None,
+            server_error_page: None,
             validate: false,
         })
         .expect("publish");
@@ -198,6 +199,7 @@ fn publish_rewrites_the_waking_page_on_change() {
             default_server: String::from("# default\n"),
             waking_page: Some((&waking, page)),
             not_found_page: None,
+            server_error_page: None,
             validate: false,
         })
         .expect("publish");
