@@ -3,6 +3,8 @@ use std::io::Read as _;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+pub mod resolve;
+
 const TIMEOUT: Duration = Duration::from_secs(10);
 const CACHE_TTL: Duration = Duration::from_secs(3600);
 const CACHE_CAP: usize = 256;

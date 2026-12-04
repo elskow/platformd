@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 platform-domain = { path = "../platform-domain" }
+platform-hpl = { path = "../platform-hpl" }
 
 [lints]
 workspace = true

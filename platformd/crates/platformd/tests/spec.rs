@@ -1,6 +1,6 @@
 use platform_domain::Limits;
 use platform_domain::{parse, Readiness};
-use platformd::runtime::{load, load_with, EnvFiles, ENV_FILE_MODE};
+use platformd::runtime::{load_with, EnvFiles, ENV_FILE_MODE};
 use std::os::unix::fs::PermissionsExt;
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -32,7 +32,12 @@ fn readiness_requires_the_named_env_file_with_mode_0600() {
     let tmp = temp_dir("ready");
     let envs = EnvFiles::at(&tmp);
 
-    let missing = load(&yaml("    env_file: go-hello.env\n"), &tmp).unwrap();
+    let missing = load_with(
+        &yaml("    env_file: go-hello.env\n"),
+        &tmp,
+        Limits::default(),
+    )
+    .unwrap();
     assert_eq!(missing.unconfigured().count(), 1);
     assert_eq!(
         EnvFiles::at(&tmp).inspect(&parse(&yaml("")).unwrap()[0]),
@@ -44,18 +49,33 @@ fn readiness_requires_the_named_env_file_with_mode_0600() {
     ));
 
     write_env(&tmp, "go-hello", 0o644);
-    let loose = load(&yaml("    env_file: go-hello.env\n"), &tmp).unwrap();
+    let loose = load_with(
+        &yaml("    env_file: go-hello.env\n"),
+        &tmp,
+        Limits::default(),
+    )
+    .unwrap();
     assert_eq!(loose.unconfigured().count(), 1);
 
     write_env(&tmp, "go-hello", 0o600);
-    let ready = load(&yaml("    env_file: go-hello.env\n"), &tmp).unwrap();
-    assert_eq!(ready.routed().count(), 1);
+    let ready = load_with(
+        &yaml("    env_file: go-hello.env\n"),
+        &tmp,
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(ready.deployed().count(), 1);
 }
 
 #[test]
 fn readiness_failure_is_not_structural() {
     let tmp = temp_dir("soft");
-    let state = load(&yaml("    env_file: go-hello.env\n"), &tmp).expect("admitted");
+    let state = load_with(
+        &yaml("    env_file: go-hello.env\n"),
+        &tmp,
+        Limits::default(),
+    )
+    .expect("admitted");
     assert!(matches!(
         state.apps[0].readiness,
         Readiness::MissingEnvFile { .. }

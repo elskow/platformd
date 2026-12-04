@@ -1,23 +1,19 @@
 use axum::{
     body::Body,
-    extract::{ConnectInfo, Path, Request as HttpRequest, State},
-    http::{header, HeaderValue, StatusCode},
+    extract::{Path, Request as HttpRequest, State},
+    http::{header, StatusCode},
     middleware::{self, Next},
-    response::{IntoResponse, Redirect, Response as HttpResponse},
+    response::Response as HttpResponse,
     routing::{get, post},
     Router,
 };
-use http_body_util::{BodyExt, Limited};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use crate::auth::Role;
-use crate::context::{Api, Session};
-use crate::handler::auth::session_from_cookie;
-use crate::handler::{settle, Ctx, Guarded};
-use crate::transport::protocol::{form_field, parse_pairs};
-use crate::transport::{Request, Response, MAX_BODY_BYTES};
+use crate::context::Api;
+use crate::handler::http::{api_bridge, error, gate_shell, named_route, route};
 
 #[derive(Clone)]
 struct AppState {
@@ -60,7 +56,7 @@ pub fn app(api: Arc<Api>) -> Router {
         .route(
             "/assets/{name}",
             get(|Path(name): Path<String>| async move {
-                match crate::assets::get(&format!("/assets/{name}")) {
+                match crate::views::assets::get(&format!("/assets/{name}")) {
                     Some(asset) => HttpResponse::builder()
                         .status(StatusCode::OK)
                         .header(header::CONTENT_TYPE, asset.content_type)
@@ -76,55 +72,6 @@ pub fn app(api: Arc<Api>) -> Router {
         .with_state(api)
 }
 
-pub(crate) fn gate_shell(api: &Api, request: &Request, role: Role) -> Response {
-    match crate::handler::auth::require_page(api, request, role) {
-        Ok(_) => crate::handler::spa_shell(),
-        Err(response) => response,
-    }
-}
-
-pub(crate) async fn api_bridge(
-    api: Arc<Api>,
-    request: HttpRequest,
-    handler: impl FnOnce(&Request, &Api) -> Response + Send + 'static,
-) -> HttpResponse {
-    let client_ip = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
-    let (parts, body) = request.into_parts();
-    let body = match Limited::new(body, MAX_BODY_BYTES).collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"),
-    };
-    let dto = to_dto(parts, &body, client_ip);
-    match tokio::task::spawn_blocking(move || handler(&dto, &api)).await {
-        Ok(response) => into_http(response),
-        Err(_) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "request handler panicked",
-        ),
-    }
-}
-
-pub(crate) async fn dto_bridge(
-    api: Arc<Api>,
-    request: HttpRequest,
-    handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
-) -> HttpResponse {
-    api_bridge(api, request, move |request, api| handler(api, request)).await
-}
-
-macro_rules! page_route {
-    ($method:ident, $handler:path) => {
-        $method(
-            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                dto_bridge(api, request, $handler).await
-            },
-        )
-    };
-}
-
 fn auth_page_routes() -> Router<Arc<Api>> {
     use crate::handler::auth::{
         login_page, login_submit, logout, register_page, register_submit, setup_page, setup_submit,
@@ -132,20 +79,20 @@ fn auth_page_routes() -> Router<Arc<Api>> {
     Router::new()
         .route(
             "/auth/login",
-            page_route!(get, login_page).post(page_route!(post, login_submit)),
+            route!(get, login_page).post(route!(post, login_submit)),
         )
         .route(
             "/auth/setup",
-            page_route!(get, setup_page).post(page_route!(post, setup_submit)),
+            route!(get, setup_page).post(route!(post, setup_submit)),
         )
         .route(
             "/auth/register",
-            page_route!(get, register_page).post(page_route!(post, register_submit)),
+            route!(get, register_page).post(route!(post, register_submit)),
         )
-        .route("/auth/logout", page_route!(post, logout))
+        .route("/auth/logout", route!(post, logout))
         .route(
             "/images/resolve",
-            page_route!(post, crate::handler::images::resolve),
+            route!(post, crate::handler::images::resolve),
         )
 }
 
@@ -163,7 +110,7 @@ fn shell_routes() -> Router<Arc<Api>> {
             path,
             get(
                 |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                    dto_bridge(api, request, |api, request| {
+                    api_bridge(api, request, |api, request| {
                         gate_shell(api, request, Role::Viewer)
                     })
                     .await
@@ -174,145 +121,34 @@ fn shell_routes() -> Router<Arc<Api>> {
     routes
 }
 
-macro_rules! owner_route {
-    ($handler:path) => {
-        |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-            guarded(api, request, None, $handler).await
-        }
-    };
-}
-
-macro_rules! owner_named {
-    ($handler:path) => {
-        |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
-            guarded(api, request, Some(name), $handler).await
-        }
-    };
-}
-
 fn admin_routes() -> Router<Arc<Api>> {
-    use crate::handler::{audit, registries, users};
+    use crate::handler::{registries, users};
     Router::new()
-        .route("/admin/users", get(owner_route!(users::page)))
+        .route("/admin/users", get(route!(get, crate::handler::page)))
         .route(
             "/admin/users/{name}/delete",
-            get(owner_named!(users::delete_confirm)).post(owner_named!(users::delete)),
+            get(route!(get, crate::handler::page)).post(named_route!(post, users::delete)),
         )
-        .route("/admin/users/create", post(owner_route!(users::create)))
+        .route("/admin/users/create", post(route!(post, users::create)))
         .route(
             "/admin/users/{name}/role",
-            post(owner_named!(users::set_role)),
+            post(named_route!(post, users::set_role)),
         )
         .route(
             "/admin/users/{name}/toggle",
-            post(owner_named!(users::toggle)),
+            post(named_route!(post, users::toggle)),
         )
         .route(
             "/admin/users/{name}/password",
-            post(owner_named!(users::reset_password)),
+            post(named_route!(post, users::reset_password)),
         )
-        .route("/admin/registries", get(owner_route!(registries::page)))
-        .route("/admin/registries/add", post(owner_route!(registries::add)))
+        .route("/admin/registries", get(route!(get, crate::handler::page)))
+        .route("/admin/registries/add", post(route!(post, registries::add)))
         .route(
             "/admin/registries/remove",
-            post(owner_route!(registries::remove)),
+            post(route!(post, registries::remove)),
         )
-        .route("/admin/audit", get(owner_route!(audit::page)))
-}
-
-async fn guard_request(
-    api: &Arc<Api>,
-    mut request: HttpRequest,
-    role: Role,
-) -> Result<HttpRequest, HttpResponse> {
-    let now = crate::unix_now();
-    let cookie = request
-        .headers()
-        .get(header::COOKIE)
-        .and_then(|value| value.to_str().ok());
-    let Some(session) = session_from_cookie(api, cookie, now) else {
-        return Err(Redirect::to("/auth/login").into_response());
-    };
-    if session.account.role < role {
-        return Err(error(
-            StatusCode::FORBIDDEN,
-            "You do not have access to that. This page needs a higher role.",
-        ));
-    }
-    if request.method() == axum::http::Method::GET {
-        api.note_read();
-    } else {
-        let (parts, body) = request.into_parts();
-        let body = match Limited::new(body, MAX_BODY_BYTES).collect().await {
-            Ok(collected) => collected.to_bytes(),
-            Err(_) => {
-                return Err(error(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "request body too large",
-                ))
-            }
-        };
-        let text = String::from_utf8_lossy(&body);
-        let token = parts
-            .headers
-            .get("x-csrf-token")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_string)
-            .or_else(|| form_field(&text, "csrf"));
-        let valid = token.as_deref().is_some_and(|token| {
-            api.auth
-                .read()
-                .is_ok_and(|auth| auth.csrf_valid(token, &session.id, now))
-        });
-        if !valid {
-            return Err(error(
-                StatusCode::FORBIDDEN,
-                "That form did not come from this console. The request was missing its security token.",
-            ));
-        }
-        request = HttpRequest::from_parts(parts, Body::from(body));
-    }
-    request.extensions_mut().insert(session);
-    Ok(request)
-}
-
-async fn guarded(
-    api: Arc<Api>,
-    request: HttpRequest,
-    capture: Option<String>,
-    handler: fn(&Ctx<'_>) -> Guarded,
-) -> HttpResponse {
-    match guard_request(&api, request, Role::Owner).await {
-        Ok(request) => bridge(api, request, capture, handler).await,
-        Err(response) => response,
-    }
-}
-
-async fn bridge(
-    api: Arc<Api>,
-    request: HttpRequest,
-    capture: Option<String>,
-    handler: fn(&Ctx<'_>) -> Guarded,
-) -> HttpResponse {
-    let session = request.extensions().get::<Session>().cloned();
-    let (parts, body) = request.into_parts();
-    let body = match Limited::new(body, MAX_BODY_BYTES).collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"),
-    };
-    let dto = to_dto(parts, &body, None);
-    match tokio::task::spawn_blocking(move || {
-        let ctx = Ctx::new(&api, &dto, capture.as_deref(), session);
-        settle(handler(&ctx))
-    })
-    .await
-    {
-        Ok(response) => into_http(response),
-        Err(_) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "request handler panicked",
-        ),
-    }
+        .route("/admin/audit", get(route!(get, crate::handler::page)))
 }
 
 fn admit_slot(live: &Arc<AtomicUsize>, cap: usize) -> Option<Slot> {
@@ -343,52 +179,4 @@ async fn admit(State(state): State<AppState>, request: HttpRequest, next: Next) 
     let response = next.run(request).await;
     drop(slot);
     response
-}
-
-fn to_dto(parts: axum::http::request::Parts, body: &[u8], client_ip: Option<IpAddr>) -> Request {
-    let query = parts
-        .uri
-        .query()
-        .map_or_else(std::collections::BTreeMap::new, parse_pairs);
-    let headers = parts
-        .headers
-        .iter()
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|value| (name.as_str().to_string(), value.to_string()))
-        })
-        .collect();
-    Request {
-        method: parts.method.as_str().to_string(),
-        path: parts.uri.path().to_string(),
-        query,
-        headers,
-        body: String::from_utf8_lossy(body).into_owned(),
-        client_ip,
-    }
-}
-
-fn into_http(response: Response) -> HttpResponse {
-    let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let mut built = HttpResponse::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, response.content_type);
-    for (name, value) in response.headers {
-        let (Ok(name), Ok(value)) = (
-            axum::http::HeaderName::from_bytes(name.as_bytes()),
-            HeaderValue::from_str(&value),
-        ) else {
-            continue;
-        };
-        built = built.header(name, value);
-    }
-    built
-        .body(Body::from(response.body))
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
-}
-
-pub(crate) fn error(status: StatusCode, message: &str) -> HttpResponse {
-    (status, axum::Json(serde_json::json!({ "error": message }))).into_response()
 }

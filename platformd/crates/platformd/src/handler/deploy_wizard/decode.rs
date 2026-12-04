@@ -1,59 +1,65 @@
-use crate::appform::{AppForm, VolumeForm};
-use crate::transport::Request;
+use crate::handler::appform::{AppForm, VolumeForm};
+use std::collections::BTreeMap;
 
 pub(crate) const BATCH_CAP: usize = 8;
 
 pub struct SubmittedRow {
     pub index: usize,
-    pub preset: String,
     pub form: AppForm,
     pub env_text: String,
 }
 
 impl std::fmt::Debug for SubmittedRow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // `env_text` is the body of the app's env file, which carries secrets.
         f.debug_struct("SubmittedRow")
             .field("index", &self.index)
-            .field("preset", &self.preset)
             .field("form", &self.form)
             .field("env_text", &"<redacted>")
             .finish()
     }
 }
 
-pub(super) fn submitted_rows(request: &Request, deployment: &str) -> Vec<SubmittedRow> {
+pub(super) fn submitted_rows(
+    form: &BTreeMap<String, String>,
+    deployment: &str,
+) -> Vec<SubmittedRow> {
     let mut rows = Vec::new();
     for index in 0..BATCH_CAP {
         let prefix = format!("members[{index}]");
-        let Some(preset) = request.form(&format!("{prefix}[preset]")) else {
+        if !form.contains_key(&format!("{prefix}[name]")) {
             continue;
-        };
+        }
         rows.push(SubmittedRow {
             index,
-            preset,
-            form: gather_form(request, &prefix, deployment),
-            env_text: request
-                .form(&format!("{prefix}[env_text]"))
+            form: gather_form(form, &prefix, deployment),
+            env_text: form
+                .get(&format!("{prefix}[env_text]"))
+                .cloned()
                 .unwrap_or_default(),
         });
     }
     rows
 }
 
-pub(super) fn gather_form(request: &Request, prefix: &str, deployment: &str) -> AppForm {
+pub(super) fn gather_form(
+    form: &BTreeMap<String, String>,
+    prefix: &str,
+    deployment: &str,
+) -> AppForm {
     let field = |name: &str| {
-        request
-            .form(&format!("{prefix}[{name}]"))
+        form.get(&format!("{prefix}[{name}]"))
+            .cloned()
             .unwrap_or_default()
     };
     let mut volumes = Vec::new();
     for slot in 0..4 {
-        let name = request
-            .form(&format!("{prefix}[volume_name_{slot}]"))
+        let name = form
+            .get(&format!("{prefix}[volume_name_{slot}]"))
+            .cloned()
             .unwrap_or_default();
-        let path = request
-            .form(&format!("{prefix}[volume_path_{slot}]"))
+        let path = form
+            .get(&format!("{prefix}[volume_path_{slot}]"))
+            .cloned()
             .unwrap_or_default();
         if !name.trim().is_empty() || !path.trim().is_empty() {
             volumes.push(VolumeForm { name, path });
@@ -73,7 +79,7 @@ pub(super) fn gather_form(request: &Request, prefix: &str, deployment: &str) -> 
         idle_timeout: field("idle_timeout"),
         cold_start_budget: field("cold_start_budget"),
         health_path: field("health_path"),
-        env_file: request.form(&format!("{prefix}[env_file]")).is_some(),
+        env_file: form.contains_key(&format!("{prefix}[env_file]")),
         volumes,
         backup_hour: field("backup_hour"),
         backup_keep: field("backup_keep"),

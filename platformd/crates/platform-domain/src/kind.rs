@@ -33,13 +33,6 @@ impl Kind {
             Kind::Job => 4,
         }
     }
-
-    pub fn restart_policy(self) -> &'static str {
-        match self {
-            Kind::Web | Kind::Service => "on-failure",
-            Kind::Job => "no",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -77,12 +70,6 @@ mod tests {
         assert!(Kind::Web.serves_traffic());
         assert!(!Kind::Service.serves_traffic());
         assert!(!Kind::Job.serves_traffic());
-    }
-
-    #[test]
-    fn a_job_is_never_restarted() {
-        assert_eq!(Kind::Job.restart_policy(), "no");
-        assert_eq!(Kind::Service.restart_policy(), "on-failure");
     }
 
     #[test]

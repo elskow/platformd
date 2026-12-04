@@ -1,5 +1,3 @@
-// This binary drives a subset of the shared fixture: the payload variants for
-// calls it never makes stay unconstructed here, so dead_code still fires.
 #[expect(
     dead_code,
     reason = "shared fixture is only partly exercised by this binary"

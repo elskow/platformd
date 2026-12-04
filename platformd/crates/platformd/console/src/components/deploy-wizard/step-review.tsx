@@ -1,0 +1,145 @@
+import { AlertCircle, ArrowLeft, Boxes, LoaderCircle, Pencil, Rocket } from "lucide-react";
+
+import type { ApiError } from "@/api/client";
+import { Button } from "@/components/ui/button";
+import type { MemberForm } from "@/routes/member-form";
+
+const REVIEW_GRID =
+  "grid grid-cols-[minmax(0,1.25fr)_7rem_6rem_minmax(0,1.5fr)_5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch";
+
+export function StepReview({
+  deployment,
+  filledCount,
+  entries,
+  serverError,
+  allProblems,
+  pending,
+  disabled,
+  onEdit,
+  onBack,
+  onDeploy,
+}: {
+  deployment: string;
+  filledCount: number;
+  entries: { member: MemberForm; index: number }[];
+  serverError: ApiError | null;
+  allProblems: [string, string][];
+  pending: boolean;
+  disabled: boolean;
+  onEdit: (index: number) => void;
+  onBack: () => void;
+  onDeploy: () => void;
+}) {
+  return (
+    <section className="overflow-hidden rounded-lg border border-border bg-bg">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <Boxes className="size-3.5 text-faint" aria-hidden="true" />
+          <h2 className="m-0 font-mono text-[13px] font-medium text-fg">{deployment}</h2>
+          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] tabular-nums text-muted">
+            {filledCount} {filledCount === 1 ? "app" : "apps"}
+          </span>
+        </div>
+        <span className="font-mono text-[11px] text-faint">Starts together</span>
+      </div>
+
+      <div
+        aria-hidden="true"
+        className={`${REVIEW_GRID} border-b border-border bg-surface-2/20 px-4 py-1.5 text-[11px] font-medium text-faint [@media(max-width:820px)]:hidden`}
+      >
+        <span>App</span>
+        <span>Kind</span>
+        <span>Port</span>
+        <span>Image</span>
+        <span className="text-right">Edit</span>
+      </div>
+
+      <ul className="m-0 list-none divide-y divide-border p-0">
+        {entries.map(({ member, index }) => {
+          const displayImage = member.image.replace(/@sha256:[0-9a-f]+$/i, "");
+          return (
+            <li
+              key={`${member.name}-${index}`}
+              className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40"
+            >
+              <div className={REVIEW_GRID}>
+                <span className="truncate font-mono text-[13px] font-medium text-fg">{member.name}</span>
+                <div>
+                  <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
+                    {member.kind}
+                  </span>
+                </div>
+                <span className="font-mono text-[12px] tabular-nums text-fg-2">:{member.port}</span>
+                <span title={member.image} className="truncate font-mono text-[11.5px] text-muted">
+                  {displayImage || "No image set"}
+                </span>
+                <div className="flex justify-end [@media(max-width:820px)]:justify-start">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg"
+                    onClick={() => onEdit(index)}
+                  >
+                    <Pencil className="size-3" aria-hidden="true" />
+                    Edit
+                  </Button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {serverError || allProblems.length > 0 ? (
+        <div className="border-t border-border bg-surface-2/60 px-4 py-3" role="alert">
+          {serverError ? (
+            <p className="m-0 flex items-center gap-2 text-[12px] font-medium text-red">
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{serverError.message}</span>
+            </p>
+          ) : null}
+          {allProblems.length > 0 ? (
+            <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-[12px] text-red">
+              {allProblems.map(([key, message]) => (
+                <li key={key}>
+                  <span className="font-mono">{key}</span>: {message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-2.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 gap-1.5 text-[12px] text-muted hover:text-fg"
+          disabled={pending}
+          onClick={onBack}
+        >
+          <ArrowLeft aria-hidden="true" className="size-3.5" />
+          Back
+        </Button>
+
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          className="h-8 gap-1.5"
+          disabled={disabled}
+          onClick={onDeploy}
+        >
+          {pending ? (
+            <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+          ) : (
+            <Rocket aria-hidden="true" className="size-3.5" />
+          )}
+          {pending ? "Deploying..." : `Deploy ${filledCount} ${filledCount === 1 ? "app" : "apps"}`}
+        </Button>
+      </div>
+    </section>
+  );
+}

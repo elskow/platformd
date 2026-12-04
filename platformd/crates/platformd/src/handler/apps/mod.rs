@@ -1,17 +1,18 @@
-use crate::appform::AppForm;
 use crate::auth::Role;
 use crate::context::Api;
 use crate::context::Session;
-use crate::form::{violation_code, violation_field, FormErrors};
+use crate::handler::appform::AppForm;
 use crate::handler::auth::require_page_csrf;
+use crate::handler::form::{violation_code, violation_field, FormErrors};
 use crate::runtime::repo::{write_yaml, Repo};
 use crate::transport::{Request, Response};
 use platform_domain::{render, App};
+use std::collections::BTreeMap;
 
 mod detail;
 mod error;
 mod group;
-pub use detail::{detail, logs, CanOperate, DetailView};
+pub use detail::{logs, CanOperate, DetailView};
 pub use error::EditError;
 pub use group::group;
 pub use group::move_apps;
@@ -22,24 +23,26 @@ pub(crate) mod validate;
 pub use validate::validate;
 
 pub(crate) fn form_from_request(request: &Request) -> AppForm {
+    let form = request.form_map();
+    let field = |name: &str| form.get(name).cloned().unwrap_or_default();
     AppForm {
-        name: request.form("name").unwrap_or_default(),
-        kind: request.form("kind").unwrap_or_else(|| "web".into()),
-        health: request.form("health").unwrap_or_else(|| "http".into()),
-        links: request.form("links").unwrap_or_default(),
-        deployment: request.form("deployment").unwrap_or_default(),
-        profile: request.form("profile").unwrap_or_default(),
-        image: request.form("image").unwrap_or_default(),
-        port: request.form("port").unwrap_or_default(),
-        mem: request.form("mem").unwrap_or_default(),
-        cpu: request.form("cpu").unwrap_or_default(),
-        idle_timeout: request.form("idle_timeout").unwrap_or_default(),
-        cold_start_budget: request.form("cold_start_budget").unwrap_or_default(),
-        health_path: request.form("health_path").unwrap_or_default(),
-        env_file: request.form("env_file").is_some(),
-        volumes: read_volumes(request),
-        backup_hour: request.form("backup_hour").unwrap_or_default(),
-        backup_keep: request.form("backup_keep").unwrap_or_default(),
+        name: field("name"),
+        kind: form.get("kind").cloned().unwrap_or_else(|| "web".into()),
+        health: form.get("health").cloned().unwrap_or_else(|| "http".into()),
+        links: field("links"),
+        deployment: field("deployment"),
+        profile: field("profile"),
+        image: field("image"),
+        port: field("port"),
+        mem: field("mem"),
+        cpu: field("cpu"),
+        idle_timeout: field("idle_timeout"),
+        cold_start_budget: field("cold_start_budget"),
+        health_path: field("health_path"),
+        env_file: form.contains_key("env_file"),
+        volumes: read_volumes(&form),
+        backup_hour: field("backup_hour"),
+        backup_keep: field("backup_keep"),
     }
 }
 
@@ -52,14 +55,14 @@ fn mutate(
     api: &Api,
     request: &Request,
     name: &str,
-    f: impl FnOnce(&Api, &Session, AppForm, &str) -> Result<Outcome, EditError>,
+    f: impl FnOnce(&Api, &Session, AppForm, &Repo, &str) -> Result<Outcome, EditError>,
 ) -> Response {
     let current = match require_page_csrf(api, request, Role::Operator) {
         Ok(current) => current,
         Err(response) => return response,
     };
     let form = form_from_request(request);
-    let target = crate::urls::app_detail(name);
+    let target = crate::handler::urls::app_detail(name);
     let repo = match api.repo() {
         Ok(repo) => repo,
         Err(e) => {
@@ -78,8 +81,8 @@ fn mutate(
             )
         }
     };
-    match f(api, &current, form, &raw) {
-        Ok(outcome) => Response::redirect(&crate::urls::with_flash(
+    match f(api, &current, form, &repo, &raw) {
+        Ok(outcome) => Response::redirect(&crate::handler::urls::with_flash(
             &outcome.target,
             Some(&outcome.notice),
             None,
@@ -101,24 +104,21 @@ pub(crate) fn repo_read_error(error: &crate::runtime::repo::RepoError) -> String
 }
 
 fn edit_error_response(target: &str, error: &EditError) -> Response {
-    Response::redirect(&crate::urls::with_flash(
+    Response::redirect(&crate::handler::urls::with_flash(
         target,
         None,
         Some(&error.to_string()),
     ))
 }
 
-fn read_volumes(request: &Request) -> Vec<crate::appform::VolumeForm> {
+fn read_volumes(form: &BTreeMap<String, String>) -> Vec<crate::handler::appform::VolumeForm> {
+    let value = |name: &str| form.get(name).cloned().unwrap_or_default();
     let mut volumes = Vec::new();
     for index in 0..4 {
-        let name = request
-            .form(&format!("volume_name_{index}"))
-            .unwrap_or_default();
-        let path = request
-            .form(&format!("volume_path_{index}"))
-            .unwrap_or_default();
+        let name = value(&format!("volume_name_{index}"));
+        let path = value(&format!("volume_path_{index}"));
         if !name.trim().is_empty() || !path.trim().is_empty() {
-            volumes.push(crate::appform::VolumeForm { name, path });
+            volumes.push(crate::handler::appform::VolumeForm { name, path });
         }
     }
     volumes

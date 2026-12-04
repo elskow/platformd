@@ -34,10 +34,6 @@ impl Mem {
     pub fn mib_value(self) -> u32 {
         self.0
     }
-
-    pub fn systemd_value(&self) -> String {
-        format!("{}M", self.0)
-    }
 }
 
 impl std::fmt::Display for Mem {

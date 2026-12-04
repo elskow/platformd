@@ -1,17 +1,18 @@
 # platformd architecture
 
-Three crates, one process for the console, one for the privileged writer.
+Four crates, one process for the console, one for the privileged writer.
 
 ```
-platformd      the daemon and the console: HTTP, auth, reconcile, effects
+platformd      the daemon and the console: HTTP, auth, reconcile, runtime
    ├── lib + bin `platformd`
    └── src/runtime/   the node's system surface (systemd, podman, git, nginx, state)
 platform-nginx the root writer: renders and publishes nginx vhosts (bin `platform-nginx`)
-platform-domain the pure model: value types, spec parse, validation, rendering, HPL/1
+platform-hpl   the HPL/1 wire codec shared by the daemon and the root writer
+platform-domain the pure model: value types, spec parse, validation, rendering
 ```
 
-`platform-nginx` links only `platform-domain`; `platformd` links both. The domain
-crate may not touch the machine, and a test enforces it.
+`platform-nginx` and `platformd` both link `platform-domain` and `platform-hpl`; neither
+links the other. The domain crate may not touch the machine, and a test enforces it.
 
 ## Layers inside `platformd`
 
@@ -21,25 +22,31 @@ build if that breaks.
 ```
 handler     request logic: auth flows, apps CRUD, users, audit, backups, routing
    │
-transport   Request/Response, socket loop; takes a `Router` fn, never names handler
+transport   Request/Response DTOs, body caps, protocol parsing; never names handler
    │
-context     Api (config + home + auth state + store) and Session, and its accessors
+context     Api composition (config + home + auth state + store) and Session accessors
    │
 views       view models the JSON API serialises; never names Request
 ```
 
-`effects/` and `adapters/` sit alongside, not inside the arrow:
+`runtime/` is the machine surface. Request code may call its helpers, but never
+spawn or write directly; `tests/architecture.rs` enforces that separation.
 
-- `effects/` declares capabilities as traits only (`Snapshots`, and `Activation`
-  in `runtime/activation/port.rs`). No `std::fs`, no `std::process`.
-- `adapters/` implements them and is the only layer request code may not reach.
-  Today it holds the podman volume export.
+The remaining top-level modules are grouped by the job they do:
 
-Everything else is a domain module any layer may use: `auth`, `appform`, `backup`,
-`guidance`, `history`, `images`, `presets`, `reconcile`, `registry`, `urls`, and
-under `runtime/`: `config`, `spec`, `units`, `install`, `ports`, `routes`, `repo`,
-`git`, `envfiles`, `registry_auth`, `snapshot`, `metrics`, `logs`, `preflight`,
-`helper`, `activation`, `workloads`.
+| Module | Job |
+|---|---|
+| `auth` | Accounts, sessions, CSRF, throttling, audit. Application security; never imports `runtime`. |
+| `reconcile` | Tick orchestration: desired state, commands, reports, traces. |
+| `history`, `trace` | Observability data: metrics samples and business-operation traces. |
+| `registry` | Registry transport and tag-to-digest resolution. |
+| `context` | `Api` composition: config, auth state, store, caches; path/cache implementations live in `runtime`. |
+| `handler::{appform,form,urls}` | Request input mapping, form-error vocabulary, console route constants. |
+| `views::{apps,dashboard,api,guidance,assets}` | View models, next-step copy, embedded console. |
+
+`runtime/` is the machine surface: `config`, `dirs`, `spec`, `spec_cache`, `units`,
+`install`, `ports`, `repo`, `git`, `envfiles`, `registry_auth`, `snapshot`, `metrics`,
+`logs`, `preflight`, `helper`, `backup`, `activation`, `workloads`.
 
 ## The boundaries that are enforced
 
@@ -49,9 +56,10 @@ under `runtime/`: `config`, `spec`, `units`, `install`, `ports`, `routes`, `repo
 | External binaries resolved, never assumed (`runtime::preflight::resolve`) | review |
 | Request code never spawns, writes, or listens | `handlers_and_views_never_touch_the_machine` |
 | Request code never names a path or sees the node root | `request_code_never_names_a_path` |
-| `effects` declares capabilities, never implements them | `effects_declare_only_traits` |
-| Backups call the `Snapshots` effect instead of spawning podman | `backup_delegates_its_effect` |
 | `platform-domain` stays pure | `platform_domain_stays_pure` |
+| `auth` never imports `runtime` | `auth_never_reaches_into_runtime` |
+| `views` never imports `handler` | `views_never_reach_into_handler` |
+| The HPL wire protocol stays in `platform-hpl` | `the_wire_protocol_stays_out_of_the_domain` |
 | Layers have no cycle, and every module is registered | `the_layering_has_no_cycle`, `every_top_level_module_is_registered` |
 
 ## Lifecycle ordering
@@ -79,12 +87,12 @@ reconcile tick — with their phases in milliseconds, newest first.
 | Change | Files |
 |---|---|
 | A new API endpoint | `handler/` — never in `transport` |
-| A new screen | a route in `handler/` plus the React app in `console/`; the server serves `assets::index()` |
-| A new lifecycle state | `runtime/workloads/lifecycle.rs` + `guidance.rs` + `console/` badge |
+| A new screen | a route in `handler/` plus the React app in `console/`; the server serves `views::assets::index()` |
+| A new lifecycle state | `platform-domain/src/lifecycle.rs` + `views/guidance.rs` + `console/` badge |
 | A new config knob | `runtime/config.rs` (`Paths`/`Config`) + `platformd.toml.example` |
 | A new external tool | `runtime/preflight.rs` (`TOOLS`) — the daemon refuses to start without it |
 | A new unit directive | `runtime/units/mod.rs` + a `tests/units.rs` contract assertion |
-| A new machine operation | an `effects` trait + an `adapters` implementation |
+| A new machine operation | a `runtime/` module, exposed as a helper the request layer may call |
 
 ## Tests
 

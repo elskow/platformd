@@ -1,4 +1,4 @@
-use crate::runtime::units::render;
+use crate::runtime::units::render_with_env;
 use platform_domain::{App, Name};
 use std::path::{Path, PathBuf};
 
@@ -20,14 +20,37 @@ pub struct InstallDirs {
     pub containers: PathBuf,
     pub user_units: PathBuf,
     pub lastgood: PathBuf,
+    home: PathBuf,
+    env_files: PathBuf,
 }
 
 impl InstallDirs {
     pub fn under_home(home: &Path) -> Self {
+        InstallDirs::from_config(home, &crate::runtime::config::Paths::default().env_files)
+    }
+
+    pub fn from_config(home: &Path, env_files: &Path) -> Self {
         InstallDirs {
             containers: home.join(".config/containers/systemd"),
             user_units: home.join(".config/systemd/user"),
-            lastgood: home.join(".local/state/platformd/lastgood"),
+            lastgood: home
+                .join(crate::runtime::config::STATE_DIR)
+                .join("lastgood"),
+            home: home.to_path_buf(),
+            env_files: env_files.to_path_buf(),
+        }
+    }
+
+    pub fn env_dir(&self) -> PathBuf {
+        self.home.join(&self.env_files)
+    }
+
+    pub fn env_file_dir(&self) -> String {
+        let root = self.env_dir();
+        match root.strip_prefix(&self.home) {
+            Ok(rel) if rel.as_os_str().is_empty() => "%h".to_string(),
+            Ok(rel) => format!("%h/{}", rel.to_string_lossy()),
+            Err(_) => root.to_string_lossy().into_owned(),
         }
     }
 
@@ -96,7 +119,7 @@ pub fn install_network(dirs: &InstallDirs, commit: &str) -> Result<PathBuf, Inst
 }
 
 pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths, InstallError> {
-    let units = render(app, commit);
+    let units = render_with_env(app, commit, &dirs.env_file_dir());
     let paths = dirs.paths_for(&app.name);
 
     for dir in [&dirs.containers, &dirs.user_units, &dirs.lastgood] {
@@ -134,15 +157,24 @@ pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths,
 pub fn uninstall(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>, InstallError> {
     let paths = dirs.paths_for(name);
     let mut removed = Vec::new();
-    for path in [paths.socket, paths.bridge, paths.container] {
-        match std::fs::remove_file(&path) {
-            Ok(()) => removed.push(path),
+    for path in paths.all() {
+        match std::fs::remove_file(path) {
+            Ok(()) => removed.push(path.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(source) => return Err(InstallError::Io { path, source }),
+            Err(source) => {
+                return Err(InstallError::Io {
+                    path: path.clone(),
+                    source,
+                })
+            }
         }
     }
     removed.extend(remove_lastgood(name, dirs));
     Ok(removed)
+}
+
+pub fn has_lastgood(dirs: &InstallDirs, name: &Name) -> bool {
+    dirs.lastgood_dir(name).is_dir()
 }
 
 pub fn remove_lastgood(name: &Name, dirs: &InstallDirs) -> Vec<PathBuf> {
@@ -165,7 +197,7 @@ pub fn restore_lastgood(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>,
     let paths = dirs.paths_for(name);
     let mut restored = Vec::new();
 
-    for target in [&paths.socket, &paths.bridge, &paths.container] {
+    for target in paths.all() {
         let Some(file) = target.file_name() else {
             continue;
         };

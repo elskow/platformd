@@ -1,12 +1,12 @@
-use platform_domain::Name;
-use platform_domain::Port;
+use platform_domain::port::{PortConflict, Ports as Table};
+use platform_domain::{Name, Port};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Ports(BTreeMap<Name, Port>);
+pub struct Ports(Table);
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -20,14 +20,8 @@ pub enum PortError {
     Malformed { path: PathBuf, line: String },
     #[error("duplicate name {0} in ports table")]
     DuplicateName(String),
-    #[error("port for life: {name} was assigned {recorded}, spec says {requested}")]
-    PortChanged {
-        name: Name,
-        recorded: u16,
-        requested: u16,
-    },
-    #[error("port {port} already belongs to {owner}")]
-    PortTaken { port: u16, owner: Name },
+    #[error(transparent)]
+    Conflict(#[from] PortConflict),
 }
 
 impl Ports {
@@ -65,37 +59,14 @@ impl Ports {
                 return Err(PortError::DuplicateName(name.to_string()));
             }
         }
-        Ok(Ports(table))
+        Ok(Ports(Table::from(table)))
     }
 
     pub fn enforce<'a>(
         &self,
         apps: impl IntoIterator<Item = &'a platform_domain::App>,
     ) -> Result<Vec<(Name, Port)>, PortError> {
-        let mut new_entries = Vec::new();
-        for app in apps {
-            let Some(managed) = app.port.managed() else {
-                continue;
-            };
-            if let Some(recorded) = self.0.get(&app.name) {
-                if recorded.get() != app.port.get() {
-                    return Err(PortError::PortChanged {
-                        name: app.name.clone(),
-                        recorded: recorded.get(),
-                        requested: app.port.get(),
-                    });
-                }
-                continue;
-            }
-            if let Some((owner, _)) = self.0.iter().find(|(_, port)| port.get() == app.port.get()) {
-                return Err(PortError::PortTaken {
-                    port: app.port.get(),
-                    owner: owner.clone(),
-                });
-            }
-            new_entries.push((app.name.clone(), managed));
-        }
-        Ok(new_entries)
+        Ok(self.0.enforce(apps)?)
     }
 
     pub fn append(path: &Path, entries: &[(Name, Port)]) -> Result<(), PortError> {
@@ -123,13 +94,5 @@ impl Ports {
             })?;
         }
         Ok(())
-    }
-
-    pub fn get(&self, name: &Name) -> Option<Port> {
-        self.0.get(name).copied()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&Name, &Port)> {
-        self.0.iter()
     }
 }

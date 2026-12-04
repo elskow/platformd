@@ -1,21 +1,14 @@
 use platformd::history::{History, Point};
 use platformd::runtime::metrics::{Load, Memory, Nginx, Uptime};
 use platformd::runtime::workloads::{Lifecycle, State, WorkloadState};
-use platformd::views::Operate;
-use platformd::views::{summarise, Chart, Nav, Summary};
+use platformd::views::apps::app_row;
+use platformd::views::{summarise, Chart, Summary};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn nav() -> Nav {
-    Nav::default()
-}
-
-/// `f32` keeps 24 significand bits, so `u16` is the widest integer it holds exactly;
-/// the seeded sample indices are far below `u16::MAX`.
 fn tick_as_f32(n: usize) -> f32 {
     f32::from(u16::try_from(n).unwrap_or(u16::MAX))
 }
 
-/// `usize` is 64 bits wide on this target; saturate instead of wrapping the seed timestamps.
 fn tick_as_u64(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
@@ -80,13 +73,8 @@ fn history_with(samples: usize) -> History {
 
 #[test]
 fn a_healthy_app_stays_out_of_the_attention_table() {
-    let model = platformd::views::Dashboard::build(
-        nav(),
-        &state(&[("go-hello", Lifecycle::Running, 8101)]),
-        Operate::Yes,
-        None,
-        None,
-    );
+    let model =
+        platformd::views::Dashboard::build(&state(&[("go-hello", Lifecycle::Running, 8101)]));
     assert!(
         model.attention.is_empty(),
         "a healthy app is not a task: {:?}",
@@ -96,13 +84,8 @@ fn a_healthy_app_stays_out_of_the_attention_table() {
 
 #[test]
 fn a_failing_app_is_named_with_its_state() {
-    let model = platformd::views::Dashboard::build(
-        nav(),
-        &state(&[("go-hello", Lifecycle::Failed, 8101)]),
-        Operate::Yes,
-        None,
-        None,
-    );
+    let model =
+        platformd::views::Dashboard::build(&state(&[("go-hello", Lifecycle::Failed, 8101)]));
     let row = model.attention.first().expect("the failing app");
     assert_eq!(row.name, "go-hello");
     assert_eq!(row.lifecycle, "failed");
@@ -117,7 +100,7 @@ fn unconfigured_rows_name_the_next_step() {
         .get_mut("go-hello")
         .unwrap()
         .missing_env_file = Some("/home/apps/.config/apps/go-hello.env (missing)".into());
-    let model = platformd::views::Dashboard::build(nav(), &state, Operate::Yes, None, None);
+    let model = platformd::views::Dashboard::build(&state);
     let row = model.attention.first().expect("the unconfigured app");
     assert!(row.remedy.contains("retry"), "{:?}", row.remedy);
     assert!(
@@ -129,18 +112,12 @@ fn unconfigured_rows_name_the_next_step() {
 
 #[test]
 fn attention_total_counts_every_app_not_only_the_failing_ones() {
-    let model = platformd::views::Dashboard::build(
-        nav(),
-        &state(&[
-            ("a", Lifecycle::Running, 8101),
-            ("b", Lifecycle::Running, 8102),
-            ("c", Lifecycle::Asleep, 8103),
-            ("d", Lifecycle::Failed, 8104),
-        ]),
-        Operate::Yes,
-        None,
-        None,
-    );
+    let model = platformd::views::Dashboard::build(&state(&[
+        ("a", Lifecycle::Running, 8101),
+        ("b", Lifecycle::Running, 8102),
+        ("c", Lifecycle::Asleep, 8103),
+        ("d", Lifecycle::Failed, 8104),
+    ]));
     assert_eq!(model.attention.len(), 1);
     assert_eq!(model.attention_total, 4);
 }
@@ -246,4 +223,52 @@ fn axis_names_the_band_edges_not_the_full_range() {
 fn uptime_is_human_not_seconds() {
     let summary = summary_with(&History::default(), None);
     assert_eq!(summary.uptime, "1d 1h");
+}
+
+const DIGEST: &str = "@sha256:1111111111111111111111111111111111111111111111111111111111111111";
+
+fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
+    let raw = format!(
+        "apps:\n  - name: {name}\n    kind: {}\n    profile: generic\n    image: registry/{name}:1{DIGEST}\n    port: 8101\n",
+        match kind {
+            platform_domain::Kind::Web => "web",
+            platform_domain::Kind::Service => "service",
+            platform_domain::Kind::Job => "job",
+        }
+    );
+    platform_domain::parse(&raw).expect("valid yaml").remove(0)
+}
+
+#[test]
+fn only_traffic_serving_kinds_get_a_url() {
+    let suffix = "helmyl.com";
+    let web = app_row(&app(platform_domain::Kind::Web, "web"), None, false, suffix);
+    assert_eq!(web.url.as_deref(), Some("https://web.helmyl.com"));
+    let service = app_row(
+        &app(platform_domain::Kind::Service, "api-db"),
+        None,
+        false,
+        suffix,
+    );
+    assert_eq!(service.url, None, "a service has no route");
+    assert_eq!(service.lifecycle, Lifecycle::Unconfigured);
+    assert_eq!(service.remedy, "", "a service has no remedy to offer");
+}
+
+#[test]
+fn the_url_follows_the_host_rules() {
+    let web = app(platform_domain::Kind::Web, "web");
+    assert_eq!(
+        app_row(&web, None, false, "").url.as_deref(),
+        Some("https://web")
+    );
+    assert_eq!(
+        app_row(&web, None, false, ".helmyl.com.").url.as_deref(),
+        Some("https://web.helmyl.com")
+    );
+    assert_eq!(
+        app_row(&web, None, false, "bad suffix!").url,
+        None,
+        "an invalid suffix yields no URL"
+    );
 }

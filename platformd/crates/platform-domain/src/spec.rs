@@ -28,13 +28,6 @@ pub struct DesiredState {
 }
 
 impl DesiredState {
-    pub fn routed(&self) -> impl Iterator<Item = &App> {
-        self.apps
-            .iter()
-            .filter(|checked| checked.readiness.is_ready())
-            .map(|checked| &checked.app)
-    }
-
     pub fn deployed(&self) -> impl Iterator<Item = &App> {
         self.apps
             .iter()

@@ -1,16 +1,10 @@
-//! The helper parses the privileged side of the socket protocol, so an
-//! unbounded read here is a memory denial of service against a root process.
-
 use std::io::Write;
 
-/// The peer must be dropped before joining the writer: while the reading end is
-/// alive, a writer blocked on a full socket buffer never returns.
 fn read_refusing(raw: &[u8], limit: usize) -> String {
     let (mut client, server) = std::os::unix::net::UnixStream::pair().expect("fixture: pair");
     let writer = std::thread::spawn({
         let raw = raw.to_vec();
         move || {
-            // The reader hangs up mid-write; that error is the point of the test.
             let _ = client.write_all(&raw);
         }
     });
@@ -31,7 +25,6 @@ fn a_request_over_the_limit_is_refused() {
 
 #[test]
 fn a_newline_free_line_cannot_grow_past_the_limit() {
-    // One line, no terminator: the old reader buffered all of it before checking.
     let error = read_refusing(&vec![b'y'; 32 * 1024], 512);
     assert!(
         error.contains("512"),

@@ -11,7 +11,6 @@ impl Systemd {
         Systemd
     }
 
-    /// One `systemctl start` for several units; the error is the command's.
     fn start_all(units: Vec<String>) -> Result<(), ActivationError> {
         let mut command = Command::new("systemctl");
         command.args(["--user", "start"]);
@@ -49,7 +48,6 @@ impl Activation for Systemd {
             .collect();
         match Self::start_all(units) {
             Ok(()) => Vec::new(),
-            // systemd started what it could; attribute the failure per unit.
             Err(_) => names
                 .iter()
                 .filter_map(|name| {
@@ -105,10 +103,7 @@ impl Activation for Systemd {
     }
 
     fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
-        let pending: Vec<&Name> = names
-            .iter()
-            .filter(|name| !wake_path_ready(name))
-            .collect();
+        let pending: Vec<&Name> = names.iter().filter(|name| !wake_path_ready(name)).collect();
         if pending.is_empty() {
             return Vec::new();
         }
@@ -181,15 +176,14 @@ impl Activation for Systemd {
             "--property=NRestarts",
             "--value",
         ])?;
-        Ok(UnitStatus::parse(&state, &bridge, &restarts))
+        Ok(parse(&state, &bridge, &restarts))
     }
 
     fn inspect_many(&self, names: &[Name]) -> Vec<(Name, UnitStatus)> {
         if names.is_empty() {
             return Vec::new();
         }
-        // Properties before the unit list: systemctl accepts both orders, but a
-        // unit named like a flag would otherwise be read as one.
+
         let mut args: Vec<String> = vec![
             "--user".into(),
             "show".into(),
@@ -203,8 +197,7 @@ impl Activation for Systemd {
         }
         match run_output_owned(&args) {
             Ok(raw) => assemble(names, &raw),
-            // A transient failure must not blind the whole node for a tick: fall
-            // back to the per-unit path, which is what this replaced.
+
             Err(_) => names
                 .iter()
                 .filter_map(|name| self.inspect(name).ok().map(|status| (name.clone(), status)))
@@ -291,11 +284,16 @@ fn run_output_owned(args: &[String]) -> Result<String, ActivationError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Fold one `systemctl show` transcript into a status per workload.
-///
-/// The transcript is blank-line-separated blocks of `Key=Value`, so units are
-/// matched by `Id=` rather than by position. A workload whose service or bridge
-/// block is absent is dropped, exactly as a failed per-unit inspect was.
+fn parse(unit: &str, bridge: &str, restarts: &str) -> UnitStatus {
+    let unit = unit.trim();
+    UnitStatus {
+        active: unit == "active",
+        activating: unit == "activating",
+        bridge_active: bridge.trim() == "active",
+        restart_count: restarts.trim().parse().unwrap_or(0),
+    }
+}
+
 fn assemble(names: &[Name], raw: &str) -> Vec<(Name, UnitStatus)> {
     let mut states: std::collections::BTreeMap<&str, (&str, u32)> =
         std::collections::BTreeMap::new();
@@ -363,6 +361,7 @@ fn run(command: &mut Command) -> Result<(), ActivationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use platform_domain::{has_flapped, Kind};
 
     fn name(raw: &str) -> Name {
         Name::new(raw).expect("fixture: a valid workload name")
@@ -370,10 +369,8 @@ mod tests {
 
     fn show(blocks: &[(&str, &str, u32)]) -> String {
         use std::fmt::Write as _;
-
         let mut out = String::new();
         for (id, state, restarts) in blocks {
-            // Writing to a String cannot fail.
             let _ = write!(
                 out,
                 "Id={id}\nActiveState={state}\nNRestarts={restarts}\n\n"
@@ -382,9 +379,6 @@ mod tests {
         out
     }
 
-    /// Verbatim output from Debian 13 / systemd on the node (2026-12). The property
-    /// order is *not* the order requested, and a unit that does not exist still
-    /// reports `ActiveState=inactive` — both differences from what the code assumed.
     const REAL_TRANSCRIPT: &str = "NRestarts=0\nId=app-e2e-db.service\nActiveState=active\n\
                                    \nNRestarts=0\nId=app-e2e-db-bridge.service\nActiveState=inactive\n\n";
 
@@ -398,7 +392,6 @@ mod tests {
         assert!(!status.bridge_active, "the bridge is inactive");
         assert_eq!(status.restart_count, 0);
     }
-
     #[test]
     fn units_nobody_asked_for_are_ignored() {
         let observed = assemble(&[name("other-app")], REAL_TRANSCRIPT);
@@ -459,5 +452,39 @@ mod tests {
         );
         assert_eq!(observed[0].1.restart_count, 9);
         assert!(!observed[1].1.active, "web-b is not active");
+    }
+
+    #[test]
+    fn parses_the_active_state() {
+        assert!(parse("active\n", "active\n", "0").serving(Kind::Web));
+        assert!(!parse("inactive\n", "inactive\n", "0").active);
+        assert!(!parse("failed\n", "inactive\n", "0").active);
+    }
+
+    #[test]
+    fn a_service_serves_without_a_bridge() {
+        let status = parse("active\n", "inactive\n", "0");
+        assert!(!status.serving(Kind::Web));
+        assert!(
+            status.serving(Kind::Service),
+            "a service has no bridge unit and serves on active alone"
+        );
+    }
+
+    #[test]
+    fn a_starting_unit_is_activating_not_active() {
+        let status = parse("activating\n", "active\n", "0");
+        assert!(status.activating);
+        assert!(!status.active);
+        assert!(
+            !has_flapped(&status),
+            "a unit still starting has not failed"
+        );
+    }
+
+    #[test]
+    fn an_unparseable_restart_count_is_treated_as_zero() {
+        assert_eq!(parse("active", "active", "").restart_count, 0);
+        assert_eq!(parse("active", "active", "garbage").restart_count, 0);
     }
 }

@@ -1,27 +1,19 @@
+use crate::auth::Role;
 use crate::context::Api;
 use crate::context::Session;
 use crate::handler::apps::audit_record;
-use crate::handler::Ctx;
-use crate::handler::Guarded;
+use crate::handler::auth::require_page_csrf;
 use crate::registry::{api_host, auth_keys, real_fetch, FetchRequest, FetchResponse};
-use crate::transport::Response;
+use crate::transport::{Request, Response};
 use std::path::PathBuf;
 
 fn auth_path(api: &Api) -> PathBuf {
     api.registry_auth_path()
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "every routed handler shares the Guarded contract so the dispatcher settles uniformly"
-)]
-pub(crate) fn page(_ctx: &Ctx<'_>) -> Guarded {
-    Ok(crate::handler::spa_shell())
-}
-
 fn back(notice: Option<&str>, error: Option<&str>) -> Response {
-    Response::redirect(&crate::urls::with_flash(
-        crate::urls::REGISTRIES,
+    Response::redirect(&crate::handler::urls::with_flash(
+        crate::handler::urls::REGISTRIES,
         notice,
         error,
     ))
@@ -33,9 +25,11 @@ pub enum Verify {
     No,
 }
 
-pub(crate) fn add(ctx: &Ctx<'_>) -> Guarded {
-    let actor = ctx.session()?;
-    let request = ctx.request;
+pub(crate) fn add(api: &Api, request: &Request) -> Response {
+    let actor = match require_page_csrf(api, request, Role::Owner) {
+        Ok(actor) => actor,
+        Err(response) => return response,
+    };
     let host = request.form("host").unwrap_or_default();
     let username = request.form("username").unwrap_or_default();
     let password = request.form("password").unwrap_or_default();
@@ -44,12 +38,10 @@ pub(crate) fn add(ctx: &Ctx<'_>) -> Guarded {
     } else {
         Verify::No
     };
-    Ok(
-        match add_credentials(ctx.api, actor, &host, &username, &password, verify) {
-            Ok(host) => back(Some(&format!("Saved credentials for {host}.")), None),
-            Err(message) => back(None, Some(&message)),
-        },
-    )
+    match add_credentials(api, &actor, &host, &username, &password, verify) {
+        Ok(host) => back(Some(&format!("Saved credentials for {host}.")), None),
+        Err(message) => back(None, Some(&message)),
+    }
 }
 
 pub fn add_credentials(
@@ -82,14 +74,16 @@ pub fn add_credentials(
     Ok(host)
 }
 
-pub(crate) fn remove(ctx: &Ctx<'_>) -> Guarded {
-    let actor = ctx.session()?;
-    let request = ctx.request;
+pub(crate) fn remove(api: &Api, request: &Request) -> Response {
+    let actor = match require_page_csrf(api, request, Role::Owner) {
+        Ok(actor) => actor,
+        Err(response) => return response,
+    };
     let host = request.form("host").unwrap_or_default();
-    Ok(match remove_credentials(ctx.api, actor, &host) {
+    match remove_credentials(api, &actor, &host) {
         Ok(host) => back(Some(&format!("Removed credentials for {host}.")), None),
         Err(message) => back(None, Some(&message)),
-    })
+    }
 }
 
 pub fn remove_credentials(api: &Api, actor: &Session, raw_host: &str) -> Result<String, String> {

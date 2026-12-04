@@ -17,6 +17,34 @@ fn app() -> App {
     .expect("app")
 }
 
+fn app_with_env_file() -> App {
+    serde_yaml::from_str(
+        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nenv_file: shop-web.env\n",
+    )
+    .expect("app")
+}
+
+#[test]
+fn configured_env_root_reaches_installed_units() {
+    let home =
+        std::env::temp_dir().join(format!("platform-install-env-root-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let app = app_with_env_file();
+    for (root, expected) in [
+        ("envs", "%h/envs/shop-web.env"),
+        ("/srv/platformd/envs", "/srv/platformd/envs/shop-web.env"),
+    ] {
+        let dirs = InstallDirs::from_config(&home, std::path::Path::new(root));
+        install(&app, &dirs, "c0ffee").expect("install");
+        let unit = std::fs::read_to_string(dirs.paths_for(&app.name).container)
+            .expect("installed container unit");
+        assert!(
+            unit.contains(&format!("EnvironmentFile={expected}")),
+            "{root}: {unit}"
+        );
+    }
+}
+
 #[test]
 fn current_means_every_rendered_file_matches() {
     let dirs = dirs("current");

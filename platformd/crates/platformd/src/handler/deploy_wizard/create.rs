@@ -13,17 +13,19 @@ pub fn create(api: &Api, request: &Request) -> Response {
         Ok(current) => current,
         Err(response) => return response,
     };
-    let deployment = request
-        .form("deployment")
+    let form = request.form_map();
+    let deployment = form
+        .get("deployment")
+        .cloned()
         .unwrap_or_default()
         .trim()
         .to_string();
-    let rows = submitted_rows(request, &deployment);
+    let rows = submitted_rows(&form, &deployment);
     match create_deployment(api, &current.account.username, &deployment, &rows) {
         Ok((deployment, count)) => {
             let noun = if count == 1 { "app" } else { "apps" };
             let target = format!("/apps#deploy-{deployment}");
-            Response::redirect(&crate::urls::with_flash(
+            Response::redirect(&crate::handler::urls::with_flash(
                 &target,
                 Some(&format!("Deployed {deployment} with {count} {noun}.")),
                 None,
@@ -34,7 +36,7 @@ pub fn create(api: &Api, request: &Request) -> Response {
                 || "The deployment was not created.".to_string(),
                 |(_, message)| message.clone(),
             );
-            Response::redirect(&crate::urls::with_flash(
+            Response::redirect(&crate::handler::urls::with_flash(
                 "/deployments/new",
                 None,
                 Some(&first),

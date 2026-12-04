@@ -5,17 +5,17 @@ const MAX_ROWS: usize = 12;
 const MAX_WORKLOADS_EMPTY_QUERY: usize = 8;
 
 pub fn search(api: &Api, current: &crate::context::Session, request: &Request) -> String {
-    let nav = crate::views::Nav::for_account(&current.account, current.csrf.clone(), "dashboard");
+    let account = &current.account;
     let query = request.query_value("q").unwrap_or_default().to_lowercase();
     let Ok(state) = api.store.load(&api.state_path()) else {
         return serde_json::json!({ "rows": [] }).to_string();
     };
     let mut found = Vec::new();
     if query.is_empty() {
-        push_pages(&mut found, &nav, "");
+        push_pages(&mut found, account, "");
         push_workloads(&mut found, &state, "", MAX_WORKLOADS_EMPTY_QUERY);
     } else {
-        push_pages(&mut found, &nav, &query);
+        push_pages(&mut found, account, &query);
         push_deployments(&mut found, &state, &query);
         push_workloads(&mut found, &state, &query, MAX_ROWS);
     }
@@ -27,18 +27,19 @@ pub fn search(api: &Api, current: &crate::context::Session, request: &Request) -
     serde_json::json!({ "rows": rows }).to_string()
 }
 
-fn push_pages(rows: &mut Vec<Row>, nav: &crate::views::Nav, query: &str) {
+fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) {
+    let administer = account.can_administer_users();
     let pages = [
         (
             "New deployment",
-            crate::urls::DEPLOYMENTS_NEW,
-            nav.can_operate,
+            crate::handler::urls::DEPLOYMENTS_NEW,
+            account.can_operate(),
         ),
-        ("Apps", crate::urls::APPS, true),
-        ("Backups", crate::urls::BACKUPS, true),
-        ("Users", crate::urls::USERS, nav.can_administer),
-        ("Registries", crate::urls::REGISTRIES, nav.can_administer),
-        ("Audit log", crate::urls::AUDIT, nav.can_audit),
+        ("Apps", crate::handler::urls::APPS, true),
+        ("Backups", crate::handler::urls::BACKUPS, true),
+        ("Users", crate::handler::urls::USERS, administer),
+        ("Registries", crate::handler::urls::REGISTRIES, administer),
+        ("Audit log", crate::handler::urls::AUDIT, administer),
     ];
     for (label, url, allowed) in pages {
         if allowed && (query.is_empty() || label.to_lowercase().contains(query)) {
@@ -87,7 +88,7 @@ fn push_workloads(
         rows.push(Row {
             label: name.clone(),
             hint: "app",
-            url: crate::urls::app_detail(name),
+            url: crate::handler::urls::app_detail(name),
         });
         added += 1;
     }

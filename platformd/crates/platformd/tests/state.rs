@@ -10,7 +10,6 @@ fn app(name: &str, port: u16) -> App {
     .expect("fixture: the generated app yaml must parse")
 }
 
-/// Whether the app's env file has been provisioned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EnvReady {
     Yes,
@@ -211,8 +210,6 @@ fn the_store_serves_reads_from_memory_after_the_first_load() {
         })
         .expect("fixture: seed state");
 
-    // The daemon is the only writer, so the in-process copy is authoritative:
-    // removing the file must not change what the store answers.
     std::fs::remove_file(&path).expect("fixture: drop the file behind the cache");
     let generation = store.read(&path, |state| state.generation).expect("read");
     assert_eq!(generation, 7, "reads come from memory, not the file");
@@ -234,7 +231,6 @@ fn a_write_through_reaches_the_file() {
         })
         .expect("write");
 
-    // A second store, as a restarted daemon would have, must see the write.
     let reloaded = StateStore::new().load(&path).expect("reload");
     assert_eq!(
         reloaded.generation, 3,

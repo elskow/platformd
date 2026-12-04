@@ -16,15 +16,12 @@ pub struct Session {
 pub struct Sessions {
     #[serde(default)]
     entries: BTreeMap<String, Session>,
-    /// Bumped by every mutation, so a caller can persist only what changed.
-    /// Not part of the on-disk format: it is bookkeeping, and `WRITTEN` starts
-    /// empty, so the first persist after a load writes every component.
+
     #[serde(skip)]
     revision: u64,
 }
 
 impl Sessions {
-    /// Monotonic counter used to skip an unchanged store.
     pub fn revision(&self) -> u64 {
         self.revision
     }

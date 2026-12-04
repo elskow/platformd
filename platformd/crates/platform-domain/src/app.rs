@@ -80,6 +80,40 @@ impl App {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemovalBlocker {
+    LastWorkload,
+    LinkedBy(Vec<Name>),
+}
+
+pub fn removal_blocker(apps: &[App], target: &Name) -> Result<(), RemovalBlocker> {
+    if apps.len() == 1 && &apps[0].name == target {
+        return Err(RemovalBlocker::LastWorkload);
+    }
+    let dependents = apps
+        .iter()
+        .filter(|app| app.links.iter().any(|link| link == target))
+        .map(|app| app.name.clone())
+        .collect::<Vec<_>>();
+    if dependents.is_empty() {
+        Ok(())
+    } else {
+        Err(RemovalBlocker::LinkedBy(dependents))
+    }
+}
+
+pub fn retains_port(existing: &App, requested: &DeclaredPort) -> bool {
+    existing.port.get() == requested.get()
+}
+
+pub fn assign_deployment(apps: &mut [App], names: &[Name], target: &Name) {
+    for app in apps {
+        if names.contains(&app.name) {
+            app.deployment = Some(target.clone());
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Volume {

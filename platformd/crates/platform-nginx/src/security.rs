@@ -3,10 +3,6 @@ use std::os::unix::net::UnixStream;
 pub const APPS_UID_ENV: &str = "PLATFORM_APPS_UID";
 pub const APPS_GID_ENV: &str = "PLATFORM_APPS_GID";
 
-/// The uid allowed to call the helper, from the environment.
-///
-/// Absence is an error, not a default: silently falling back to 0 makes a missing
-/// or misspelled variable look like a permission bug ("not the platform uid 0").
 pub fn expected_uid() -> Result<u32, String> {
     let raw = std::env::var(APPS_UID_ENV)
         .map_err(|_| format!("{APPS_UID_ENV} is not set; the helper cannot authorise callers"))?;
@@ -50,7 +46,6 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
     }
 
     let mut credentials = PeerCredentials::default();
-    // `socklen_t` is u32 on Linux; the struct is 12 bytes, so this cannot truncate.
     let mut length = u32::try_from(std::mem::size_of::<PeerCredentials>()).unwrap_or(u32::MAX);
     // SAFETY: `getsockopt(SO_PEERCRED)` writes one `struct ucred` (three i32/u32
     // fields, matching `PeerCredentials`) through the pointer. `length` starts at

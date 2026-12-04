@@ -1,9 +1,10 @@
-use platform_domain::{Name, Port, Request, Response, Route};
+use platform_domain::{Host, Name, Port, Route};
+use platform_hpl::{DecodeError, Request, Response, MAX_ROUTES};
 
 fn route(name: &str, port: u16) -> Route {
     Route {
         name: Name::new(name).expect("valid name"),
-        host: platform_domain::Host::new(format!("{name}.example.test")).expect("valid host"),
+        host: Host::new(format!("{name}.example.test")).expect("valid host"),
         port: Port::new(port).expect("valid port"),
     }
 }
@@ -64,6 +65,31 @@ fn rejects_more_than_the_route_cap() {
     }
     .encode()
     .is_err());
+}
+
+#[test]
+fn decode_rejects_more_than_the_route_cap() {
+    fn apply_wire(routes: usize) -> String {
+        use std::fmt::Write as _;
+        let mut wire = String::from("HPL/1 APPLY 1\n");
+        for i in 0..routes {
+            writeln!(wire, "app-{i} app-{i}.example.test 8100")
+                .expect("writing to a String cannot fail");
+        }
+        wire.push('\n');
+        wire
+    }
+
+    let Request::Apply { routes, .. } =
+        Request::decode(&apply_wire(MAX_ROUTES)).expect("decode at cap")
+    else {
+        panic!("expected apply");
+    };
+    assert_eq!(routes.len(), MAX_ROUTES);
+    assert!(matches!(
+        Request::decode(&apply_wire(MAX_ROUTES + 1)),
+        Err(DecodeError::TooManyRoutes(n)) if n == MAX_ROUTES + 1
+    ));
 }
 
 #[test]

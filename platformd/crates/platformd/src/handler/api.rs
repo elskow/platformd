@@ -46,13 +46,7 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    let mine = crate::views::Dashboard::build(
-        crate::views::Nav::default(),
-        &state,
-        crate::views::Operate::No,
-        None,
-        None,
-    );
+    let mine = crate::views::Dashboard::build(&state);
     let history = crate::history::History::load(&api.history_path());
     let mut metrics = crate::runtime::metrics::read();
     metrics.nginx = crate::runtime::metrics::fetch_nginx_status(api.nginx_status());
@@ -166,9 +160,6 @@ pub(super) fn user_action_api(
                 Ok(role) => role,
                 Err(e) => return Response::error(400, &e.to_string()),
             };
-            if current.account.username == name {
-                return Response::error(400, "You cannot change your own role.");
-            }
             match super::users::set_user_role(api, current, name, role) {
                 Ok(()) => Response::json(
                     200,
@@ -177,18 +168,13 @@ pub(super) fn user_action_api(
                 Err(error) => Response::error(400, &error),
             }
         }
-        "toggle" => {
-            if current.account.username == name {
-                return Response::error(400, "You cannot disable yourself.");
-            }
-            match super::users::toggle_user(api, current, name) {
-                Ok(disabled) => Response::json(
-                    200,
-                    serde_json::json!({ "username": name, "disabled": disabled }).to_string(),
-                ),
-                Err(error) => Response::error(400, &error),
-            }
-        }
+        "toggle" => match super::users::toggle_user(api, current, name) {
+            Ok(disabled) => Response::json(
+                200,
+                serde_json::json!({ "username": name, "disabled": disabled }).to_string(),
+            ),
+            Err(error) => Response::error(400, &error),
+        },
         "password" => {
             #[derive(serde::Deserialize)]
             struct Body {
@@ -237,15 +223,13 @@ pub(super) fn console_apps(api: &Api) -> Response {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    let lastgood = api.install_dirs().lastgood;
     let apps = match api.parsed_spec() {
         Ok(apps) => apps,
         Err(message) => return Response::error(500, &message),
     };
     Response::json(
         200,
-        super::api_view::view_apps(apps.as_ref(), &state, &api.config.dns.suffix, &lastgood)
-            .to_json(),
+        crate::views::api::view_apps(apps.as_ref(), &state, &api.config.dns.suffix).to_json(),
     )
 }
 

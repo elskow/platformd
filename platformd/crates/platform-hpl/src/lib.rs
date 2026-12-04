@@ -1,18 +1,9 @@
-use crate::host::Host;
-use crate::name::Name;
-use crate::port::Port;
+use platform_domain::{Host, Name, Port, Route};
 use std::fmt::Write;
 
 pub const PROTOCOL: &str = "HPL/1";
 pub const SOCKET_PATH: &str = "/run/platform/nginx.sock";
 pub const MAX_ROUTES: usize = 100;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Route {
-    pub name: Name,
-    pub host: Host,
-    pub port: Port,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
@@ -69,6 +60,9 @@ impl Request {
                     .filter(|line| !line.trim().is_empty())
                     .map(parse_route)
                     .collect::<Result<Vec<_>, _>>()?;
+                if routes.len() > MAX_ROUTES {
+                    return Err(DecodeError::TooManyRoutes(routes.len()));
+                }
                 Ok(Request::Apply { generation, routes })
             }
             other => Err(DecodeError::Verb(other.to_string())),
@@ -158,4 +152,6 @@ pub enum DecodeError {
     BadGeneration,
     #[error("malformed route line {0:?}")]
     Route(String),
+    #[error("{0} routes exceed the {MAX_ROUTES} limit")]
+    TooManyRoutes(usize),
 }

@@ -5,15 +5,6 @@ use crate::runtime::activation::DeploymentAction;
 use crate::runtime::workloads::StateError;
 use crate::transport::{Request, Response};
 
-pub(crate) fn count_archives(root: &std::path::Path, name: &str) -> usize {
-    std::fs::read_dir(root.join(name)).map_or(0, |entries| {
-        entries
-            .flatten()
-            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "gz"))
-            .count()
-    })
-}
-
 pub fn start(api: &Api, request: &Request, name: &str) -> Response {
     operate(api, request, name, DeploymentAction::Start)
 }
@@ -27,7 +18,26 @@ fn operate(api: &Api, request: &Request, name: &str, action: DeploymentAction) -
         Ok(current) => current,
         Err(response) => return response,
     };
-    let target = crate::handler::safe_next(request, crate::urls::APPS);
+    let target = crate::handler::safe_next(request, crate::handler::urls::APPS);
+    let notice = match action {
+        DeploymentAction::Start => format!("Started deployment {name}."),
+        DeploymentAction::Stop => format!("Stopped deployment {name}."),
+    };
+    match act(api, name, action) {
+        Ok(()) => Response::redirect(&crate::handler::urls::with_flash(
+            &target,
+            Some(&notice),
+            None,
+        )),
+        Err(e) => Response::redirect(&crate::handler::urls::with_flash(
+            &target,
+            None,
+            Some(&format!("{name}: {e}")),
+        )),
+    }
+}
+
+pub(crate) fn act(api: &Api, name: &str, action: DeploymentAction) -> Result<(), String> {
     let declared = deployment_members(api, name);
     let members: Vec<&platform_domain::App> = declared.iter().collect();
     let node = crate::runtime::activation::Systemd;
@@ -35,10 +45,11 @@ fn operate(api: &Api, request: &Request, name: &str, action: DeploymentAction) -
         format!("deployment {} {name}", action.as_systemctl()),
         crate::unix_now(),
     );
-    let outcome =
+    let controlled =
         crate::runtime::workloads::control_deployment(&node, name, &members, action, &mut trace)
-            .map_err(|e| e.to_string())
-            .and_then(|()| record_stop(api, name, action));
+            .map_err(|e| e.to_string());
+    let recorded = record_stop(api, name, action);
+    let outcome = controlled.and(recorded);
     let _ = trace.step("refresh", || {
         crate::reconcile::Reconcile::for_api(api).refresh_status()
     });
@@ -47,18 +58,7 @@ fn operate(api: &Api, request: &Request, name: &str, action: DeploymentAction) -
     } else {
         trace.finish_failed()
     });
-    let notice = match action {
-        DeploymentAction::Start => format!("Started deployment {name}."),
-        DeploymentAction::Stop => format!("Stopped deployment {name}."),
-    };
-    match outcome {
-        Ok(()) => Response::redirect(&crate::urls::with_flash(&target, Some(&notice), None)),
-        Err(e) => Response::redirect(&crate::urls::with_flash(
-            &target,
-            None,
-            Some(&format!("{name}: {e}")),
-        )),
-    }
+    outcome
 }
 
 fn deployment_members(api: &Api, name: &str) -> Vec<platform_domain::App> {

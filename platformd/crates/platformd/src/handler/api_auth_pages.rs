@@ -1,12 +1,12 @@
 use crate::auth::LoginOutcome;
 use crate::context::Api;
 use crate::handler::auth::authenticate;
-use crate::handler::auth::{provision_and_sign_in, session_cookie, Provision, ProvisionError};
+use crate::handler::auth::{provision_and_sign_in, session_cookie, Provision};
 use crate::handler::session;
 use crate::transport::{Request, Response};
 use serde::Deserialize;
 
-pub(crate) fn mode(request: &Request, api: &Api) -> Response {
+pub(crate) fn mode(api: &Api, request: &Request) -> Response {
     let next = crate::handler::safe_next(request, "/");
     if session(api, request).is_some() {
         return Response::json(200, serde_json::json!({ "redirect": "/" }).to_string());
@@ -45,7 +45,7 @@ struct LoginBody {
     password: String,
 }
 
-pub(crate) fn login(request: &Request, api: &Api) -> Response {
+pub(crate) fn login(api: &Api, request: &Request) -> Response {
     origin_checked(request, || {
         let body: LoginBody = match request.json() {
             Ok(body) => body,
@@ -61,11 +61,13 @@ pub(crate) fn login(request: &Request, api: &Api) -> Response {
                 Response::json(200, serde_json::json!({ "redirect": next }).to_string())
                     .with_cookie(session_cookie(&id, api))
             }
-            LoginOutcome::Rejected => Response::error(401, "Invalid username or password."),
+            LoginOutcome::Rejected => {
+                Response::error(401, &outcome.refusal_message().unwrap_or_default())
+            }
             LoginOutcome::Locked { retry_after_secs } => Response::json(
                 429,
                 serde_json::json!({
-                    "error": format!("Too many attempts. Try again in {retry_after_secs} seconds."),
+                    "error": outcome.refusal_message().unwrap_or_default(),
                     "retry_after": retry_after_secs,
                 })
                 .to_string(),
@@ -81,65 +83,55 @@ struct CredentialsBody {
     confirm: String,
 }
 
-pub(crate) fn setup(request: &Request, api: &Api) -> Response {
+fn provision_json(
+    api: &Api,
+    request: &Request,
+    body: &CredentialsBody,
+    kind: Provision,
+    preclaim: Option<Response>,
+) -> Response {
+    if body.password != body.confirm {
+        return Response::error(400, "The two passwords do not match.");
+    }
+    if let Some(response) = preclaim {
+        return response;
+    }
+    let next = crate::handler::safe_next(request, "/");
+    match provision_and_sign_in(api, request, &body.username, &body.password, kind) {
+        Ok(id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
+            .with_cookie(session_cookie(&id, api)),
+        Err(error) => Response::error(error.status(), error.message()),
+    }
+}
+
+pub(crate) fn setup(api: &Api, request: &Request) -> Response {
     origin_checked(request, || {
         let body: CredentialsBody = match request.json() {
             Ok(body) => body,
             Err(response) => return response,
         };
-        if body.password != body.confirm {
-            return Response::error(400, "The two passwords do not match.");
-        }
         let claimed = api.auth.read().is_ok_and(|auth| !auth.accounts.is_empty());
-        if claimed {
-            return Response::json(
-                200,
-                serde_json::json!({ "redirect": "/auth/login" }).to_string(),
-            );
-        }
-        let next = crate::handler::safe_next(request, "/");
-        match provision_and_sign_in(
+        provision_json(
             api,
             request,
-            &body.username,
-            &body.password,
+            &body,
             Provision::Owner,
-        ) {
-            Ok(id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
-                .with_cookie(session_cookie(&id, api)),
-            Err(ProvisionError::Message(message)) => Response::error(400, &message),
-            Err(ProvisionError::Unavailable) => {
-                Response::error(503, "sign-in is temporarily unavailable")
-            }
-            Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
-        }
+            claimed.then(|| {
+                Response::json(
+                    200,
+                    serde_json::json!({ "redirect": "/auth/login" }).to_string(),
+                )
+            }),
+        )
     })
 }
 
-pub(crate) fn register(request: &Request, api: &Api) -> Response {
+pub(crate) fn register(api: &Api, request: &Request) -> Response {
     origin_checked(request, || {
         let body: CredentialsBody = match request.json() {
             Ok(body) => body,
             Err(response) => return response,
         };
-        if body.password != body.confirm {
-            return Response::error(400, "The two passwords do not match.");
-        }
-        let next = crate::handler::safe_next(request, "/");
-        match provision_and_sign_in(
-            api,
-            request,
-            &body.username,
-            &body.password,
-            Provision::Viewer,
-        ) {
-            Ok(id) => Response::json(200, serde_json::json!({ "redirect": next }).to_string())
-                .with_cookie(session_cookie(&id, api)),
-            Err(ProvisionError::Message(message)) => Response::error(400, &message),
-            Err(ProvisionError::Unavailable) => {
-                Response::error(503, "sign-in is temporarily unavailable")
-            }
-            Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
-        }
+        provision_json(api, request, &body, Provision::Viewer, None)
     })
 }

@@ -9,12 +9,13 @@ pub fn validate(api: &Api, request: &Request) -> Response {
         Ok(current) => current,
         Err(response) => return response,
     };
-    let field = request.form("field").unwrap_or_default();
+    let submitted = request.form_map();
+    let field = submitted.get("field").cloned().unwrap_or_default();
     let Some((index, inner)) = parse_indexed_field(&field) else {
         return Response::error(400, "unknown field");
     };
-    let deployment = request.form("deployment").unwrap_or_default();
-    let form = gather_form(request, &format!("members[{index}]"), &deployment);
+    let deployment = submitted.get("deployment").cloned().unwrap_or_default();
+    let form = gather_form(&submitted, &format!("members[{index}]"), &deployment);
     let mut errors = match form.to_app() {
         Ok(_) => return Response::text(String::new()),
         Err(errors) => errors.into_map(),

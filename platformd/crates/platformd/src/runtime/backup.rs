@@ -1,4 +1,3 @@
-use crate::effects::snapshots::Snapshots;
 use crate::runtime::workloads::State;
 use platform_domain::App;
 use std::path::{Path, PathBuf};
@@ -24,9 +23,17 @@ pub fn plans(apps: impl Iterator<Item = App>) -> Vec<BackupPlan> {
     .collect()
 }
 
+pub fn count_archives(root: &Path, name: &str) -> usize {
+    std::fs::read_dir(root.join(name)).map_or(0, |entries| {
+        entries
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "gz"))
+            .count()
+    })
+}
+
 #[derive(Debug)]
 pub struct RunOutcome {
-    pub workload: String,
     pub archive: Option<PathBuf>,
     pub pruned: usize,
     pub error: Option<String>,
@@ -43,10 +50,9 @@ pub fn due(plan: &BackupPlan, state: &State, now: u64) -> bool {
     }
 }
 
-pub fn run(plan: &BackupPlan, root: &Path, now: u64, snapshots: &dyn Snapshots) -> RunOutcome {
+pub fn run(plan: &BackupPlan, root: &Path, now: u64) -> RunOutcome {
     if plan.volumes.is_empty() {
         return RunOutcome {
-            workload: plan.name.clone(),
             archive: None,
             pruned: 0,
             error: Some("no named volumes to back up".into()),
@@ -55,7 +61,6 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64, snapshots: &dyn Snapshots) 
     let dir = root.join(&plan.name);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return RunOutcome {
-            workload: plan.name.clone(),
             archive: None,
             pruned: 0,
             error: Some(format!("{}: {e}", dir.display())),
@@ -65,20 +70,56 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64, snapshots: &dyn Snapshots) 
     let stamp = timestamp(now);
     let archive = dir.join(format!("{stamp}.tar.gz"));
 
-    match snapshots.export(&plan.volumes, &archive) {
+    match export_volumes(&plan.volumes, &archive) {
         Ok(()) => RunOutcome {
-            workload: plan.name.clone(),
             archive: Some(archive),
             pruned: prune(&dir, plan.keep),
             error: None,
         },
         Err(error) => RunOutcome {
-            workload: plan.name.clone(),
             archive: None,
             pruned: 0,
             error: Some(error),
         },
     }
+}
+
+fn export_volumes(volumes: &[String], archive: &Path) -> Result<(), String> {
+    let podman = crate::runtime::preflight::resolve("podman")
+        .ok_or_else(|| "podman is not installed; backups need it to export volumes".to_string())?;
+    let output = std::process::Command::new(podman)
+        .arg("volume")
+        .arg("export")
+        .args(volumes)
+        .output()
+        .map_err(|e| format!("cannot run podman: {e}"))?;
+
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+
+    let gzip = crate::runtime::preflight::resolve("gzip")
+        .ok_or_else(|| "gzip is not installed; backups are stored compressed".to_string())?;
+    let compressed = std::process::Command::new(gzip)
+        .arg("-c")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(stdin) = child.stdin.as_mut() {
+                stdin.write_all(&output.stdout)?;
+            }
+            child.wait_with_output()
+        })
+        .map_err(|e| format!("cannot run gzip: {e}"))?;
+
+    if !compressed.status.success() {
+        return Err(String::from_utf8_lossy(&compressed.stderr)
+            .trim()
+            .to_string());
+    }
+    std::fs::write(archive, &compressed.stdout).map_err(|e| format!("{}: {e}", archive.display()))
 }
 
 pub fn prune(dir: &Path, keep: u32) -> usize {

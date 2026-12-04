@@ -1,4 +1,4 @@
-use platform_domain::deployment::{groups, named};
+use platform_domain::deployment::groups;
 use platform_domain::App;
 
 fn app(name: &str, deployment: Option<&str>) -> App {
@@ -36,38 +36,4 @@ fn workloads_sharing_a_deployment_are_grouped() {
         "an ungrouped workload forms no deployment"
     );
     assert_eq!(grouped["shop"].len(), 2);
-}
-
-#[test]
-fn a_named_group_exposes_its_members() {
-    let apps = vec![
-        app("shop-db", Some("shop")),
-        app("shop-cache", Some("shop")),
-    ];
-    let group = named(&apps, "shop").expect("group exists");
-    assert_eq!(group.name.as_str(), "shop");
-    assert_eq!(group.members.len(), 2);
-}
-
-#[test]
-fn an_unknown_deployment_name_yields_nothing() {
-    let apps = vec![app("shop-db", Some("shop"))];
-    assert!(named(&apps, "nope").is_none());
-}
-
-#[test]
-fn the_target_unit_name_is_derived_from_the_deployment() {
-    let apps = vec![app("shop-db", Some("shop"))];
-    let group = named(&apps, "shop").expect("group");
-    assert_eq!(group.target_unit(), "deployment-shop.target");
-}
-
-#[test]
-fn public_members_are_the_ones_that_get_a_route() {
-    let apps = vec![app("shop-db", Some("shop"))];
-    let group = named(&apps, "shop").expect("group");
-    assert!(
-        group.public_members().is_empty(),
-        "services get no route, so a service-only deployment has no public URL"
-    );
 }

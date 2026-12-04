@@ -6,12 +6,10 @@ use rules::{
     backup, cold_start_budget, cpu_limits, health_matches_kind, health_path, idle_timeout,
     mem_floor, no_secrets_in_env, port_matches_kind, volumes,
 };
+pub(crate) use violation::Violation;
+
 pub(crate) use validator::check_document_size;
-pub use validator::{validate, validate_with, Limits, SpecValidator};
-pub use violation::{
-    Violation, BUDGET_LIMIT_MIB, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_APPS, MAX_CPU,
-    MAX_HEALTH_PATH_BYTES, MAX_SPEC_BYTES, PER_WORKLOAD_OVERHEAD_MIB,
-};
+pub use validator::{validate_with, Limits};
 
 use crate::app::App;
 

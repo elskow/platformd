@@ -1,59 +1,13 @@
 use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Default)]
-pub struct Nav {
-    pub viewer: Option<String>,
-    pub viewer_initial: String,
-    pub csrf: String,
-    pub active: &'static str,
-    pub can_administer: bool,
-    pub can_audit: bool,
-    pub can_operate: bool,
-}
-
-impl Nav {
-    pub fn for_account(account: &crate::auth::Account, csrf: String, active: &'static str) -> Self {
-        let initial = account
-            .username
-            .chars()
-            .next()
-            .map_or_default(|c| c.to_ascii_uppercase().to_string());
-        Nav {
-            viewer: Some(account.username.clone()),
-            viewer_initial: initial,
-            csrf,
-            active,
-            can_administer: account.can_administer_users(),
-            can_audit: account.can_administer_users(),
-            can_operate: account.can_operate(),
-        }
-    }
-}
-
-/// Whether the viewer may perform operations on workloads.
-///
-/// Distinct from `handler::apps::CanOperate`, which is the handler-side gate;
-/// this is the view model's own copy of the same choice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Operate {
-    Yes,
-    No,
-}
-
-#[derive(Debug, Clone, Default)]
 pub struct Dashboard {
     pub attention: Vec<WorkloadRow>,
     pub attention_total: usize,
 }
 
 impl Dashboard {
-    pub fn build(
-        _nav: Nav,
-        state: &crate::runtime::workloads::State,
-        _can_operate: Operate,
-        _notice: Option<String>,
-        _error: Option<String>,
-    ) -> Self {
+    pub fn build(state: &crate::runtime::workloads::State) -> Self {
         let workloads = rows(state);
         let attention = workloads
             .iter()
@@ -298,7 +252,7 @@ fn rows(state: &crate::runtime::workloads::State) -> Vec<WorkloadRow> {
         .workloads
         .iter()
         .map(|(name, workload)| {
-            let guidance = crate::guidance::for_workload(workload);
+            let guidance = crate::views::guidance::for_workload(workload);
             WorkloadRow {
                 name: name.clone(),
                 lifecycle: workload.lifecycle.as_str(),

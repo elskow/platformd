@@ -14,7 +14,8 @@ fn main() {
         return;
     }
     if args.iter().any(|arg| arg == "--render-check") {
-        print!("{}", nginx::render(&sample_routes()));
+        let options = protocol::Options::from_args(&args);
+        print!("{}", nginx::render(&sample_routes(), &options.waking_root));
         return;
     }
     if args.iter().any(|arg| arg == "--bootstrap-check") {
@@ -59,7 +60,7 @@ fn serve(options: &protocol::Options) {
 
         if let Err(e) = security::authorize(&stream, expected_uid) {
             let _ =
-                protocol::write_response(&stream, &platform_domain::Response::Error { message: e });
+                protocol::write_response(&stream, &platform_hpl::Response::Error { message: e });
             continue;
         }
         if let Err(e) = handle(&stream, options) {
@@ -78,10 +79,8 @@ fn handle(
 
     let raw = protocol::read_request(stream, MAX_REQUEST_BYTES)?;
     let response = match protocol::parse(&raw)? {
-        platform_domain::Request::Ping => platform_domain::Response::Pong,
-        platform_domain::Request::Apply { generation, routes } => {
-            apply(generation, &routes, options)
-        }
+        platform_hpl::Request::Ping => platform_hpl::Response::Pong,
+        platform_hpl::Request::Apply { generation, routes } => apply(generation, &routes, options),
     };
     protocol::write_response(stream, &response)
 }
@@ -90,12 +89,12 @@ fn apply(
     generation: u64,
     routes: &[platform_domain::Route],
     options: &protocol::Options,
-) -> platform_domain::Response {
+) -> platform_hpl::Response {
     let layout = nginx::Layout::at(&options.nginx_root);
     let publication = nginx::Publication {
         layout: &layout,
         routes,
-        config: nginx::render_generation(routes, generation),
+        config: nginx::render_generation(routes, generation, &options.waking_root),
         default_server: nginx::bootstrap::default_server_block(&options.waking_root),
         bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
         waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
@@ -103,8 +102,8 @@ fn apply(
         validate: options.reload,
     };
     match nginx::publish(&publication) {
-        Ok(_) => platform_domain::Response::Applied,
-        Err(message) => platform_domain::Response::Error { message },
+        Ok(_) => platform_hpl::Response::Applied,
+        Err(message) => platform_hpl::Response::Error { message },
     }
 }
 
@@ -125,7 +124,7 @@ fn sample_routes() -> Vec<platform_domain::Route> {
 
 fn selftest() {
     let routes = sample_routes();
-    let config = nginx::render(&routes);
+    let config = nginx::render(&routes, std::path::Path::new(nginx::bootstrap::WAKING_ROOT));
     assert!(
         config.contains("server_name go-hello.example.test;"),
         "rendered nginx config must name the first route's host; got: {config}"
@@ -139,14 +138,14 @@ fn selftest() {
         "rendered nginx config must name the second route's host; got: {config}"
     );
 
-    let ping = platform_domain::Request::Ping.encode().expect("encode");
+    let ping = platform_hpl::Request::Ping.encode().expect("encode");
     assert_eq!(
         protocol::parse(&ping).expect("decode"),
-        platform_domain::Request::Ping,
+        platform_hpl::Request::Ping,
         "a Ping must survive encode/decode; encoded as: {ping}"
     );
 
-    let apply = platform_domain::Request::Apply {
+    let apply = platform_hpl::Request::Apply {
         generation: 1,
         routes,
     }

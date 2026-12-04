@@ -1,10 +1,9 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::auth::{require_page, require_page_csrf};
+use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
 const LOG_LINES: usize = 25;
 
-/// Whether the viewer may operate on the app, which gates log visibility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanOperate {
     Yes,
@@ -20,7 +19,6 @@ pub struct DetailView {
 
 impl std::fmt::Debug for DetailView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Log bodies are secrets-adjacent noise; the count is what debugging needs.
         f.debug_struct("DetailView")
             .field("row_name", &self.row.name)
             .field("backup_label", &self.backup_label)
@@ -33,11 +31,11 @@ impl std::fmt::Debug for DetailView {
 impl DetailView {
     pub fn load(api: &Api, name: &str, can_operate: CanOperate) -> Option<Self> {
         let show_logs = matches!(can_operate, CanOperate::Yes);
-        let raw = api.repo().and_then(|repo| repo.read()).ok()?;
-        let apps = platform_domain::parse(&raw).ok()?;
+        let apps = api.parsed_spec().ok()?;
         let app = apps.iter().find(|app| app.name.as_str() == name)?;
         let state = api.store.load(&api.state_path()).unwrap_or_default();
-        let lastgood = api.install_dirs().lastgood;
+        let dirs = api.install_dirs();
+        let has_lastgood = crate::runtime::install::has_lastgood(&dirs, &app.name);
         let logs = if show_logs {
             crate::runtime::logs::recent(&app.name, LOG_LINES).unwrap_or_default()
         } else {
@@ -47,7 +45,7 @@ impl DetailView {
             row: crate::views::apps::app_row(
                 app,
                 state.workloads.get(name),
-                &lastgood,
+                has_lastgood,
                 &api.config.dns.suffix,
             ),
             backup_label: app
@@ -79,14 +77,6 @@ impl DetailView {
         })
         .to_string()
     }
-}
-
-pub fn detail(api: &Api, request: &Request, _name: &str) -> Response {
-    let _viewer = match require_page(api, request, Role::Viewer) {
-        Ok(current) => current,
-        Err(response) => return response,
-    };
-    crate::handler::spa_shell()
 }
 
 pub fn logs(api: &Api, request: &Request, name: &str) -> Response {

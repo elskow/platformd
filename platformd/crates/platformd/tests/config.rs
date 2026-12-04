@@ -7,6 +7,8 @@ fn an_empty_config_gets_sane_defaults() {
     assert!(config.manage_systemd, "managing units is the whole point");
     assert_eq!(config.git.branch, "main");
     assert_eq!(config.git.poll_interval_secs, 120);
+    assert_eq!(config.git.apps_yaml_path, "apps.yaml");
+    assert_eq!(config.paths.env_files, Path::new(".config/apps"));
     assert_eq!(
         config.policy.refresh.watched.get(),
         std::time::Duration::from_secs(5)
@@ -20,6 +22,16 @@ fn an_empty_config_gets_sane_defaults() {
         Path::new("/var/www/snapshot/status.json")
     );
     assert_eq!(config.paths.api_bind, "127.0.0.1:8200");
+}
+
+#[test]
+fn configured_git_and_env_paths_are_kept() {
+    let config = Config::parse(
+        "[git]\napps_yaml_path = \"spec/fleet.yaml\"\n[paths]\nenv_files = \"/srv/platformd/envs\"\n",
+    )
+    .expect("valid");
+    assert_eq!(config.git.apps_yaml_path, "spec/fleet.yaml");
+    assert_eq!(config.paths.env_files, Path::new("/srv/platformd/envs"));
 }
 
 #[test]

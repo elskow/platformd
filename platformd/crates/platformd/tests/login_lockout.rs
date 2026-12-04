@@ -1,6 +1,6 @@
 use platformd::auth::{
-    login_check, login_finish, login_prepare, Accounts, AuthState, LoginAttempt, LoginOutcome,
-    Proof, Role, Sessions,
+    login_check, login_finish, login_prepare, AccountError, Accounts, AuthState, LoginAttempt,
+    LoginOutcome, Proof, Role, Sessions,
 };
 use std::net::IpAddr;
 
@@ -9,7 +9,7 @@ const PASSWORD: &str = "correct-horse-battery";
 const T0: u64 = 1_700_000_000;
 
 fn auth() -> AuthState {
-    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
+    platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     auth.bootstrap_owner("owner", PASSWORD, T0)
         .expect("bootstrap");
@@ -138,5 +138,38 @@ fn disabling_an_account_after_the_password_check_denies_the_session() {
         login_finish(&mut auth, prepared, proof, T0),
         LoginOutcome::Rejected,
         "a disabled account must not get a session even with a valid proof"
+    );
+}
+
+#[test]
+fn a_disabled_owner_does_not_protect_the_last_active_owner() {
+    platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
+    let mut accounts = Accounts::default();
+    accounts
+        .register("owner", PASSWORD, Role::Owner, T0)
+        .expect("owner");
+    accounts
+        .register("spare", PASSWORD, Role::Owner, T0)
+        .expect("spare");
+    accounts.disable("spare").expect("disable spare");
+
+    assert_eq!(
+        accounts.set_role("owner", Role::Viewer),
+        Err(AccountError::LastOwner),
+        "a disabled owner must not let the last active owner be demoted"
+    );
+    assert_eq!(
+        accounts.disable("owner"),
+        Err(AccountError::LastOwner),
+        "a disabled owner must not let the last active owner be disabled"
+    );
+    assert_eq!(
+        accounts.remove("owner"),
+        Err(AccountError::LastOwner),
+        "a disabled owner must not let the last active owner be removed"
+    );
+    assert!(
+        accounts.remove("spare").expect("remove the disabled owner"),
+        "a disabled owner can still be removed"
     );
 }

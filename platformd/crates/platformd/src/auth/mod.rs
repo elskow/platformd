@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 pub mod account;
 pub mod accounts;
 pub mod audit;
@@ -5,6 +7,7 @@ pub mod csrf;
 mod hex;
 pub mod limiter;
 pub mod password;
+mod policy;
 pub mod private_file;
 pub mod session;
 
@@ -13,9 +16,23 @@ pub use accounts::Accounts;
 pub use audit::AuditLog;
 pub use csrf::CsrfTokens;
 pub use limiter::{LoginLimiter, Verdict};
+pub use policy::AuthPolicy;
 pub use session::Sessions;
 
 pub const CSRF_TTL_SECS: u64 = 24 * 3600;
+
+pub(crate) struct AuthFiles {
+    pub accounts: std::path::PathBuf,
+    pub sessions: std::path::PathBuf,
+    pub audit: std::path::PathBuf,
+}
+
+#[derive(Debug, Default)]
+struct Written {
+    accounts: Option<u64>,
+    sessions: Option<u64>,
+    audit: Option<u64>,
+}
 
 pub struct AuthState {
     pub accounts: Accounts,
@@ -25,6 +42,9 @@ pub struct AuthState {
     pub audit: AuditLog,
     pub allow_registration: bool,
     pub session_ttl_secs: u64,
+    files: Option<AuthFiles>,
+    written: Mutex<Written>,
+    persist: Mutex<()>,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -37,6 +57,9 @@ impl std::fmt::Debug for AuthState {
             .field("audit", &self.audit)
             .field("allow_registration", &self.allow_registration)
             .field("session_ttl_secs", &self.session_ttl_secs)
+            .field("files", &self.files.is_some())
+            .field("written", &self.written)
+            .field("persist", &"<serialiser>")
             .finish()
     }
 }
@@ -51,6 +74,51 @@ impl AuthState {
             audit: AuditLog::default(),
             allow_registration: false,
             session_ttl_secs: 7 * 24 * 3600,
+            files: None,
+            written: Mutex::new(Written::default()),
+            persist: Mutex::new(()),
+        }
+    }
+
+    pub(crate) fn install_files(&mut self, files: AuthFiles) {
+        self.files = Some(files);
+    }
+
+    pub fn persist(&self) {
+        let Some(files) = self.files.as_ref() else {
+            return;
+        };
+        let Ok(_serial) = self.persist.lock() else {
+            eprintln!("platformd: persist serialiser is poisoned; not persisting");
+            return;
+        };
+        let Ok(mut written) = self.written.lock() else {
+            eprintln!("platformd: state bookkeeping is poisoned; rewriting all state");
+            let _ = self.accounts.store(&files.accounts);
+            let _ = self.sessions.store(&files.sessions);
+            let _ = self.audit.store(&files.audit);
+            return;
+        };
+        let accounts = self.accounts.revision();
+        if written.accounts != Some(accounts) {
+            match self.accounts.store(&files.accounts) {
+                Ok(()) => written.accounts = Some(accounts),
+                Err(e) => eprintln!("platformd: cannot store accounts: {e}"),
+            }
+        }
+        let sessions = self.sessions.revision();
+        if written.sessions != Some(sessions) {
+            match self.sessions.store(&files.sessions) {
+                Ok(()) => written.sessions = Some(sessions),
+                Err(e) => eprintln!("platformd: cannot store sessions: {e}"),
+            }
+        }
+        let audit = self.audit.revision();
+        if written.audit != Some(audit) {
+            match self.audit.store(&files.audit) {
+                Ok(()) => written.audit = Some(audit),
+                Err(e) => eprintln!("platformd: cannot store audit log: {e}"),
+            }
         }
     }
 
@@ -221,12 +289,12 @@ struct ProofPool {
 static PROOF_POOL: std::sync::OnceLock<Option<ProofPool>> = std::sync::OnceLock::new();
 
 /// Build the proof workers once, from the composition root's policy.
-pub fn init_proof_pool(policy: crate::runtime::policy::AuthPolicy) {
+pub fn init_proof_pool(policy: AuthPolicy) {
     PROOF_POOL.get_or_init(|| ProofPool::new(policy));
 }
 
 impl ProofPool {
-    fn new(policy: crate::runtime::policy::AuthPolicy) -> Option<Self> {
+    fn new(policy: AuthPolicy) -> Option<Self> {
         let mut workers = Vec::with_capacity(policy.workers());
         for index in 0..policy.workers() {
             let (tx, rx) = std::sync::mpsc::sync_channel::<ProofJob>(policy.proof_queue.get());

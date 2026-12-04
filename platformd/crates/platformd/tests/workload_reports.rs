@@ -1,5 +1,3 @@
-// This binary drives a subset of the shared fixture: the payload variants for
-// calls it never makes stay unconstructed here, so dead_code still fires.
 #[expect(
     dead_code,
     reason = "shared fixture is only partly exercised by this binary"
@@ -10,8 +8,8 @@ use common::Recording;
 use platform_domain::{Kind, Name, UnitStatus};
 use platformd::runtime::activation::Activation;
 use platformd::runtime::workloads::{
-    count_lifecycles, deployments, health::is_healthy, health::is_idle, observe_recorded,
-    DeploymentState, Lifecycle, LifecycleCounts, State, StateError, StateStore, WorkloadState,
+    count_lifecycles, health::is_healthy, health::is_idle, observe_recorded, Lifecycle,
+    LifecycleCounts, State, StateError, StateStore, WorkloadState,
 };
 
 #[test]
@@ -35,51 +33,6 @@ fn only_stopped_and_asleep_are_idle() {
     assert!(!is_idle(Lifecycle::Failed));
     assert!(!is_idle(Lifecycle::Waking));
     assert!(!is_idle(Lifecycle::Unconfigured));
-}
-
-#[test]
-fn an_all_healthy_deployment_reads_as_running() {
-    let statuses = deployments(vec![
-        ("shop".to_string(), Lifecycle::Running, Kind::Service),
-        ("shop".to_string(), Lifecycle::Asleep, Kind::Web),
-    ]);
-    assert_eq!(statuses.len(), 1);
-    assert_eq!(statuses[0].state, DeploymentState::Running);
-    assert_eq!(statuses[0].healthy, 2);
-    assert_eq!(statuses[0].total, 2);
-}
-
-#[test]
-fn a_stopped_deployment_counts_nothing_up() {
-    let statuses = deployments(vec![
-        ("shop".to_string(), Lifecycle::Stopped, Kind::Service),
-        ("shop".to_string(), Lifecycle::Asleep, Kind::Web),
-    ]);
-    assert_eq!(statuses[0].state, DeploymentState::Stopped);
-    assert_eq!(
-        statuses[0].healthy, 0,
-        "the count must agree with the badge: a disarmed socket is not up"
-    );
-}
-
-#[test]
-fn a_half_up_deployment_is_partial() {
-    let statuses = deployments(vec![
-        ("shop".to_string(), Lifecycle::Running, Kind::Service),
-        ("shop".to_string(), Lifecycle::Failed, Kind::Web),
-    ]);
-    assert_eq!(statuses[0].state, DeploymentState::Partial);
-    assert_eq!(statuses[0].healthy, 1);
-}
-
-#[test]
-fn deployments_come_out_sorted_by_name() {
-    let statuses = deployments(vec![
-        ("zeta".to_string(), Lifecycle::Running, Kind::Service),
-        ("alpha".to_string(), Lifecycle::Running, Kind::Service),
-    ]);
-    let names: Vec<&str> = statuses.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, vec!["alpha", "zeta"]);
 }
 
 #[test]

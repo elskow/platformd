@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
-const INDEX: &str = include_str!("../console/dist/index.html");
-const AUTH: &str = include_str!("../console/dist/auth.html");
+const INDEX: &str = include_str!("../../console/dist/index.html");
+const AUTH: &str = include_str!("../../console/dist/auth.html");
 
 include!(concat!(env!("OUT_DIR"), "/console_files.rs"));
 

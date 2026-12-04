@@ -1,4 +1,4 @@
-use platform_domain::Request;
+use platform_hpl::Request;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 
@@ -14,7 +14,7 @@ impl Options {
     pub fn from_args(args: &[String]) -> Self {
         Options {
             socket: flag(args, "--socket")
-                .unwrap_or(platform_domain::hpl::SOCKET_PATH)
+                .unwrap_or(platform_hpl::SOCKET_PATH)
                 .to_string(),
             nginx_root: flag(args, "--nginx-root")
                 .map_or_else(|| "/etc/nginx/platform".into(), std::path::PathBuf::from),
@@ -89,8 +89,7 @@ pub fn read_request(stream: &UnixStream, limit: usize) -> Result<String, String>
     let mut raw = String::new();
     loop {
         let mut line = String::new();
-        // Bound the read itself: checking `raw.len()` after `read_line` returns lets
-        // a single newline-free line grow the buffer to whatever the peer sends.
+
         let remaining = limit.saturating_sub(raw.len());
         let cap = u64::try_from(remaining).unwrap_or(u64::MAX);
         let read = reader
@@ -103,7 +102,7 @@ pub fn read_request(stream: &UnixStream, limit: usize) -> Result<String, String>
         }
         let complete = line.ends_with('\n');
         raw.push_str(&line);
-        // Hitting the cap without a newline means the line is longer than we accept.
+
         let filled_cap = u64::try_from(read).unwrap_or(u64::MAX) >= cap;
         if raw.len() > limit || (!complete && filled_cap) {
             return Err(format!("request exceeds {limit} bytes"));
@@ -117,7 +116,7 @@ pub fn read_request(stream: &UnixStream, limit: usize) -> Result<String, String>
 
 pub fn write_response(
     stream: &UnixStream,
-    response: &platform_domain::Response,
+    response: &platform_hpl::Response,
 ) -> Result<(), String> {
     let mut stream = stream;
     stream

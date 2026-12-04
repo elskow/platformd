@@ -1,4 +1,4 @@
-use super::lifecycle::Lifecycle;
+use platform_domain::Lifecycle;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -45,24 +45,15 @@ impl State {
     }
 
     pub fn store(&self, path: &Path) -> Result<(), StateError> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| StateError::Io {
-                path: parent.into(),
-                source,
-            })?;
-        }
         let raw = serde_json::to_string_pretty(self).map_err(|source| StateError::Json {
             path: path.into(),
             source,
         })?;
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, raw).map_err(|source| StateError::Io {
-            path: tmp.clone(),
-            source,
-        })?;
-        std::fs::rename(&tmp, path).map_err(|source| StateError::Io {
-            path: path.into(),
-            source,
+        crate::runtime::snapshot::write_atomic(path, raw.as_bytes()).map_err(|error| {
+            StateError::Io {
+                path: error.path,
+                source: error.source,
+            }
         })
     }
 
@@ -71,9 +62,10 @@ impl State {
     }
 
     pub fn snapshot(&self) -> crate::runtime::snapshot::Snapshot {
-        crate::runtime::snapshot::Snapshot::new(
-            self.generation,
-            self.workloads
+        crate::runtime::snapshot::Snapshot {
+            generation: self.generation,
+            apps: self
+                .workloads
                 .iter()
                 .map(|(name, workload)| crate::runtime::snapshot::SnapshotApp {
                     name: name.clone(),
@@ -84,7 +76,7 @@ impl State {
                     deployment: workload.deployment.clone(),
                 })
                 .collect(),
-        )
+        }
     }
 }
 

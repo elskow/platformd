@@ -55,7 +55,7 @@ pub struct Paths {
     pub registry_auth: PathBuf,
 }
 
-const STATE_DIR: &str = ".local/state/platformd";
+pub const STATE_DIR: &str = ".local/state/platformd";
 
 impl Default for Config {
     fn default() -> Self {
@@ -90,7 +90,7 @@ impl Default for Paths {
             env_files: Path::new(".config/apps").to_path_buf(),
             state: state.join("state.json"),
             snapshot: Path::new("/var/www/snapshot").join("status.json"),
-            helper_socket: platform_domain::hpl::SOCKET_PATH.into(),
+            helper_socket: platform_hpl::SOCKET_PATH.into(),
             api_bind: "127.0.0.1:8200".into(),
             accounts: state.join("accounts.json"),
             sessions: state.join("sessions.json"),

@@ -1,7 +1,6 @@
-use super::lifecycle::Transition;
 use super::state::State;
 use crate::runtime::activation::Activation;
-use platform_domain::{DesiredState, Name};
+use platform_domain::{DesiredState, Name, Transition};
 
 pub fn observe_deployed(
     node: &dyn Activation,
@@ -22,8 +21,6 @@ pub fn observe_recorded(node: &dyn Activation, state: &mut State, now: u64) -> V
     observe_names(node, &names, state, now)
 }
 
-/// One observation call for the whole set, so a tick costs one round trip rather
-/// than one per workload.
 fn observe_names(
     node: &dyn Activation,
     names: &[Name],

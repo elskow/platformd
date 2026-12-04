@@ -2,98 +2,90 @@ use crate::auth::Role;
 use crate::context::{Api, Session};
 use crate::transport::{Request, Response};
 
-pub(super) fn palette(request: &Request, api: &Api) -> Response {
+pub(super) fn palette(api: &Api, request: &Request) -> Response {
     super::api_auth::with_session(request, api, Role::Viewer, |api, current| {
         Response::json(200, crate::handler::palette::search(api, current, request))
     })
 }
 
-pub(super) fn deploy_form(request: &Request, api: &Api) -> Response {
-    super::api_auth::with_role(request, api, Role::Operator, deploy_form_body)
-}
-
-fn deploy_form_body(api: &Api) -> Response {
-    let _ = api;
-    let blank = crate::appform::AppForm::blank();
-    let profiles: Vec<_> = platform_domain::Profile::ALL
-        .iter()
-        .map(|profile| {
-            serde_json::json!({
-                "name": profile.label(),
-                "label": profile.label(),
-                "floor_mib": profile.mem_floor_mib(),
+pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
+    super::api_auth::with_session(request, api, Role::Operator, |_, _| {
+        let blank = crate::handler::appform::AppForm::blank();
+        let profiles: Vec<_> = platform_domain::Profile::ALL
+            .iter()
+            .map(|profile| {
+                serde_json::json!({
+                    "name": profile.label(),
+                    "label": profile.label(),
+                    "floor_mib": profile.mem_floor_mib(),
+                })
             })
-        })
-        .collect();
-    Response::json(
-        200,
-        serde_json::json!({
-            "blank": blank,
-            "profiles": profiles,
-            "kinds": ["web", "service", "job"],
-            "healths": ["http", "tcp", "none"],
-            "max_members": crate::handler::deploy_wizard::BATCH_CAP,
-        })
-        .to_string(),
-    )
-}
-
-pub(super) fn create_deployment(request: &Request, api: &Api) -> Response {
-    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
-        create_deployment_body(api, request)
+            .collect();
+        Response::json(
+            200,
+            serde_json::json!({
+                "blank": blank,
+                "profiles": profiles,
+                "kinds": ["web", "service", "job"],
+                "healths": ["http", "tcp", "none"],
+                "max_members": crate::handler::deploy_wizard::BATCH_CAP,
+            })
+            .to_string(),
+        )
     })
 }
 
-fn create_deployment_body(api: &Api, request: &Request) -> Response {
-    let body: CreateDeploymentBody = match request.json() {
-        Ok(body) => body,
-        Err(response) => return response,
-    };
-    if body.members.len() > crate::handler::deploy_wizard::BATCH_CAP {
-        return Response::error(
-            400,
-            &format!(
-                "A deployment can hold at most {} apps.",
-                crate::handler::deploy_wizard::BATCH_CAP
+pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
+    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
+        let body: CreateDeploymentBody = match request.json() {
+            Ok(body) => body,
+            Err(response) => return response,
+        };
+        if body.members.len() > crate::handler::deploy_wizard::BATCH_CAP {
+            return Response::error(
+                400,
+                &format!(
+                    "A deployment can hold at most {} apps.",
+                    crate::handler::deploy_wizard::BATCH_CAP
+                ),
+            );
+        }
+        let deployment = body.deployment.trim().to_string();
+        let rows: Vec<_> = body
+            .members
+            .into_iter()
+            .enumerate()
+            .map(
+                |(index, member)| crate::handler::deploy_wizard::SubmittedRow {
+                    index,
+                    form: member.form,
+                    env_text: member.env_text,
+                },
+            )
+            .collect();
+        let rows: Vec<_> = rows
+            .into_iter()
+            .map(|mut row| {
+                row.form.deployment.clone_from(&deployment);
+                row
+            })
+            .collect();
+        let actor = match crate::handler::auth::session(api, request) {
+            Some(session) => session.account.username,
+            None => return Response::error(401, "sign in required"),
+        };
+        match crate::handler::deploy_wizard::create_deployment(api, &actor, &deployment, &rows) {
+            Ok((deployment, count)) => Response::json(
+                201,
+                serde_json::json!({ "deployment": deployment, "apps": count }).to_string(),
             ),
-        );
-    }
-    let deployment = body.deployment.trim().to_string();
-    let rows: Vec<_> = body
-        .members
-        .into_iter()
-        .enumerate()
-        .map(
-            |(index, member)| crate::handler::deploy_wizard::SubmittedRow {
-                index,
-                preset: member.preset,
-                form: member.form,
-                env_text: member.env_text,
-            },
-        )
-        .collect();
-    let rows: Vec<_> = rows
-        .into_iter()
-        .map(|mut row| {
-            row.form.deployment.clone_from(&deployment);
-            row
-        })
-        .collect();
-    let actor = match crate::handler::auth::session(api, request) {
-        Some(session) => session.account.username,
-        None => return Response::error(401, "sign in required"),
-    };
-    match crate::handler::deploy_wizard::create_deployment(api, &actor, &deployment, &rows) {
-        Ok((deployment, count)) => Response::json(
-            201,
-            serde_json::json!({ "deployment": deployment, "apps": count }).to_string(),
-        ),
-        Err(problems) => Response::error_with_fields(
-            400,
-            "The deployment was not created.",
-            &problems.into_iter().collect(),
-        ),
-    }
+            Err(problems) => Response::error_with_fields(
+                400,
+                "The deployment was not created.",
+                &problems.into_iter().collect(),
+            ),
+        }
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -104,9 +96,7 @@ struct CreateDeploymentBody {
 
 #[derive(serde::Deserialize)]
 struct MemberBody {
-    #[serde(default)]
-    preset: String,
-    form: crate::appform::AppForm,
+    form: crate::handler::appform::AppForm,
     #[serde(default)]
     env_text: String,
 }
@@ -114,33 +104,12 @@ struct MemberBody {
 pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Response {
     use crate::runtime::activation::DeploymentAction;
 
-    let declared: Vec<platform_domain::App> = crate::handler::declared_apps(api)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|app| app.deployment_name() == Some(name))
-        .collect();
-    let members: Vec<&platform_domain::App> = declared.iter().collect();
     let action = if action == "start" {
         DeploymentAction::Start
     } else {
         DeploymentAction::Stop
     };
-    let node = crate::runtime::activation::Systemd;
-    let mut trace = crate::trace::Trace::begin(
-        format!("deployment {} {name}", action.as_systemctl()),
-        crate::unix_now(),
-    );
-    let outcome =
-        crate::runtime::workloads::control_deployment(&node, name, &members, action, &mut trace);
-    let _ = trace.step("refresh", || {
-        crate::reconcile::Reconcile::for_api(api).refresh_status()
-    });
-    api.record_trace(if outcome.is_ok() {
-        trace.finish()
-    } else {
-        trace.finish_failed()
-    });
-    match outcome {
+    match crate::handler::deployments::act(api, name, action) {
         Ok(()) => Response::json(
             200,
             serde_json::json!({ "deployment": name, "action": action.as_systemctl() }).to_string(),
@@ -149,7 +118,7 @@ pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Resp
     }
 }
 
-pub(super) fn backup_now(request: &Request, api: &Api, name: &str) -> Response {
+pub(super) fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
         match crate::handler::run_backup(api, name) {
             Ok(notice) => Response::json(200, serde_json::json!({ "notice": notice }).to_string()),
@@ -158,7 +127,7 @@ pub(super) fn backup_now(request: &Request, api: &Api, name: &str) -> Response {
     })
 }
 
-pub(super) fn env_route(request: &Request, api: &Api, name: &str) -> Response {
+pub(super) fn env_route(api: &Api, request: &Request, name: &str) -> Response {
     if platform_domain::Name::new(name).is_err() {
         return Response::error(400, "invalid app name");
     }
@@ -214,31 +183,28 @@ pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Req
     }
 }
 
-pub(super) fn edit_form(request: &Request, api: &Api, name: &str) -> Response {
+pub(super) fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
-        let raw = match api.repo().and_then(|repo| repo.read()) {
-            Ok(raw) => raw,
-            Err(error) => return Response::server_error(error),
-        };
-        let apps = match platform_domain::parse(&raw) {
+        let apps = match api.parsed_spec() {
             Ok(apps) => apps,
-            Err(error) => return Response::error(400, &error.to_string()),
+            Err(message) => return Response::error(400, &message),
         };
         let Some(app) = apps.iter().find(|app| app.name.as_str() == name) else {
             return Response::error(404, &format!("no app named {name}"));
         };
         Response::json(
             200,
-            serde_json::json!({ "form": crate::appform::AppForm::from_app(app) }).to_string(),
+            serde_json::json!({ "form": crate::handler::appform::AppForm::from_app(app) })
+                .to_string(),
         )
     })
 }
 
-pub(super) fn save_form(request: &Request, api: &Api, name: &str) -> Response {
+pub(super) fn save_form(api: &Api, request: &Request, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, current| {
         #[derive(serde::Deserialize)]
         struct Body {
-            form: crate::appform::AppForm,
+            form: crate::handler::appform::AppForm,
         }
         let body: Body = match request.json() {
             Ok(body) => body,
@@ -261,7 +227,7 @@ pub(super) fn save_form(request: &Request, api: &Api, name: &str) -> Response {
     })
 }
 
-pub(super) fn backups(request: &Request, api: &Api) -> Response {
+pub(super) fn backups(api: &Api, request: &Request) -> Response {
     super::api_auth::with_session(request, api, Role::Viewer, |api, _| {
         let plans = match crate::handler::load_plans(api) {
             Ok(plans) => plans,
@@ -280,7 +246,7 @@ pub(super) fn backups(request: &Request, api: &Api) -> Response {
                     "keep": plan.keep,
                     "volumes": plan.volumes,
                     "last_run": state.backups.get(&plan.name).copied(),
-                    "archives": super::deployments::count_archives(
+                    "archives": crate::runtime::backup::count_archives(
                         &api.backups_root(),
                         &plan.name,
                     ),

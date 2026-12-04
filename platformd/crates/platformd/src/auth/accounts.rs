@@ -10,15 +10,12 @@ pub const MIN_PASSWORD_LEN: usize = 10;
 pub struct Accounts {
     #[serde(default)]
     users: BTreeMap<String, Account>,
-    /// Bumped by every mutation, so a caller can persist only what changed.
-    /// Not part of the on-disk format: it is bookkeeping, and `WRITTEN` starts
-    /// empty, so the first persist after a load writes every component.
+
     #[serde(skip)]
     revision: u64,
 }
 
 impl Accounts {
-    /// Monotonic counter used to skip an unchanged store.
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -71,24 +68,6 @@ impl Accounts {
         self.users.values()
     }
 
-    pub fn authenticate(&self, username: &str, provided: &str) -> Option<&Account> {
-        let normalised = username.trim().to_ascii_lowercase();
-        match self.users.get(&normalised) {
-            Some(account) if account.can_view() => {
-                if password::verify(provided, &account.password_hash) {
-                    Some(account)
-                } else {
-                    None
-                }
-            }
-            Some(_) => None,
-            None => {
-                password::dummy_verify(provided);
-                None
-            }
-        }
-    }
-
     pub fn register(
         &mut self,
         username: &str,
@@ -122,7 +101,7 @@ impl Accounts {
         let Some(account) = self.users.get(&normalised) else {
             return Ok(false);
         };
-        if account.role == Role::Owner && self.owner_count() <= 1 {
+        if account.can_administer_users() && self.active_owner_count() <= 1 {
             return Err(AccountError::LastOwner);
         }
         self.users.remove(&normalised);
@@ -135,7 +114,7 @@ impl Accounts {
         let Some(account) = self.users.get(&normalised) else {
             return Ok(());
         };
-        if account.role == Role::Owner && role != Role::Owner && self.owner_count() <= 1 {
+        if account.can_administer_users() && role != Role::Owner && self.active_owner_count() <= 1 {
             return Err(AccountError::LastOwner);
         }
         if let Some(account) = self.users.get_mut(&normalised) {
@@ -144,7 +123,6 @@ impl Accounts {
         Ok(())
     }
 
-    /// Disable an account. The last remaining owner cannot be disabled.
     pub fn disable(&mut self, username: &str) -> Result<(), AccountError> {
         self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();
@@ -160,7 +138,6 @@ impl Accounts {
         Ok(())
     }
 
-    /// Re-enable a disabled account.
     pub fn enable(&mut self, username: &str) -> Result<(), AccountError> {
         self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();

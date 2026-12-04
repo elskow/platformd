@@ -10,9 +10,7 @@ pub fn heal(
 ) -> Vec<OperationError> {
     let mut errors = Vec::new();
     let deployed: Vec<&App> = desired.deployed().collect();
-    // One start per kind, not per workload: the batch runs as a single systemd
-    // transaction, so `After=` still brings providers up before dependents
-    // while the tick costs two spawns instead of one per workload.
+
     let mut services = Vec::new();
     let mut sleeping = Vec::new();
     for app in platform_domain::deployment::start_order(&deployed) {
@@ -57,13 +55,6 @@ pub fn heal(
     errors
 }
 
-/// Start or stop every member of a deployment in dependency order.
-///
-/// `links` say who needs whom. Starting is providers-first; stopping is the
-/// reverse, so an application goes down while its database and queue are still
-/// answering, and never the other way round. A socket is disarmed before any
-/// member stops — a listening socket would restart the app the moment anything
-/// knocked, against a database that is already gone.
 pub fn control_deployment(
     node: &dyn Activation,
     name: &str,
@@ -76,7 +67,6 @@ pub fn control_deployment(
 
     match action {
         DeploymentAction::Start => {
-            // 1. Providers first. Sleeping members are lazy: they wake on traffic.
             for app in platform_domain::deployment::start_order(members) {
                 if app.kind.sleeps() {
                     continue;
@@ -85,7 +75,7 @@ pub fn control_deployment(
                     .step(format!("start {}", app.name), || node.start_unit(&app.name))
                     .map_err(failed(app.name.to_string()))?;
             }
-            // 2. Arm traffic only once the dependencies are up.
+
             for app in members {
                 if app.kind.sleeps() {
                     trace
@@ -95,7 +85,7 @@ pub fn control_deployment(
                         .map_err(failed(app.name.to_string()))?;
                 }
             }
-            // 3. Re-assert the target so systemd owns the whole group.
+
             trace
                 .step(format!("target {unit}"), || {
                     node.control_deployment(&unit, action)
@@ -103,7 +93,6 @@ pub fn control_deployment(
                 .map_err(failed(name.to_string()))
         }
         DeploymentAction::Stop => {
-            // 1. Stop accepting traffic before anything goes down.
             for app in members {
                 if app.kind.sleeps() {
                     trace
@@ -113,13 +102,11 @@ pub fn control_deployment(
                         .map_err(failed(app.name.to_string()))?;
                 }
             }
-            // 2. Dependents first: the application, then what it depends on.
             for app in platform_domain::deployment::stop_order(members) {
                 trace
                     .step(format!("stop {}", app.name), || node.stop_unit(&app.name))
                     .map_err(failed(app.name.to_string()))?;
             }
-            // 3. Sweep whatever is still `PartOf` the target.
             trace
                 .step(format!("target {unit}"), || {
                     node.control_deployment(&unit, action)
@@ -151,9 +138,7 @@ pub fn activate(
             source,
         });
     }
-    // Always-on members first: each start is its own transaction, so this is the
-    // only ordering available for a changed subset. The target transaction orders
-    // the rest through the units' `After=`.
+
     let mut ordered: Vec<&(Name, Kind, Option<String>)> = installed.iter().collect();
     ordered.sort_by_key(|(_, kind, _)| kind.sleeps());
     for (name, kind, deployment) in ordered {

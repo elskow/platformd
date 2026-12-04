@@ -1,3 +1,4 @@
+use platformd::runtime::config::Config;
 use platformd::runtime::repo::{write_yaml, Repo};
 
 fn temp_repo(tag: &str) -> Repo {
@@ -32,4 +33,25 @@ fn commit_moves_head() {
     write_yaml(&repo, "apps: []\n# changed\n").unwrap();
     repo.commit("change").unwrap();
     assert_ne!(repo.head(), before);
+}
+
+#[test]
+fn configured_yaml_path_drives_read_write_and_git_add() {
+    let dir = std::env::temp_dir().join(format!("platform-repo-custom-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut config = Config::default();
+    config.git.apps_yaml_path = "spec/fleet.yaml".into();
+    let repo = Repo::open(&config, &dir).expect("open");
+    assert_eq!(repo.yaml_path(), dir.join("spec/fleet.yaml"));
+    std::fs::create_dir_all(repo.yaml_path().parent().unwrap()).unwrap();
+    repo.git(&["init", "-q"]).expect("fixture: git init");
+    write_yaml(&repo, "apps: []\n").unwrap();
+    assert_eq!(repo.read().unwrap(), "apps: []\n");
+    repo.commit("add fleet").unwrap();
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--pretty=format:"])
+            .unwrap(),
+        "spec/fleet.yaml"
+    );
 }

@@ -1,5 +1,7 @@
 pub mod activation;
+pub mod backup;
 pub mod config;
+pub mod dirs;
 pub mod envfiles;
 pub mod git;
 pub mod helper;
@@ -11,12 +13,14 @@ pub mod ports;
 pub mod preflight;
 pub mod registry_auth;
 pub mod repo;
-pub mod routes;
 
 pub mod snapshot;
 pub mod spec;
+pub mod spec_cache;
 pub mod units;
 pub mod workloads;
 
+pub use dirs::Dirs;
 pub use ports::{PortError, Ports};
-pub use spec::{load, load_with, EnvFiles, ENV_FILE_MODE};
+pub use spec::{load_with, EnvFiles, ENV_FILE_MODE};
+pub use spec_cache::SpecCache;

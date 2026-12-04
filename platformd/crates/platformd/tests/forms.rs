@@ -1,5 +1,5 @@
 use platform_domain::Violation;
-use platformd::form::{violation_field, FieldError, FormErrors};
+use platformd::handler::form::{violation_field, FieldError, FormErrors};
 
 #[test]
 fn first_error_wins_per_field() {
@@ -159,7 +159,7 @@ fn every_violation_maps_to_a_field() {
         (Violation::DuplicateName("a".into()), "name"),
         (Violation::DuplicatePort(8101), "port"),
         (Violation::SpecTooLarge, "form"),
-        (Violation::TooManyApps, "form"),
+        (Violation::TooManyApps { limit: 24 }, "form"),
     ];
     for (violation, field) in cases {
         assert_eq!(violation_field(&violation), field, "{violation:?}");

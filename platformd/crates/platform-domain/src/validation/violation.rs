@@ -2,14 +2,13 @@ use crate::app::App;
 
 // Deployment limits are configuration (`Limits`); the constants below are
 // safety bounds and accounting invariants that an operator must not widen.
-pub const BUDGET_LIMIT_MIB: u32 = 1536;
-pub const PER_WORKLOAD_OVERHEAD_MIB: u32 = 32;
-pub const MAX_APPS: usize = 24;
-pub const MAX_SPEC_BYTES: usize = 64 * 1024;
-pub const IDLE_TIMEOUT_SECS: std::ops::RangeInclusive<u64> = 60..=86_400;
-pub const COLD_START_SECS: std::ops::RangeInclusive<u64> = 5..=50;
-pub const MAX_HEALTH_PATH_BYTES: usize = 128;
-pub const MAX_CPU: f32 = 4.0;
+pub(crate) const BUDGET_LIMIT_MIB: u32 = 1536;
+pub(crate) const MAX_APPS: usize = 24;
+pub(crate) const MAX_SPEC_BYTES: usize = 64 * 1024;
+pub(crate) const IDLE_TIMEOUT_SECS: std::ops::RangeInclusive<u64> = 60..=86_400;
+pub(crate) const COLD_START_SECS: std::ops::RangeInclusive<u64> = 5..=50;
+pub(crate) const MAX_HEALTH_PATH_BYTES: usize = 128;
+pub(crate) const MAX_CPU: f32 = 4.0;
 pub(crate) const SECRET_KEY_HINTS: [&str; 4] = ["token", "secret", "key", "pass"];
 
 pub(crate) fn has_control_chars(value: &str) -> bool {

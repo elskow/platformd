@@ -1,7 +1,8 @@
-use platform_domain::{App, Kind};
+use platform_domain::{App, Kind, Mem};
 use std::fmt::Write;
 
 pub const NETWORK: &str = "app-network";
+pub const DEFAULT_ENV_DIR: &str = "%h/.config/apps";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Units {
@@ -65,12 +66,16 @@ pub fn deployment_target(
 }
 
 pub fn render(app: &App, commit: &str) -> Units {
+    render_with_env(app, commit, DEFAULT_ENV_DIR)
+}
+
+pub fn render_with_env(app: &App, commit: &str, env_dir: &str) -> Units {
     let header = header(commit);
     let sleeps = app.kind.sleeps();
     Units {
         socket: sleeps.then(|| socket_unit(app, &header)),
         bridge: sleeps.then(|| bridge_unit(app, &header)),
-        container: container_unit(app, &header),
+        container: container_unit(app, &header, env_dir),
     }
 }
 
@@ -110,7 +115,18 @@ fn bridge_unit(app: &App, header: &str) -> String {
     )
 }
 
-fn container_unit(app: &App, header: &str) -> String {
+fn restart_policy(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Web | Kind::Service => "on-failure",
+        Kind::Job => "no",
+    }
+}
+
+fn memory_max(mem: Mem) -> String {
+    format!("{}M", mem.mib_value())
+}
+
+fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
     let mut unit = UnitWriter::new();
     unit.push(header.trim_end());
 
@@ -153,7 +169,7 @@ fn container_unit(app: &App, header: &str) -> String {
     if app.env_file.is_some() {
         unit.field(
             "EnvironmentFile",
-            &format!("%h/.config/apps/{}", app.env_file_name()),
+            &format!("{env_dir}/{}", app.env_file_name()),
         );
     }
     for (key, value) in &app.env {
@@ -164,9 +180,9 @@ fn container_unit(app: &App, header: &str) -> String {
     }
 
     unit.section("[Service]");
-    unit.field("MemoryMax", &app.mem.systemd_value());
+    unit.field("MemoryMax", &memory_max(app.mem));
     unit.field("CPUQuota", &format!("{:.0}%", app.cpu * 100.0));
-    unit.field("Restart", app.kind.restart_policy());
+    unit.field("Restart", restart_policy(app.kind));
     unit.field("RestartSec", "2");
     unit.field("TimeoutStopSec", &STOP_GRACE_SECS.to_string());
     unit.field("KillSignal", "SIGTERM");

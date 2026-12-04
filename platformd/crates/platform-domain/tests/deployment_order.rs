@@ -1,6 +1,3 @@
-//! Start/stop ordering comes from `links`: a provider must come up before the
-//! component that links to it, and go down after it.
-
 use platform_domain::deployment::{start_order, stop_order};
 use platform_domain::{parse, App};
 

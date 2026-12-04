@@ -15,16 +15,6 @@ impl UnitStatus {
     pub fn serving(&self, kind: Kind) -> bool {
         self.active && (self.bridge_active || !kind.sleeps())
     }
-
-    pub fn parse(unit: &str, bridge: &str, restarts: &str) -> Self {
-        let unit = unit.trim();
-        UnitStatus {
-            active: unit == "active",
-            activating: unit == "activating",
-            bridge_active: bridge.trim() == "active",
-            restart_count: restarts.trim().parse().unwrap_or(0),
-        }
-    }
 }
 
 pub fn has_flapped(status: &UnitStatus) -> bool {

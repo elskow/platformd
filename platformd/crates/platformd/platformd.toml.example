@@ -46,7 +46,6 @@ quantum = 250
 
 # [policy.api]
 # max_connections = 64
-# shed_drain_bytes = 16384
 
 # [policy.auth]
 # proof_workers = 2      # omitted = one per core, clamped to 4

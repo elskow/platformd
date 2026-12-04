@@ -66,7 +66,3 @@ pub fn load_with(
             .collect(),
     })
 }
-
-pub fn load(raw: &str, env_root: &Path) -> Result<DesiredState, LoadError> {
-    load_with(raw, env_root, platform_domain::Limits::default())
-}

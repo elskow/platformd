@@ -17,9 +17,16 @@ fn temp_root(tag: &str) -> std::path::PathBuf {
     root
 }
 
+fn default_root() -> &'static std::path::Path {
+    std::path::Path::new(nginx::bootstrap::WAKING_ROOT)
+}
+
 #[test]
 fn renders_one_server_block_per_route() {
-    let config = nginx::render(&[route("go-hello", 8101), route("py-worker", 8102)]);
+    let config = nginx::render(
+        &[route("go-hello", 8101), route("py-worker", 8102)],
+        default_root(),
+    );
     assert_eq!(config.matches("server {").count(), 2);
     assert!(config.contains("server_name go-hello.example.test;"));
     assert!(config.contains("proxy_pass http://127.0.0.1:8102;"));
@@ -27,7 +34,7 @@ fn renders_one_server_block_per_route() {
 
 #[test]
 fn server_block_maps_upstream_failures_to_a_retryable_503() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(config.contains("error_page 502 504 =503 /_waking.html;"));
     assert!(config.contains("add_header Retry-After 2 always;"));
     assert!(config.contains("location = /_waking.html"));
@@ -36,7 +43,7 @@ fn server_block_maps_upstream_failures_to_a_retryable_503() {
 
 #[test]
 fn empty_route_table_renders_no_servers() {
-    let config = nginx::render(&[]);
+    let config = nginx::render(&[], default_root());
     assert!(!config.contains("server {"));
     assert!(config.contains("do not edit"));
 }
@@ -50,7 +57,7 @@ fn publish_stages_contract_files_without_touching_active_when_validation_is_off(
     nginx::publish(&Publication {
         layout: &layout,
         routes: &routes,
-        config: nginx::render(&routes),
+        config: nginx::render(&routes, default_root()),
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
@@ -82,7 +89,7 @@ fn publish_promotes_and_keeps_the_previous_generation() {
         nginx::publish(&Publication {
             layout: &layout,
             routes: &routes,
-            config: nginx::render(&routes),
+            config: nginx::render(&routes, default_root()),
             bootstrap: String::from("# bootstrap\n"),
             default_server: String::from("# default\n"),
             waking_page: None,
@@ -111,7 +118,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
     nginx::publish(&Publication {
         layout: &layout,
         routes: &good,
-        config: nginx::render(&good),
+        config: nginx::render(&good, default_root()),
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
@@ -125,7 +132,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
     let result = nginx::publish(&Publication {
         layout: &layout,
         routes: &bad,
-        config: nginx::render(&bad),
+        config: nginx::render(&bad, default_root()),
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
@@ -154,7 +161,7 @@ fn publish_installs_the_waking_page() {
     nginx::publish(&Publication {
         layout: &layout,
         routes: &routes,
-        config: nginx::render(&routes),
+        config: nginx::render(&routes, default_root()),
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: Some((&waking, nginx::WAKING_PAGE)),
@@ -182,7 +189,7 @@ fn publish_rewrites_the_waking_page_on_change() {
         nginx::publish(&Publication {
             layout: &layout,
             routes: &routes,
-            config: nginx::render(&routes),
+            config: nginx::render(&routes, default_root()),
             bootstrap: String::from("# bootstrap\n"),
             default_server: String::from("# default\n"),
             waking_page: Some((&waking, page)),
@@ -224,21 +231,21 @@ fn the_catch_all_serves_a_branded_404() {
 
 #[test]
 fn the_waking_page_is_not_cacheable() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(config.contains("Cache-Control \"no-store\""), "{config}");
     assert!(config.contains("Retry-After 2"), "{config}");
 }
 
 #[test]
 fn client_ip_from_the_edge_is_forwarded() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(config.contains("$http_cf_connecting_ip"), "{config}");
     assert!(config.contains("X-Forwarded-Proto"), "{config}");
 }
 
 #[test]
 fn the_rendered_host_is_the_one_it_was_given() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(
         config.contains("server_name go-hello.example.test;"),
         "{config}"
@@ -248,7 +255,7 @@ fn the_rendered_host_is_the_one_it_was_given() {
 
 #[test]
 fn server_block_keeps_websocket_upgrades_alive() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(config.contains("proxy_http_version 1.1;"));
     assert!(config.contains("proxy_set_header Upgrade $http_upgrade;"));
     assert!(config.contains("map $http_upgrade $connection_upgrade {"));
@@ -261,7 +268,7 @@ fn server_block_keeps_websocket_upgrades_alive() {
 
 #[test]
 fn server_events_are_not_buffered_or_time_boxed() {
-    let config = nginx::render(&[route("go-hello", 8101)]);
+    let config = nginx::render(&[route("go-hello", 8101)], default_root());
     assert!(config.contains("proxy_read_timeout 1h;"));
     assert!(config.contains("proxy_buffering off;"));
     assert!(config.contains("proxy_cache off;"));
@@ -277,7 +284,7 @@ fn publish_installs_the_not_found_page() {
     nginx::publish(&Publication {
         layout: &layout,
         routes: &routes,
-        config: nginx::render(&routes),
+        config: nginx::render(&routes, default_root()),
         bootstrap: String::from("# bootstrap\n"),
         default_server: String::from("# default\n"),
         waking_page: None,
@@ -291,5 +298,21 @@ fn publish_installs_the_not_found_page() {
     assert!(
         !waking.join(".404.html.new").exists(),
         "the staged copy must be renamed into place"
+    );
+}
+
+#[test]
+fn render_uses_the_configured_waking_root() {
+    let config = nginx::render(
+        &[route("go-hello", 8101)],
+        std::path::Path::new("/srv/platform/waking-custom"),
+    );
+    assert!(
+        config.contains("root /srv/platform/waking-custom;"),
+        "{config}"
+    );
+    assert!(
+        !config.contains(nginx::bootstrap::WAKING_ROOT),
+        "the default waking root must not leak into a configured render: {config}"
     );
 }

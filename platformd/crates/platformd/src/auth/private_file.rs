@@ -9,8 +9,6 @@ pub fn write_private(path: &Path, raw: &str) -> std::io::Result<()> {
         .and_then(|()| set_private(&tmp))
         .and_then(|()| std::fs::rename(&tmp, path));
     if written.is_err() {
-        // A failed chmod or rename must not leave a state file behind at the
-        // default mode, nor an orphan the operator has to hunt for.
         let _ = std::fs::remove_file(&tmp);
     }
     written

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn test_api(tag: &str) -> Arc<Api> {
-    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
+    platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
     let home = std::env::temp_dir().join(format!("platformd-server-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&home).expect("home");
     let config = platformd::runtime::config::Config::parse(

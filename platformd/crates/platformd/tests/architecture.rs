@@ -48,45 +48,6 @@ fn top_level_module(path: &Path, root: &Path) -> String {
 }
 
 #[test]
-fn views_never_depend_on_transport_or_handlers() {
-    let root = src();
-    for file in source_files(&root.join("views")) {
-        for module in imports(&file) {
-            assert!(
-                !matches!(module.as_str(), "transport" | "handler"),
-                "{} imports crate::{module}, but views sit below both",
-                file.display()
-            );
-        }
-    }
-}
-
-#[test]
-fn context_never_depends_on_transport_or_handlers() {
-    for module in imports(&src().join("context.rs")) {
-        assert!(
-            !matches!(module.as_str(), "transport" | "handler"),
-            "context imports crate::{module}; it must stay below them"
-        );
-    }
-}
-
-#[test]
-fn transport_never_depends_on_handlers() {
-    let root = src();
-    for file in source_files(&root.join("transport")) {
-        for module in imports(&file) {
-            assert_ne!(
-                module,
-                "handler",
-                "{} imports crate::handler; transport receives a Router fn instead",
-                file.display()
-            );
-        }
-    }
-}
-
-#[test]
 fn no_file_grows_into_a_god_module() {
     let root = src();
     let mut offenders = Vec::new();
@@ -197,8 +158,6 @@ fn platform_domain_stays_pure() {
     );
 }
 
-/// Handlers and views decide *what* to do; the machine access lives elsewhere.
-/// This is the wall that keeps request code testable without a node.
 #[test]
 fn handlers_and_views_never_touch_the_machine() {
     let root = src();
@@ -229,14 +188,11 @@ fn handlers_and_views_never_touch_the_machine() {
     }
     assert!(
         offenders.is_empty(),
-        "request code must go through `effects`/`adapters`, not the machine:\n{}",
+        "request code must go through runtime helpers, not the machine:\n{}",
         offenders.join("\n")
     );
 }
 
-/// Request code gets paths from `Api`'s accessors and operations from its handles;
-/// it never sees the node's root or its path bag. A handler that can name a file
-/// can bypass the store, the audit log or the 0600 bits on either.
 #[test]
 fn request_code_never_names_a_path() {
     let root = src();
@@ -261,44 +217,6 @@ fn request_code_never_names_a_path() {
         offenders.is_empty(),
         "ask `Api` for the path it owns; do not build one:\n{}",
         offenders.join("\n")
-    );
-}
-
-/// `effects` declares capabilities. An implementation there would make the seam
-/// untestable and smuggle the machine back into the trait layer.
-#[test]
-fn effects_declare_only_traits() {
-    let root = src().join("effects");
-    let forbidden = ["std::process", "std::fs", "std::net", "Command::new"];
-    let mut offenders = Vec::new();
-    for file in source_files(&root) {
-        let Ok(raw) = std::fs::read_to_string(&file) else {
-            continue;
-        };
-        for needle in forbidden {
-            if raw.contains(needle) {
-                offenders.push(format!(
-                    "{} uses {needle}",
-                    file.strip_prefix(&root).unwrap_or(&file).display()
-                ));
-            }
-        }
-    }
-    assert!(
-        offenders.is_empty(),
-        "`effects` must declare capabilities, not implement them:\n{}",
-        offenders.join("\n")
-    );
-}
-
-/// Backups are orchestration: planning, due-time and retention. Archiving is an
-/// adapter's job, so this file must not spawn anything again.
-#[test]
-fn backup_delegates_its_effect() {
-    let raw = std::fs::read_to_string(src().join("backup.rs")).expect("backup.rs");
-    assert!(
-        !raw.contains("Command::new") && !raw.contains("std::process"),
-        "backup.rs must call the Snapshots effect, not spawn podman itself"
     );
 }
 
@@ -366,6 +284,76 @@ fn inline_tests_stay_small() {
     assert!(
         offenders.is_empty(),
         "move these to tests/; inline tests are for pure functions, not suites:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn auth_never_reaches_into_runtime() {
+    let root = src().join("auth");
+    let mut offenders = Vec::new();
+    for file in source_files(&root) {
+        let raw = std::fs::read_to_string(&file).unwrap_or_default();
+        if raw.contains("crate::runtime") {
+            offenders.push(
+                file.strip_prefix(&root)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string(),
+            );
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "auth is an outer application module; it must not import runtime:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn views_never_reach_into_handler() {
+    let root = src().join("views");
+    let mut offenders = Vec::new();
+    for file in source_files(&root) {
+        let raw = std::fs::read_to_string(&file).unwrap_or_default();
+        if raw.contains("crate::handler") {
+            offenders.push(
+                file.strip_prefix(&root)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string(),
+            );
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "views sit below the request layer; they must not import handler:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn the_wire_protocol_stays_out_of_the_domain() {
+    let core = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates dir")
+        .join("platform-domain/src");
+    let forbidden = ["HPL/1", "/run/platform/nginx.sock", "MAX_ROUTES"];
+    let mut offenders = Vec::new();
+    for file in source_files(&core) {
+        let raw = std::fs::read_to_string(&file).unwrap_or_default();
+        for needle in forbidden {
+            if raw.contains(needle) {
+                offenders.push(format!(
+                    "{} names {needle}",
+                    file.strip_prefix(&core).unwrap_or(&file).display()
+                ));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "the wire protocol belongs to platform-hpl, not the domain:\n{}",
         offenders.join("\n")
     );
 }

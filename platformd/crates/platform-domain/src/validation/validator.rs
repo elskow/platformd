@@ -33,7 +33,7 @@ const fn nonzero(raw: usize) -> NonZeroUsize {
 }
 
 #[derive(Debug)]
-pub struct SpecValidator {
+struct SpecValidator {
     names: BTreeSet<String>,
     ports: BTreeSet<u16>,
     committed_mib: u32,
@@ -41,11 +41,11 @@ pub struct SpecValidator {
 }
 
 impl SpecValidator {
-    pub fn new() -> Self {
+    fn new() -> Self {
         SpecValidator::with_limit(BUDGET_LIMIT_MIB)
     }
 
-    pub fn with_limit(limit_mib: u32) -> Self {
+    fn with_limit(limit_mib: u32) -> Self {
         SpecValidator {
             names: BTreeSet::new(),
             ports: BTreeSet::new(),
@@ -54,11 +54,12 @@ impl SpecValidator {
         }
     }
 
-    pub fn limit_mib(&self) -> u32 {
+    #[cfg(test)]
+    fn limit_mib(&self) -> u32 {
         self.limit_mib
     }
 
-    pub fn add(&mut self, app: &App) -> Result<(), Violation> {
+    fn add(&mut self, app: &App) -> Result<(), Violation> {
         if !self.names.insert(app.name.to_string()) {
             return Err(Violation::DuplicateName(app.name.to_string()));
         }
@@ -72,11 +73,12 @@ impl SpecValidator {
         Ok(())
     }
 
-    pub fn committed_mib(&self) -> u32 {
+    #[cfg(test)]
+    fn committed_mib(&self) -> u32 {
         self.committed_mib
     }
 
-    pub fn check_budget(&self) -> Result<(), Violation> {
+    fn check_budget(&self) -> Result<(), Violation> {
         if self.committed_mib > self.limit_mib {
             Err(Violation::BudgetExceeded {
                 used: self.committed_mib,
@@ -92,10 +94,6 @@ impl Default for SpecValidator {
     fn default() -> Self {
         SpecValidator::new()
     }
-}
-
-pub fn validate(apps: Vec<App>) -> Result<Vec<App>, Violation> {
-    validate_with(apps, Limits::default())
 }
 
 pub fn validate_with(apps: Vec<App>, limits: Limits) -> Result<Vec<App>, Violation> {

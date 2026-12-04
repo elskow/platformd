@@ -1,4 +1,4 @@
-use platformd::backup::{due, prune, run, timestamp, BackupPlan};
+use platformd::runtime::backup::{count_archives, due, prune, run, timestamp, BackupPlan};
 use platformd::runtime::workloads::State;
 
 fn plan(hour: u8, keep: u32) -> BackupPlan {
@@ -64,6 +64,19 @@ fn missing_volumes_is_reported_not_ignored() {
     let dir = std::env::temp_dir().join(format!("platform-novol-{}", std::process::id()));
     let mut plan = plan(3, 7);
     plan.volumes.clear();
-    let outcome = run(&plan, &dir, 3 * 3600, &platformd::adapters::podman::Podman);
+    let outcome = run(&plan, &dir, 3 * 3600);
     assert!(outcome.error.is_some());
+}
+
+#[test]
+fn count_archives_ignores_other_files_and_missing_dirs() {
+    let root = std::env::temp_dir().join(format!("platform-count-{}", std::process::id()));
+    let dir = root.join("go-hello");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("00001-030000.tar.gz"), b"x").unwrap();
+    std::fs::write(dir.join("00002-030000.tar.gz"), b"x").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"x").unwrap();
+    assert_eq!(count_archives(&root, "go-hello"), 2);
+    assert_eq!(count_archives(&root, "absent"), 0);
 }

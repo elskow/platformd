@@ -1,5 +1,4 @@
-use super::lifecycle::Lifecycle;
-use platform_domain::Kind;
+use platform_domain::{Kind, Lifecycle};
 
 pub fn is_healthy(lifecycle: Lifecycle, kind: &Kind) -> bool {
     match lifecycle {
@@ -39,30 +38,7 @@ pub struct DeploymentStatus {
     pub state: DeploymentState,
 }
 
-impl DeploymentStatus {
-    pub fn target_unit(&self) -> String {
-        format!("deployment-{}.target", self.name)
-    }
-}
-
-pub fn deployments(
-    members: impl IntoIterator<Item = (String, Lifecycle, Kind)>,
-) -> Vec<DeploymentStatus> {
-    let mut grouped: std::collections::BTreeMap<String, Vec<(Lifecycle, Kind)>> =
-        std::collections::BTreeMap::new();
-    for (deployment, lifecycle, kind) in members {
-        grouped
-            .entry(deployment)
-            .or_default()
-            .push((lifecycle, kind));
-    }
-    grouped
-        .into_iter()
-        .map(|(name, members)| summarize(name, &members))
-        .collect()
-}
-
-fn summarize(name: String, members: &[(Lifecycle, Kind)]) -> DeploymentStatus {
+pub(crate) fn deployment_status(name: String, members: &[(Lifecycle, Kind)]) -> DeploymentStatus {
     let running = members
         .iter()
         .filter(|(lifecycle, _)| *lifecycle == Lifecycle::Running)

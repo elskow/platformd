@@ -2,7 +2,7 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
-use platform_domain::App;
+use platform_domain::assign_deployment;
 
 use super::{audit_record, parse_apps, reconcile_in_background, repo_read_error, write_commit};
 
@@ -18,7 +18,7 @@ pub fn group(api: &Api, request: &Request) -> Response {
     match move_apps(api, &current.account.username, &target, &selected) {
         Ok((target, moved)) => {
             let notice = grouped_notice(&target, moved);
-            Response::redirect(&crate::urls::with_flash(
+            Response::redirect(&crate::handler::urls::with_flash(
                 &format!("/apps#deploy-{target}"),
                 Some(&notice),
                 None,
@@ -57,7 +57,7 @@ pub fn move_apps(
         names.push(name);
     }
 
-    assign(&mut apps, &names, &target);
+    assign_deployment(&mut apps, &names, &target);
 
     let noun = if names.len() == 1 { "app" } else { "apps" };
     let message = format!("group {} {noun} into {target}", names.len());
@@ -87,17 +87,9 @@ pub(super) fn grouped_notice(target: &str, moved: usize) -> String {
     format!("Grouped {moved} {noun} into {target}.")
 }
 
-fn assign(apps: &mut [App], names: &[platform_domain::Name], target: &platform_domain::Name) {
-    for app in apps {
-        if names.contains(&app.name) {
-            app.deployment = Some(target.clone());
-        }
-    }
-}
-
 fn back(request: &Request, error: Option<&str>) -> Response {
-    Response::redirect(&crate::urls::with_flash(
-        &crate::handler::safe_next(request, crate::urls::APPS),
+    Response::redirect(&crate::handler::urls::with_flash(
+        &crate::handler::safe_next(request, crate::handler::urls::APPS),
         None,
         error,
     ))
@@ -106,49 +98,6 @@ fn back(request: &Request, error: Option<&str>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn apps() -> Vec<App> {
-        let raw = r"
-apps:
-  - name: e2e-web
-    profile: generic
-    image: example.com/a:1@sha256:1111111111111111111111111111111111111111111111111111111111111111
-    port: 8101
-    mem: 256MiB
-  - name: e2e-db
-    kind: service
-    health: tcp
-    profile: generic
-    image: example.com/a:1@sha256:1111111111111111111111111111111111111111111111111111111111111111
-    port: 5432
-    mem: 256MiB
-  - name: loose-app
-    profile: generic
-    image: example.com/a:1@sha256:1111111111111111111111111111111111111111111111111111111111111111
-    port: 8102
-    mem: 256MiB
-";
-        parse_apps(raw).expect("valid yaml")
-    }
-
-    #[test]
-    fn assign_moves_selected_apps() {
-        let mut apps = apps();
-        let names = [
-            platform_domain::Name::new("e2e-web").expect("valid"),
-            platform_domain::Name::new("e2e-db").expect("valid"),
-        ];
-        let target = platform_domain::Name::new("e2e").expect("valid");
-        assign(&mut apps, &names, &target);
-        let deployment = |name: &str| {
-            apps.iter()
-                .find(|app| app.name.as_str() == name)
-                .and_then(|app| app.deployment.as_ref().map(ToString::to_string))
-        };
-        assert_eq!(deployment("e2e-web").as_deref(), Some("e2e"));
-        assert_eq!(deployment("e2e-db").as_deref(), Some("e2e"));
-        assert_eq!(deployment("loose-app"), None);
-    }
 
     #[test]
     fn the_notice_counts_correctly() {

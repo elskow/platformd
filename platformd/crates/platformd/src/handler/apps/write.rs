@@ -1,16 +1,30 @@
-use crate::appform::AppForm;
 use crate::auth::Role;
 use crate::context::Api;
-use crate::form::FormErrors;
+use crate::handler::appform::AppForm;
 use crate::handler::auth::require_page_csrf;
+use crate::handler::form::FormErrors;
+use crate::runtime::repo::Repo;
 use crate::transport::{Request, Response};
-use platform_domain::{remove_app, upsert, App};
+use platform_domain::{removal_blocker, remove_app, retains_port, upsert, RemovalBlocker};
 
 use super::{
     audit_record, mutate, parse_apps, reconcile_in_background, write_commit, EditError, Outcome,
 };
 
 pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<(), EditError> {
+    let repo = api.repo().map_err(|e| e.to_string())?;
+    let raw = repo.read().map_err(|e| e.to_string())?;
+    update_app_in(api, actor, name, form, &repo, &raw)
+}
+
+fn update_app_in(
+    api: &Api,
+    actor: &str,
+    name: &str,
+    form: &AppForm,
+    repo: &Repo,
+    raw: &str,
+) -> Result<(), EditError> {
     let app = form.to_app()?;
     if app.name.as_str() != name {
         return Err(EditError::RenameUnsupported {
@@ -18,18 +32,18 @@ pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<
             to: app.name.to_string(),
         });
     }
-    let repo = api.repo().map_err(|e| e.to_string())?;
-    let raw = repo.read().map_err(|e| e.to_string())?;
-    let mut apps = parse_apps(&raw)?;
+    let mut apps = parse_apps(raw)?;
     let Some(existing) = apps.iter().find(|a| a.name.as_str() == name) else {
         return Err(EditError::NotDeclared(name.to_string()));
     };
-    reject_port_change(existing, form)?;
+    if !retains_port(existing, &app.port) {
+        return Err(EditError::PortUnsupported);
+    }
     let mut app = app;
     app.env = existing.env.clone();
     upsert(&mut apps, app);
     write_commit(
-        &repo,
+        repo,
         &apps,
         &format!("update {name}"),
         api.config.policy.fleet,
@@ -40,11 +54,11 @@ pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<
 }
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
-    mutate(api, request, name, |api, current, form, _raw| {
+    mutate(api, request, name, |api, current, form, repo, raw| {
         save_env(api, name, request)?;
-        update_app(api, &current.account.username, name, &form)?;
+        update_app_in(api, &current.account.username, name, &form, repo, raw)?;
         Ok(Outcome {
-            target: crate::urls::app_detail(name),
+            target: crate::handler::urls::app_detail(name),
             notice: format!("Saved {name}."),
         })
     })
@@ -60,89 +74,53 @@ fn save_env(api: &Api, name: &str, request: &Request) -> Result<(), EditError> {
         .map_err(|e| EditError::Invalid(FormErrors::global(e.to_string())))
 }
 
-fn reject_port_change(existing: &App, form: &AppForm) -> Result<(), EditError> {
-    if form.port.trim() == existing.port.get().to_string() {
-        Ok(())
-    } else {
-        Err(EditError::PortUnsupported)
-    }
-}
-
-pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
-    let repo = api.repo().map_err(|e| e.to_string())?;
-    let raw = repo.read().map_err(|e| e.to_string())?;
-    let target =
-        platform_domain::Name::new(name).map_err(|_| format!("invalid app name {name:?}"))?;
-    let mut apps = parse_apps(&raw).map_err(|e| e.to_string())?;
-    if apps.len() == 1 && apps[0].name == target {
-        return Err(EditError::LastWorkloadStopped.to_string());
-    }
-    let dependents = apps
-        .iter()
-        .filter(|app| app.links.iter().any(|link| link == &target))
-        .map(|app| app.name.to_string())
-        .collect::<Vec<_>>();
-    if !dependents.is_empty() {
-        return Err(EditError::LinkedBy {
-            name: name.to_string(),
-            dependents,
+fn delete_app_in(
+    api: &Api,
+    actor: &str,
+    name: &str,
+    repo: &Repo,
+    raw: &str,
+) -> Result<(), EditError> {
+    let target = platform_domain::Name::new(name).map_err(|_| {
+        EditError::Invalid(FormErrors::global(format!("invalid app name {name:?}")))
+    })?;
+    let mut apps = parse_apps(raw)?;
+    match removal_blocker(&apps, &target) {
+        Ok(()) => {}
+        Err(RemovalBlocker::LastWorkload) => return Err(EditError::LastWorkloadStopped),
+        Err(RemovalBlocker::LinkedBy(dependents)) => {
+            return Err(EditError::LinkedBy {
+                name: name.to_string(),
+                dependents: dependents.iter().map(ToString::to_string).collect(),
+            })
         }
-        .to_string());
     }
     if !remove_app(&mut apps, &target) {
-        return Err(EditError::NotDeclared(name.to_string()).to_string());
+        return Err(EditError::NotDeclared(name.to_string()));
     }
     write_commit(
-        &repo,
+        repo,
         &apps,
         &format!("remove {name}"),
         api.config.policy.fleet,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     audit_record(api, actor, "deleted app", name, None);
     reconcile_in_background(api);
     Ok(())
 }
 
+pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
+    let repo = api.repo().map_err(|e| e.to_string())?;
+    let raw = repo.read().map_err(|e| e.to_string())?;
+    delete_app_in(api, actor, name, &repo, &raw).map_err(|e| e.to_string())
+}
+
 pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
-    mutate(api, request, name, |api, current, _form, raw| {
-        let Ok(target) = platform_domain::Name::new(name) else {
-            return Err(EditError::Invalid(FormErrors::global(format!(
-                "invalid app name {name:?}"
-            ))));
-        };
-        let repo = api.repo().map_err(|e| e.to_string())?;
-        let mut apps = parse_apps(raw)?;
-        if apps.len() == 1 && apps[0].name == target {
-            return Err(EditError::LastWorkloadStopped);
-        }
-        let dependents = apps
-            .iter()
-            .filter(|app| app.links.iter().any(|link| link == &target))
-            .map(|app| app.name.to_string())
-            .collect::<Vec<_>>();
-        if !dependents.is_empty() {
-            return Err(EditError::LinkedBy {
-                name: name.to_string(),
-                dependents,
-            });
-        }
-        if !remove_app(&mut apps, &target) {
-            return Err(EditError::NotDeclared(name.to_string()));
-        }
-        write_commit(
-            &repo,
-            &apps,
-            &format!("remove {name}"),
-            api.config.policy.fleet,
-        )?;
-        audit_record(api, &current.account.username, "deleted app", name, None);
+    mutate(api, request, name, |api, current, _form, repo, raw| {
+        delete_app_in(api, &current.account.username, name, repo, raw)?;
         Ok(Outcome {
-            target: crate::urls::APPS.to_string(),
-            notice: {
-                reconcile_in_background(api);
-                format!("Deleted {name}.")
-            },
+            target: crate::handler::urls::APPS.to_string(),
+            notice: format!("Deleted {name}."),
         })
     })
 }
@@ -152,22 +130,26 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
         Ok(current) => current,
         Err(response) => return response,
     };
-    let target = crate::urls::app_env(name);
+    let target = crate::handler::urls::app_env(name);
     if platform_domain::Name::new(name).is_err() {
-        return Response::redirect(&crate::urls::with_flash(
-            crate::urls::APPS,
+        return Response::redirect(&crate::handler::urls::with_flash(
+            crate::handler::urls::APPS,
             None,
             Some("That app name is not valid."),
         ));
     }
     let content = request.form("content").unwrap_or_default();
     match write_secrets(api, &current.account.username, name, &content) {
-        Ok(()) => Response::redirect(&crate::urls::with_flash(
-            &crate::urls::app_detail(name),
+        Ok(()) => Response::redirect(&crate::handler::urls::with_flash(
+            &crate::handler::urls::app_detail(name),
             Some(&format!("Secrets saved for {name}.")),
             None,
         )),
-        Err(error) => Response::redirect(&crate::urls::with_flash(&target, None, Some(&error))),
+        Err(error) => Response::redirect(&crate::handler::urls::with_flash(
+            &target,
+            None,
+            Some(&error),
+        )),
     }
 }
 
@@ -186,33 +168,4 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
     );
     reconcile_in_background(api);
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fixture(port: u16) -> App {
-        let mut form = AppForm::blank();
-        form.name = "e2e-web".to_string();
-        form.image =
-            "registry/web:1@sha256:1111111111111111111111111111111111111111111111111111111111111111"
-                .to_string();
-        form.port = port.to_string();
-        form.to_app().expect("fixture form is valid")
-    }
-
-    #[test]
-    fn rejects_port_change() {
-        let existing = fixture(8101);
-        let mut form = AppForm::from_app(&existing);
-        form.port = "8102".to_string();
-        assert_eq!(
-            reject_port_change(&existing, &form),
-            Err(EditError::PortUnsupported)
-        );
-        let mut unchanged = AppForm::from_app(&existing);
-        unchanged.port = format!(" {} ", existing.port.get());
-        assert_eq!(reject_port_change(&existing, &unchanged), Ok(()));
-    }
 }

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/platform-domain",
+    "crates/platform-hpl",
     "crates/platformd",
     "crates/platform-nginx",
 ]

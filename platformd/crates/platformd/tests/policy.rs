@@ -1,4 +1,5 @@
-use platformd::runtime::policy::{Activity, AuthPolicy, Policy, Refresh, Seconds};
+use platformd::auth::AuthPolicy;
+use platformd::runtime::policy::{Activity, Policy, Refresh, Seconds};
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
@@ -6,7 +7,6 @@ use std::time::Duration;
 fn the_defaults_are_the_documented_policy() {
     let policy = Policy::default();
     assert_eq!(policy.api.max_connections.get(), 64);
-    assert_eq!(policy.api.shed_drain_bytes.get(), 16 * 1024);
     assert_eq!(
         policy.auth.proof_workers, None,
         "omitted means one per core"
@@ -26,7 +26,6 @@ fn a_partial_policy_keeps_the_other_defaults() {
         policy.api.max_connections,
         NonZeroUsize::new(8).expect("8 is non-zero")
     );
-    assert_eq!(policy.api.shed_drain_bytes.get(), 16 * 1024);
     assert_eq!(policy.refresh.idle.get(), Duration::from_secs(60));
     assert_eq!(policy.fleet.max_apps.get(), 24);
 }

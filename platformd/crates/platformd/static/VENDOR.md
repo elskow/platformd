@@ -1,6 +1,6 @@
 # Vendored static assets
 
-The console is a Vite build, embedded into the binary by `src/assets.rs` and
+The console is a Vite build, embedded into the binary by `src/views/assets.rs` and
 served under `/assets/`. The files here are source material, not served paths.
 
 ## fonts/InterVariable.woff2

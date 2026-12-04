@@ -13,28 +13,14 @@ pub fn setup_page(api: &Api, request: &Request) -> Response {
 }
 
 pub fn setup_submit(api: &Api, request: &Request) -> Response {
-    let username = request.form("username").unwrap_or_default();
-    let password = request.form("password").unwrap_or_default();
-    let confirm = request.form("confirm").unwrap_or_default();
-    let next = crate::handler::safe_next(request, "/");
-
-    if password != confirm {
-        return super::render_error("setup", &next, "The two passwords do not match.");
-    }
-
     let claimed = api.auth.read().is_ok_and(|auth| !auth.accounts.is_empty());
-    if claimed {
-        return Response::redirect("/auth/login");
-    }
-
-    match provision_and_sign_in(api, request, &username, &password, Provision::Owner) {
-        Ok(session_id) => Response::redirect(&next).with_cookie(session_cookie(&session_id, api)),
-        Err(ProvisionError::Message(message)) => super::render_error("setup", &next, &message),
-        Err(ProvisionError::Unavailable) => {
-            Response::error(503, "sign-in is temporarily unavailable")
-        }
-        Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
-    }
+    provision_form(
+        api,
+        request,
+        "setup",
+        Provision::Owner,
+        claimed.then(|| Response::redirect("/auth/login")),
+    )
 }
 
 pub fn register_page(api: &Api, request: &Request) -> Response {
@@ -52,21 +38,30 @@ pub fn register_page(api: &Api, request: &Request) -> Response {
 }
 
 pub fn register_submit(api: &Api, request: &Request) -> Response {
+    provision_form(api, request, "register", Provision::Viewer, None)
+}
+
+fn provision_form(
+    api: &Api,
+    request: &Request,
+    screen: &'static str,
+    kind: Provision,
+    preclaim: Option<Response>,
+) -> Response {
     let username = request.form("username").unwrap_or_default();
     let password = request.form("password").unwrap_or_default();
     let confirm = request.form("confirm").unwrap_or_default();
     let next = crate::handler::safe_next(request, "/");
 
     if password != confirm {
-        return super::render_error("register", &next, "The two passwords do not match.");
+        return super::render_error(screen, &next, "The two passwords do not match.");
     }
-
-    match provision_and_sign_in(api, request, &username, &password, Provision::Viewer) {
+    if let Some(response) = preclaim {
+        return response;
+    }
+    match provision_and_sign_in(api, request, &username, &password, kind) {
         Ok(session_id) => Response::redirect(&next).with_cookie(session_cookie(&session_id, api)),
-        Err(ProvisionError::Message(message)) => super::render_error("register", &next, &message),
-        Err(ProvisionError::Unavailable) => {
-            Response::error(503, "sign-in is temporarily unavailable")
-        }
-        Err(ProvisionError::State) => Response::error(500, "auth state unavailable"),
+        Err(ProvisionError::Message(message)) => super::render_error(screen, &next, &message),
+        Err(error) => Response::error(error.status(), error.message()),
     }
 }

@@ -70,6 +70,7 @@ and `/auth` to the dev server.
 | Path                          | Contents                                                                           |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | `platformd/crates/platform-domain/` | Pure domain: value types, spec parse, validation, render. No I/O, test-guarded |
+| `platformd/crates/platform-hpl/` | HPL/1 wire codec shared by the daemon and the nginx writer |
 | `platformd/crates/platformd/` | Console + daemon: HTTP, auth, JSON API, React bundle, reconcile orchestration. The binary keeps the name `platformd` |
 | `platformd/crates/platform-nginx/` | Privileged nginx writer: HPL/1 server, config publish, peer-uid check |
 
@@ -83,43 +84,41 @@ and `/auth` to the dev server.
 | `spec.rs` | Strict YAML parse into `App`s (`deny_unknown_fields`). |
 | `render.rs` | Renders `App`s back to YAML for commits. |
 | `unit_status.rs` | Shared unit-state vocabulary. |
+| `lifecycle.rs` | Lifecycle states and pure transition tables. |
+| `route.rs` | Route value type and the desired-state route planner. |
 | `validation/rules.rs` | Per-app rules V5–V11, V14, one small function each. |
 | `validation/validator.rs` | Cross-app rules V1/V3/V7/V13 through a `SpecValidator` accumulator. |
 | `validation/violation.rs` | Typed violations; every message names the rule it enforces. |
-| `hpl.rs` | Wire protocol. `Request::encode` / `Request::decode`, no free functions. |
 
 ### `platformd` — console and daemon
 
 | Module | Responsibility |
 | ------ | -------------- |
-| `handler/` | Route handlers: apps, wizard, deployments, users, registries, auth, API. |
-| `console/` | React + TanStack Query/Router + shadcn/Radix + Tailwind v4 SPA, built by Vite and embedded by `assets.rs`. Two entries: console and auth screens. |
+| `handler/` | Route handlers: apps, wizard, deployments, users, registries, auth, API; `appform.rs`/`form.rs` input mapping, `urls.rs` route constants. |
+| `console/` | React + TanStack Query/Router + shadcn/Radix + Tailwind v4 SPA, built by Vite and embedded by `views/assets.rs`. Two entries: console and auth screens. |
 | `reconcile/` | Tick orchestration, commands, reports. |
 | `transport/` | Raw HTTP/1.1 request parsing and response writing. |
 | `auth/` | Accounts, roles, argon2 hashing, sessions, CSRF tokens, login throttling, audit log. |
-| `appform.rs` | Console form codec with typed per-field errors. |
-| `form.rs` | Form-error vocabulary shared by all decoders. |
-| `presets.rs` | Wizard backing-service presets. |
-| `images.rs`, `registry.rs` | Tag-to-digest resolution against registries. |
-| `backup.rs` | Volume export, gzip, retention pruning, due-time logic. |
+| `registry/mod.rs`, `registry/resolve.rs` | Tag-to-digest resolution against registries. |
+| `runtime/backup.rs` | Volume export, gzip, retention pruning, due-time logic. |
 | `history.rs` | Metrics history table for charts. |
-| `guidance.rs` | Next-step hints per workload state. |
-| `context.rs` | Shared daemon context. |
-| `urls.rs` | Route constants. |
+| `views/guidance.rs` | Next-step hints per workload state. |
+| `context.rs` | Shared daemon context; `runtime/dirs.rs` and `runtime/spec_cache.rs` own the path layout and spec cache. |
+
 
 ### `platformd::runtime` — the system seam
 
 | Module | Responsibility |
 | ------ | -------------- |
-| `workloads/` | Lifecycle, health, control, heal; unit status. |
+| `workloads/` | State bookkeeping, health, control, heal; lifecycle transitions come from `platform_domain::lifecycle`. |
 | `units/` | Renders socket, bridge and quadlet units, including `env` and volumes. |
 | `install.rs` | Writes units and last-good copies. |
 | `activation/` | systemctl backend behind the `Activation` port. |
 | `spec.rs` | Desired-state load with env-file readiness gating. |
 | `config.rs` | `config.toml` schema and defaults. |
 | `git.rs`, `repo.rs` | Clone/fetch/reset, commit, or a local file source. |
-| `ports.rs` | Append-only name-to-port table, V4 enforcement. |
-| `routes.rs` | Route table derived from the desired state. |
+| `ports.rs` | Append-only name-to-port table; the pure ledger rule lives in `platform_domain::port`. |
+| `dirs.rs`, `spec_cache.rs` | Path layout and mtime+len spec cache. |
 | `snapshot.rs` | Writes `status.json` atomically. |
 | `metrics.rs` | Load, memory, nginx counters for the dashboard. |
 | `logs.rs` | Recent journal lines per unit. |
@@ -137,6 +136,12 @@ and `/auth` to the dev server.
 | `nginx/bootstrap.rs` | The `/_platform/gen` bootstrap block. |
 | `security.rs` | Peer-uid check (`SO_PEERCRED` on Linux, `getpeereid` on macOS). |
 | `protocol.rs` | HPL/1 framing over the Unix socket. |
+
+### `platform-hpl` — wire codec
+
+| Module | Responsibility |
+| ------ | -------------- |
+| `lib.rs` | `Request::encode` / `Response::decode` for HPL/1, the route cap, and the helper socket constant. |
 
 ## Docs
 
@@ -184,7 +189,7 @@ and `/auth` to the dev server.
 | `[dns] suffix` drives every hostname; no hardcoded domain anywhere | done |
 | Catch-all `404` for unknown hosts (retires the Debian welcome page) | done |
 | Status snapshot writer | done |
-| Deployment wizard with presets and one-commit batch validation | done |
+| Deployment wizard with one-commit batch validation | done |
 | Command palette, toasts, live field validation | done |
 | Private registry credentials, verified before save | done |
 | Per-workload recent-log viewer | done |

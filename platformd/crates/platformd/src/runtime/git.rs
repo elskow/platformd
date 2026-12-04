@@ -7,6 +7,12 @@ pub struct Sources {
     pub commit: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Identity {
+    Platform,
+    None,
+}
+
 pub fn local_source(home: &Path, apps_yaml_path: &str) -> Result<Sources, GitError> {
     let declared = Path::new(apps_yaml_path);
     let path = if declared.is_absolute() {
@@ -28,7 +34,7 @@ pub fn sync(config: &crate::runtime::config::Git, workdir: &Path) -> Result<Sour
             })?;
         }
         let target = workdir.to_string_lossy().into_owned();
-        git(
+        run(
             None,
             &[
                 "clone",
@@ -38,12 +44,13 @@ pub fn sync(config: &crate::runtime::config::Git, workdir: &Path) -> Result<Sour
                 config.repo_url.as_str(),
                 target.as_str(),
             ],
+            Identity::None,
         )?;
     }
 
     // `-c maintenance.auto=false`: git would otherwise spawn a detached
     // `maintenance run --auto` after every fetch, once per tick.
-    git(
+    run(
         Some(workdir),
         &[
             "-c",
@@ -53,9 +60,14 @@ pub fn sync(config: &crate::runtime::config::Git, workdir: &Path) -> Result<Sour
             "origin",
             &config.branch,
         ],
+        Identity::None,
     )?;
-    git(Some(workdir), &["reset", "--quiet", "--hard", "FETCH_HEAD"])?;
-    let after = git(Some(workdir), &["rev-parse", "HEAD"])?;
+    run(
+        Some(workdir),
+        &["reset", "--quiet", "--hard", "FETCH_HEAD"],
+        Identity::None,
+    )?;
+    let after = run(Some(workdir), &["rev-parse", "HEAD"], Identity::None)?;
 
     let yaml_path = workdir.join(&config.apps_yaml_path);
     let yaml = std::fs::read_to_string(&yaml_path).map_err(|source| GitError::Io {
@@ -69,17 +81,25 @@ pub fn sync(config: &crate::runtime::config::Git, workdir: &Path) -> Result<Sour
     })
 }
 
-fn git(cwd: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
+pub(crate) fn run(
+    cwd: Option<&Path>,
+    args: &[&str],
+    identity: Identity,
+) -> Result<String, GitError> {
     let binary = crate::runtime::preflight::resolve("git").ok_or(GitError::Missing)?;
     let mut command = Command::new(binary);
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
-    let output = command
-        .args(args)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .map_err(GitError::Spawn)?;
+    command.args(args).env("GIT_TERMINAL_PROMPT", "0");
+    if matches!(identity, Identity::Platform) {
+        command
+            .env("GIT_AUTHOR_NAME", "platformd")
+            .env("GIT_AUTHOR_EMAIL", "platformd@console")
+            .env("GIT_COMMITTER_NAME", "platformd")
+            .env("GIT_COMMITTER_EMAIL", "platformd@console");
+    }
+    let output = command.output().map_err(GitError::Spawn)?;
     if !output.status.success() {
         return Err(GitError::Failed {
             args: args.iter().map(ToString::to_string).collect(),
@@ -90,7 +110,7 @@ fn git(cwd: Option<&Path>, args: &[&str]) -> Result<String, GitError> {
 }
 
 pub fn checkout_dir(home: &Path) -> PathBuf {
-    home.join(".local/state/platformd/repo")
+    home.join(crate::runtime::config::STATE_DIR).join("repo")
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -340,8 +340,9 @@ fn git_mode_follows_commits() {
 fn tick_now_reports_the_summary() {
     let fixture = Fixture::new("tick-now");
     fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
-    let summary =
-        platformd::reconcile::commands::tick_now(&fixture.config(), &fixture.home).expect("tick");
+    let summary = Reconcile::new(fixture.config(), fixture.home)
+        .tick_now()
+        .expect("tick");
     assert_eq!(summary.apps_seen, 1);
     assert_eq!(summary.configured, 0);
     assert_eq!(summary.unconfigured, vec!["go-hello".to_string()]);
@@ -373,4 +374,91 @@ fn tick_reports_units_missing_from_the_spec() {
     std::fs::write(units.user_units.join("app-ghost.service"), "unit").unwrap();
     let report = fixture.tick();
     assert_eq!(report.unmanaged, vec!["ghost".to_string()]);
+}
+
+#[test]
+fn a_relative_helper_socket_is_resolved_against_home() {
+    use platform_hpl::Response;
+    use platformd::runtime::helper::ApplyOutcome;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    let fixture = Fixture::new("relative-socket");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    std::fs::write(
+        &fixture.config_path,
+        "manage_systemd = false\n\
+         [git]\napps_yaml_path = \"apps.yaml\"\n\
+         [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
+         state = \"state.json\"\nsnapshot = \"status.json\"\n\
+         helper_socket = \"run/nginx.sock\"\n",
+    )
+    .expect("fixture: config.toml");
+
+    let socket = fixture.home.join("run/nginx.sock");
+    std::fs::create_dir_all(socket.parent().unwrap()).expect("fixture: socket dir");
+    let listener = UnixListener::bind(&socket).expect("fixture: stub binds under home");
+    let stub = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("fixture: stub accepts the tick");
+        let mut reader = BufReader::new(&stream);
+        let mut raw = String::new();
+        while !raw.ends_with("\n\n") {
+            let mut line = String::new();
+            if reader
+                .read_line(&mut line)
+                .expect("fixture: stub reads a line")
+                == 0
+            {
+                break;
+            }
+            raw.push_str(&line);
+        }
+        let mut stream = stream;
+        stream
+            .write_all(Response::Applied.encode().as_bytes())
+            .expect("fixture: stub writes the reply");
+        stream.flush().expect("fixture: stub flushes the reply");
+    });
+
+    let report = fixture.tick();
+    stub.join().unwrap();
+    assert_eq!(
+        report.route_outcome,
+        Some(ApplyOutcome::Applied),
+        "a relative helper_socket is relative to the home, not the process cwd"
+    );
+}
+
+#[test]
+fn the_api_and_the_reconciler_share_one_state_store() {
+    let fixture = Fixture::new("shared-store");
+    fixture.write_apps("apps: []\n");
+    let api = platformd::context::Api::new(
+        fixture.config(),
+        fixture.home.clone(),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        platformd::auth::AuthState::new(
+            platformd::auth::Accounts::default(),
+            platformd::auth::Sessions::default(),
+        ),
+    );
+    api.store
+        .update(&api.state_path(), |state| {
+            state.generation = 41;
+            Ok::<(), platformd::runtime::workloads::StateError>(())
+        })
+        .expect("fixture: seed the shared cache");
+    std::fs::remove_file(api.state_path()).expect("fixture: drop the file behind the cache");
+
+    let report = Reconcile::for_api(&api).tick().expect("tick");
+    assert_eq!(
+        report.generation, 41,
+        "the tick reads the api's cache instead of a fresh store"
+    );
+    assert_eq!(
+        fixture.state().generation,
+        41,
+        "the tick persists through the same cache the api reads"
+    );
 }

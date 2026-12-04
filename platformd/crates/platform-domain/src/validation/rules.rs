@@ -4,7 +4,7 @@ use crate::validation::violation::{
     Violation, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_CPU, MAX_HEALTH_PATH_BYTES, SECRET_KEY_HINTS,
 };
 
-pub fn mem_floor(app: &App) -> Result<(), Violation> {
+pub(crate) fn mem_floor(app: &App) -> Result<(), Violation> {
     if app.mem.mib_value() >= app.profile.mem_floor_mib() {
         Ok(())
     } else {
@@ -12,7 +12,7 @@ pub fn mem_floor(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn cpu_limits(app: &App) -> Result<(), Violation> {
+pub(crate) fn cpu_limits(app: &App) -> Result<(), Violation> {
     if app.cpu > 0.0 && app.cpu <= MAX_CPU {
         Ok(())
     } else {
@@ -23,7 +23,7 @@ pub fn cpu_limits(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn idle_timeout(app: &App) -> Result<(), Violation> {
+pub(crate) fn idle_timeout(app: &App) -> Result<(), Violation> {
     let secs = app.idle_timeout.secs_value();
     if IDLE_TIMEOUT_SECS.contains(&secs) {
         Ok(())
@@ -37,7 +37,7 @@ pub fn idle_timeout(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn cold_start_budget(app: &App) -> Result<(), Violation> {
+pub(crate) fn cold_start_budget(app: &App) -> Result<(), Violation> {
     let secs = app.cold_start_budget.secs_value();
     if COLD_START_SECS.contains(&secs) {
         Ok(())
@@ -51,7 +51,7 @@ pub fn cold_start_budget(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn port_matches_kind(app: &App) -> Result<(), Violation> {
+pub(crate) fn port_matches_kind(app: &App) -> Result<(), Violation> {
     if app.port.fits(app.kind) {
         Ok(())
     } else {
@@ -64,7 +64,7 @@ pub fn port_matches_kind(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn health_matches_kind(app: &App) -> Result<(), Violation> {
+pub(crate) fn health_matches_kind(app: &App) -> Result<(), Violation> {
     let fits = match (app.kind, app.health) {
         (Kind::Web, Health::Http)
         | (Kind::Service, Health::Tcp | Health::None)
@@ -81,7 +81,7 @@ pub fn health_matches_kind(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn health_path(app: &App) -> Result<(), Violation> {
+pub(crate) fn health_path(app: &App) -> Result<(), Violation> {
     let path = &app.health_path;
     if super::violation::has_control_chars(path) {
         return Err(Violation::BadHealthPath {
@@ -97,7 +97,7 @@ pub fn health_path(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
+pub(crate) fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
     let offending = app.env.keys().find(|key| {
         let lowercase = key.to_ascii_lowercase();
         SECRET_KEY_HINTS.iter().any(|hint| lowercase.contains(hint))
@@ -111,7 +111,7 @@ pub fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub fn volumes(app: &App) -> Result<(), Violation> {
+pub(crate) fn volumes(app: &App) -> Result<(), Violation> {
     for volume in &app.volumes {
         if super::violation::has_control_chars(&volume.name) {
             return Err(Violation::BadVolumeChars {
@@ -148,7 +148,7 @@ pub fn volumes(app: &App) -> Result<(), Violation> {
     Ok(())
 }
 
-pub fn backup(app: &App) -> Result<(), Violation> {
+pub(crate) fn backup(app: &App) -> Result<(), Violation> {
     let Some(backup) = &app.backup else {
         return Ok(());
     };

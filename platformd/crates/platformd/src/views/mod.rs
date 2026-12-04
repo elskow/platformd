@@ -1,5 +1,7 @@
+pub mod api;
 pub mod apps;
+pub mod assets;
 pub mod dashboard;
+pub mod guidance;
 
-pub use apps::{app_row, AppRow};
-pub use dashboard::{summarise, Chart, Dashboard, Nav, Operate, Summary, WorkloadRow};
+pub use dashboard::{summarise, Chart, Dashboard, Summary, WorkloadRow};

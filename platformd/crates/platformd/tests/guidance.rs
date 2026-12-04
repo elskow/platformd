@@ -1,5 +1,5 @@
-use platformd::guidance::{for_workload, Guidance};
 use platformd::runtime::workloads::{Lifecycle, WorkloadState};
+use platformd::views::guidance::{for_workload, Guidance};
 
 fn workload(lifecycle: Lifecycle) -> WorkloadState {
     WorkloadState {

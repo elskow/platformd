@@ -1,5 +1,5 @@
-use platform_domain::DesiredState;
-use platformd::runtime::routes::RouteTable;
+use platform_domain::route;
+use platform_domain::{DesiredState, Limits};
 use std::fmt::Write;
 
 fn desired(names: &[(&str, u16)]) -> DesiredState {
@@ -12,7 +12,7 @@ fn desired(names: &[(&str, u16)]) -> DesiredState {
         out
     });
     let apps = platform_domain::parse(&yaml).expect("valid spec");
-    let validated = platform_domain::validate(apps).expect("validated");
+    let validated = platform_domain::validate_with(apps, Limits::default()).expect("validated");
     DesiredState {
         apps: validated
             .into_iter()
@@ -26,13 +26,13 @@ fn desired(names: &[(&str, u16)]) -> DesiredState {
 
 #[test]
 fn builds_hosts_from_the_suffix() {
-    let table = RouteTable::build(&desired(&[("go-hello", 8101)]), "example.com").unwrap();
+    let table = route::build(&desired(&[("go-hello", 8101)]), "example.com").unwrap();
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello.example.com");
 }
 
 #[test]
 fn works_without_a_suffix() {
-    let table = RouteTable::build(&desired(&[("go-hello", 8101)]), "").unwrap();
+    let table = route::build(&desired(&[("go-hello", 8101)]), "").unwrap();
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello");
 }
 
@@ -47,7 +47,7 @@ fn rejects_duplicate_hosts() {
         readiness: platform_domain::Readiness::Ready,
     });
 
-    let table = RouteTable::build(&state, "example.com");
+    let table = route::build(&state, "example.com");
     assert!(
         table.is_err(),
         "duplicate names must not produce two vhosts"
@@ -61,6 +61,6 @@ fn unconfigured_workloads_get_no_route() {
         path: "/missing.env".into(),
         reason: "missing".into(),
     };
-    let table = RouteTable::build(&state, "example.com").unwrap();
-    assert!(table.is_empty());
+    let table = route::build(&state, "example.com").unwrap();
+    assert_eq!(table.len(), 0);
 }

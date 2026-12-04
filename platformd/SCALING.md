@@ -29,11 +29,12 @@ Two rules keep it from serialising the whole server:
    that session takes the read lock. Keep it that way: if a change makes a
    per-request write, it belongs behind a decision, not inside `session()`.
 
-State is written **outside** the auth lock: a mutation releases it, then `persist`
-snapshots under a read lock and writes under `Api::persist`, which serialises the
-writers so two cannot interleave their files. Before this, up to three file writes
-happened with the lock held, so a sign-in blocked every reader for the duration of
-the I/O.
+State is written **outside** the auth lock: a mutation releases its write guard,
+then `handler::auth::persist` takes a read lock to reach `AuthState::persist`.
+That method serialises writers with its own `persist` mutex and records the
+last-written revisions behind a `written` mutex, so two writers cannot interleave
+their files. Before this, up to three file writes happened with the lock held, so
+a sign-in blocked every reader for the duration of the I/O.
 
 `verify_csrf` reads under the same read lock. Password verification (`login_check`)
 runs **outside** the lock entirely — Argon2 takes tens of milliseconds, and holding
@@ -47,15 +48,16 @@ or a restart will leave every live session unable to mutate.
 
 ## State writes are scoped per component
 
-`persist_locked` writes a state file only when its revision counter advanced.
+`AuthState::persist` writes a state file only when its revision counter advanced.
 `Accounts`, `Sessions` and `AuditLog` each carry a `revision` bumped by every
-mutation, and `WRITTEN` (keyed by `api.home`) records what last reached disk.
+mutation, and the snapshot in `AuthState`'s `written` mutex records what last
+reached disk.
 
 This matters because the files differ by orders of magnitude: `accounts.json`
 holds every Argon2 hash, `audit.json` holds up to 500 entries, `sessions.json`
 one row per live session. Before this, a sign-in rewrote all three. Now it
 touches sessions and audit only. If you add a state component, give it a revision
-counter and add it to `persist_locked` — do not fall back to "write everything".
+counter and add it to `AuthState::persist` — do not fall back to "write everything".
 
 The first persist in a process has no baseline and writes all components once.
 

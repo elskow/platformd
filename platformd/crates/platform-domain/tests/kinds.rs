@@ -1,4 +1,4 @@
-use platform_domain::{validate, Kind, Violation};
+use platform_domain::{validate_with, Kind, Limits, Violation};
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -8,7 +8,7 @@ fn yaml(apps: &str) -> String {
 
 fn parse(raw: &str) -> Result<Vec<platform_domain::App>, Violation> {
     let apps = platform_domain::parse(raw).expect("yaml");
-    validate(apps)
+    validate_with(apps, Limits::default())
 }
 
 fn web(name: &str, port: u16, links: &str) -> String {

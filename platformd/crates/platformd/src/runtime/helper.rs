@@ -1,7 +1,8 @@
-use platform_domain::{DecodeError, EncodeError, Request, Response, Route};
+use platform_domain::Route;
+use platform_hpl::{DecodeError, EncodeError, Request, Response};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub struct HelperClient {
@@ -15,20 +16,12 @@ impl HelperClient {
         }
     }
 
-    pub fn path(&self) -> &Path {
-        &self.socket
-    }
-
     pub fn ping(&self) -> Result<Response, HelperError> {
         self.call(&Request::Ping)
     }
 
-    pub fn send(
-        &self,
-        routes: &crate::runtime::routes::RouteTable,
-        generation: u64,
-    ) -> ApplyOutcome {
-        match self.apply(generation, routes.as_slice()) {
+    pub fn send(&self, routes: &[Route], generation: u64) -> ApplyOutcome {
+        match self.apply(generation, routes) {
             Ok(Response::Applied) => ApplyOutcome::Applied,
             Ok(Response::Error { message }) => ApplyOutcome::HelperRejected(message),
             Ok(other) => ApplyOutcome::HelperRejected(format!("{other:?}")),
@@ -93,22 +86,4 @@ pub enum ApplyOutcome {
     Applied,
     HelperUnavailable(String),
     HelperRejected(String),
-}
-
-impl HelperClient {
-    pub fn apply_or_report(&self, generation: u64, routes: &[Route]) -> (ApplyOutcome, Vec<Route>) {
-        match self.apply(generation, routes) {
-            Ok(Response::Applied) => (ApplyOutcome::Applied, Vec::new()),
-            Ok(Response::Error { message }) => (ApplyOutcome::HelperRejected(message), Vec::new()),
-            Ok(other) => (
-                ApplyOutcome::HelperRejected(format!("{other:?}")),
-                Vec::new(),
-            ),
-            Err(HelperError::Connect { source, .. }) => (
-                ApplyOutcome::HelperUnavailable(format!("{source}; routes pending")),
-                routes.to_vec(),
-            ),
-            Err(e) => (ApplyOutcome::HelperRejected(e.to_string()), Vec::new()),
-        }
-    }
 }

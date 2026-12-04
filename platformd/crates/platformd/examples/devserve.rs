@@ -120,7 +120,7 @@ fn main() {
     auth.audit
         .record("ops", "retried app", Some("billing"), None, now - 90);
     println!("seeded users (owner, ops, watcher) and audit entries");
-    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
+    platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
 
     let api = Arc::new(Api::new(
         platformd::runtime::config::Config::parse(

@@ -1,4 +1,4 @@
-use platformd::images::{
+use platformd::registry::resolve::{
     host_of, resolve_auth, resolve_with, FetchRequest, FetchResponse, ResolveError,
 };
 

@@ -1,5 +1,5 @@
 use platform_domain::App;
-use platformd::runtime::units::{render, Units};
+use platformd::runtime::units::{render, render_with_env, Units};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -79,6 +79,18 @@ fn container_unit_renders_env_map_and_env_file() {
         .container
         .contains("EnvironmentFile=%h/.config/apps/go-hello.env"));
     assert!(units.container.contains(r#"Environment="APP_MODE=prod""#));
+}
+
+#[test]
+fn environment_file_follows_the_configured_env_dir() {
+    let units = render_with_env(
+        &parse("    env_file: go-hello.env\n"),
+        "abc",
+        "/srv/platformd/envs",
+    );
+    assert!(units
+        .container
+        .contains("EnvironmentFile=/srv/platformd/envs/go-hello.env"));
 }
 
 #[test]
@@ -197,14 +209,14 @@ fn container_port_is_exposed_to_the_workload() {
 
 #[test]
 fn uninstall_removes_last_good_copies() {
-    use platformd::runtime::install::{install, uninstall, InstallDirs};
+    use platformd::runtime::install::{has_lastgood, install, uninstall, InstallDirs};
 
     let dir = temp_dir("lastgood-clean");
     let dirs = InstallDirs::under_home(&dir);
     let app = parse("    env_file: go-hello.env\n");
 
     install(&app, &dirs, "commit1").expect("install");
-    assert!(dirs.lastgood_dir(&app.name).is_dir());
+    assert!(has_lastgood(&dirs, &app.name));
 
     uninstall(&app.name, &dirs).expect("uninstall");
     assert!(
@@ -256,8 +268,6 @@ fn orphan_detection_sees_directories_without_a_live_workload() {
 
 #[test]
 fn values_with_spaces_are_quoted_so_systemd_keeps_them_whole() {
-    // systemd splits an unquoted Environment= on whitespace, so
-    // `JAVA_OPTS=-Xmx1g -Dfoo=bar` would silently become `JAVA_OPTS=-Xmx1g`.
     let units = render(
         &parse("    env: { JAVA_OPTS: \"-Xmx1g -Dfoo=bar\" }\n"),
         "abc123",
@@ -294,9 +304,6 @@ fn newline_values_never_reach_the_unit_file() {
 
 #[test]
 fn a_link_becomes_an_ordering_edge_in_the_unit() {
-    // The provider must start first and stop last. `After=` gives that ordering to
-    // any transaction systemd builds itself; `Wants=` pulls the provider in when
-    // the dependent is started on its own.
     let units = render(
         &parse("    deployment: shop\n    links: [shop-db]\n"),
         "abc",

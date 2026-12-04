@@ -1,18 +1,10 @@
 use crate::auth::{Account, AuthState};
 use crate::runtime::config::Config;
 use crate::runtime::workloads::StateStore;
+use crate::runtime::{Dirs, SpecCache};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
-
-pub const SESSION_MAX_AGE_SECS: u64 = 7 * 24 * 3600;
-
-#[derive(Debug, Default)]
-pub(crate) struct Written {
-    pub accounts: Option<u64>,
-    pub sessions: Option<u64>,
-    pub audit: Option<u64>,
-}
 
 const TRACE_RING: usize = 20;
 
@@ -31,51 +23,19 @@ impl Interest {
     }
 }
 
-type SpecCache = Mutex<Option<(SpecKey, Result<Arc<[platform_domain::App]>, String>)>>;
-
-fn empty_spec() -> Arc<[platform_domain::App]> {
-    Arc::from(Vec::new())
-}
-
-/// Identity of the checkout's `apps.yaml`: any rewrite changes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SpecKey {
-    mtime_ns: u64,
-    len: u64,
-}
-
-impl SpecKey {
-    fn of(meta: &std::fs::Metadata) -> Option<Self> {
-        let mtime_ns = u64::try_from(
-            meta.modified()
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .as_nanos(),
-        )
-        .ok()?;
-        Some(SpecKey {
-            mtime_ns,
-            len: meta.len(),
-        })
-    }
-}
-
 pub struct Api {
     pub config: Config,
     pub home: PathBuf,
+    pub dirs: Dirs,
     pub shutdown: Arc<AtomicBool>,
     interest: Interest,
     pub auth: RwLock<AuthState>,
-    pub store: StateStore,
-
-    pub(crate) written: Mutex<Written>,
+    pub store: Arc<StateStore>,
 
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
 
     spec_cache: SpecCache,
 
-    pub(crate) persist: Mutex<()>,
     pub secure_cookies: bool,
 }
 
@@ -84,11 +44,10 @@ impl std::fmt::Debug for Api {
         f.debug_struct("Api")
             .field("config", &self.config)
             .field("home", &self.home)
+            .field("dirs", &self.dirs)
             .field("shutdown", &self.shutdown)
             .field("auth", &"<opaque>")
             .field("store", &self.store)
-            .field("written", &self.written)
-            .field("persist", &"<serialiser>")
             .field("traces", &"<ring>")
             .field("interest", &self.interest)
             .field("spec_cache", &"<cache>")
@@ -108,24 +67,37 @@ impl Api {
         self.interest.seen()
     }
 
+    pub fn session_ttl_secs(&self) -> u64 {
+        self.auth
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .session_ttl_secs
+    }
+
     pub fn new(
         config: Config,
         home: impl Into<PathBuf>,
         shutdown: Arc<AtomicBool>,
-        auth: AuthState,
+        mut auth: AuthState,
     ) -> Self {
         let secure_cookies = config.api.secure_cookies;
+        let home = home.into();
+        let dirs = Dirs::new(&home, &config.paths);
+        auth.install_files(crate::auth::AuthFiles {
+            accounts: dirs.accounts.clone(),
+            sessions: dirs.sessions.clone(),
+            audit: dirs.audit.clone(),
+        });
         Api {
             config,
-            home: home.into(),
+            home,
+            dirs,
             shutdown,
             interest: Interest::default(),
             auth: RwLock::new(auth),
-            store: StateStore::new(),
-            written: Mutex::new(Written::default()),
+            store: Arc::new(StateStore::new()),
             traces: Mutex::new(std::collections::VecDeque::new()),
-            spec_cache: Mutex::new(None),
-            persist: Mutex::new(()),
+            spec_cache: SpecCache::default(),
             secure_cookies,
         }
     }
@@ -145,35 +117,47 @@ impl Api {
     }
 
     pub fn state_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.state)
+        self.dirs.state.clone()
     }
 
     pub fn env_root(&self) -> PathBuf {
-        self.home.join(&self.config.paths.env_files)
+        self.dirs.env_files.clone()
     }
 
     pub fn accounts_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.accounts)
+        self.dirs.accounts.clone()
     }
 
     pub fn sessions_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.sessions)
+        self.dirs.sessions.clone()
     }
 
     pub fn audit_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.audit)
+        self.dirs.audit.clone()
     }
 
     pub fn backups_root(&self) -> PathBuf {
-        self.home.join(&self.config.paths.backups)
+        self.dirs.backups.clone()
     }
 
     pub fn history_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.history)
+        self.dirs.history.clone()
     }
 
     pub fn registry_auth_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.registry_auth)
+        self.dirs.registry_auth.clone()
+    }
+
+    pub fn ports_tbl_path(&self) -> PathBuf {
+        self.dirs.ports_tbl.clone()
+    }
+
+    pub fn snapshot_path(&self) -> PathBuf {
+        self.dirs.snapshot.clone()
+    }
+
+    pub fn helper_socket_path(&self) -> PathBuf {
+        self.dirs.helper_socket.clone()
     }
 
     pub fn nginx_status(&self) -> &str {
@@ -181,11 +165,11 @@ impl Api {
     }
 
     pub fn install_dirs(&self) -> crate::runtime::install::InstallDirs {
-        crate::runtime::install::InstallDirs::under_home(&self.home)
+        crate::runtime::install::InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files)
     }
 
     pub fn repo(&self) -> Result<crate::runtime::repo::Repo, crate::runtime::repo::RepoError> {
-        crate::runtime::repo::Repo::open(&self.config, &self.home)
+        crate::runtime::repo::Repo::open(&self.config, &self.dirs.home)
     }
 
     /// The parsed spec, cached by the checkout's identity.
@@ -195,39 +179,14 @@ impl Api {
     /// so mtime+len catch every change. Failures are cached under the same
     /// key: a broken spec must not be re-parsed per poll either.
     pub fn parsed_spec(&self) -> Result<Arc<[platform_domain::App]>, String> {
-        // Before the first checkout, and whenever the file cannot be read, the
-        // console shows an empty fleet: the first-run behaviour the page had.
         let Ok(repo) = self.repo() else {
-            return Ok(empty_spec());
+            return Ok(Arc::from(Vec::new()));
         };
-        let yaml = repo.yaml_path();
-        let Ok(meta) = std::fs::metadata(&yaml) else {
-            return Ok(empty_spec());
-        };
-        let Some(key) = SpecKey::of(&meta) else {
-            return Ok(empty_spec());
-        };
-        if let Ok(cache) = self.spec_cache.lock() {
-            if let Some((cached, outcome)) = cache.as_ref() {
-                if *cached == key {
-                    return outcome.clone();
-                }
-            }
-        }
-        let outcome = match repo.read() {
-            Ok(raw) if raw.trim().is_empty() => Ok(empty_spec()),
-            Ok(raw) => platform_domain::parse(&raw)
-                .map(Arc::from)
-                .map_err(|e| format!("apps.yaml does not parse: {e}")),
-            Err(_) => Ok(empty_spec()),
-        };
-        if let Ok(mut cache) = self.spec_cache.lock() {
-            *cache = Some((key, outcome.clone()));
-        }
-        outcome
+        self.spec_cache.get(&repo.yaml_path())
     }
 }
 
+#[derive(Clone)]
 pub struct Session {
     pub id: String,
     pub account: Account,

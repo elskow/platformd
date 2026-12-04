@@ -1,11 +1,6 @@
 mod support;
 
-use platformd::auth::{Accounts, AuthState, LoginOutcome, Sessions};
-use platformd::context::Api;
-use platformd::transport::Request;
-use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use support::{api_with_auth, home, login, owner, request};
 
 fn git(dir: &std::path::Path, args: &[&str]) {
     let out = std::process::Command::new("git")
@@ -26,9 +21,7 @@ fn git(dir: &std::path::Path, args: &[&str]) {
 
 #[test]
 fn grouping_answers_without_waiting_for_the_node() {
-    let dir = std::env::temp_dir().join(format!("platformd-timing-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = home("platformd-timing", None);
     let digest = "ef".repeat(32);
     std::fs::write(dir.join("apps.yaml"), format!(
         "apps:\n  - name: loose-one\n    profile: generic\n    image: example.com/a:1@sha256:{digest}\n    port: 8102\n    mem: 256MiB\n"
@@ -36,39 +29,10 @@ fn grouping_answers_without_waiting_for_the_node() {
     git(&dir, &["init", "-q"]);
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-qm", "seed"]);
-    platformd::auth::init_proof_pool(platformd::runtime::policy::AuthPolicy::default());
-    let mut auth = AuthState::new(Accounts::default(), Sessions::default());
-    auth.bootstrap_owner("owner", "correct-horse-battery", platformd::unix_now())
-        .unwrap();
-    let api = Arc::new(Api::new(
-        platformd::runtime::config::Config::parse(
-            "manage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n[dns]\nsuffix = \"helmyl.com\"\n",
-        )
-        .unwrap(),
-        dir.clone(),
-        Arc::new(AtomicBool::new(false)),
-        auth,
-    ));
-    let (id, csrf) = {
-        let mut g = api.auth.write().unwrap();
-        let id = match g
-            .login("owner", "correct-horse-battery", platformd::unix_now())
-            .expect("the proof pool is initialized")
-        {
-            LoginOutcome::Session(id) => id,
-            o => panic!("{o:?}"),
-        };
-        let csrf = g.issue_csrf(&id, platformd::unix_now());
-        (id, csrf)
-    };
-    let mut request = Request {
-        method: "POST".into(),
-        path: "/api/apps/group".into(),
-        query: BTreeMap::new(),
-        headers: BTreeMap::new(),
-        body: r#"{"deployment":"e2e","apps":["loose-one"]}"#.into(),
-        client_ip: None,
-    };
+    let api = api_with_auth(owner(), dir.clone());
+    let (id, csrf) = login(&api);
+    let mut request = request("POST", "/api/apps/group");
+    request.body = r#"{"deployment":"e2e","apps":["loose-one"]}"#.into();
     request
         .headers
         .insert("cookie".into(), format!("platformd_session={id}"));

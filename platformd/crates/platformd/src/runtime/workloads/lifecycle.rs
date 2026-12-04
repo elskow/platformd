@@ -1,38 +1,8 @@
 use super::state::State;
-use platform_domain::{has_flapped, App, CheckedApp, Name, Readiness, UnitStatus};
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Lifecycle {
-    Unconfigured,
-    Stopped,
-    Asleep,
-    Waking,
-    Running,
-    Failed,
-}
-
-impl Lifecycle {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Lifecycle::Unconfigured => "unconfigured",
-            Lifecycle::Stopped => "stopped",
-            Lifecycle::Asleep => "asleep",
-            Lifecycle::Waking => "waking",
-            Lifecycle::Running => "running",
-            Lifecycle::Failed => "failed",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Transition {
-    pub name: Name,
-    pub from: Option<Lifecycle>,
-    pub to: Option<Lifecycle>,
-    pub reason: String,
-}
+use platform_domain::{
+    next_from_readiness, next_from_status, App, CheckedApp, Lifecycle, Name, Readiness, Transition,
+    UnitStatus,
+};
 
 impl State {
     pub fn transitions(&self, spec: &[CheckedApp]) -> Vec<Transition> {
@@ -41,21 +11,7 @@ impl State {
         for validated in spec {
             let app = &validated.app;
             let current = self.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
-            let target = match (&validated.readiness, current) {
-                (
-                    Readiness::Ready,
-                    Some(
-                        Lifecycle::Waking
-                        | Lifecycle::Running
-                        | Lifecycle::Asleep
-                        | Lifecycle::Stopped,
-                    ),
-                )
-                | (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
-                (Readiness::Ready, _) if !app.kind.sleeps() => Some(Lifecycle::Running),
-                (Readiness::Ready, _) => Some(Lifecycle::Asleep),
-                (Readiness::MissingEnvFile { .. }, _) => Some(Lifecycle::Unconfigured),
-            };
+            let target = next_from_readiness(&validated.readiness, current, app.kind);
             if let Some(to) = target {
                 out.push(Transition {
                     name: app.name.clone(),
@@ -148,30 +104,7 @@ impl State {
         };
         let current = workload.lifecycle;
         let kind = workload.kind;
-        let target = if has_flapped(status) {
-            match current {
-                Lifecycle::Failed => None,
-                _ => Some(Lifecycle::Failed),
-            }
-        } else {
-            match current {
-                Lifecycle::Asleep if status.activating => Some(Lifecycle::Waking),
-                Lifecycle::Asleep | Lifecycle::Waking | Lifecycle::Stopped | Lifecycle::Failed
-                    if status.serving(kind) =>
-                {
-                    Some(Lifecycle::Running)
-                }
-                Lifecycle::Waking if status.activating => None,
-                Lifecycle::Waking => Some(Lifecycle::Asleep),
-                Lifecycle::Running if !status.serving(kind) && kind.sleeps() => {
-                    Some(Lifecycle::Asleep)
-                }
-                Lifecycle::Running if !status.active || !status.serving(kind) => {
-                    Some(Lifecycle::Stopped)
-                }
-                _ => None,
-            }
-        };
+        let target = next_from_status(status, current, kind);
         let Some(target) = target else {
             return Vec::new();
         };

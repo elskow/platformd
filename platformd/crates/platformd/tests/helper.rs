@@ -1,4 +1,5 @@
-use platform_domain::{Name, Port, Request, Response, Route};
+use platform_domain::{Name, Port, Route};
+use platform_hpl::{Request, Response};
 use platformd::runtime::helper::{ApplyOutcome, HelperClient};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
@@ -86,18 +87,14 @@ fn sends_apply_with_full_route_table() {
 }
 
 #[test]
-fn reports_helper_unavailable_as_pending() {
+fn reports_helper_unavailable() {
     let path = socket_path("absent");
     let client = HelperClient::at(&path);
     let routes = vec![route("go-hello", 8101)];
-    let (outcome, pending) = client.apply_or_report(1, &routes);
+    let outcome = client.send(&routes, 1);
     assert!(
         matches!(outcome, ApplyOutcome::HelperUnavailable(_)),
         "{outcome:?}"
-    );
-    assert_eq!(
-        pending, routes,
-        "pending routes are retained for the next tick"
     );
 }
 
@@ -112,11 +109,10 @@ fn surfaces_helper_rejection() {
     );
     ready.recv().unwrap();
     let client = HelperClient::at(&path);
-    let (outcome, pending) = client.apply_or_report(1, &[route("go-hello", 8101)]);
+    let outcome = client.send(&[route("go-hello", 8101)], 1);
     assert_eq!(
         outcome,
         ApplyOutcome::HelperRejected("nginx -t failed".into())
     );
-    assert_eq!(pending, Vec::<platform_domain::Route>::new());
     server.join().unwrap();
 }

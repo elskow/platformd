@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 pub const SAMPLE_CAPACITY: usize = 180;
 
-/// Sparkline buckets, low to high.
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

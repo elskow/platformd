@@ -1,4 +1,4 @@
-use crate::form::FormErrors;
+use crate::handler::form::FormErrors;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

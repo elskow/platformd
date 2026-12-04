@@ -1,6 +1,4 @@
-use platform_domain::{Name, Port};
 use platformd::runtime::Ports;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn tmpdir(tag: &str) -> PathBuf {
@@ -21,8 +19,13 @@ fn app(name: &str, port: u16) -> platform_domain::App {
 #[test]
 fn missing_table_is_empty() {
     let dir = tmpdir("missing");
-    let ports = Ports::load(&dir.join("ports.tbl")).unwrap();
-    assert_eq!(ports.iter().count(), 0);
+    let path = dir.join("ports.tbl");
+    let entries = Ports::load(&path)
+        .unwrap()
+        .enforce(&[app("go-hello", 8101)])
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(!path.exists());
 }
 
 #[test]
@@ -35,10 +38,6 @@ fn appends_and_reloads() {
     Ports::append(&path, &entries).unwrap();
 
     let reloaded = Ports::load(&path).unwrap();
-    assert_eq!(
-        reloaded.get(&Name::new("go-hello").unwrap()),
-        Some(Port::new(8101).unwrap())
-    );
     assert!(
         reloaded.enforce(&apps).unwrap().is_empty(),
         "second pass adds nothing"
@@ -95,9 +94,12 @@ fn table_keeps_name_to_port_mapping() {
     let path = dir.join("ports.tbl");
     std::fs::write(&path, "go-hello 8101\npy-worker 8102\n").unwrap();
     let ports = Ports::load(&path).unwrap();
-    let map: BTreeMap<String, u16> = ports
-        .iter()
-        .map(|(name, port)| (name.to_string(), port.get()))
-        .collect();
-    assert_eq!(map.get("py-worker"), Some(&8102));
+    let apps = [app("go-hello", 8101), app("py-worker", 8102)];
+    let entries = ports.enforce(&apps).unwrap();
+    assert_eq!(entries, Vec::new());
+    let err = ports.enforce(&[app("py-worker", 8103)]).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "port for life: py-worker was assigned 8102, spec says 8103"
+    );
 }

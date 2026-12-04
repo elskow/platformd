@@ -1,5 +1,5 @@
 use platform_domain::{remove_app, render, upsert, App};
-use platformd::appform::AppForm;
+use platformd::handler::appform::AppForm;
 
 #[test]
 fn form_round_trips_through_yaml() {

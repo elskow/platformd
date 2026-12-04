@@ -29,7 +29,7 @@ The ops surface is a React SPA with a JSON API, embedded into the Rust binary at
 
 ## Capabilities and Constraints
 
-- Console capabilities: dashboard (stats, charts, deployments, workloads), workload CRUD with typed per-field errors, one-commit deployment wizard with service presets, command palette, toasts, user administration with roles, private registry credentials, per-workload log viewer, audit log, backups, per-workload env files, delete confirmations.
+- Console capabilities: dashboard (stats, charts, deployments, workloads), workload CRUD with typed per-field errors, one-commit deployment wizard, command palette, toasts, user administration with roles, private registry credentials, per-workload log viewer, audit log, backups, per-workload env files, delete confirmations.
 - Build pipeline: Vite + TypeScript, React 19, TanStack Query and Router, shadcn components on Radix primitives, and Tailwind v4. Tokens live in a Tailwind `@theme` and are diff-checked against `DESIGN.md`. The bundle is embedded into the `platformd` binary by `build.rs`, so a node deploy is one binary plus a service restart.
 - Git-backed config: `apps.yaml` is the source of truth; the console commits every mutation.
 - Single-node scope: one VPS; no clustering or multi-node orchestration.

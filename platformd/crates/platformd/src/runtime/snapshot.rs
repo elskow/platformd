@@ -21,42 +21,46 @@ pub struct SnapshotApp {
 }
 
 impl Snapshot {
-    pub fn new(generation: u64, apps: Vec<SnapshotApp>) -> Self {
-        Snapshot { generation, apps }
-    }
-
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("snapshot contains only serialisable fields")
     }
 }
 
 pub fn write(path: &Path, snapshot: &Snapshot) -> Result<(), SnapshotError> {
+    let body = format!("{}\n", snapshot.to_json());
+    write_atomic(path, body.as_bytes()).map_err(|error| SnapshotError::Io {
+        path: error.path,
+        source: error.source,
+    })
+}
+
+pub(crate) struct WriteError {
+    pub path: PathBuf,
+    pub source: std::io::Error,
+}
+
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| SnapshotError::Io {
+        std::fs::create_dir_all(parent).map_err(|source| WriteError {
             path: parent.to_path_buf(),
             source,
         })?;
     }
-    let body = format!("{}\n", snapshot.to_json());
     let tmp = path.with_extension("tmp");
-    write_then_rename(&tmp, path, body.as_bytes())
-}
-
-fn write_then_rename(tmp: &Path, path: &Path, body: &[u8]) -> Result<(), SnapshotError> {
-    let mut file = std::fs::File::create(tmp).map_err(|source| SnapshotError::Io {
-        path: tmp.to_path_buf(),
+    let mut file = std::fs::File::create(&tmp).map_err(|source| WriteError {
+        path: tmp.clone(),
         source,
     })?;
-    file.write_all(body).map_err(|source| SnapshotError::Io {
-        path: tmp.to_path_buf(),
+    file.write_all(bytes).map_err(|source| WriteError {
+        path: tmp.clone(),
         source,
     })?;
-    file.sync_all().map_err(|source| SnapshotError::Io {
-        path: tmp.to_path_buf(),
+    file.sync_all().map_err(|source| WriteError {
+        path: tmp.clone(),
         source,
     })?;
     drop(file);
-    std::fs::rename(tmp, path).map_err(|source| SnapshotError::Io {
+    std::fs::rename(&tmp, path).map_err(|source| WriteError {
         path: path.to_path_buf(),
         source,
     })

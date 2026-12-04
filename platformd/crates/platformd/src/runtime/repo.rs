@@ -4,6 +4,7 @@ use std::path::Path;
 pub struct Repo {
     workdir: std::path::PathBuf,
     branch: String,
+    apps_yaml_path: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +31,7 @@ impl Repo {
         Repo {
             workdir: workdir.into(),
             branch: branch.into(),
+            apps_yaml_path: "apps.yaml".into(),
         }
     }
 
@@ -39,11 +41,15 @@ impl Repo {
         } else {
             crate::runtime::git::checkout_dir(home)
         };
-        Ok(Repo::at(workdir, config.git.branch.clone()))
+        Ok(Repo {
+            workdir,
+            branch: config.git.branch.clone(),
+            apps_yaml_path: config.git.apps_yaml_path.clone(),
+        })
     }
 
     pub fn yaml_path(&self) -> std::path::PathBuf {
-        self.workdir.join("apps.yaml")
+        self.workdir.join(&self.apps_yaml_path)
     }
 
     pub fn read(&self) -> Result<String, RepoError> {
@@ -57,7 +63,7 @@ impl Repo {
         if self.git(&["status", "--porcelain"])?.is_empty() {
             return Ok(self.head());
         }
-        self.git(&["add", "apps.yaml"])?;
+        self.git(&["add", self.apps_yaml_path.as_str()])?;
         self.git(&["commit", "-q", "-m", message])?;
         self.push()
     }
@@ -79,24 +85,26 @@ impl Repo {
     }
 
     pub fn git(&self, args: &[&str]) -> Result<String, RepoError> {
-        let binary = crate::runtime::preflight::resolve("git").ok_or(RepoError::Missing)?;
-        let output = std::process::Command::new(binary)
-            .current_dir(&self.workdir)
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_AUTHOR_NAME", "platformd")
-            .env("GIT_AUTHOR_EMAIL", "platformd@console")
-            .env("GIT_COMMITTER_NAME", "platformd")
-            .env("GIT_COMMITTER_EMAIL", "platformd@console")
-            .output()
-            .map_err(RepoError::Spawn)?;
-        if !output.status.success() {
-            return Err(RepoError::Failed {
+        crate::runtime::git::run(
+            Some(&self.workdir),
+            args,
+            crate::runtime::git::Identity::Platform,
+        )
+        .map_err(RepoError::from)
+    }
+}
+
+impl From<crate::runtime::git::GitError> for RepoError {
+    fn from(error: crate::runtime::git::GitError) -> Self {
+        match error {
+            crate::runtime::git::GitError::Io { path, source } => RepoError::Io { path, source },
+            crate::runtime::git::GitError::Missing => RepoError::Missing,
+            crate::runtime::git::GitError::Spawn(source) => RepoError::Spawn(source),
+            crate::runtime::git::GitError::Failed { args, stderr } => RepoError::Failed {
                 args: args.join(" "),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
-            });
+                stderr,
+            },
         }
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 }
 

@@ -1,25 +1,5 @@
 use crate::app::App;
-use crate::name::Name;
 use std::collections::BTreeMap;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct DeploymentGroup<'a> {
-    pub name: Name,
-    pub members: Vec<&'a App>,
-}
-
-impl<'a> DeploymentGroup<'a> {
-    pub fn target_unit(&self) -> String {
-        format!("deployment-{}.target", self.name)
-    }
-
-    pub fn public_members(&self) -> Vec<&&'a App> {
-        self.members
-            .iter()
-            .filter(|app| app.exposes_route())
-            .collect()
-    }
-}
 
 pub fn start_order<'a>(members: &[&'a App]) -> Vec<&'a App> {
     let index: BTreeMap<&str, usize> = members
@@ -76,17 +56,4 @@ pub fn groups(apps: &[App]) -> BTreeMap<String, Vec<&App>> {
         }
     }
     out
-}
-
-pub fn named<'a>(apps: &'a [App], name: &str) -> Option<DeploymentGroup<'a>> {
-    let members = apps
-        .iter()
-        .filter(|app| app.deployment_name() == Some(name))
-        .collect::<Vec<_>>();
-    if members.is_empty() {
-        return None;
-    }
-    Name::new(name.to_string())
-        .ok()
-        .map(|name| DeploymentGroup { name, members })
 }

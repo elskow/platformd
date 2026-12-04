@@ -1,5 +1,5 @@
 use platform_domain::deployment::groups;
-use platform_domain::{validate, Violation};
+use platform_domain::{validate_with, Limits, Violation};
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -20,7 +20,10 @@ fn web(name: &str, port: u16, links: &str) -> String {
 }
 
 fn parse(raw: &str) -> Result<Vec<platform_domain::App>, Violation> {
-    validate(platform_domain::parse(raw).expect("yaml"))
+    validate_with(
+        platform_domain::parse(raw).expect("yaml"),
+        Limits::default(),
+    )
 }
 
 #[test]

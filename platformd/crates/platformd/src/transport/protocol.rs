@@ -57,6 +57,10 @@ impl Request {
         }
     }
 
+    pub fn form_map(&self) -> BTreeMap<String, String> {
+        parse_pairs(&self.body)
+    }
+
     pub fn form(&self, name: &str) -> Option<String> {
         form_field(&self.body, name)
     }

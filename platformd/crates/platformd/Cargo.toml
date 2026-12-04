@@ -9,6 +9,7 @@ description = "Daemon: HTTP console, auth, reconcile for the stupid platform"
 
 [dependencies]
 platform-domain = { path = "../platform-domain" }
+platform-hpl = { path = "../platform-hpl" }
 axum = { workspace = true }
 bytes = { workspace = true }
 http-body-util = { workspace = true }

@@ -1,4 +1,3 @@
-pub mod commands;
 pub mod report;
 
 use crate::runtime::activation::{Activation, Noop, Systemd};
@@ -6,55 +5,56 @@ use crate::runtime::config::Config;
 use crate::runtime::git::{self, Sources};
 use crate::runtime::helper::HelperClient;
 use crate::runtime::install::{install, uninstall, InstallDirs};
-use crate::runtime::routes::RouteTable;
 use crate::runtime::snapshot;
 use crate::runtime::workloads::{State, StateError, StateStore};
+use crate::runtime::Dirs;
 use crate::runtime::Ports;
 use platform_domain::LoadError;
 use report::Report;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 const NODE: Systemd = Systemd;
 const NOOP: Noop = Noop;
 
 pub fn spawn(api: &crate::context::Api) {
-    let config = api.config.clone();
-    let home = api.home.clone();
+    let reconcile = Reconcile::for_api(api);
     std::thread::spawn(move || {
-        let _ = commands::tick_now(&config, &home);
+        let _ = reconcile.tick_now();
     });
 }
 
 #[derive(Debug)]
 pub struct Reconcile {
     config: Config,
-    home: PathBuf,
+    dirs: Dirs,
     dry_run: bool,
+    store: Arc<StateStore>,
 }
 
 impl Reconcile {
     pub fn new(config: Config, home: impl Into<PathBuf>) -> Self {
+        let home = home.into();
         Reconcile {
+            dirs: Dirs::new(&home, &config.paths),
             config,
-            home: home.into(),
             dry_run: false,
+            store: Arc::new(StateStore::new()),
         }
     }
 
     pub fn dry_run(config: Config, home: impl Into<PathBuf>) -> Self {
+        let home = home.into();
         Reconcile {
+            dirs: Dirs::new(&home, &config.paths),
             config,
-            home: home.into(),
             dry_run: true,
+            store: Arc::new(StateStore::new()),
         }
     }
 
-    pub fn home(&self) -> &Path {
-        &self.home
-    }
-
     pub fn state_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.state)
+        self.dirs.state.clone()
     }
 
     pub fn tick(&self) -> Result<Report, TickError> {
@@ -81,25 +81,24 @@ impl Reconcile {
         let desired = trace.step("spec", || {
             let desired = crate::runtime::load_with(
                 &sources.yaml,
-                &self.home.join(&self.config.paths.env_files),
+                &self.dirs.env_files,
                 self.config.policy.fleet,
             )?;
-            crate::runtime::registry_auth::ensure_secure(
-                &self.home.join(&self.config.paths.registry_auth),
-            )?;
+            crate::runtime::registry_auth::ensure_secure(&self.dirs.registry_auth)?;
             Ok::<_, TickError>(desired)
         })?;
 
         let (ports, new_ports, routes) = trace.step("plan", || {
             let ports = Ports::load(&self.ports_path())?;
             let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
-            let routes = RouteTable::build(&desired, &self.config.dns.suffix)?;
+            let routes = platform_domain::route::build(&desired, &self.config.dns.suffix)?;
             Ok::<_, TickError>((ports, new_ports, routes))
         })?;
         let _ = &ports;
 
         if self.dry_run {
-            return StateStore::new()
+            return self
+                .store
                 .read(&self.state_path(), |state| {
                     let mut report = Report::from_desired(
                         &desired,
@@ -114,7 +113,7 @@ impl Reconcile {
         }
 
         trace.step("apply", || {
-            StateStore::new().update(&self.state_path(), |state| {
+            self.store.update(&self.state_path(), |state| {
                 state.sync_metadata(&desired.apps);
                 let transitions = state.transitions(&desired.apps);
                 let mut report = Report::from_desired(
@@ -127,7 +126,7 @@ impl Reconcile {
                 Ports::append(&self.ports_path(), &new_ports)?;
 
                 let commit = report.commit.clone().unwrap_or_else(|| "local".into());
-                let dirs = InstallDirs::under_home(&self.home);
+                let dirs = InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files);
                 let now = crate::unix_now();
                 let mut touched = false;
                 let node: &dyn Activation = if self.config.manage_systemd {
@@ -176,7 +175,8 @@ impl Reconcile {
                 }
 
                 for app in desired.deployed() {
-                    let drifted = crate::runtime::units::render(app, &commit);
+                    let drifted =
+                        crate::runtime::units::render_with_env(app, &commit, &dirs.env_file_dir());
                     let dirs_for_app = dirs.paths_for(&app.name);
                     if !crate::runtime::install::is_current(&drifted, &dirs_for_app) {
                         install(app, &dirs, &commit)?;
@@ -255,13 +255,10 @@ impl Reconcile {
                     ));
                 report.unmanaged = crate::runtime::install::unmanaged_units(&dirs, &live_names);
 
-                let client = HelperClient::at(&self.config.paths.helper_socket);
+                let client = HelperClient::at(self.dirs.helper_socket.clone());
                 report.route_outcome = Some(client.send(&routes, state.generation));
 
-                crate::runtime::snapshot::write(
-                    &self.home.join(&self.config.paths.snapshot),
-                    &state.snapshot(),
-                )?;
+                crate::runtime::snapshot::write(&self.dirs.snapshot, &state.snapshot())?;
                 report.generation = state.generation;
                 Ok(report)
             })
@@ -275,16 +272,17 @@ impl Reconcile {
         report: &mut Report,
         now: u64,
     ) {
-        let plans = crate::backup::plans(desired.apps.iter().map(|checked| checked.app.clone()));
+        let plans =
+            crate::runtime::backup::plans(desired.apps.iter().map(|checked| checked.app.clone()));
         if plans.is_empty() {
             return;
         }
-        let root = self.home.join(&self.config.paths.backups);
+        let root = self.dirs.backups.clone();
         for plan in &plans {
-            if !crate::backup::due(plan, state, now) {
+            if !crate::runtime::backup::due(plan, state, now) {
                 continue;
             }
-            let outcome = crate::backup::run(plan, &root, now, &crate::adapters::podman::Podman);
+            let outcome = crate::runtime::backup::run(plan, &root, now);
             match (&outcome.archive, &outcome.error) {
                 (Some(archive), _) => {
                     state.backups.insert(plan.name.clone(), now);
@@ -302,30 +300,79 @@ impl Reconcile {
     }
 
     fn ports_path(&self) -> PathBuf {
-        self.home.join(&self.config.paths.ports_tbl)
+        self.dirs.ports_tbl.clone()
     }
 
     pub fn for_api(api: &crate::context::Api) -> Self {
-        Reconcile::new(api.config.clone(), api.home.clone())
+        Reconcile {
+            config: api.config.clone(),
+            dirs: api.dirs.clone(),
+            dry_run: false,
+            store: Arc::clone(&api.store),
+        }
     }
 
     pub fn tick_now(&self) -> Result<report::TickSummary, TickError> {
-        commands::tick_now(&self.config, &self.home)
+        let report = self.tick()?;
+        Ok(report::TickSummary {
+            generation: report.generation,
+            commit: report.commit,
+            apps_seen: report.apps_seen,
+            configured: report.configured,
+            unconfigured: report
+                .unconfigured
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            routes: report.routes,
+            transitioned: report
+                .transitions
+                .iter()
+                .map(|transition| transition.name.to_string())
+                .collect(),
+            unmanaged: report.unmanaged,
+            routes_applied: report.route_outcome
+                == Some(crate::runtime::helper::ApplyOutcome::Applied),
+            routes_error: match &report.route_outcome {
+                Some(crate::runtime::helper::ApplyOutcome::Applied) | None => None,
+                Some(outcome) => Some(format!("{outcome:?}")),
+            },
+        })
     }
 
     pub fn retry(&self, name: &platform_domain::Name) -> Result<bool, TickError> {
-        commands::retry(&self.config, &self.home, name)
+        if self.config.manage_systemd {
+            let _ = NODE.reset_failed(name);
+        }
+        let report = self.tick()?;
+        Ok(report.transitions.iter().any(|transition| {
+            &transition.name == name
+                && transition.from == Some(crate::runtime::workloads::Lifecycle::Failed)
+                && transition.to.is_some()
+        }))
     }
 
     pub fn restore_units(&self, name: &platform_domain::Name) -> Result<Vec<PathBuf>, String> {
-        commands::restore_units(&self.config, &self.home, name)
+        let dirs = InstallDirs::under_home(&self.dirs.home);
+        if !crate::runtime::install::has_lastgood(&dirs, name) {
+            return Err(format!("no last-good units recorded for {name}"));
+        }
+        let restored =
+            crate::runtime::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
+        if restored.is_empty() {
+            return Err(format!("last-good directory for {name} is empty"));
+        }
+        if self.config.manage_systemd {
+            let _ = NODE.daemon_reload();
+        }
+        Ok(restored)
     }
 
     pub fn refresh_status(&self) -> Result<Vec<crate::runtime::workloads::Transition>, TickError> {
         if !self.config.manage_systemd {
             return Ok(Vec::new());
         }
-        let (observed, snapshot) = StateStore::new().update(&self.state_path(), |state| {
+        let (observed, snapshot) = self.store.update(&self.state_path(), |state| {
             let observed =
                 crate::runtime::workloads::observe_recorded(&NODE, &mut *state, crate::unix_now());
             Ok::<_, TickError>((observed, state.snapshot()))
@@ -333,7 +380,7 @@ impl Reconcile {
         if observed.is_empty() {
             return Ok(Vec::new());
         }
-        crate::runtime::snapshot::write(&self.home.join(&self.config.paths.snapshot), &snapshot)?;
+        crate::runtime::snapshot::write(&self.dirs.snapshot, &snapshot)?;
         Ok(observed)
     }
 
@@ -341,7 +388,7 @@ impl Reconcile {
         let sources = self.sources()?;
         Ok(crate::runtime::load_with(
             &sources.yaml,
-            &self.home.join(&self.config.paths.env_files),
+            &self.dirs.env_files,
             self.config.policy.fleet,
         )?)
     }
@@ -349,11 +396,14 @@ impl Reconcile {
     fn sources(&self) -> Result<Sources, TickError> {
         if self.config.git.repo_url.is_empty() {
             return Ok(git::local_source(
-                &self.home,
+                &self.dirs.home,
                 &self.config.git.apps_yaml_path,
             )?);
         }
-        Ok(git::sync(&self.config.git, &git::checkout_dir(&self.home))?)
+        Ok(git::sync(
+            &self.config.git,
+            &git::checkout_dir(&self.dirs.home),
+        )?)
     }
 }
 
@@ -372,7 +422,7 @@ pub enum TickError {
     #[error(transparent)]
     Snapshot(#[from] snapshot::SnapshotError),
     #[error(transparent)]
-    Routes(#[from] crate::runtime::routes::RouteError),
+    Routes(#[from] platform_domain::route::RouteError),
     #[error(transparent)]
     RegistryAuth(#[from] crate::runtime::registry_auth::AuthError),
 }

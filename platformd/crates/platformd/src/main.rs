@@ -91,6 +91,7 @@ fn main() {
     reason = "the daemon's start-up sequence: preflight, auth, the api thread, then the tick loop"
 )]
 fn run_daemon(config: &Config) {
+    let dirs = platformd::runtime::Dirs::new(&home(), &config.paths);
     let preflight = platformd::runtime::preflight::check_all();
     if !preflight.is_healthy() {
         eprintln!("platformd: {}", preflight.summary());
@@ -112,9 +113,7 @@ fn run_daemon(config: &Config) {
         );
         std::process::exit(1);
     }
-    if let Err(e) =
-        platformd::runtime::registry_auth::ensure_secure(&home().join(&config.paths.registry_auth))
-    {
+    if let Err(e) = platformd::runtime::registry_auth::ensure_secure(&dirs.registry_auth) {
         eprintln!("platformd: {e}");
         eprintln!("  registry credentials must be owner-only; fix the file mode and restart");
         std::process::exit(1);
@@ -134,33 +133,34 @@ fn run_daemon(config: &Config) {
         signal(SIGTERM, on_signal);
     }
 
-    let home = home();
     let shutdown = Arc::new(AtomicBool::new(false));
 
-    let state_dir = home.join(config.paths.accounts.parent().unwrap_or(Path::new(".")));
-    if let Err(e) = ensure_dir(&state_dir) {
+    let state_dir = dirs.accounts.parent().unwrap_or(Path::new("."));
+    if let Err(e) = ensure_dir(state_dir) {
         fail(&format!("cannot secure {}: {e}", state_dir.display()));
     }
 
-    let accounts_path = home.join(&config.paths.accounts);
-    let audit_path = home.join(&config.paths.audit);
-    let sessions_path = home.join(&config.paths.sessions);
     let mut auth = AuthState::new(
-        Accounts::load(&accounts_path).unwrap_or_else(|e| fail(&e.to_string())),
-        Sessions::load(&sessions_path).unwrap_or_else(|e| fail(&e.to_string())),
+        Accounts::load(&dirs.accounts).unwrap_or_else(|e| fail(&e.to_string())),
+        Sessions::load(&dirs.sessions).unwrap_or_else(|e| fail(&e.to_string())),
     );
     auth.audit =
-        platformd::auth::AuditLog::load(&audit_path).unwrap_or_else(|e| fail(&e.to_string()));
+        platformd::auth::AuditLog::load(&dirs.audit).unwrap_or_else(|e| fail(&e.to_string()));
     auth.allow_registration = config.api.allow_registration;
     if let Some(ttl) = config.api.session_ttl_secs {
         auth.session_ttl_secs = ttl;
     }
     let pruned = auth.sessions.prune(platformd::unix_now());
     if pruned > 0 {
-        let _ = auth.sessions.store(&sessions_path);
+        let _ = auth.sessions.store(&dirs.sessions);
     }
 
-    let api = Api::new(config.clone(), home.clone(), Arc::clone(&shutdown), auth);
+    let api = Api::new(
+        config.clone(),
+        dirs.home.clone(),
+        Arc::clone(&shutdown),
+        auth,
+    );
     let api_handle = std::sync::Arc::new(api);
     let api_thread = {
         let api = Arc::clone(&api_handle);
@@ -185,9 +185,9 @@ fn run_daemon(config: &Config) {
             .expect("spawn the http thread")
     };
 
-    let reconcile = Reconcile::new(config.clone(), home.clone());
+    let reconcile = Reconcile::for_api(api_handle.as_ref());
     let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
-    let history_path = home.join(&config.paths.history);
+    let history_path = dirs.history.clone();
     let mut history = platformd::history::History::load(&history_path);
     let mut last_requests = history.latest().map_or(0, |point| point.nginx_requests);
     // These live across ticks: a tick's own observation must not look like a
