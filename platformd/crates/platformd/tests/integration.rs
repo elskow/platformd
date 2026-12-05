@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use platform_domain::{App, Name};
-use platformd::runtime::install::{install, uninstall, InstallDirs};
+use platformd::runtime::install::{install, install_network, uninstall, InstallDirs};
 use platformd::runtime::units::render;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -229,6 +229,7 @@ fn the_container_unit_is_generated_by_quadlet() {
     let e2e = E2e::new("quadlet", 1);
     e2e.write_env();
     let dirs = e2e.dirs();
+    install_network(&dirs, "e2e").expect("network unit");
     install(&e2e.app(), &dirs, "e2e").expect("install");
 
     {
