@@ -143,7 +143,7 @@ export function RegistriesPage() {
                   </span>
                 </div>
                 <span className="font-mono text-[11px] text-faint">
-                  {isFiltering ? `Showing ${filteredHosts.length} of ${hosts.length}` : "Local node store"}
+                  {isFiltering ? `Showing ${filteredHosts.length} of ${hosts.length}` : ""}
                 </span>
               </div>
 

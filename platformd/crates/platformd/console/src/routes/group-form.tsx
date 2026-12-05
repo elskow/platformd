@@ -5,6 +5,7 @@ import { ExternalLink, Group, KeyRound, LoaderCircle, Pencil, RotateCw, X } from
 import { useGroupApps, useRetry } from "../api/hooks";
 import type { AppRow } from "../api/client";
 import { ApiError } from "../api/client";
+
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,19 +26,22 @@ function UngroupedRow({
   onToggle: (checked: boolean) => void;
 }) {
   const retry = useRetry();
+
   const wantsRetry = app.lifecycle === "failed" || app.lifecycle === "unconfigured";
+
   const retryError = retry.error instanceof ApiError ? retry.error.message : null;
 
   return (
     <li
-      className={`px-4 py-3 transition-colors duration-120 ease-quiet ${
+      className={`min-w-0 px-3 py-3 transition-colors duration-120 ease-quiet sm:px-4 ${
         checked ? "bg-surface-2/50" : "hover:bg-surface-2/40"
       }`}
     >
-      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(6.5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1.4fr)_minmax(6.5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
+        {/* App identity and selection */}
+        <div className="flex min-w-0 items-start gap-2.5">
           {canOperate ? (
-            <div className="pt-0.5">
+            <div className="shrink-0 pt-0.5">
               <Checkbox
                 aria-label={`Select ${app.name}`}
                 checked={checked}
@@ -45,37 +49,44 @@ function UngroupedRow({
               />
             </div>
           ) : null}
+
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <Link
-                className="truncate font-mono text-[13px] font-medium text-fg no-underline hover:underline"
+                className="min-w-0 max-w-full truncate font-mono text-[13px] font-medium text-fg no-underline hover:underline"
                 to="/apps/$name"
                 params={{ name: app.name }}
               >
                 {app.name}
               </Link>
-              <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
+
+              <span className="shrink-0 rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
                 {app.kind}
               </span>
-              <span className="font-mono text-[11.5px] tabular-nums text-faint">:{app.port}</span>
+
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
             </div>
+
             {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}
           </div>
         </div>
 
-        <div className={`shrink-0 ${canOperate ? "[@media(max-width:820px)]:pl-7" : ""}`}>
+        {/* Status */}
+        <div className="min-w-0 [@media(max-width:820px)]:justify-self-end">
           <StatusDot lifecycle={app.lifecycle} />
         </div>
 
-        <div className={`min-w-0 ${canOperate ? "[@media(max-width:820px)]:pl-7" : ""}`}>
+        {/* Route */}
+        <div className="min-w-0 [@media(max-width:820px)]:col-start-1 [@media(max-width:820px)]:pl-7">
           {app.url ? (
             <a
-              className="inline-flex max-w-full items-center gap-1 font-mono text-[12px] text-fg-2 no-underline transition-colors duration-120 ease-quiet hover:text-fg hover:underline"
+              className="inline-flex max-w-full min-w-0 items-center gap-1 font-mono text-[12px] text-fg-2 no-underline transition-colors duration-120 ease-quiet hover:text-fg hover:underline"
               href={app.url}
               target="_blank"
               rel="noreferrer"
             >
               <span className="truncate">{app.url.replace(/^https?:\/\//, "")}</span>
+
               <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
           ) : (
@@ -83,10 +94,17 @@ function UngroupedRow({
           )}
         </div>
 
+        {/* Actions */}
         {canOperate ? (
-          <div className="flex items-center justify-end gap-1 [@media(max-width:820px)]:justify-start [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border/60 [@media(max-width:820px)]:pt-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2">
             {wantsRetry ? (
-              <Button type="button" size="sm" disabled={retry.isPending} onClick={() => retry.mutate(app.name)}>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 gap-1 px-2"
+                disabled={retry.isPending}
+                onClick={() => retry.mutate(app.name)}
+              >
                 {retry.isPending ? (
                   <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                 ) : (
@@ -95,13 +113,15 @@ function UngroupedRow({
                 Retry
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[12px] text-muted hover:text-fg" asChild>
+
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
               <Link to="/apps/$name/edit" params={{ name: app.name }}>
                 <Pencil aria-hidden="true" className="size-3.5" />
                 Edit
               </Link>
             </Button>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[12px] text-muted hover:text-fg" asChild>
+
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
               <Link to="/apps/$name/env" params={{ name: app.name }}>
                 <KeyRound aria-hidden="true" className="size-3.5" />
                 Secrets
@@ -112,7 +132,7 @@ function UngroupedRow({
       </div>
 
       {retryError ? (
-        <p className="m-0 mt-2 pl-7 text-[11.5px] text-red" role="alert">
+        <p className="m-0 mt-2 pl-7 text-[12px] text-red" role="alert">
           {retryError}
         </p>
       ) : null}
@@ -130,14 +150,19 @@ export function GroupForm({
   onGrouped: (message: string) => void;
 }) {
   const group = useGroupApps();
+
   const [selected, setSelected] = useState<string[]>([]);
   const [deployment, setDeployment] = useState("");
 
   const visibleNames = useMemo(() => new Set(apps.map((app) => app.name)), [apps]);
+
   const activeSelected = useMemo(() => selected.filter((name) => visibleNames.has(name)), [selected, visibleNames]);
+
   const allSelected = apps.length > 0 && activeSelected.length === apps.length;
+
   const validName = DEPLOYMENT_RE.test(deployment);
   const ready = activeSelected.length > 0 && validName;
+
   const failure = group.error instanceof ApiError ? group.error.message : null;
 
   const toggleApp = (name: string, checked: boolean) => {
@@ -156,16 +181,23 @@ export function GroupForm({
 
   return (
     <form
-      className="overflow-hidden rounded-lg border border-border bg-bg"
+      className="min-w-0 overflow-hidden rounded-lg border border-border bg-bg"
       onSubmit={(event) => {
         event.preventDefault();
+
         if (!ready) return;
+
         group.mutate(
-          { deployment, apps: activeSelected },
+          {
+            deployment,
+            apps: activeSelected,
+          },
           {
             onSuccess: (result) => {
               const noun = result.moved === 1 ? "app" : "apps";
+
               onGrouped(`Grouped ${result.moved} ${noun} into ${result.deployment}.`);
+
               setSelected([]);
               setDeployment("");
             },
@@ -173,24 +205,29 @@ export function GroupForm({
         );
       }}
     >
+      {/* Selection toolbar */}
       {canOperate ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
-          <label className="flex cursor-pointer items-center gap-2.5 text-[12px] text-muted select-none">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-3 py-2.5 sm:px-4">
+          <label className="flex min-w-0 cursor-pointer select-none items-center gap-2.5 text-[12px] text-muted">
             <Checkbox
               aria-label="Select all ungrouped apps"
               checked={allSelected}
               onCheckedChange={(value) => toggleAll(value === true)}
             />
-            <span className="font-medium text-fg-2">
-              {activeSelected.length > 0 ? `${activeSelected.length} of ${apps.length} selected` : "Select apps to group"}
+
+            <span className="min-w-0 truncate font-medium text-fg-2">
+              {activeSelected.length > 0
+                ? `${activeSelected.length} of ${apps.length} selected`
+                : "Select apps to group"}
             </span>
           </label>
+
           {activeSelected.length > 0 ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg"
+              className="h-7 shrink-0 gap-1 px-2 text-[12px] text-muted hover:text-fg"
               onClick={() => setSelected([])}
             >
               <X className="size-3" aria-hidden="true" />
@@ -200,6 +237,7 @@ export function GroupForm({
         </div>
       ) : null}
 
+      {/* Ungrouped app rows */}
       <ul className="m-0 list-none divide-y divide-border p-0">
         {apps.map((app) => (
           <UngroupedRow
@@ -212,12 +250,14 @@ export function GroupForm({
         ))}
       </ul>
 
+      {/* Grouping controls */}
       {canOperate ? (
-        <div className="flex flex-col gap-2 border-t border-border bg-surface-2/30 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-2.5 border-t border-border bg-surface-2/30 px-3 py-3 sm:px-4">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <Label htmlFor="group-name" className="shrink-0 text-[12px] font-medium text-muted">
               Group into
             </Label>
+
             <Input
               id="group-name"
               name="deployment"
@@ -225,13 +265,14 @@ export function GroupForm({
               placeholder="deployment-name"
               value={deployment}
               onChange={(event) => setDeployment(event.target.value.trim().toLowerCase())}
-              className="h-8 min-w-44 max-w-[16rem] flex-1 bg-bg font-mono text-[12.5px]"
+              className="h-9 w-full min-w-0 bg-bg font-mono text-[12.5px] sm:max-w-[16rem]"
             />
+
             <Button
               type="submit"
               variant="primary"
               size="sm"
-              className="h-8 gap-1.5"
+              className="h-9 w-full gap-1.5 sm:w-auto"
               disabled={!ready || group.isPending}
             >
               {group.isPending ? (
@@ -239,11 +280,12 @@ export function GroupForm({
               ) : (
                 <Group aria-hidden="true" className="size-3.5" />
               )}
+
               {activeSelected.length > 0 ? `Group ${activeSelected.length} selected` : "Group selected"}
             </Button>
           </div>
 
-          <p className="m-0 text-[12px] text-muted">
+          <p className="m-0 text-[12px] leading-relaxed text-muted">
             {deployment.length > 0 && !validName
               ? "Use 3–32 lowercase letters, numbers, or hyphens, starting with a letter."
               : "Pick an existing deployment or enter a new name. Grouped apps move into that deployment."}

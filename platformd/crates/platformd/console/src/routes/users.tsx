@@ -232,7 +232,7 @@ export function UsersPage() {
                   </span>
                 </div>
                 <span className="font-mono text-[11px] text-faint">
-                  {isFiltering ? `Showing ${filteredUsers.length} of ${stats.total}` : "Console access"}
+                  {isFiltering ? `Showing ${filteredUsers.length} of ${stats.total}` : ""}
                 </span>
               </div>
 

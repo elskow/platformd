@@ -1,29 +1,21 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Check, LoaderCircle, SlidersHorizontal, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Check, LoaderCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 import { ApiError } from "../api/client";
-import { useDeleteApp, useEnv, useSaveEnv, useSession } from "../api/hooks";
+import { useEnv, useSaveEnv, useSession } from "../api/hooks";
+import { analyzeEnvContent } from "../lib/env-analysis";
 import { useUnsavedGuard } from "../lib/use-unsaved-guard";
-import { Field, FieldError, Hint } from "@/components/field";
+import { EnvCardHeader } from "@/components/env/env-card-header";
+import type { EnvEditorHandle } from "@/components/env/env-editor";
+import { FieldError } from "@/components/field";
 import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
 import { EditorCardSkeleton } from "@/components/skeletons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+
+const EnvEditor = lazy(() => import("@/components/env/env-editor").then((module) => ({ default: module.EnvEditor })));
 
 export function EnvPage({ name }: { name: string }) {
   const session = useSession();
@@ -31,76 +23,126 @@ export function EnvPage({ name }: { name: string }) {
   const save = useSaveEnv();
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [masked, setMasked] = useState(false);
+  const [lineWrapping, setLineWrapping] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [cursor, setCursor] = useState({ line: 1, col: 1 });
 
-  const text = draft ?? env.data?.content ?? "";
-  const dirty = draft !== null && draft !== (env.data?.content ?? "");
+  const editorRef = useRef<EnvEditorHandle | null>(null);
+
+  const original = env.data?.content ?? "";
+  const text = draft ?? original;
+  const dirty = draft !== null && draft !== original;
   const error = save.error instanceof ApiError ? save.error : null;
   const canOperate = session.data?.can_operate ?? false;
+
+  const lineCount = useMemo(() => (text === "" ? 1 : text.split("\n").length), [text]);
+  const analysis = useMemo(() => analyzeEnvContent(text), [text]);
+  const isMac = useMemo(() => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform), []);
+
+  const activeKeyName = useMemo(() => {
+    let current: string | null = null;
+    for (const entry of analysis.entries) {
+      if (entry.line <= cursor.line) {
+        current = entry.key;
+      } else {
+        break;
+      }
+    }
+    return current;
+  }, [analysis.entries, cursor.line]);
 
   useUnsavedGuard(dirty);
 
   const onSave = () => {
+    if (!canOperate || !dirty || save.isPending) return;
+    setNotice(null);
     save.mutate(
       { name, content: text },
       {
         onSuccess: () => {
           setDraft(null);
-          setNotice(`Saved the secrets file for ${name}.`);
+          setNotice(`Saved ${name}.env. Changes take effect on the next reconcile.`);
         },
       },
     );
   };
 
+  const saveHandlerRef = useRef(onSave);
+  saveHandlerRef.current = onSave;
+
   useEffect(() => {
-    if (!canOperate) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isExpanded) {
+        event.preventDefault();
+        setIsExpanded(false);
+        return;
+      }
+      if (event.defaultPrevented || !canOperate) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (dirty && !save.isPending) {
-          onSave();
-        }
+        saveHandlerRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, [canOperate, isExpanded]);
+
+  const jumpToLine = (line: number) => {
+    setCursor({ line, col: 1 });
+    editorRef.current?.revealLine(line);
+  };
+
+  const handleCopyEnv = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
+  const hasSyntaxWarning = analysis.invalidLine !== null || analysis.duplicateCount > 0;
 
   return (
-    <>
-      <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-[12px] text-muted">
-        <Link to="/apps" className="text-muted no-underline hover:text-fg hover:underline">
-          Apps
-        </Link>
-        <span aria-hidden="true">/</span>
-        <Link to="/apps/$name" params={{ name }} className="font-mono text-muted no-underline hover:text-fg hover:underline">
-          {name}
-        </Link>
-        <span aria-hidden="true">/</span>
-        <span className="text-fg">Secrets</span>
-      </nav>
-
+    <div className="flex h-[calc(100dvh-6.5rem)] min-h-[32rem] flex-col">
       <PageHead>
         <div>
+          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
+            <Link to="/apps" className="text-muted transition-colors hover:text-fg">
+              Apps
+            </Link>
+            <span className="text-faint">/</span>
+            <Link to="/apps/$name" params={{ name }} className="font-mono text-muted transition-colors hover:text-fg">
+              {name}
+            </Link>
+            <span className="text-faint">/</span>
+            <span className="text-fg-2">Secrets</span>
+          </div>
           <h1>Secrets</h1>
           <PageSub>
-            Environment variables for <code>{name}</code>. Written to disk before the next
+            Environment variables for <code className="font-mono">{name}</code>. Written to disk before the next
             reconcile.
           </PageSub>
         </div>
-        {canOperate ? (
-          <PageActions>
-            <Button asChild>
-              <Link to="/apps/$name/edit" params={{ name }}>
-                <SlidersHorizontal aria-hidden="true" />
-                Configure
-              </Link>
+
+        <PageActions>
+          <Button variant="default" size="sm" asChild>
+            <Link to="/apps/$name/edit" params={{ name }}>
+              <SlidersHorizontal aria-hidden="true" />
+              Configure
+            </Link>
+          </Button>
+          {canOperate && dirty ? (
+            <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => setDraft(null)}>
+              <RotateCcw aria-hidden="true" />
+              Discard
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={!dirty || save.isPending}
-              onClick={onSave}
-            >
+          ) : null}
+          {canOperate ? (
+            <Button type="button" variant="primary" size="sm" disabled={!dirty || save.isPending} onClick={onSave}>
               {save.isPending ? (
                 <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
@@ -108,10 +150,8 @@ export function EnvPage({ name }: { name: string }) {
               )}
               {save.isPending ? "Saving…" : "Save secrets"}
             </Button>
-          </PageActions>
-        ) : (
-          <Hint>Read-only: saving needs the operator role.</Hint>
-        )}
+          ) : null}
+        </PageActions>
       </PageHead>
 
       <div id="toasts" aria-live="polite">
@@ -132,100 +172,148 @@ export function EnvPage({ name }: { name: string }) {
       ) : env.isError ? (
         <FieldError>{(env.error as ApiError).message}</FieldError>
       ) : (
-        <Card>
-          <CardContent>
-            <Field wide>
-              <Label htmlFor="env-content">KEY=value, one per line</Label>
-              <Textarea
-                id="env-content"
-                className="resize-y overflow-x-auto whitespace-pre bg-surface-2 font-mono text-[12px] leading-[1.55] focus-visible:outline-accent"
-                rows={16}
-                spellCheck={false}
-                placeholder={"DATABASE_URL=postgres://...\n# Lines starting with # are ignored"}
-                value={text}
-                disabled={!canOperate}
-                onChange={(event) => setDraft(event.target.value)}
+        <>
+          {isExpanded ? (
+            <div
+              aria-hidden="true"
+              onClick={() => setIsExpanded(false)}
+              className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs"
+            />
+          ) : null}
+
+          <Card
+            className={
+              isExpanded
+                ? "fixed inset-4 z-50 flex flex-col overflow-hidden shadow-xl !p-0"
+                : "flex min-h-0 flex-1 flex-col overflow-hidden !p-0"
+            }
+          >
+            <CardContent className="flex min-h-0 flex-1 flex-col !p-0">
+              {/* Primary Card Header */}
+              <EnvCardHeader
+                name={name}
+                entryCount={analysis.entries.length}
+                lineCount={lineCount}
+                canOperate={canOperate}
+                dirty={dirty}
+                hasSyntaxWarning={hasSyntaxWarning}
+                masked={masked}
+                onToggleMasked={() => setMasked((prev) => !prev)}
+                copied={copied}
+                onCopy={() => void handleCopyEnv()}
+                lineWrapping={lineWrapping}
+                onToggleLineWrapping={() => setLineWrapping((prev) => !prev)}
+                isExpanded={isExpanded}
+                onToggleExpanded={() => setIsExpanded((prev) => !prev)}
               />
-              <Hint>KEY=value lines; # comments allowed. Press Cmd/Ctrl+S to save.</Hint>
-            </Field>
-            {dirty ? <Hint className="mt-2">Unsaved changes.</Hint> : null}
-          </CardContent>
-        </Card>
+
+              {/* Integrated Key Jump Sub-Bar */}
+              {analysis.entries.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-0.5 text-[11.5px] font-medium text-muted">Keys</span>
+                    <span className="mr-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface px-1.5 font-mono text-[10.5px] text-muted">
+                      {analysis.entries.length}
+                    </span>
+                    {analysis.entries.map((entry) => {
+                      const isActive = activeKeyName === entry.key;
+                      return (
+                        <button
+                          key={`${entry.key}-${entry.line}`}
+                          type="button"
+                          onClick={() => jumpToLine(entry.line)}
+                          title={
+                            entry.duplicate
+                              ? `Duplicate key ${entry.key} on line ${entry.line}`
+                              : `Jump to ${entry.key} (line ${entry.line})`
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
+                            entry.duplicate
+                              ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              : isActive
+                                ? "border-fg-2/35 bg-surface text-fg shadow-2xs"
+                                : "border-border/80 bg-surface/60 text-muted hover:border-fg-2/25 hover:bg-surface hover:text-fg"
+                          }`}
+                        >
+                          <span>{entry.key}</span>
+                          <span className="text-[10.5px] opacity-65">:{entry.line}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="hidden font-mono text-[11px] text-muted/80 sm:inline">Jump to key</span>
+                </div>
+              ) : null}
+
+              {/* Full-Height CodeMirror Viewport */}
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto">
+                <Suspense fallback={<div className="min-h-0 flex-1 animate-pulse bg-surface-2/40" />}>
+                  <EnvEditor
+                    ref={editorRef}
+                    value={text}
+                    readOnly={!canOperate}
+                    masked={masked}
+                    lineWrapping={lineWrapping}
+                    onCursorChange={setCursor}
+                    onChange={setDraft}
+                    onSave={onSave}
+                  />
+                </Suspense>
+              </div>
+
+              {/* Status Footer Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
+                <span>
+                  {analysis.invalidLine !== null ? (
+                    <span className="text-amber-700 dark:text-amber-300">
+                      Line {analysis.invalidLine} is missing an <code className="font-mono">=</code> separator.
+                    </span>
+                  ) : analysis.duplicateCount > 0 ? (
+                    <span className="text-amber-700 dark:text-amber-300">
+                      {analysis.duplicateCount} duplicate {analysis.duplicateCount === 1 ? "key" : "keys"} detected —
+                      later definitions override earlier ones.
+                    </span>
+                  ) : !canOperate ? (
+                    "Read-only view: saving requires the operator role."
+                  ) : (
+                    "KEY=value pairs, one per line. # comments supported."
+                  )}
+                </span>
+
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-[11px] text-muted/85">
+                    Ln {cursor.line}, Col {cursor.col}
+                  </span>
+                  {canOperate ? (
+                    <>
+                      <span aria-hidden="true" className="h-3 w-px bg-border" />
+                      {dirty ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setDraft(null)}
+                            disabled={save.isPending}
+                            className="font-medium text-muted underline decoration-border underline-offset-4 transition-colors hover:text-fg"
+                          >
+                            Revert
+                          </button>
+                          <span aria-hidden="true" className="h-3 w-px bg-border" />
+                        </>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Save</span>
+                        <kbd className="inline-flex h-5 items-center rounded border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] text-muted">
+                          {isMac ? "⌘ + S" : "Ctrl+S"}
+                        </kbd>
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </>
       )}
-    </>
-  );
-}
-
-export function DeleteAppDialog({
-  name,
-  onClose,
-  onDeleted,
-}: {
-  name: string;
-  onClose: () => void;
-  onDeleted: () => void;
-}) {
-  const remove = useDeleteApp();
-  const [typed, setTyped] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const busy = remove.isPending;
-  const matches = typed === name;
-
-  const confirm = (event: { preventDefault: () => void }) => {
-    if (!matches || busy) {
-      event.preventDefault();
-      return;
-    }
-    setError(null);
-    remove.mutate(name, {
-      onSuccess: onDeleted,
-      onError: (reason) => {
-        setError(reason instanceof ApiError ? reason.message : "The delete failed.");
-      },
-    });
-  };
-
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This stops {name}, removes its units and routes, and updates apps.yaml.
-            Secrets stay on disk.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <Field wide className="mt-3">
-          <Label htmlFor="delete-confirm">
-            Type <code>{name}</code> to confirm
-          </Label>
-          <Input
-            id="delete-confirm"
-            autoFocus
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            spellCheck={false}
-            autoComplete="off"
-          />
-        </Field>
-        {error ? <FieldError className="mt-2">{error}</FieldError> : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={!matches || busy} onClick={confirm}>
-            {busy ? (
-              <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-            ) : (
-              <Trash2 aria-hidden="true" />
-            )}
-            {busy ? "Deleting…" : "Delete app"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    </div>
   );
 }

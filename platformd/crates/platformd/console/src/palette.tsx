@@ -71,7 +71,7 @@ export function CommandPalette() {
           Search
         </span>
         <kbd className="rounded-[3px] border border-border px-1.5 text-[11px] text-faint">
-          {isMac ? "⌘K" : "Ctrl + K"}
+          {isMac ? "⌘ + K" : "Ctrl + K"}
         </kbd>
       </button>
       {open ? (

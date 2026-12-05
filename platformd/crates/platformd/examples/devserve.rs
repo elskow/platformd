@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-const PORT: u16 = 8810;
+const API_PORT: u16 = 8811;
+const CONSOLE_URL: &str = "http://127.0.0.1:8810";
 const OWNER_PASSWORD: &str = "correct-horse-battery";
 
 const APPS_YAML: &str = r"apps:
@@ -64,6 +65,10 @@ fn count_as_f32(n: u64) -> f32 {
     reason = "one linear seed-then-serve sequence: each fixture is seeded before the listener loop"
 )]
 fn main() {
+    let port = std::env::var("PLATFORMD_API_PORT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(API_PORT);
     let home = std::env::temp_dir().join("platformd-dev");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("dev home");
@@ -181,7 +186,8 @@ fn main() {
     platformd::runtime::registry_auth::store(&registry_path, &registries).expect("auth.json");
     println!("seeded 2 registry credentials");
     println!();
-    println!("platformd dev console at http://127.0.0.1:{PORT}");
+    println!("platformd API at http://127.0.0.1:{port}");
+    println!("start the console with `pnpm dev`, then open {CONSOLE_URL}");
     println!("sign in as owner / {OWNER_PASSWORD} (operator: ops, viewer: watcher)");
     println!(
         "home is wiped and reseeded on every start: {}",
@@ -192,7 +198,7 @@ fn main() {
         .build()
         .expect("devserve runtime");
     runtime.block_on(async {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", PORT))
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
             .await
             .expect("bind dev server");
         platformd::server::serve_on(listener, api)
