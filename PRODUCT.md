@@ -16,12 +16,12 @@ platformd is the single-node home for scale-to-zero services. The team declares 
 
 ## Positioning
 
-The ops surface is a React SPA with a JSON API, embedded into the Rust binary at build time. Desired state remains a plain git repo (`apps.yaml`) that a reconcile loop converges every 30 seconds. Neighboring self-hosted platforms put state in a database; platformd keeps its state in human-readable version control.
+The ops surface is a React SPA with a JSON API, embedded into the Rust binary at build time. Desired state remains one plain `apps.yaml` that a reconcile loop converges every 30 seconds. Neighboring self-hosted platforms put state in a database; platformd keeps its state in a human-readable document the console can edit directly.
 
 ## Operating Context
 
-- One VPS (prod observed over SSH), systemd user service, reconcile tick with git-poll.
-- Desired state: `apps.yaml` in a git repo; every console change writes YAML and commits.
+- One VPS (prod observed over SSH), systemd user service, reconcile tick polling the local spec.
+- Desired state: one local `apps.yaml`; every console change rewrites it atomically and reconciles.
 - Runtime observed in-repo: systemd units per workload, container runtime, edge proxy with per-workload subdomains off a configured DNS suffix, owner-only env files, scheduled volume archives, JSON state/snapshot store.
 - Deployments group workloads that start and stop together; links between workloads become `NAME_HOST` variables.
 - Images must be digest-pinned (`repo/app:tag@sha256:…`); unpinned tags are rejected.
@@ -29,16 +29,16 @@ The ops surface is a React SPA with a JSON API, embedded into the Rust binary at
 
 ## Capabilities and Constraints
 
-- Console capabilities: dashboard (stats, charts, deployments, workloads), workload CRUD with typed per-field errors, one-commit deployment wizard, command palette, toasts, user administration with roles, private registry credentials, per-workload log viewer, audit log, backups, per-workload env files, delete confirmations.
+- Console capabilities: dashboard (stats, charts, deployments, workloads), workload CRUD with typed per-field errors, one-write deployment wizard, command palette, toasts, user administration with roles, private registry credentials, per-workload log viewer, audit log, backups, per-workload env files, delete confirmations.
 - Build pipeline: Vite + TypeScript, React 19, TanStack Query and Router, shadcn components on Radix primitives, and Tailwind v4. Tokens live in a Tailwind `@theme` and are diff-checked against `DESIGN.md`. The bundle is embedded into the `platformd` binary by `build.rs`, so a node deploy is one binary plus a service restart.
-- Git-backed config: `apps.yaml` is the source of truth; the console commits every mutation.
+- Local config: `apps.yaml` is the source of truth; the console edits it through a validated raw editor and typed forms.
 - Single-node scope: one VPS; no clustering or multi-node orchestration.
 - Monochrome Linear/Vercel-grade look, explicitly requested by the owner (2026-11-29).
 - Undecided: public pricing/licensing (self-hosted, single deployment; nothing published).
 
 ## Brand Commitments
 
-- Name: platformd. Console voice established this session: plain, jargon-free ops copy; implementation detail (git commits, generations, poll intervals) stays out of user-facing text.
+- Name: platformd. Console voice established this session: plain, jargon-free ops copy; implementation detail (revisions, generations, poll intervals) stays out of user-facing text.
 - Visual identity lives in `docs/DESIGN.md`; init does not define it.
 
 ## Evidence on Hand
@@ -50,7 +50,7 @@ The ops surface is a React SPA with a JSON API, embedded into the Rust binary at
 ## Product Principles
 
 1. One node, fully owned: every feature must make sense for a single VPS and a small team.
-2. Git is the source of truth: if it isn't in `apps.yaml` history, it didn't happen.
+2. `apps.yaml` is the source of truth: every mutation is written there and audited.
 3. One binary: the UI is built by Vite at compile time and embedded in the daemon; no assets to deploy separately.
 4. Boring over clever: explicit behavior, reversible actions, confirmations before destruction.
 5. Operable by a team: roles, audit trail, and honest empty/error states are features, not polish.

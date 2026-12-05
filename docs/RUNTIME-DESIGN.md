@@ -14,7 +14,7 @@ This is a serverless hosting runtime for a single node. Workloads are declared i
 
 Four ideas carry the whole design:
 
-1. **Git owns desired state.** One file, `apps.yaml`, in one repo.
+1. **`apps.yaml` owns desired state.** One local file, edited directly or through the console.
 2. **A reconciler makes the node match the spec.** A small Rust daemon, `platformd`, does this every 2 minutes or on demand (§8).
 3. **The socket never sleeps.** systemd holds each workload's TCP socket open forever, so a connection always succeeds. A small bridge wakes the container on demand and exits when traffic stops (§4).
 4. **One small root helper.** Only `platform-nginx` touches nginx, and it accepts only a validated table of names and ports (§11).
@@ -40,7 +40,7 @@ Four ideas carry the whole design:
 
 Priorities:
 
-- Git owns desired state, and `platformd` reconciles the node to it.
+- `apps.yaml` owns desired state, and `platformd` reconciles the node to it.
 - Cold start is bounded by a per-workload budget and measured per profile.
 - The API and dashboard are loopback-only, with one admin.
 - Root code is one small helper.
