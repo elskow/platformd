@@ -60,10 +60,10 @@ pub fn revision(raw: &str) -> String {
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 fn tmp_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "apps.yaml".into());
+    let name = path.file_name().map_or_else(
+        || "apps.yaml".into(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     let serial = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
     path.with_file_name(format!(".{name}.tmp-{}-{serial}", std::process::id()))
 }

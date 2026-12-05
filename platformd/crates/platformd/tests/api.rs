@@ -1187,11 +1187,10 @@ fn backups_read_the_local_spec() {
         ),
     )
     .expect("fixture: checkout apps.yaml");
-    let config = format!(
+    let config =
         "manage_systemd = false\n[spec]\npath = \"apps.yaml\"\n[paths]\nstate = \"state.json\"\n\
-         snapshot = \"snapshot/status.json\"\n",
-    );
-    let api = api_with_config(dir, owner(), &config);
+         snapshot = \"snapshot/status.json\"\n";
+    let api = api_with_config(dir, owner(), config);
     let (id, _) = login(&api);
     let response = support::call(&api, with_cookie(request("GET", "/api/backups"), &id));
     assert_eq!(response.status, 200, "{}", response.body);
