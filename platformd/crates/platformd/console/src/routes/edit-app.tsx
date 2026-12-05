@@ -5,6 +5,7 @@ import { ArrowLeft, Check, KeyRound, LoaderCircle, RotateCcw } from "lucide-reac
 import { api, ApiError } from "../api/client";
 import type { AppForm } from "../api/client";
 import { useAppForm, useDeployForm, useSaveAppForm, useSession } from "../api/hooks";
+
 import { HealthSleepCard } from "@/components/app-form/HealthSleepCard";
 import { DependenciesCard } from "@/components/edit-app/DependenciesCard";
 import { RuntimeCard } from "@/components/edit-app/RuntimeCard";
@@ -17,8 +18,10 @@ import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
 import { FormCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+
 import { buildYamlDiffPreview } from "@/lib/app-yaml";
 import { isPinnedImage, parseMemMib, validateAppFields } from "@/lib/app-rules";
+import { sectionDirty as computeSectionDirty } from "@/lib/app-sections";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 
 export function EditAppPage({ name }: { name: string }) {
@@ -26,6 +29,7 @@ export function EditAppPage({ name }: { name: string }) {
   const form = useAppForm(name);
   const presets = useDeployForm();
   const save = useSaveAppForm(name);
+
   const [draft, setDraft] = useState<AppForm | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -33,99 +37,103 @@ export function EditAppPage({ name }: { name: string }) {
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (form.data && draft === null) setDraft(form.data.form);
+    if (form.data && draft === null) {
+      setDraft(form.data.form);
+    }
   }, [form.data, draft]);
 
-  const error = save.error instanceof ApiError ? save.error : null;
   const canOperate = session.data?.can_operate ?? false;
   const original = form.data?.form ?? null;
   const current = draft ?? original;
+
+  const error = save.error instanceof ApiError ? save.error : null;
+
   const dirty = Boolean(draft && original && JSON.stringify(draft) !== JSON.stringify(original));
+
   useUnsavedGuard(dirty);
 
   const isMac = useMemo(() => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform), []);
 
-  const patch = (change: Partial<AppForm>) => {
+  const patch = useCallback((change: Partial<AppForm>) => {
     setLocalErrors({});
     setDraft((old) => (old ? { ...old, ...change } : old));
-  };
+  }, []);
 
-  const handleDiscard = () => {
+  const handleDiscard = useCallback(() => {
     if (!original) return;
+
     setDraft(original);
     setLocalErrors({});
     setNotice(null);
-  };
+    save.reset();
+  }, [original, save]);
 
   const profiles = presets.data?.profiles ?? [];
+
   const floor = profiles.find((profile) => profile.name === current?.profile)?.floor_mib;
+
   const existingApps = form.data?.existing_apps ?? [];
   const existingDeployments = form.data?.existing_deployments ?? [];
 
   const linkCandidates = useMemo(() => {
-    const dep = current?.deployment.trim() || null;
+    const deployment = current?.deployment.trim() || null;
+
     return existingApps
-      .filter((app) => (dep ? app.deployment === dep : app.deployment === null))
+      .filter((app) => (deployment ? app.deployment === deployment : app.deployment === null))
       .map((app) => app.name);
   }, [existingApps, current?.deployment]);
 
-  const sectionDirty = useMemo(() => {
-    if (!current || !original) {
-      return { runtime: false, health: false, storage: false, deps: false, count: 0 };
-    }
-    const runtime =
-      current.image !== original.image ||
-      current.deployment !== original.deployment ||
-      current.profile !== original.profile ||
-      current.mem !== original.mem ||
-      current.cpu !== original.cpu;
-    const health =
-      current.health !== original.health ||
-      current.health_path !== original.health_path ||
-      current.idle_timeout !== original.idle_timeout ||
-      current.cold_start_budget !== original.cold_start_budget;
-    const storage =
-      current.backup_hour !== original.backup_hour ||
-      current.backup_keep !== original.backup_keep ||
-      JSON.stringify(current.volumes) !== JSON.stringify(original.volumes);
-    const deps =
-      current.env_file !== original.env_file || JSON.stringify(current.links) !== JSON.stringify(original.links);
-
-    const count = [runtime, health, storage, deps].filter(Boolean).length;
-    return { runtime, health, storage, deps, count };
-  }, [current, original]);
+  const sectionDirty = useMemo(() => computeSectionDirty(current, original), [current, original]);
 
   const yamlDiffPreview = useMemo(
     () => (current ? buildYamlDiffPreview(name, current, original, dirty) : []),
     [current, original, name, dirty],
   );
 
-  const fieldErrors = { ...localErrors, ...(error?.fields ?? {}) };
+  const fieldErrors = {
+    ...localErrors,
+    ...(error?.fields ?? {}),
+  };
 
   const submitForm = useCallback(async () => {
-    if (!current || resolving || save.isPending) return;
+    if (!current || resolving || save.isPending || !canOperate) {
+      return;
+    }
+
     setNotice(null);
+
     const clientErrors = validateAppFields(current, profiles);
+
     if (Object.keys(clientErrors).length > 0) {
       setLocalErrors(clientErrors);
       return;
     }
 
     let nextForm = current;
+
     if (!isPinnedImage(current.image)) {
       setResolving(true);
+
       try {
-        const res = await api.resolveImage(current.image.trim());
-        nextForm = { ...current, image: res.pinned };
+        const result = await api.resolveImage(current.image.trim());
+
+        nextForm = {
+          ...current,
+          image: result.pinned,
+        };
+
         setDraft(nextForm);
       } catch (err) {
-        const msg = err instanceof ApiError ? err.message : "Could not resolve image digest.";
+        const message = err instanceof ApiError ? err.message : "Could not resolve image digest.";
+
         setLocalErrors({
-          image: `${msg} Paste a repo:tag@sha256:... reference or add registry credentials.`,
+          image: `${message} Paste a repo:tag@sha256:... reference or add registry credentials.`,
         });
+
         setResolving(false);
         return;
       }
+
       setResolving(false);
     }
 
@@ -133,28 +141,43 @@ export function EditAppPage({ name }: { name: string }) {
       onSuccess: () => {
         setDraft(nextForm);
         setNotice(`Saved ${name}. Reconciling changes now.`);
+        setLocalErrors({});
       },
     });
-  }, [current, resolving, save, profiles, name]);
+  }, [current, resolving, save, canOperate, profiles, name]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (canOperate) void submitForm();
+
+        if (canOperate) {
+          void submitForm();
+        }
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [canOperate, submitForm]);
 
   const onProfileChange = (nextProfile: string) => {
     if (!current) return;
-    const nextFloor = profiles.find((p) => p.name === nextProfile)?.floor_mib;
+
+    const nextFloor = profiles.find((profile) => profile.name === nextProfile)?.floor_mib;
+
     const currentMem = parseMemMib(current.mem);
+
     if (nextFloor && (currentMem === null || currentMem < nextFloor)) {
-      patch({ profile: nextProfile, mem: `${nextFloor}MiB` });
+      patch({
+        profile: nextProfile,
+        mem: `${nextFloor}MiB`,
+      });
     } else {
       patch({ profile: nextProfile });
     }
@@ -162,120 +185,159 @@ export function EditAppPage({ name }: { name: string }) {
 
   const handleCopyYaml = async () => {
     if (yamlDiffPreview.length === 0) return;
+
     try {
       await navigator.clipboard.writeText(yamlDiffPreview.map((item) => item.line).join("\n"));
+
       setCopiedYaml(true);
-      setTimeout(() => setCopiedYaml(false), 1600);
+      window.setTimeout(() => setCopiedYaml(false), 1600);
     } catch {
-      // Ignore clipboard failures in restricted contexts
+      // Clipboard access can be unavailable in restricted contexts.
     }
   };
 
   const parsedCurrentMem = current ? parseMemMib(current.mem) : null;
 
+  const saving = resolving || save.isPending;
+
   return (
-    <div className="pb-16">
+    <div className="min-w-0 w-full pb-24 sm:pb-20">
+      {/* Page heading */}
       <PageHead>
-        <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-            <Link to="/apps" className="text-muted transition-colors hover:text-fg">
+        <div className="flex min-w-0 flex-col gap-3">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted"
+          >
+            <Link to="/apps" className="shrink-0 text-muted transition-colors hover:text-fg">
               Apps
             </Link>
+
             <span className="text-faint">/</span>
-            <Link to="/apps/$name" params={{ name }} className="font-mono text-muted transition-colors hover:text-fg">
+
+            <Link
+              to="/apps/$name"
+              params={{ name }}
+              className="min-w-0 max-w-full truncate font-mono text-muted transition-colors hover:text-fg"
+            >
               {name}
             </Link>
+
             <span className="text-faint">/</span>
-            <span className="text-fg-2">Configure</span>
+
+            <span className="shrink-0 text-fg-2">Configure</span>
+          </nav>
+
+          <div className="min-w-0">
+            <h1 className="break-words">Configure {name}</h1>
+
+            <PageSub>
+              Manage runtime resources, health checks, storage, and dependencies. Changes are applied automatically when
+              saved.
+            </PageSub>
           </div>
-          <h1>Configure {name}</h1>
-          <PageSub>Updates apps.yaml and applies changes automatically. Image tags resolve to sha256 on save.</PageSub>
         </div>
 
         <PageActions>
-          <Button variant="ghost" size="sm" className="border border-border" asChild>
+          <Button variant="ghost" size="sm" className="w-full border border-border sm:w-auto" asChild>
             <Link to="/apps/$name" params={{ name }}>
               <ArrowLeft aria-hidden="true" />
               Back
             </Link>
           </Button>
-          <Button variant="default" size="sm" asChild>
+
+          <Button variant="default" size="sm" className="w-full sm:w-auto" asChild>
             <Link to="/apps/$name/env" params={{ name }}>
               <KeyRound aria-hidden="true" />
               Secrets
             </Link>
           </Button>
+
           {canOperate && dirty ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              disabled={resolving || save.isPending}
+              className="w-full sm:w-auto"
+              disabled={saving}
               onClick={handleDiscard}
             >
               <RotateCcw aria-hidden="true" />
               Discard
             </Button>
           ) : null}
+
           {canOperate ? (
             <Button
               type="button"
               variant="primary"
               size="sm"
-              disabled={!dirty || resolving || save.isPending}
+              className="w-full sm:w-auto"
+              disabled={!dirty || saving}
               onClick={() => void submitForm()}
             >
-              {resolving || save.isPending ? (
+              {saving ? (
                 <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
                 <Check aria-hidden="true" />
               )}
+
               {resolving ? "Resolving digest…" : save.isPending ? "Saving…" : "Save changes"}
             </Button>
           ) : null}
         </PageActions>
       </PageHead>
 
-      <div id="toasts" aria-live="polite">
+      {/* Save feedback */}
+      <div id="toasts" aria-live="polite" className="mb-4 flex min-w-0 flex-col gap-2">
         {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
+          <Notice tone="notice" onDismiss={() => setNotice(null)}>
             {notice}
           </Notice>
         ) : null}
+
         {error ? (
-          <Notice tone="error" onDismiss={() => save.reset()} className="mb-4">
+          <Notice tone="error" onDismiss={() => save.reset()}>
             {error.message}
           </Notice>
         ) : null}
       </div>
 
-      {form.isPending || !current ? (
+      {/* Loading state */}
+      {form.isPending ? (
         <FormCardSkeleton fields={9} />
       ) : form.isError ? (
-        <FieldError>{(form.error as ApiError).message}</FieldError>
+        <FieldError>
+          {form.error instanceof ApiError ? form.error.message : "Could not load this app's configuration."}
+        </FieldError>
+      ) : !current ? (
+        <FormCardSkeleton fields={9} />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+          {/* Main configuration form */}
           <form
             id="edit-app-form"
-            className="flex flex-col gap-4"
+            className="flex min-w-0 flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void submitForm();
             }}
           >
-            <RuntimeCard
-              current={current}
-              fieldErrors={fieldErrors}
-              profiles={profiles}
-              floor={floor}
-              dirty={sectionDirty.runtime}
-              patch={patch}
-              onProfileChange={onProfileChange}
-              existingDeployments={existingDeployments}
-              parsedCurrentMem={parsedCurrentMem}
-            />
+            <div id="section-runtime" className="scroll-mt-6">
+              <RuntimeCard
+                current={current}
+                fieldErrors={fieldErrors}
+                profiles={profiles}
+                floor={floor}
+                dirty={sectionDirty.runtime}
+                patch={patch}
+                onProfileChange={onProfileChange}
+                existingDeployments={existingDeployments}
+                parsedCurrentMem={parsedCurrentMem}
+              />
+            </div>
 
-            <div id="section-health" className="scroll-mt-6">
+            <div id="section-health" className="min-w-0 scroll-mt-6">
               <HealthSleepCard
                 current={current}
                 fieldErrors={fieldErrors}
@@ -284,25 +346,26 @@ export function EditAppPage({ name }: { name: string }) {
               />
             </div>
 
-            <StorageCard
-              current={current}
-              fieldErrors={fieldErrors}
-              dirty={sectionDirty.storage}
-              patch={patch}
-            />
+            <div className="min-w-0 scroll-mt-6">
+              <StorageCard current={current} fieldErrors={fieldErrors} dirty={sectionDirty.storage} patch={patch} />
+            </div>
 
-            <DependenciesCard
-              name={name}
-              current={current}
-              fieldErrors={fieldErrors}
-              dirty={sectionDirty.deps}
-              linkCandidates={linkCandidates}
-              patch={patch}
-            />
+            <div id="section-deps" className="min-w-0 scroll-mt-6">
+              <DependenciesCard
+                name={name}
+                current={current}
+                fieldErrors={fieldErrors}
+                dirty={sectionDirty.deps}
+                linkCandidates={linkCandidates}
+                patch={patch}
+              />
+            </div>
           </form>
 
-          <aside className="flex flex-col gap-4 xl:sticky xl:top-6">
+          {/* Configuration navigation and YAML preview */}
+          <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-6">
             <SectionNavigator current={current} sectionDirty={sectionDirty} />
+
             <YamlPreviewCard
               preview={yamlDiffPreview}
               dirty={dirty}
@@ -313,6 +376,7 @@ export function EditAppPage({ name }: { name: string }) {
         </div>
       )}
 
+      {/* Persistent unsaved-changes bar */}
       {canOperate && dirty ? (
         <UnsavedBar
           count={sectionDirty.count}

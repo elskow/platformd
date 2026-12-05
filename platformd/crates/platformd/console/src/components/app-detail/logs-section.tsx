@@ -39,15 +39,21 @@ export function LogsSection({
 
   const visibleLogs = useMemo(() => {
     const q = filter.trim().toLowerCase();
+
     if (!q) return app.logs;
+
     return app.logs.filter(
       (line) => line.message.toLowerCase().includes(q) || line.timestamp.toLowerCase().includes(q),
     );
   }, [app.logs, filter]);
 
   const copyLogs = () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard || visibleLogs.length === 0) return;
-    const text = visibleLogs.map((l) => `[${l.timestamp}] ${l.message}`).join("\n");
+    if (typeof navigator === "undefined" || !navigator.clipboard || visibleLogs.length === 0) {
+      return;
+    }
+
+    const text = visibleLogs.map((line) => `[${line.timestamp}] ${line.message}`).join("\n");
+
     void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
@@ -57,16 +63,19 @@ export function LogsSection({
   const hasLogs = app.logs_visible && app.logs.length > 0;
 
   return (
-    <Card className="mt-4 flex min-h-[18rem] flex-1 flex-col overflow-hidden !p-0" id="logs">
+    <Card className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden !p-0" id="logs">
       <CardContent className="flex min-h-0 flex-1 flex-col !p-0">
-        {/* Unified Flush Card Header matching Registries & apps.yaml */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        {/* Fixed toolbar */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <Terminal aria-hidden="true" className="size-4 text-muted" />
+
             <span className="text-[13px] font-semibold text-fg">Recent logs</span>
+
             <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
               {app.logs.length} {app.logs.length === 1 ? "line" : "lines"}
             </span>
+
             {app.logs_visible ? (
               paused ? (
                 <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
@@ -89,6 +98,7 @@ export function LogsSection({
                   className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
                   aria-hidden="true"
                 />
+
                 <input
                   type="search"
                   value={filter}
@@ -128,6 +138,7 @@ export function LogsSection({
                 ) : (
                   <Copy aria-hidden="true" className="size-3.5" />
                 )}
+
                 <span>{copied ? "Copied" : "Copy"}</span>
               </button>
 
@@ -144,34 +155,40 @@ export function LogsSection({
                 ) : (
                   <Pause aria-hidden="true" className="size-3.5" />
                 )}
+
                 <span>{paused ? "Resume" : "Pause"}</span>
               </button>
             </div>
           ) : null}
         </div>
 
-        {/* Log Viewport Body */}
+        {/* Independently scrollable log viewport */}
         {!app.logs_visible ? (
-          <div className="flex flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
             <div className="mb-2.5 flex size-9 items-center justify-center rounded-full border border-border bg-surface text-muted">
               <KeyRound aria-hidden="true" className="size-4" />
             </div>
+
             <p className="m-0 text-[13px] font-medium text-fg">Operator access required</p>
+
             <p className="m-0 mt-1 max-w-sm text-[12px] text-muted">
               Sign in with an operator account to stream container stdout and stderr.
             </p>
           </div>
         ) : app.logs.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
             <div className="mb-2.5 flex size-9 items-center justify-center rounded-full border border-border bg-surface text-muted">
               <Terminal aria-hidden="true" className="size-4" />
             </div>
+
             <p className="m-0 text-[13px] font-medium text-fg">No container output recorded yet</p>
+
             <p className="m-0 mt-1 max-w-md text-[12px] text-muted">
               {app.lifecycle === "failed"
                 ? "The container exited before writing logs. Verify the image digest, registry credentials, or environment secrets, then retry."
                 : "Asleep and unconfigured apps stay quiet until they receive traffic or start up."}
             </p>
+
             {app.lifecycle === "failed" && canOperate ? (
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <Button size="sm" asChild>
@@ -180,12 +197,14 @@ export function LogsSection({
                     Check image &amp; config
                   </Link>
                 </Button>
+
                 <Button size="sm" asChild>
                   <Link to="/apps/$name/env" params={{ name: app.name }}>
                     <KeyRound aria-hidden="true" />
                     Inspect secrets
                   </Link>
                 </Button>
+
                 <Button type="button" size="sm" variant="primary" disabled={retrying} onClick={onRetry}>
                   {retrying ? (
                     <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
@@ -198,49 +217,57 @@ export function LogsSection({
             ) : null}
           </div>
         ) : visibleLogs.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
             <p className="m-0 text-[13px] font-medium text-fg">No matching log lines</p>
+
             <p className="m-0 mt-1 text-[12px] text-muted">
-              Nothing in the last {app.logs.length} lines matched &ldquo;{filter}&rdquo;.
+              Nothing in the last {app.logs.length} lines matched &ldquo;
+              {filter}&rdquo;.
             </p>
+
             <Button type="button" size="sm" className="mt-3" onClick={() => setFilter("")}>
               Clear filter
             </Button>
           </div>
         ) : (
           <div
-            className="min-h-0 flex-1 overflow-auto bg-surface-2/35 py-2 font-mono text-[12px] leading-[1.6]"
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain bg-surface-2/35 py-2"
             aria-live="polite"
           >
-            {visibleLogs.map((line, index) => (
-              <div
-                key={`${line.timestamp}-${index}`}
-                className="grid grid-cols-[3rem_max-content_minmax(0,1fr)] items-baseline gap-3 px-4 py-0.5 hover:bg-fg/[0.03]"
-              >
-                <span className="select-none text-right text-[11px] text-faint">{index + 1}</span>
-                <span className="select-none text-[11px] text-muted">{line.timestamp}</span>
-                <span
-                  className={
-                    lineWrapping
-                      ? "min-w-0 whitespace-pre-wrap overflow-[anywhere] text-fg-2"
-                      : "min-w-0 whitespace-pre text-fg-2"
-                  }
+            <div className="min-w-full font-mono text-[12px] leading-[1.6]">
+              {visibleLogs.map((line, index) => (
+                <div
+                  key={`${line.timestamp}-${index}`}
+                  className="grid grid-cols-[2.5rem_minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-3 px-4 py-0.5 hover:bg-fg/[0.03]"
                 >
-                  {line.message}
-                </span>
-              </div>
-            ))}
+                  <span className="select-none text-right text-[11px] text-faint">{index + 1}</span>
+
+                  <span className="select-none whitespace-nowrap text-[11px] text-muted">{line.timestamp}</span>
+
+                  <span
+                    className={
+                      lineWrapping
+                        ? "min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-fg-2"
+                        : "min-w-0 whitespace-pre text-fg-2"
+                    }
+                  >
+                    {line.message}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Flush Status Footer matching apps.yaml */}
+        {/* Fixed footer */}
         {app.logs_visible ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
             <span>
               {filter.trim()
                 ? `Showing ${visibleLogs.length} of ${app.logs.length} buffered lines`
                 : `Showing ${app.logs.length} buffered ${app.logs.length === 1 ? "line" : "lines"}`}
             </span>
+
             <span className="font-mono text-[11px] text-muted/85">stdout / stderr</span>
           </div>
         ) : null}

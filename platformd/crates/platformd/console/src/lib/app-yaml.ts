@@ -1,3 +1,4 @@
+
 import type { AppForm } from "@/api/client";
 
 export const MEMORY_PRESETS = [
@@ -10,43 +11,105 @@ export const MEMORY_PRESETS = [
 
 export const CPU_PRESETS = ["0.1", "0.25", "0.5", "1.0", "2.0"];
 
-export function buildAppYamlLines(name: string, form: AppForm): string[] {
-  const lines: string[] = [`- name: ${name}`, `  image: ${form.image || '""'}`, `  port: ${form.port}`];
+/**
+ * Normalize links before generating YAML.
+ *
+ * A string must be treated as one link, not iterated character by character.
+ * Arrays are cleaned and empty entries are discarded.
+ */
+function normalizeLinks(value: unknown): string[] {
+  if (typeof value === "string") {
+    const link = value.trim();
+    return link ? [link] : [];
+  }
+
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((link): link is string => typeof link === "string")
+    .map((link) => link.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Quote YAML string values safely.
+ * JSON string quoting is compatible with YAML double-quoted scalars.
+ */
+function yamlString(value: string): string {
+  return JSON.stringify(value);
+}
+
+export function buildAppYamlLines(
+  name: string,
+  form: AppForm,
+): string[] {
+  const lines: string[] = [
+    `- name: ${yamlString(name)}`,
+    `  image: ${form.image ? yamlString(form.image) : '""'}`,
+    `  port: ${form.port}`,
+  ];
 
   if (form.deployment.trim()) {
-    lines.push(`  deployment: ${form.deployment.trim()}`);
+    lines.push(`  deployment: ${yamlString(form.deployment.trim())}`);
   }
-  lines.push(`  profile: ${form.profile}`, `  mem: ${form.mem}`, `  cpu: ${form.cpu}`);
+
+  lines.push(
+    `  profile: ${yamlString(form.profile)}`,
+    `  mem: ${yamlString(form.mem)}`,
+    `  cpu: ${yamlString(form.cpu)}`,
+  );
 
   if (form.health) {
-    lines.push(`  health: ${form.health}`);
+    lines.push(`  health: ${yamlString(form.health)}`);
   }
+
   if (form.health === "http" && form.health_path) {
-    lines.push(`  health_path: ${form.health_path}`);
+    lines.push(`  health_path: ${yamlString(form.health_path)}`);
   }
+
   if (form.idle_timeout) {
     lines.push(`  idle_timeout: ${form.idle_timeout}`);
   }
+
   if (form.cold_start_budget) {
     lines.push(`  cold_start_budget: ${form.cold_start_budget}`);
   }
+
   if (form.backup_hour !== "" || form.backup_keep !== "") {
     lines.push("  backup:");
-    if (form.backup_hour !== "") lines.push(`    hour: ${form.backup_hour}`);
-    if (form.backup_keep !== "") lines.push(`    keep: ${form.backup_keep}`);
+
+    if (form.backup_hour !== "") {
+      lines.push(`    hour: ${form.backup_hour}`);
+    }
+
+    if (form.backup_keep !== "") {
+      lines.push(`    keep: ${form.backup_keep}`);
+    }
   }
+
   if (form.volumes.length > 0) {
     lines.push("  volumes:");
-    for (const vol of form.volumes) {
-      lines.push(`    - name: ${vol.name || '""'}`, `      path: ${vol.path || '""'}`);
+
+    for (const volume of form.volumes) {
+      lines.push(
+        `    - name: ${volume.name ? yamlString(volume.name) : '""'}`,
+        `      path: ${volume.path ? yamlString(volume.path) : '""'}`,
+      );
     }
   }
-  if (form.links.length > 0) {
+
+  const links = normalizeLinks(form.links);
+
+  if (links.length > 0) {
     lines.push("  links:");
-    for (const link of form.links) {
-      lines.push(`    - ${link}`);
+
+    for (const link of links) {
+      lines.push(`    - ${yamlString(link)}`);
     }
   }
+
   if (form.env_file) {
     lines.push("  env_file: true");
   }
@@ -54,7 +117,10 @@ export function buildAppYamlLines(name: string, form: AppForm): string[] {
   return lines;
 }
 
-export type YamlPreviewLine = { line: string; changed: boolean };
+export type YamlPreviewLine = {
+  line: string;
+  changed: boolean;
+};
 
 export function buildYamlDiffPreview(
   name: string,
@@ -63,9 +129,15 @@ export function buildYamlDiffPreview(
   dirty: boolean,
 ): YamlPreviewLine[] {
   const nextLines = buildAppYamlLines(name, current);
-  const prevSet = new Set(original ? buildAppYamlLines(name, original) : nextLines);
+
+  const previousLines = original
+    ? buildAppYamlLines(name, original)
+    : nextLines;
+
+  const previousSet = new Set(previousLines);
+
   return nextLines.map((line) => ({
     line,
-    changed: dirty && !prevSet.has(line),
+    changed: dirty && !previousSet.has(line),
   }));
 }

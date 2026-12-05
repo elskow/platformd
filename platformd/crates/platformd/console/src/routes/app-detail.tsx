@@ -80,7 +80,7 @@ export function AppDetailPage({ name }: { name: string }) {
   const bannerTone = BANNER_TONE[data.lifecycle] ?? "bg-surface-2/45";
 
   return (
-    <div className="flex min-h-[calc(100dvh-6.5rem)] flex-col">
+    <div className="flex h-[calc(100dvh-6.5rem)] min-h-0 flex-col overflow-hidden">
       {deleting ? (
         <DeleteAppDialog
           name={data.name}

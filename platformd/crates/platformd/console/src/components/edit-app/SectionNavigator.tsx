@@ -2,14 +2,7 @@ import { Activity, Cpu, HardDrive, Layers } from "lucide-react";
 
 import type { AppForm } from "@/api/client";
 import { Card, CardHeader } from "@/components/ui/card";
-
-export type SectionDirty = {
-  runtime: boolean;
-  health: boolean;
-  storage: boolean;
-  deps: boolean;
-  count: number;
-};
+import type { SectionDirty } from "@/lib/app-sections";
 
 export function SectionNavigator({ current, sectionDirty }: { current: AppForm; sectionDirty: SectionDirty }) {
   return (
