@@ -33,6 +33,16 @@ jobs:
         with:
           workspaces: platformd
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: platformd/crates/platformd/console/pnpm-lock.yaml
+
       - name: format
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
@@ -49,9 +59,6 @@ jobs:
       - name: integration suite must skip without PLATFORM_E2E
         if: matrix.os == 'ubuntu-latest'
         run: |
-          # On a machine without systemd/podman the integration tests must
-          # report "skipping", never fail, so `cargo test` stays honest on a
-          # laptop. This asserts that contract.
           output=$(cargo test --test integration 2>&1)
           echo "$output"
           if echo "$output" | grep -q "test result: FAILED"; then
@@ -59,6 +66,42 @@ jobs:
             exit 1
           fi
         working-directory: platformd
+
+  console:
+    name: console bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: platformd/crates/platformd/console/pnpm-lock.yaml
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: install
+        run: pnpm install --frozen-lockfile
+        working-directory: platformd/crates/platformd/console
+
+      - name: typecheck
+        run: pnpm typecheck
+        working-directory: platformd/crates/platformd/console
+
+      - name: screen size law
+        run: pnpm check:size
+        working-directory: platformd/crates/platformd/console
+
+      - name: build
+        run: pnpm build
+        working-directory: platformd/crates/platformd/console
 
   integration:
     name: integration on a real host
@@ -73,11 +116,19 @@ jobs:
         with:
           workspaces: platformd
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: platformd/crates/platformd/console/pnpm-lock.yaml
+
       - name: install prerequisites
         run: |
           sudo apt-get update
-          # The tests drive real systemd user units, a rootless container and
-          # nginx. Nothing here is mocked.
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             podman nginx dbus-user-session
 
@@ -85,7 +136,6 @@ jobs:
 
       - name: start a systemd user session
         run: |
-          # GitHub runners give the job user no user manager, so start one.
           sudo systemctl start user@$(id -u).service || true
           export XDG_RUNTIME_DIR=/run/user/$(id -u)
           sudo mkdir -p "$XDG_RUNTIME_DIR"
@@ -95,15 +145,21 @@ jobs:
 
       - name: build every workspace binary
         run: |
-          # The integration suite looks for the helper binary beside the test
-          # executable, so build the whole workspace rather than just the test.
           cargo build --release --workspace
         working-directory: platformd
 
+      - name: publish release binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: platformd-release
+          path: |
+            platformd/target/release/platformd
+            platformd/target/release/platform-nginx
+          if-no-files-found: error
+          retention-days: 14
+
       - name: build a test image
         run: |
-          # The last argument to `podman build` is the build context (a
-          # directory), so keep the Containerfile in its own context dir.
           mkdir -p /tmp/e2e-ctx
           cat > /tmp/e2e-ctx/Containerfile <<'CTR'
           FROM docker.io/library/busybox:latest
@@ -111,8 +167,6 @@ jobs:
           CMD sh -c "exec httpd -f -p ${PORT:-9101} -h /www"
           CTR
           podman build -q -t localhost/e2e-app:1 /tmp/e2e-ctx
-          # The platform refuses unpinned images (V2), so resolve the digest the
-          # tests will use and hand it over explicitly.
           digest=$(podman image inspect localhost/e2e-app:1 --format '{{.Digest}}')
           echo "PLATFORM_E2E_IMAGE=localhost/e2e-app:1@${digest}" >> "$GITHUB_ENV"
           echo "test image: localhost/e2e-app:1@${digest}"
