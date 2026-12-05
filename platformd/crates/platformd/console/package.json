@@ -7,8 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "check:size": "bun scripts/check-size.ts",
-    "check:tokens": "bun scripts/check-tokens.ts"
+    "check:size": "bun scripts/check-size.ts"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.2.1",

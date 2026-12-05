@@ -4,7 +4,7 @@ build = "build.rs"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Daemon: HTTP console, auth, reconcile for the stupid platform"
+description = "Daemon and console for platformd"
 
 
 [dependencies]
