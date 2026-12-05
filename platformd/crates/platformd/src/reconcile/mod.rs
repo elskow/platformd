@@ -2,10 +2,10 @@ pub mod report;
 
 use crate::runtime::activation::{Activation, Noop, Systemd};
 use crate::runtime::config::Config;
-use crate::runtime::git::{self, Sources};
 use crate::runtime::helper::HelperClient;
 use crate::runtime::install::{install, uninstall, InstallDirs};
 use crate::runtime::snapshot;
+use crate::runtime::spec_file::{self, SpecError, SpecFile};
 use crate::runtime::workloads::{State, StateError, StateStore};
 use crate::runtime::Dirs;
 use crate::runtime::Ports;
@@ -13,6 +13,11 @@ use platform_domain::LoadError;
 use report::Report;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+struct Sources {
+    yaml: String,
+    revision: Option<String>,
+}
 
 const NODE: Systemd = Systemd;
 const NOOP: Noop = Noop;
@@ -102,7 +107,7 @@ impl Reconcile {
                 .read(&self.state_path(), |state| {
                     let mut report = Report::from_desired(
                         &desired,
-                        sources.commit.clone(),
+                        sources.revision.clone(),
                         state.transitions(&desired.apps),
                         routes.len(),
                     );
@@ -118,14 +123,14 @@ impl Reconcile {
                 let transitions = state.transitions(&desired.apps);
                 let mut report = Report::from_desired(
                     &desired,
-                    sources.commit.clone(),
+                    sources.revision.clone(),
                     transitions,
                     routes.len(),
                 );
 
                 Ports::append(&self.ports_path(), &new_ports)?;
 
-                let commit = report.commit.clone().unwrap_or_else(|| "local".into());
+                let revision = report.revision.clone().unwrap_or_else(|| "local".into());
                 let dirs = InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files);
                 let now = crate::unix_now();
                 let mut touched = false;
@@ -145,7 +150,7 @@ impl Reconcile {
 
                     match (transition.to, app) {
                         (Some(_), Some(app)) => {
-                            install(app, &dirs, &commit)?;
+                            install(app, &dirs, &revision)?;
                             report.installed.push(app.name.clone());
                             touched = true;
                             if self.config.manage_systemd {
@@ -175,11 +180,14 @@ impl Reconcile {
                 }
 
                 for app in desired.deployed() {
-                    let drifted =
-                        crate::runtime::units::render_with_env(app, &commit, &dirs.env_file_dir());
+                    let drifted = crate::runtime::units::render_with_env(
+                        app,
+                        &revision,
+                        &dirs.env_file_dir(),
+                    );
                     let dirs_for_app = dirs.paths_for(&app.name);
                     if !crate::runtime::install::is_current(&drifted, &dirs_for_app) {
-                        install(app, &dirs, &commit)?;
+                        install(app, &dirs, &revision)?;
                         report.reinstalled.push(app.name.clone());
                         touched = true;
                     }
@@ -224,7 +232,7 @@ impl Reconcile {
                     let deployed: Vec<platform_domain::App> = desired.deployed().cloned().collect();
                     let live = platform_domain::deployment::groups(&deployed);
                     let (errors, swept) =
-                        crate::runtime::install::sync_deployments(&dirs, &commit, &live);
+                        crate::runtime::install::sync_deployments(&dirs, &revision, &live);
                     report.activation_errors.extend(errors);
                     report.orphans_swept.extend(swept);
                     let observed = crate::runtime::workloads::observe_deployed(
@@ -322,7 +330,7 @@ impl Reconcile {
         let report = self.tick()?;
         Ok(report::TickSummary {
             generation: report.generation,
-            commit: report.commit,
+            revision: report.revision,
             apps_seen: report.apps_seen,
             configured: report.configured,
             unconfigured: report
@@ -400,23 +408,22 @@ impl Reconcile {
     }
 
     fn sources(&self) -> Result<Sources, TickError> {
-        if self.config.git.repo_url.is_empty() {
-            return Ok(git::local_source(
-                &self.dirs.home,
-                &self.config.git.apps_yaml_path,
-            )?);
-        }
-        Ok(git::sync(
-            &self.config.git,
-            &git::checkout_dir(&self.dirs.home),
-        )?)
+        let yaml = self.spec_file().read()?;
+        Ok(Sources {
+            revision: Some(spec_file::revision(&yaml)),
+            yaml,
+        })
+    }
+
+    fn spec_file(&self) -> SpecFile {
+        SpecFile::open(&self.config, &self.dirs.home)
     }
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum TickError {
     #[error(transparent)]
-    Git(#[from] git::GitError),
+    Spec(#[from] SpecError),
     #[error(transparent)]
     Load(#[from] LoadError),
     #[error(transparent)]

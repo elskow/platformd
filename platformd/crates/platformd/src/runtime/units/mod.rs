@@ -37,13 +37,13 @@ impl Units {
     }
 }
 
-pub fn network_unit(commit: &str) -> String {
-    let header = header(commit);
+pub fn network_unit(revision: &str) -> String {
+    let header = header(revision);
     format!("{header}[Unit]\nDescription=Workload network\n\n[Network]\nNetworkName={NETWORK}\nDriver=bridge\n")
 }
 
 pub fn deployment_target(
-    commit: &str,
+    revision: &str,
     deployment: &str,
     members: &[&platform_domain::App],
 ) -> String {
@@ -62,15 +62,15 @@ pub fn deployment_target(
     for member in &always_on {
         let _ = writeln!(body, "After=app-{}.service", member.name);
     }
-    format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n{body}")
+    format!("# rendered by platformd from apps.yaml @ {revision}; do not edit\n{body}")
 }
 
-pub fn render(app: &App, commit: &str) -> Units {
-    render_with_env(app, commit, DEFAULT_ENV_DIR)
+pub fn render(app: &App, revision: &str) -> Units {
+    render_with_env(app, revision, DEFAULT_ENV_DIR)
 }
 
-pub fn render_with_env(app: &App, commit: &str, env_dir: &str) -> Units {
-    let header = header(commit);
+pub fn render_with_env(app: &App, revision: &str, env_dir: &str) -> Units {
+    let header = header(revision);
     let socket_activated = app.kind.socket_activated();
     Units {
         socket: socket_activated.then(|| socket_unit(app, &header)),
@@ -79,8 +79,8 @@ pub fn render_with_env(app: &App, commit: &str, env_dir: &str) -> Units {
     }
 }
 
-fn header(commit: &str) -> String {
-    format!("# rendered by platformd from apps.yaml @ {commit}; do not edit\n")
+fn header(revision: &str) -> String {
+    format!("# rendered by platformd from apps.yaml @ {revision}; do not edit\n")
 }
 
 fn socket_unit(app: &App, header: &str) -> String {

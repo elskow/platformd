@@ -1,5 +1,5 @@
 use crate::context::Api;
-use crate::runtime::repo::Repo;
+use crate::runtime::spec_file::SpecFile;
 use platform_domain::App;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,20 +16,14 @@ pub(crate) fn check_existing(
     api: &Api,
     batch: &[(usize, App)],
     problems: &mut BTreeMap<String, String>,
-) -> Option<(Repo, Vec<App>)> {
-    let repo = match api.repo() {
-        Ok(repo) => repo,
-        Err(error) => {
-            problems.insert("form".to_string(), error.to_string());
-            return None;
-        }
-    };
-    let raw = match repo.read() {
+) -> Option<(SpecFile, Vec<App>)> {
+    let spec = api.spec_file();
+    let raw = match spec.read() {
         Ok(raw) => raw,
         Err(error) => {
             problems.insert(
                 "form".to_string(),
-                crate::handler::apps::repo_read_error(&error),
+                crate::handler::apps::spec_read_error(&error),
             );
             return None;
         }
@@ -51,7 +45,7 @@ pub(crate) fn check_existing(
             "Add at least one app to create a deployment".to_string(),
         );
     }
-    Some((repo, apps))
+    Some((spec, apps))
 }
 
 fn reject_batch_collisions(

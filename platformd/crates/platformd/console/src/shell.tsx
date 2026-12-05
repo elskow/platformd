@@ -4,6 +4,7 @@ import {
   Archive,
   Boxes,
   Container,
+  FileCode2,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -123,6 +124,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const session = useSession();
   const { light, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const canOperate = session.data?.can_operate ?? false;
   const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
@@ -207,6 +209,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 {item.label}
               </Link>
             ))}
+            {canOperate ? (
+              <Link
+                className={navLink}
+                to="/spec"
+                onClick={closeMenu}
+                activeOptions={{ exact: true }}
+                activeProps={{
+                  className: "bg-surface-2 font-medium text-fg",
+                  "aria-current": "page",
+                }}
+              >
+                <FileCode2 aria-hidden="true" className="size-4 shrink-0" />
+                apps.yaml
+              </Link>
+            ) : null}
           </nav>
 
           {session.data?.can_administer ? (

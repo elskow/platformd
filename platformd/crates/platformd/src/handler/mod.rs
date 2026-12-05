@@ -5,6 +5,7 @@ pub(crate) mod actions;
 pub(crate) mod api_apps;
 pub(crate) mod api_auth;
 pub(crate) mod api_auth_pages;
+pub(crate) mod api_spec;
 pub mod appform;
 pub mod apps;
 pub mod auth;

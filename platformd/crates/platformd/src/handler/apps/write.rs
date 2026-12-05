@@ -3,18 +3,18 @@ use crate::context::Api;
 use crate::handler::appform::AppForm;
 use crate::handler::auth::require_page_csrf;
 use crate::handler::form::FormErrors;
-use crate::runtime::repo::Repo;
+use crate::runtime::spec_file::SpecFile;
 use crate::transport::{Request, Response};
 use platform_domain::{removal_blocker, remove_app, retains_port, upsert, RemovalBlocker};
 
 use super::{
-    audit_record, mutate, parse_apps, reconcile_in_background, write_commit, EditError, Outcome,
+    audit_record, mutate, parse_apps, reconcile_in_background, write_spec, EditError, Outcome,
 };
 
 pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<(), EditError> {
-    let repo = api.repo().map_err(|e| e.to_string())?;
-    let raw = repo.read().map_err(|e| e.to_string())?;
-    update_app_in(api, actor, name, form, &repo, &raw)
+    let spec = api.spec_file();
+    let raw = spec.read().map_err(|e| e.to_string())?;
+    update_app_in(api, actor, name, form, &spec, &raw)
 }
 
 fn update_app_in(
@@ -22,7 +22,7 @@ fn update_app_in(
     actor: &str,
     name: &str,
     form: &AppForm,
-    repo: &Repo,
+    spec: &SpecFile,
     raw: &str,
 ) -> Result<(), EditError> {
     let app = form.to_app()?;
@@ -42,21 +42,16 @@ fn update_app_in(
     let mut app = app;
     app.env = existing.env.clone();
     upsert(&mut apps, app);
-    write_commit(
-        repo,
-        &apps,
-        &format!("update {name}"),
-        api.config.policy.fleet,
-    )?;
+    write_spec(spec, &apps, api.config.policy.fleet)?;
     audit_record(api, actor, "updated app", name, None);
     reconcile_in_background(api);
     Ok(())
 }
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
-    mutate(api, request, name, |api, current, form, repo, raw| {
+    mutate(api, request, name, |api, current, form, spec, raw| {
         save_env(api, name, request)?;
-        update_app_in(api, &current.account.username, name, &form, repo, raw)?;
+        update_app_in(api, &current.account.username, name, &form, spec, raw)?;
         Ok(Outcome {
             target: crate::handler::urls::app_detail(name),
             notice: format!("Saved {name}."),
@@ -78,7 +73,7 @@ fn delete_app_in(
     api: &Api,
     actor: &str,
     name: &str,
-    repo: &Repo,
+    spec: &SpecFile,
     raw: &str,
 ) -> Result<(), EditError> {
     let target = platform_domain::Name::new(name).map_err(|_| {
@@ -98,26 +93,21 @@ fn delete_app_in(
     if !remove_app(&mut apps, &target) {
         return Err(EditError::NotDeclared(name.to_string()));
     }
-    write_commit(
-        repo,
-        &apps,
-        &format!("remove {name}"),
-        api.config.policy.fleet,
-    )?;
+    write_spec(spec, &apps, api.config.policy.fleet)?;
     audit_record(api, actor, "deleted app", name, None);
     reconcile_in_background(api);
     Ok(())
 }
 
 pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
-    let repo = api.repo().map_err(|e| e.to_string())?;
-    let raw = repo.read().map_err(|e| e.to_string())?;
-    delete_app_in(api, actor, name, &repo, &raw).map_err(|e| e.to_string())
+    let spec = api.spec_file();
+    let raw = spec.read().map_err(|e| e.to_string())?;
+    delete_app_in(api, actor, name, &spec, &raw).map_err(|e| e.to_string())
 }
 
 pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
-    mutate(api, request, name, |api, current, _form, repo, raw| {
-        delete_app_in(api, &current.account.username, name, repo, raw)?;
+    mutate(api, request, name, |api, current, _form, spec, raw| {
+        delete_app_in(api, &current.account.username, name, spec, raw)?;
         Ok(Outcome {
             target: crate::handler::urls::APPS.to_string(),
             notice: format!("Deleted {name}."),

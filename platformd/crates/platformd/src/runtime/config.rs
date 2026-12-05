@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub manage_systemd: bool,
-    pub git: Git,
+    pub spec: Spec,
     pub paths: Paths,
     pub api: ApiConfig,
     pub dns: Dns,
@@ -29,12 +29,9 @@ pub struct ApiConfig {
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
-pub struct Git {
-    pub repo_url: String,
-    pub branch: String,
-    pub apps_yaml_path: String,
+pub struct Spec {
+    pub path: String,
     pub poll_interval_secs: u64,
-    pub commit: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -61,7 +58,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             manage_systemd: true,
-            git: Git::default(),
+            spec: Spec::default(),
             paths: Paths::default(),
             api: ApiConfig::default(),
             dns: Dns::default(),
@@ -70,14 +67,11 @@ impl Default for Config {
     }
 }
 
-impl Default for Git {
+impl Default for Spec {
     fn default() -> Self {
-        Git {
-            repo_url: String::new(),
-            branch: "main".into(),
-            apps_yaml_path: "apps.yaml".into(),
+        Spec {
+            path: "apps.yaml".into(),
             poll_interval_secs: 120,
-            commit: None,
         }
     }
 }

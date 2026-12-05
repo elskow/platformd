@@ -97,9 +97,9 @@ Three workloads, Debian 13, 2 vCPU:
 | Operation | Before | After |
 |---|---|---|
 | Observe every workload | 9 spawns, 151-162 ms | 1 spawn, 54-63 ms |
-| Reconcile tick (no systemd) | — | 31-56 ms total: git 29-52, spec 0-1, plan 0, apply 0-2 |
+| Reconcile tick (no systemd) | — | 31-56 ms total before removing Git: source 29-52, spec 0-1, plan 0, apply 0-2 |
 
-The tick is dominated by the git source step; everything else is noise. The
+The old tick was dominated by the Git source step; local spec reads make everything else noise. The
 observation win grows with workload count — it was three processes per workload,
 now one for the whole set.
 

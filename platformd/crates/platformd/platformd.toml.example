@@ -9,12 +9,10 @@ manage_systemd = true
 # workload's bridge+conmon, 8 for a service, 4 for a job). Raise it on a
 # bigger box; the default suits a 2 GiB machine.
 
-[git]
-# Empty repo_url reads apps.yaml from $HOME directly instead of cloning.
-repo_url = ""
-branch = "main"
-apps_yaml_path = "apps.yaml"
-# How often the repo is polled for a new commit, in seconds.
+[spec]
+# The single desired-state file. Relative paths resolve under $HOME.
+path = "apps.yaml"
+# How often the file is polled for changes, in seconds.
 poll_interval_secs = 120
 
 [paths]

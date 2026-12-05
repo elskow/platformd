@@ -168,21 +168,18 @@ impl Api {
         crate::runtime::install::InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files)
     }
 
-    pub fn repo(&self) -> Result<crate::runtime::repo::Repo, crate::runtime::repo::RepoError> {
-        crate::runtime::repo::Repo::open(&self.config, &self.dirs.home)
+    pub fn spec_file(&self) -> crate::runtime::spec_file::SpecFile {
+        crate::runtime::spec_file::SpecFile::open(&self.config, &self.dirs.home)
     }
 
-    /// The parsed spec, cached by the checkout's identity.
+    /// The parsed spec, cached by the file's identity.
     ///
     /// `GET /api/apps` runs on every console poll; re-reading and re-parsing
-    /// the yaml is the bulk of its cost. A checkout always rewrites the file,
+    /// the yaml is the bulk of its cost. A spec save rewrites the file,
     /// so mtime+len catch every change. Failures are cached under the same
     /// key: a broken spec must not be re-parsed per poll either.
     pub fn parsed_spec(&self) -> Result<Arc<[platform_domain::App]>, String> {
-        let Ok(repo) = self.repo() else {
-            return Ok(Arc::from(Vec::new()));
-        };
-        self.spec_cache.get(&repo.yaml_path())
+        self.spec_cache.get(self.spec_file().path())
     }
 }
 

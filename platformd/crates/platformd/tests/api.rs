@@ -466,43 +466,6 @@ fn a_viewer_reads_the_app_but_not_its_logs() {
 fn committed_home(tag: &str) -> std::path::PathBuf {
     let dir = home("platformd-api-test", Some(tag));
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).expect("fixture: seed apps.yaml");
-    let git = |args: &[&str]| {
-        let status = std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "test")
-            .env("GIT_AUTHOR_EMAIL", "test@example.com")
-            .env("GIT_COMMITTER_NAME", "test")
-            .env("GIT_COMMITTER_EMAIL", "test@example.com")
-            .output()
-            .expect("git runs");
-        assert!(
-            status.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&status.stderr)
-        );
-    };
-    git(&["init", "-q"]);
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "seed"]);
-    dir
-}
-
-fn committed_home_reseed(dir: std::path::PathBuf) -> std::path::PathBuf {
-    let git = |args: &[&str]| {
-        let status = std::process::Command::new("git")
-            .args(args)
-            .current_dir(&dir)
-            .env("GIT_AUTHOR_NAME", "test")
-            .env("GIT_AUTHOR_EMAIL", "test@example.com")
-            .env("GIT_COMMITTER_NAME", "test")
-            .env("GIT_COMMITTER_EMAIL", "test@example.com")
-            .output()
-            .expect("git runs");
-        assert!(status.status.success(), "git {args:?}");
-    };
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "reseed"]);
     dir
 }
 
@@ -953,10 +916,9 @@ fn the_deploy_form_api_offers_the_blank_form_and_profiles() {
 
 #[test]
 fn a_deployment_is_created_from_json_and_committed() {
-    let mut dir = committed_home("api-deploy-create");
+    let dir = committed_home("api-deploy-create");
     std::fs::remove_file(dir.join("apps.yaml")).ok();
     std::fs::write(dir.join("apps.yaml"), "apps: []\n").unwrap();
-    dir = committed_home_reseed(dir);
     let api = api_with_auth(owner(), dir.clone());
     let (id, csrf) = login(&api);
     let body = format!(
@@ -1134,6 +1096,47 @@ fn saving_an_app_form_keeps_the_name_and_port() {
 }
 
 #[test]
+fn spec_api_reads_and_validates_the_document() {
+    let dir = home("platformd-api-test", Some("api-spec"));
+    let original = "apps: []\n";
+    std::fs::write(dir.join("apps.yaml"), original).unwrap();
+    let api = api_with_auth(owner(), dir.clone());
+    let (id, csrf) = login(&api);
+
+    let read = support::call(&api, with_cookie(request("GET", "/api/spec"), &id));
+    assert_eq!(read.status, 200, "{}", read.body);
+    let body = json(&read);
+    assert_eq!(body["yaml"], original);
+    assert!(body["path"].as_str().unwrap().ends_with("apps.yaml"));
+
+    let broken = support::call(
+        &api,
+        json_request("PUT", "/api/spec", r#"{"yaml":"apps: ["}"#, &id, &csrf),
+    );
+    assert_eq!(broken.status, 400, "{}", broken.body);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("apps.yaml")).unwrap(),
+        original
+    );
+
+    let saved = support::call(
+        &api,
+        json_request(
+            "PUT",
+            "/api/spec",
+            r#"{"yaml":"apps: []\n# reviewed\n"}"#,
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(saved.status, 200, "{}", saved.body);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("apps.yaml")).unwrap(),
+        "apps: []\n# reviewed\n"
+    );
+}
+
+#[test]
 fn backups_answer_json() {
     let dir = committed_home("api-backups");
     let api = api_with_auth(owner(), dir);
@@ -1163,13 +1166,11 @@ fn api_with_config(
 }
 
 #[test]
-fn backups_read_the_checkout_without_syncing_git() {
+fn backups_read_the_local_spec() {
     let dir = home("platformd-api-test", Some("api-backups-no-sync"));
-    let checkout = dir.join(".local/state/platformd/repo");
-    std::fs::create_dir_all(&checkout).expect("fixture: checkout");
     let digest = "cd".repeat(32);
     std::fs::write(
-        checkout.join("apps.yaml"),
+        dir.join("apps.yaml"),
         format!(
             "apps:\n\
             \x20 - name: nightly\n\
@@ -1187,10 +1188,8 @@ fn backups_read_the_checkout_without_syncing_git() {
     )
     .expect("fixture: checkout apps.yaml");
     let config = format!(
-        "manage_systemd = false\n[git]\nrepo_url = \"{}/missing.git\"\nbranch = \"main\"\n\
-         apps_yaml_path = \"apps.yaml\"\n[paths]\nstate = \"state.json\"\n\
+        "manage_systemd = false\n[spec]\npath = \"apps.yaml\"\n[paths]\nstate = \"state.json\"\n\
          snapshot = \"snapshot/status.json\"\n",
-        dir.display()
     );
     let api = api_with_config(dir, owner(), &config);
     let (id, _) = login(&api);

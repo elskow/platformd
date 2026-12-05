@@ -1,6 +1,6 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::apps::{audit_record, reconcile_in_background, write_commit};
+use crate::handler::apps::{audit_record, reconcile_in_background, write_spec};
 use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
 use platform_domain::App;
@@ -98,7 +98,7 @@ pub fn create_deployment(
             }
         }
     }
-    let Some((repo, mut apps)) = check_existing(api, &batch, &mut problems) else {
+    let Some((spec, mut apps)) = check_existing(api, &batch, &mut problems) else {
         return Err(problems.into_iter().collect());
     };
     if !problems.is_empty() {
@@ -106,9 +106,7 @@ pub fn create_deployment(
     }
     let names: Vec<String> = batch.iter().map(|(_, app)| app.name.to_string()).collect();
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
-    let noun = if names.len() == 1 { "app" } else { "apps" };
-    let commit = format!("add deployment {deployment} ({} {noun})", names.len());
-    if let Err(error) = write_commit(&repo, &apps, &commit, api.config.policy.fleet) {
+    if let Err(error) = write_spec(&spec, &apps, api.config.policy.fleet) {
         return Err(vec![("form".to_string(), error.to_string())]);
     }
     audit_record(

@@ -127,6 +127,11 @@ export interface EnvFile {
   content: string;
 }
 
+export interface SpecDocument {
+  path: string;
+  yaml: string;
+}
+
 export interface DeployForm {
   blank: Record<string, string>;
   profiles: { name: string; label: string; floor_mib: number }[];
@@ -255,6 +260,12 @@ export const api = {
   palette: (query: string) =>
     request<{ rows: PaletteRow[] }>(`/api/palette?q=${encodeURIComponent(query)}`),
   env: (name: string) => request<EnvFile>(`/api/apps/${encodeURIComponent(name)}/env`),
+  spec: () => request<SpecDocument>("/api/spec"),
+  saveSpec: (yaml: string) =>
+    request<{ saved: boolean }>("/api/spec", {
+      method: "PUT",
+      body: JSON.stringify({ yaml }),
+    }),
   backups: () => request<{ rows: BackupRow[] }>("/api/backups"),
   backupNow: (name: string) =>
     request<{ notice: string }>(`/api/apps/${encodeURIComponent(name)}/backup`, {

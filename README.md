@@ -4,7 +4,7 @@
 
 A single-server app platform where apps sleep when idle and wake on the first
 request. Runs on systemd socket activation + Podman (quadlet), driven by a
-Rust control plane (`platformd`) that syncs an `apps.yaml` from git.
+Rust control plane (`platformd`) that reads and edits one local `apps.yaml`.
 
 - Landing: https://stupid.helmyl.com
 - Design file: Figma `unsaved-mwgmcuhp-9ixtgfzi` (see `docs/` audit references)
@@ -82,7 +82,7 @@ and `/auth` to the dev server.
 | `image.rs`, `quantity.rs`, `profile.rs`, `kind.rs`, `deployment.rs` | Workload descriptors. Invalid values cannot exist downstream. |
 | `app.rs` | The `App` record as declared in `apps.yaml`. |
 | `spec.rs` | Strict YAML parse into `App`s (`deny_unknown_fields`). |
-| `render.rs` | Renders `App`s back to YAML for commits. |
+| `render.rs` | Renders `App`s back to YAML for the spec editor. |
 | `unit_status.rs` | Shared unit-state vocabulary. |
 | `lifecycle.rs` | Lifecycle states and pure transition tables. |
 | `route.rs` | Route value type and the desired-state route planner. |
@@ -116,7 +116,7 @@ and `/auth` to the dev server.
 | `activation/` | systemctl backend behind the `Activation` port. |
 | `spec.rs` | Desired-state load with env-file readiness gating. |
 | `config.rs` | `config.toml` schema and defaults. |
-| `git.rs`, `repo.rs` | Clone/fetch/reset, commit, or a local file source. |
+| `spec_file.rs` | Reads and atomically replaces the local `apps.yaml`. |
 | `ports.rs` | Append-only name-to-port table; the pure ledger rule lives in `platform_domain::port`. |
 | `dirs.rs`, `spec_cache.rs` | Path layout and mtime+len spec cache. |
 | `snapshot.rs` | Writes `status.json` atomically. |
@@ -170,7 +170,7 @@ and `/auth` to the dev server.
 | systemd activation (`daemon-reload`, `enable --now`) | done, needs a host with systemd |
 | Cold-start warm-up probe against `cold_start_budget` | done |
 | `failed` state from real `NRestarts` | done, needs a host with systemd |
-| Git sync with real commit SHAs, plus local-file mode | done |
+| Local `apps.yaml` as the single source of truth, editable in the console | done |
 | HPL/1 protocol end to end | done |
 | nginx publish: candidate → `nginx -t` → promote → reload → rollback | done |
 | Cold-path 502/504 → 503 + `Retry-After`, waking page | done |
@@ -190,7 +190,7 @@ and `/auth` to the dev server.
 | `[dns] suffix` drives every hostname; no hardcoded domain anywhere | done |
 | Catch-all `404` for unknown hosts (retires the Debian welcome page) | done |
 | Status snapshot writer | done |
-| Deployment wizard with one-commit batch validation | done |
+| Deployment wizard with one-write batch validation | done |
 | Command palette, toasts, live field validation | done |
 | Private registry credentials, verified before save | done |
 | Per-workload recent-log viewer | done |
@@ -202,14 +202,14 @@ with a real quadlet container behind systemd socket activation:
 
 | Behaviour | Result |
 | --------- | ------ |
-| Reconcile from git, commit SHA in the report | works |
+| Reconcile from the local spec, content revision in the report | works |
 | Cold request | `000` in 60 ms, nothing held fast |
 | Cold path via nginx | `503` + `Retry-After: 2` + waking page |
 | Warm request | `200` in 3 ms |
 | Public path | `200`, app body |
 | Scale to zero | socket stays `active`, bridge and container `inactive`, `Result=success` |
 | Crash recovery | `kill -9` → restarted, `NRestarts=1` |
-| Config-only commit | units re-rendered, running bridge restarted |
+| Config-only spec edit | units re-rendered, running bridge restarted |
 | Admin declares → diagnoses → unblocks → retires | full loop on the node |
 | nginx publish | candidate validated, promoted, reloaded |
 

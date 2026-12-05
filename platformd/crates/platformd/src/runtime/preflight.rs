@@ -54,7 +54,7 @@ impl Report {
     }
 }
 
-const TOOLS: [(&str, Need, &str); 6] = [
+const TOOLS: [(&str, Need, &str); 5] = [
     (
         "systemctl",
         Need::Required,
@@ -69,11 +69,6 @@ const TOOLS: [(&str, Need, &str); 6] = [
         "nginx",
         Need::Required,
         "install nginx: Debian/Ubuntu `apt install nginx`, Fedora `dnf install nginx`",
-    ),
-    (
-        "git",
-        Need::Required,
-        "install git so the console can read and commit apps.yaml: `apt install git`",
     ),
     (
         "gzip",
@@ -225,17 +220,17 @@ mod tests {
     #[test]
     fn a_missing_required_tool_blocks() {
         let report = Report {
-            checks: vec![check("git", Need::Required, Installed::No)],
+            checks: vec![check("systemctl", Need::Required, Installed::No)],
         };
         assert!(!report.is_healthy());
-        assert_eq!(report.summary(), "missing required tools: git");
+        assert_eq!(report.summary(), "missing required tools: systemctl");
     }
 
     #[test]
     fn a_missing_optional_tool_does_not_block() {
         let report = Report {
             checks: vec![
-                check("git", Need::Required, Installed::Yes),
+                check("systemctl", Need::Required, Installed::Yes),
                 check("gzip", Need::Optional, Installed::No),
             ],
         };
@@ -260,11 +255,14 @@ mod tests {
     fn the_summary_names_every_missing_tool() {
         let report = Report {
             checks: vec![
-                check("git", Need::Required, Installed::No),
+                check("systemctl", Need::Required, Installed::No),
                 check("podman", Need::Required, Installed::No),
                 check("nginx", Need::Required, Installed::Yes),
             ],
         };
-        assert_eq!(report.summary(), "missing required tools: git, podman");
+        assert_eq!(
+            report.summary(),
+            "missing required tools: systemctl, podman"
+        );
     }
 }

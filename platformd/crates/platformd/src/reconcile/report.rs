@@ -8,7 +8,7 @@ pub struct Report {
     pub kinds: std::collections::BTreeMap<Name, platform_domain::Kind>,
     pub deployments: std::collections::BTreeMap<Name, String>,
     pub generation: u64,
-    pub commit: Option<String>,
+    pub revision: Option<String>,
     pub apps_seen: usize,
     pub configured: usize,
     pub unconfigured: Vec<Name>,
@@ -28,7 +28,7 @@ pub struct Report {
 impl Report {
     pub fn from_desired(
         desired: &platform_domain::DesiredState,
-        commit: Option<String>,
+        revision: Option<String>,
         transitions: Vec<Transition>,
         routes: usize,
     ) -> Self {
@@ -48,7 +48,7 @@ impl Report {
                         .map(|group| (checked.app.name.clone(), group.to_string()))
                 })
                 .collect(),
-            commit,
+            revision,
             apps_seen: desired.apps.len(),
             configured: desired.configured_count(),
             unconfigured: desired.unconfigured_names().cloned().collect(),
@@ -73,7 +73,7 @@ impl fmt::Display for Report {
             f,
             "gen {} ({}): {} apps, {} configured, {} routes",
             self.generation,
-            self.commit.as_deref().unwrap_or("local"),
+            self.revision.as_deref().unwrap_or("local"),
             self.apps_seen,
             self.configured,
             self.routes
@@ -120,7 +120,7 @@ impl fmt::Display for Report {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TickSummary {
     pub generation: u64,
-    pub commit: Option<String>,
+    pub revision: Option<String>,
     pub apps_seen: usize,
     pub configured: usize,
     pub unconfigured: Vec<String>,
@@ -135,7 +135,7 @@ impl TickSummary {
     pub fn to_json(&self) -> String {
         serde_json::json!({
             "generation": self.generation,
-            "commit": self.commit,
+            "revision": self.revision,
             "apps_seen": self.apps_seen,
             "configured": self.configured,
             "unconfigured": self.unconfigured,
@@ -176,7 +176,7 @@ mod from_desired_tests {
         assert_eq!(report.apps_seen, 2);
         assert_eq!(report.configured, 2);
         assert_eq!(report.routes, 2);
-        assert_eq!(report.commit.as_deref(), Some("abc123"));
+        assert_eq!(report.revision.as_deref(), Some("abc123"));
         assert_eq!(report.kinds.len(), 2);
         assert_eq!(report.deployments.len(), 1, "only shop-web is grouped");
         let web = platform_domain::Name::new("shop-web").unwrap();

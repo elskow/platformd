@@ -48,7 +48,7 @@ export function EditAppPage({ name }: { name: string }) {
       <PageHead>
         <div>
           <h1>Configure {name}</h1>
-          <PageSub>The committed declaration. Saving writes a commit and reconciles.</PageSub>
+          <PageSub>The declared app. Saving rewrites apps.yaml and reconciles.</PageSub>
         </div>
         <PageActions>
           <Button asChild>

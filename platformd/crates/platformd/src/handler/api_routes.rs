@@ -5,13 +5,14 @@ use super::api::{
 use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::api_auth::with_session;
+use crate::handler::api_spec;
 use crate::handler::http::{api_bridge, named_route, route};
 use crate::transport::{Request, Response};
 use axum::{
     extract::{Path, Request as HttpRequest, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::{get, post},
+    routing::{get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -69,6 +70,8 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         "/api/auth/logout",
         |api: &Api, request: &Request| crate::handler::auth::logout_api(api, request)
     );
+    let router = route!(router, get, "/api/spec", api_spec::get);
+    let router = route!(router, put, "/api/spec", api_spec::save);
     let router = route!(
         router,
         post,

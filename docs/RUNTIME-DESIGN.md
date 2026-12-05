@@ -10,12 +10,12 @@ v3.5 draft · owner helmyl · 2026-11-24 · supersedes v3.4, v3.3 and the v2 doc
 
 ## 1. Summary
 
-This is a serverless hosting runtime for a single node. Workloads are declared in one git repo, stopped when idle, and woken by the first request. Multi-node scheduling is a later layer, not a v1 property (§2).
+This is a serverless hosting runtime for a single node. Workloads are declared in one local `apps.yaml`, stopped when idle, and woken by the first request. Multi-node scheduling is a later layer, not a v1 property (§2).
 
 Four ideas carry the whole design:
 
 1. **Git owns desired state.** One file, `apps.yaml`, in one repo.
-2. **A reconciler makes the node match git.** A small Rust daemon, `platformd`, does this every 2 minutes or on demand (§8).
+2. **A reconciler makes the node match the spec.** A small Rust daemon, `platformd`, does this every 2 minutes or on demand (§8).
 3. **The socket never sleeps.** systemd holds each workload's TCP socket open forever, so a connection always succeeds. A small bridge wakes the container on demand and exits when traffic stops (§4).
 4. **One small root helper.** Only `platform-nginx` touches nginx, and it accepts only a validated table of names and ports (§11).
 
@@ -145,7 +145,7 @@ Names match `^[a-z][a-z0-9-]{1,30}[a-z0-9]$` and are unique. A name owns one por
 | ------------------------------ | ----------------------------------------------------------------------------------------- |
 | Quadlet                        | `~apps/.config/containers/systemd/app-NAME.container`                                     |
 | Socket and bridge              | `~apps/.config/systemd/user/app-NAME.socket` and `app-NAME-bridge.service`                |
-| Env file                       | `~apps/.config/apps/NAME.env` (0600, hand-provisioned, never in git)                      |
+| Env file                       | `~apps/.config/apps/NAME.env` (0600, hand-provisioned, never in the spec)                      |
 | Last-good units                | `~apps/.local/state/platformd/lastgood/NAME/`                                             |
 | `platformd` config             | `~apps/.config/platformd/config.toml`                                                     |
 | `platformd` state              | `~apps/.local/state/platformd/state.bin`, `ports.tbl`, `lock`                             |
@@ -154,7 +154,7 @@ Names match `^[a-z][a-z0-9-]{1,30}[a-z0-9]$` and are unique. A name owns one por
 | nginx live and candidate trees | `/etc/nginx/platform/active` and `/etc/nginx/platform/candidate` (directories)            |
 | Web roots                      | `/var/www/waking/` (root-owned); `/var/www/snapshot/status.json` (written by `platformd`) |
 
-Unit shapes, rendered by `platformd` with a do-not-edit header and the source commit. systemd does not allow trailing comments, so the notes below sit on their own lines.
+Unit shapes, rendered by `platformd` with a do-not-edit header and the spec revision. systemd does not allow trailing comments, so the notes below sit on their own lines.
 
 ```ini
 # app-NAME.socket
@@ -212,8 +212,8 @@ apps:
 
 The whole file is validated before anything changes. There are two kinds of failure:
 
-- **Structural:** the commit is rejected and nothing is touched.
-- **Readiness:** the commit is accepted, and the workload deploys as `unconfigured` with no route until the missing piece appears (V12, ADR-022).
+- **Structural:** the write is rejected and nothing is touched.
+- **Readiness:** the write is accepted, and the workload deploys as `unconfigured` with no route until the missing piece appears (V12, ADR-022).
 
 | Rule | Check                                                                                                              | On failure |
 | ---- | ------------------------------------------------------------------------------------------------------------------ | ---------- |
@@ -238,12 +238,12 @@ Committed budget is the sum of (mem + 32 MiB) over all workloads, admitted only 
 
 ### 6.2 Port ownership for life
 
-`ports.tbl` is an append-only file mapping name to port. `platformd` owns it, and nothing garbage-collects it. When the applier accepts a commit, it appends any newly seen `(name, port)` pairs. V4 then enforces the promise from §5 across commits, not just within one: if a name was ever assigned a port, only that port is valid for it, and if a port was ever assigned, only that name can have it (A12).
+`ports.tbl` is an append-only file mapping name to port. `platformd` owns it, and nothing garbage-collects it. When the applier accepts a spec write, it appends any newly seen `(name, port)` pairs. V4 then enforces the promise from §5 across writes, not just within one: if a name was ever assigned a port, only that port is valid for it, and if a port was ever assigned, only that name can have it (A12).
 
-Two consequences. First, only 100 ports exist, so at most 100 names can ever be assigned unless ports are reclaimed. Second, reclaiming is an explicit, auditable act: an operator removes the line from `ports.tbl` by hand and pushes a commit.
+Two consequences. First, only 100 ports exist, so at most 100 names can ever be assigned unless ports are reclaimed. Second, reclaiming is an explicit, auditable act: an operator removes the line from `ports.tbl` by hand and saves the spec.
 
 ### 6.3 Unconfigured workloads
 
 If V12 fails, the workload is still in the spec. Its units and socket are installed, but no bridge starts and no route is added, so no traffic reaches it and no container runs. The dashboard shows it as `unconfigured`, with the missing env file named on its card.
 
-When the env file appears with mode 0600, the next tick (or `/api/apps/NAME/retry`) promotes the workload to `asleep` and adds its route. A commit that fixes another workload's env file unblocks this one on the same tick (A13).
+When the env file appears with mode 0600, the next tick (or `/api/apps/NAME/retry`) promotes the workload to `asleep` and adds its route. A spec edit that fixes another workload's env file unblocks this one on the same tick (A13).

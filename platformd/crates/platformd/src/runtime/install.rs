@@ -79,7 +79,7 @@ impl InstallDirs {
 
 pub fn install_deployment(
     dirs: &InstallDirs,
-    commit: &str,
+    revision: &str,
     deployment: &str,
     members: &[&App],
 ) -> Result<PathBuf, InstallError> {
@@ -92,7 +92,7 @@ pub fn install_deployment(
     }
     write_file(
         &path,
-        &crate::runtime::units::deployment_target(commit, deployment, members),
+        &crate::runtime::units::deployment_target(revision, deployment, members),
     )?;
     Ok(path)
 }
@@ -106,7 +106,7 @@ pub fn remove_deployment(dirs: &InstallDirs, deployment: &str) -> Result<(), Ins
     }
 }
 
-pub fn install_network(dirs: &InstallDirs, commit: &str) -> Result<PathBuf, InstallError> {
+pub fn install_network(dirs: &InstallDirs, revision: &str) -> Result<PathBuf, InstallError> {
     let path = dirs.network_unit_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
@@ -114,12 +114,12 @@ pub fn install_network(dirs: &InstallDirs, commit: &str) -> Result<PathBuf, Inst
             source,
         })?;
     }
-    write_file(&path, &crate::runtime::units::network_unit(commit))?;
+    write_file(&path, &crate::runtime::units::network_unit(revision))?;
     Ok(path)
 }
 
-pub fn install(app: &App, dirs: &InstallDirs, commit: &str) -> Result<UnitPaths, InstallError> {
-    let units = render_with_env(app, commit, &dirs.env_file_dir());
+pub fn install(app: &App, dirs: &InstallDirs, revision: &str) -> Result<UnitPaths, InstallError> {
+    let units = render_with_env(app, revision, &dirs.env_file_dir());
     let paths = dirs.paths_for(&app.name);
 
     for dir in [&dirs.containers, &dirs.user_units, &dirs.lastgood] {
@@ -245,16 +245,16 @@ pub fn is_current(rendered: &crate::runtime::units::Units, paths: &UnitPaths) ->
 
 pub fn sync_deployments(
     dirs: &InstallDirs,
-    commit: &str,
+    revision: &str,
     live: &std::collections::BTreeMap<String, Vec<&App>>,
 ) -> (Vec<String>, Vec<String>) {
     let mut errors = Vec::new();
     let mut swept = Vec::new();
-    if let Err(e) = install_network(dirs, commit) {
+    if let Err(e) = install_network(dirs, revision) {
         errors.push(format!("network unit: {e}"));
     }
     for (deployment, members) in live {
-        if let Err(e) = install_deployment(dirs, commit, deployment, members) {
+        if let Err(e) = install_deployment(dirs, revision, deployment, members) {
             errors.push(format!("deployment {deployment}: {e}"));
         }
     }

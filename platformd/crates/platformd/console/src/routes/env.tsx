@@ -165,7 +165,7 @@ export function DeleteAppDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            This stops {name}, removes its units and routes, and commits the change.
+            This stops {name}, removes its units and routes, and updates apps.yaml.
             Secrets stay on disk.
           </AlertDialogDescription>
         </AlertDialogHeader>

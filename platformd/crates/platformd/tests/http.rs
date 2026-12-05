@@ -25,15 +25,6 @@ fn flash_of(response: &Response) -> (Option<String>, Option<String>) {
     (pairs.get("notice").cloned(), pairs.get("error").cloned())
 }
 
-fn last_commit(home: &std::path::Path) -> String {
-    let out = std::process::Command::new("git")
-        .current_dir(home)
-        .args(["log", "-1", "--pretty=%s"])
-        .output()
-        .expect("git log");
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
 fn session_of(outcome: LoginOutcome) -> String {
     match outcome {
         LoginOutcome::Session(id) => id,
@@ -580,26 +571,7 @@ fn dashboard_retry_action_requires_operator() {
 
 fn wizard_home(tag: &str) -> std::path::PathBuf {
     let home = home("platform-wizard", Some(tag));
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .current_dir(&home)
-            .args(args)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    };
-    git(&["init", "-q", "-b", "main"]);
     std::fs::write(home.join("apps.yaml"), "apps: []\n").expect("fixture: seed apps.yaml");
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "first"]);
     home
 }
 
@@ -619,7 +591,7 @@ fn wizard_body(csrf: &str, db_port: &str) -> String {
 }
 
 #[test]
-fn wizard_creates_a_deployment_in_one_commit() {
+fn wizard_creates_a_deployment() {
     let home = wizard_home("create");
     let api = api_with_owner(&home);
     let (session, csrf) = session_and_csrf(&api);
@@ -633,7 +605,6 @@ fn wizard_creates_a_deployment_in_one_commit() {
         ),
     );
     assert_eq!(response.status, 303);
-    assert_eq!(last_commit(&home), "add deployment shop (2 apps)");
     let location = location_of(&response);
     assert!(location.starts_with("/apps?notice=Deployed%20shop%20with%202%20apps."));
     assert!(location.ends_with("#deploy-shop"), "{location}");

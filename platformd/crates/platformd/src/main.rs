@@ -186,7 +186,7 @@ fn run_daemon(config: &Config) {
     };
 
     let reconcile = Reconcile::for_api(api_handle.as_ref());
-    let interval = std::time::Duration::from_secs(config.git.poll_interval_secs.max(10));
+    let interval = std::time::Duration::from_secs(config.spec.poll_interval_secs.max(10));
     let history_path = dirs.history.clone();
     let mut history = platformd::history::History::load(&history_path);
     let mut last_requests = history.latest().map_or(0, |point| point.nginx_requests);

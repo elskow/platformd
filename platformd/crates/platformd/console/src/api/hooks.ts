@@ -9,6 +9,7 @@ export const keys = {
   deployForm: ["deploy-form"] as const,
   palette: (query: string) => ["palette", query] as const,
   env: (name: string) => ["env", name] as const,
+  spec: ["spec"] as const,
   appForm: (name: string) => ["app-form", name] as const,
   backups: ["backups"] as const,
   registries: ["registries"] as const,
@@ -49,6 +50,24 @@ export function usePalette(query: string) {
     placeholderData: (previous) => previous,
     staleTime: 30_000,
     retry: false,
+  });
+}
+
+export function useSpec() {
+  return useQuery({ queryKey: keys.spec, queryFn: api.spec, retry: false });
+}
+
+export function useSaveSpec() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (yaml: string) => api.saveSpec(yaml),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.spec }),
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
   });
 }
 

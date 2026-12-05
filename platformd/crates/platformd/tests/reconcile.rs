@@ -4,7 +4,6 @@ use platformd::runtime::config::Config;
 use platformd::runtime::workloads::{Lifecycle, State};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::process::Command;
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -24,7 +23,7 @@ impl Fixture {
             &config_path,
             format!(
                 "manage_systemd = false\n\
-                 [git]\napps_yaml_path = \"apps.yaml\"\n\
+                 [spec]\npath = \"apps.yaml\"\n\
                  [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
                  state = \"state.json\"\nsnapshot = \"status.json\"\n\
                  helper_socket = \"{}/helper.sock\"\n",
@@ -267,71 +266,29 @@ fn structural_rejection_leaves_everything_untouched() {
 }
 
 #[test]
-fn git_mode_follows_commits() {
-    let fixture = Fixture::new("git");
-    let repo = fixture.home.join("origin");
-    std::fs::create_dir_all(&repo).unwrap();
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .current_dir(&repo)
-            .args(args)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {:?}: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(
-        repo.join("apps.yaml"),
-        single_app("git-app", 8150, "git-app.env"),
-    )
-    .unwrap();
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "first"]);
-
-    std::fs::write(
-        &fixture.config_path,
-        format!(
-            "[git]\nrepo_url = \"{}\"\nbranch = \"main\"\napps_yaml_path = \"apps.yaml\"\n\
-             [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
-             state = \"state.json\"\nsnapshot = \"status.json\"\n\
-             helper_socket = \"{}/helper.sock\"\n",
-            repo.display(),
-            fixture.home.display()
-        ),
-    )
-    .unwrap();
-    fixture.write_env("git-app", 0o600);
+fn local_spec_changes_are_followed() {
+    let fixture = Fixture::new("local-spec");
+    fixture.write_apps(&single_app("local-app", 8150, "local-app.env"));
+    fixture.write_env("local-app", 0o600);
 
     let first = fixture.tick();
     assert_eq!(first.configured, 1);
-    assert_eq!(first.commit.as_deref().unwrap().len(), 40);
+    assert_eq!(first.revision.as_deref().unwrap().len(), 16);
+
+    let second_body = format!(
+        "{}{}",
+        single_app("local-app", 8150, "local-app.env"),
+        format!("  - name: second-app\n    profile: go\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
+            .replace("apps:\n", "")
+    );
+    fixture.write_apps(&second_body);
     fixture.write_env("second-app", 0o600);
 
-    std::fs::write(
-        repo.join("apps.yaml"),
-        format!(
-            "{}{}",
-            single_app("git-app", 8150, "git-app.env"),
-            format!("  - name: second-app\n    profile: go\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
-                .replace("apps:\n", "")
-        ),
-    )
-    .unwrap();
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "second"]);
-
     let second = fixture.tick();
-    assert_ne!(first.commit, second.commit, "new commit is followed");
+    assert_ne!(
+        first.revision, second.revision,
+        "a changed spec gets a new revision"
+    );
     assert_eq!(second.apps_seen, 2);
     assert_eq!(second.routes, 2);
 }
@@ -389,7 +346,7 @@ fn a_relative_helper_socket_is_resolved_against_home() {
     std::fs::write(
         &fixture.config_path,
         "manage_systemd = false\n\
-         [git]\napps_yaml_path = \"apps.yaml\"\n\
+         [spec]\npath = \"apps.yaml\"\n\
          [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
          state = \"state.json\"\nsnapshot = \"status.json\"\n\
          helper_socket = \"run/nginx.sock\"\n",

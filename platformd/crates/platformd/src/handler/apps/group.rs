@@ -4,7 +4,7 @@ use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
 use platform_domain::assign_deployment;
 
-use super::{audit_record, parse_apps, reconcile_in_background, repo_read_error, write_commit};
+use super::{audit_record, parse_apps, reconcile_in_background, spec_read_error, write_spec};
 
 pub fn group(api: &Api, request: &Request) -> Response {
     let current = match require_page_csrf(api, request, Role::Operator) {
@@ -42,8 +42,8 @@ pub fn move_apps(
         return Err("Select at least one app to group.".to_string());
     }
 
-    let repo = api.repo().map_err(|e| e.to_string())?;
-    let raw = repo.read().map_err(|e| repo_read_error(&e))?;
+    let spec = api.spec_file();
+    let raw = spec.read().map_err(|e| spec_read_error(&e))?;
 
     let mut apps = parse_apps(&raw).map_err(|e| e.to_string())?;
     let mut names = Vec::new();
@@ -59,10 +59,7 @@ pub fn move_apps(
 
     assign_deployment(&mut apps, &names, &target);
 
-    let noun = if names.len() == 1 { "app" } else { "apps" };
-    let message = format!("group {} {noun} into {target}", names.len());
-    write_commit(&repo, &apps, &message, api.config.policy.fleet)
-        .map_err(|error| error.to_string())?;
+    write_spec(&spec, &apps, api.config.policy.fleet).map_err(|error| error.to_string())?;
 
     let joined = names
         .iter()

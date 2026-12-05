@@ -5,9 +5,8 @@ use std::path::Path;
 fn an_empty_config_gets_sane_defaults() {
     let config = Config::parse("").expect("an empty file is a valid config");
     assert!(config.manage_systemd, "managing units is the whole point");
-    assert_eq!(config.git.branch, "main");
-    assert_eq!(config.git.poll_interval_secs, 120);
-    assert_eq!(config.git.apps_yaml_path, "apps.yaml");
+    assert_eq!(config.spec.poll_interval_secs, 120);
+    assert_eq!(config.spec.path, "apps.yaml");
     assert_eq!(config.paths.env_files, Path::new(".config/apps"));
     assert_eq!(
         config.policy.refresh.watched.get(),
@@ -25,12 +24,12 @@ fn an_empty_config_gets_sane_defaults() {
 }
 
 #[test]
-fn configured_git_and_env_paths_are_kept() {
+fn configured_spec_and_env_paths_are_kept() {
     let config = Config::parse(
-        "[git]\napps_yaml_path = \"spec/fleet.yaml\"\n[paths]\nenv_files = \"/srv/platformd/envs\"\n",
+        "[spec]\npath = \"spec/fleet.yaml\"\n[paths]\nenv_files = \"/srv/platformd/envs\"\n",
     )
     .expect("valid");
-    assert_eq!(config.git.apps_yaml_path, "spec/fleet.yaml");
+    assert_eq!(config.spec.path, "spec/fleet.yaml");
     assert_eq!(config.paths.env_files, Path::new("/srv/platformd/envs"));
 }
 
@@ -91,7 +90,7 @@ fn the_example_file_parses_and_matches_the_defaults() {
     let parsed = Config::parse(&raw).expect("the documented example must be valid");
     let defaults = Config::default();
     assert_eq!(parsed.manage_systemd, defaults.manage_systemd);
-    assert_eq!(parsed.git, defaults.git);
+    assert_eq!(parsed.spec, defaults.spec);
     assert_eq!(parsed.paths, defaults.paths);
     assert_eq!(parsed.api, defaults.api);
     assert_eq!(parsed.dns, defaults.dns);

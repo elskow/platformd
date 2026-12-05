@@ -4,7 +4,7 @@ use crate::context::Session;
 use crate::handler::appform::AppForm;
 use crate::handler::auth::require_page_csrf;
 use crate::handler::form::{violation_code, violation_field, FormErrors};
-use crate::runtime::repo::{write_yaml, Repo};
+use crate::runtime::spec_file::{SpecError, SpecFile};
 use crate::transport::{Request, Response};
 use platform_domain::{render, App};
 use std::collections::BTreeMap;
@@ -55,7 +55,7 @@ fn mutate(
     api: &Api,
     request: &Request,
     name: &str,
-    f: impl FnOnce(&Api, &Session, AppForm, &Repo, &str) -> Result<Outcome, EditError>,
+    f: impl FnOnce(&Api, &Session, AppForm, &SpecFile, &str) -> Result<Outcome, EditError>,
 ) -> Response {
     let current = match require_page_csrf(api, request, Role::Operator) {
         Ok(current) => current,
@@ -63,25 +63,17 @@ fn mutate(
     };
     let form = form_from_request(request);
     let target = crate::handler::urls::app_detail(name);
-    let repo = match api.repo() {
-        Ok(repo) => repo,
-        Err(e) => {
-            return edit_error_response(
-                &target,
-                &EditError::Invalid(FormErrors::global(e.to_string())),
-            )
-        }
-    };
-    let raw = match repo.read() {
+    let spec = api.spec_file();
+    let raw = match spec.read() {
         Ok(raw) => raw,
         Err(e) => {
             return edit_error_response(
                 &target,
-                &EditError::Invalid(FormErrors::global(repo_read_error(&e))),
+                &EditError::Invalid(FormErrors::global(spec_read_error(&e))),
             )
         }
     };
-    match f(api, &current, form, &repo, &raw) {
+    match f(api, &current, form, &spec, &raw) {
         Ok(outcome) => Response::redirect(&crate::handler::urls::with_flash(
             &outcome.target,
             Some(&outcome.notice),
@@ -91,14 +83,13 @@ fn mutate(
     }
 }
 
-pub(crate) fn repo_read_error(error: &crate::runtime::repo::RepoError) -> String {
-    if let crate::runtime::repo::RepoError::Io { path, source } = error {
-        if source.kind() == std::io::ErrorKind::NotFound {
-            return format!(
-                "{} is missing; create it with `apps: []` or set [git] repo_url",
-                path.display()
-            );
-        }
+pub(crate) fn spec_read_error(error: &SpecError) -> String {
+    let SpecError::Io { path, source } = error;
+    if source.kind() == std::io::ErrorKind::NotFound {
+        return format!(
+            "{} is missing; create it with `apps: []` or set [spec] path",
+            path.display()
+        );
     }
     error.to_string()
 }
@@ -128,10 +119,9 @@ fn parse_apps(raw: &str) -> Result<Vec<App>, EditError> {
     platform_domain::parse(raw).map_err(|e| EditError::Invalid(FormErrors::global(e.to_string())))
 }
 
-pub(crate) fn write_commit(
-    repo: &Repo,
+pub(crate) fn write_spec(
+    spec: &SpecFile,
     apps: &[App],
-    message: &str,
     limits: platform_domain::Limits,
 ) -> Result<(), EditError> {
     platform_domain::validate_with(apps.to_vec(), limits).map_err(|e| {
@@ -141,8 +131,7 @@ pub(crate) fn write_commit(
             e.to_string(),
         ))
     })?;
-    write_yaml(repo, &render(apps)).map_err(|e| EditError::Repo(e.to_string()))?;
-    repo.commit(message)
+    spec.write(&render(apps))
         .map_err(|e| EditError::Repo(e.to_string()))?;
     Ok(())
 }

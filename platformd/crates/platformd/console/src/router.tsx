@@ -10,6 +10,7 @@ import { EditAppPage } from "@/routes/edit-app";
 import { EnvPage } from "@/routes/env";
 import { RegistriesPage } from "@/routes/registries";
 import { UsersPage } from "@/routes/users";
+import { SpecPage } from "@/routes/spec";
 import { Shell } from "@/shell";
 import { NotFound } from "./routes/not-found";
 
@@ -67,6 +68,12 @@ const appEnvRoute = createRoute({
   },
 });
 
+const specRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/spec",
+  component: SpecPage,
+});
+
 const backupsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/backups",
@@ -105,6 +112,7 @@ const routeTree = rootRoute.addChildren([
   appEditRoute,
   appEnvRoute,
   backupsRoute,
+  specRoute,
   deployWizardRoute,
   usersRoute,
   registriesRoute,

@@ -5,7 +5,7 @@ Four crates, one process for the console, one for the privileged writer.
 ```
 platformd      the daemon and the console: HTTP, auth, reconcile, runtime
    ├── lib + bin `platformd`
-   └── src/runtime/   the node's system surface (systemd, podman, git, nginx, state)
+   └── src/runtime/   the node's system surface (systemd, podman, spec file, nginx, state)
 platform-nginx the root writer: renders and publishes nginx vhosts (bin `platform-nginx`)
 platform-hpl   the HPL/1 wire codec shared by the daemon and the root writer
 platform-domain the pure model: value types, spec parse, validation, rendering
@@ -45,7 +45,7 @@ The remaining top-level modules are grouped by the job they do:
 | `views::{apps,dashboard,api,guidance,assets}` | View models, next-step copy, embedded console. |
 
 `runtime/` is the machine surface: `config`, `dirs`, `spec`, `spec_cache`, `units`,
-`install`, `ports`, `repo`, `git`, `envfiles`, `registry_auth`, `snapshot`, `metrics`,
+`install`, `ports`, `spec_file`, `envfiles`, `registry_auth`, `snapshot`, `metrics`,
 `logs`, `preflight`, `helper`, `backup`, `activation`, `workloads`.
 
 ## The boundaries that are enforced

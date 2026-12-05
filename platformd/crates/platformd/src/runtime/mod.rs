@@ -3,7 +3,6 @@ pub mod backup;
 pub mod config;
 pub mod dirs;
 pub mod envfiles;
-pub mod git;
 pub mod helper;
 pub mod install;
 pub mod logs;
@@ -12,11 +11,11 @@ pub mod policy;
 pub mod ports;
 pub mod preflight;
 pub mod registry_auth;
-pub mod repo;
 
 pub mod snapshot;
 pub mod spec;
 pub mod spec_cache;
+pub mod spec_file;
 pub mod units;
 pub mod workloads;
 

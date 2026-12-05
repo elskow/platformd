@@ -8,14 +8,13 @@ Everything here runs over loopback on the node. `platformd` binds
 
 | Action | Command |
 | ------ | ------- |
-| Declare or change a workload | edit `apps.yaml`, commit, push |
+| Declare or change a workload | edit `apps.yaml` in the console, or on disk, then reconcile |
 | Force a reconcile now | `POST /api/reconcile` |
 | Inspect one workload | `GET /api/apps/NAME` |
 | Unblock a workload | fix the cause, then `POST /api/apps/NAME/retry` |
 
-Everything else is read-only. There is no way to start, stop or delete a
-workload through the API: the git repo is the only source of truth, which is
-the point of §1.
+Everything else is read-only. The local `apps.yaml` is the only source of
+truth; the console can edit it at **apps.yaml**.
 
 ## Watch
 
@@ -69,14 +68,13 @@ does not make you wait for it.
 ## Change and redeploy
 
 ```console
-$ $EDITOR apps.yaml          # bump idle_timeout, change an image digest, add a workload
-$ git commit -am "bump idle timeout" && git push
+$ $EDITOR ~/apps-repo/apps.yaml   # or use the console's apps.yaml page
 $ curl -sX POST 127.0.0.1:8200/api/reconcile
-{"generation":18,"commit":"445dfbd...","apps_seen":1,"configured":1,"routes":1,"transitioned":[],"unconfigured":[]}
+{"generation":18,"revision":"445dfbd...","apps_seen":1,"configured":1,"routes":1,"transitioned":[],"unconfigured":[]}
 ```
 
-The commit SHA in the response is what actually got applied. An empty
-`transitioned` list with a non-empty commit means the spec changed but no
+The revision hash in the response is what actually got applied. An empty
+`transitioned` list with a non-empty revision means the spec changed but no
 workload changed lifecycle — units are still re-rendered and reinstalled on
 drift, which is covered by `reinstalled` in the daemon log.
 
@@ -90,7 +88,7 @@ $ curl -sX POST 127.0.0.1:8200/api/reconcile
 
 ## Retire
 
-Remove the entry from `apps.yaml`, commit, push, reconcile. The workload's
+Remove the entry from `apps.yaml` (console or disk), then reconcile. The workload's
 units are uninstalled, its route disappears, and its row leaves the dashboard.
 Its port stays reserved in `ports.tbl` forever; reclaiming it is a manual,
 auditable edit to that file (§6.2).
@@ -211,7 +209,7 @@ links to sign-in.
 | ---- | --- | ------------ |
 | `/` | viewer+ | Dashboard, next-step hints, retry controls for operators |
 | `/apps` | viewer+ | Every deployment on the node; open an app to see its state, logs, or edit its secrets |
-| `/deployments/new` | operator | Name a deployment, tick services or add blank containers, fill secrets, review, deploy in one commit |
+| `/deployments/new` | operator | Name a deployment, tick services or add blank containers, fill secrets, review, deploy in one write |
 | `/admin/users` | owner | Create, promote, disable, delete users; reset passwords |
 | `/admin/registries` | owner | Store per-registry pull credentials (owner-only `auth.json`); verify-before-save probes the registry, uncheck for LAN hosts |
 | `/admin/audit` | owner | Who did what, newest first |
