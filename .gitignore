@@ -1,3 +1,16 @@
 /target
 **/target
 .DS_Store
+# The console bundle is built by build.rs and embedded; never commit it.
+platformd/crates/platformd/console/node_modules/
+platformd/crates/platformd/console/dist/
+
+# Local agent and tooling state.
+.agents/
+.codex/
+.impeccable/
+.omp/
+skills-lock.json
+.github/agents/
+.github/hooks/
+.github/skills/
