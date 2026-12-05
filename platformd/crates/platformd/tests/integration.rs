@@ -369,7 +369,7 @@ fn a_real_nginx_accepts_the_published_configuration() {
         host: platform_domain::Host::new(format!("{}.example.test", e2e.name)).unwrap(),
         port: platform_domain::Port::new(e2e.port).unwrap(),
     };
-    let outcome = platformd::runtime::helper::HelperClient::at(&socket).send(&&[route], 1);
+    let outcome = platformd::runtime::helper::HelperClient::at(&socket).send(&[route], 1);
     let _ = child.kill();
     let _ = child.wait();
 
@@ -427,7 +427,7 @@ fn the_helper_serves_and_publishes_through_a_real_socket() {
         port: platform_domain::Port::new(e2e.port).unwrap(),
     };
     let client = platformd::runtime::helper::HelperClient::at(&socket);
-    let outcome = client.send(&&[route], 1);
+    let outcome = client.send(&[route], 1);
     assert_eq!(
         outcome,
         platformd::runtime::helper::ApplyOutcome::Applied,
