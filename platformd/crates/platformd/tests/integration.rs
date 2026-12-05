@@ -241,12 +241,23 @@ fn the_container_unit_is_generated_by_quadlet() {
             .output()
             .expect("systemctl cat");
         let stdout = String::from_utf8_lossy(&generated.stdout);
+        let container = dirs.paths_for(&e2e.name).container;
+        let contents = std::fs::read_to_string(&container).unwrap_or_default();
+        let listing = Command::new("systemctl")
+            .args(["--user", "list-unit-files", "app-*"])
+            .output()
+            .map_or_default(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+        let journal = Command::new("journalctl")
+            .args(["--user", "-n", "60", "--no-pager"])
+            .output()
+            .map_or_default(|out| String::from_utf8_lossy(&out.stdout).into_owned());
 
         assert!(
             generated.status.success(),
-            "quadlet must generate app-{}.service; stderr: {}",
+            "quadlet must generate app-{}.service; stderr: {}\ncontainer: {}\ncontents:\n{contents}\nunits:\n{listing}\njournal:\n{journal}",
             e2e.name,
-            String::from_utf8_lossy(&generated.stderr)
+            String::from_utf8_lossy(&generated.stderr),
+            container.display()
         );
         let applied = Command::new("systemctl")
             .args([
