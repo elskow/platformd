@@ -44,7 +44,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
         <div className="flex items-center gap-2">
           <Container className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium text-fg">Add registry</h2>
-          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] text-muted">
+          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] text-muted">
             write-only
           </span>
         </div>
@@ -156,7 +156,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-border/60 bg-bg px-4 py-2 text-[11.5px] text-muted">
+      <div className="flex items-center gap-2 border-t border-border/60 bg-bg px-4 py-2 text-[12px] text-muted">
         <Lock className="size-3 shrink-0 text-faint" aria-hidden="true" />
         <span>Stored on this node only for image pulls. Credentials are never shown again after saving.</span>
       </div>

@@ -21,7 +21,7 @@ export function RecentActivity() {
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Recent activity</h2>
-          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] tabular-nums text-muted">
+          <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface-2 px-1.5 font-mono text-[11px] tabular-nums text-muted">
             {entries.length}
           </span>
         </div>
@@ -42,7 +42,7 @@ export function RecentActivity() {
             >
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span
-                  className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-3 text-[10px] font-semibold text-fg-2"
+                  className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2"
                   aria-hidden="true"
                 >
                   {entry.actor.slice(0, 1).toUpperCase()}
@@ -56,7 +56,7 @@ export function RecentActivity() {
                   <span className="shrink-0 text-[12.5px] text-muted">{entry.action}</span>
                 )}
                 {entry.subject ? (
-                  <span className="max-w-full truncate rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11.5px] text-fg-2">
+                  <span className="max-w-full truncate rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[12px] text-fg-2">
                     {entry.subject}
                   </span>
                 ) : null}

@@ -100,14 +100,14 @@ export function RegistryRow({
       </div>
 
       {confirming ? (
-        <p className="m-0 mt-2 pl-10 text-[11.5px] text-muted">
+        <p className="m-0 mt-2 pl-10 text-[12px] text-muted">
           Apps pulling from <code className="font-mono text-fg-2">{host}</code> will fail until credentials are added
           again.
         </p>
       ) : null}
 
       {failure ? (
-        <p className="m-0 mt-2 pl-10 text-[11.5px] text-red" role="alert">
+        <p className="m-0 mt-2 pl-10 text-[12px] text-red" role="alert">
           {failure}
         </p>
       ) : null}

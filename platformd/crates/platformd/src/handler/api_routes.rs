@@ -281,6 +281,20 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         .route("/api/workloads/{name}/retry", post(retry))
         .route("/api/apps/{name}/retry", post(retry));
 
+    let restore = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |api, request| {
+            crate::handler::api_apps::restore_app(api, request, &name)
+        })
+        .await
+    };
+    let router = router
+        .route("/api/workloads/{name}/restore", post(restore))
+        .route("/api/apps/{name}/restore", post(restore))
+        .route(
+            "/api/images/resolve",
+            route!(post, crate::handler::api_apps::resolve_image),
+        );
+
     let env = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
             crate::handler::api_apps::env_route(api, request, &name)

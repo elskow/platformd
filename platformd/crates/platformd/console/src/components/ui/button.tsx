@@ -5,7 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[12.5px] font-medium no-underline transition-colors duration-[120ms] ease-quiet disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[12.5px] font-medium no-underline transition-colors duration-[120ms] ease-quiet disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -20,9 +20,9 @@ const buttonVariants = cva(
         link: "border-0 bg-transparent p-0 text-muted hover:bg-transparent hover:text-fg hover:underline",
       },
       size: {
-        default: "h-7 px-[0.7rem]",
-        sm: "h-6 px-[0.55rem] text-[11.5px]",
-        icon: "h-7 w-7 p-0",
+        default: "h-8 px-[0.75rem] [@media(max-width:820px)]:min-h-10",
+        sm: "h-7 px-[0.6rem] text-[12px] [@media(max-width:820px)]:min-h-10",
+        icon: "h-8 w-8 p-0 [@media(max-width:820px)]:min-h-10 [@media(max-width:820px)]:min-w-10",
         link: "h-auto p-0 text-[12px]",
       },
     },

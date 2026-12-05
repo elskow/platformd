@@ -94,7 +94,7 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn("m-0 text-[11.5px] text-muted", className)}
+      className={cn("m-0 text-[12px] text-muted", className)}
       {...props}
     />
   );

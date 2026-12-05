@@ -1,13 +1,14 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, CheckCircle2, Plus, RotateCw, Search, TriangleAlert, X } from "lucide-react";
+import { Boxes, LoaderCircle, Plus, RefreshCw, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 
-import { useApps, useSession } from "../api/hooks";
+import { useApps, useReconcile, useSession } from "../api/hooks";
 import type { DeploymentCard } from "../api/client";
 import { ApiError } from "../api/client";
 import { DeploymentSection } from "@/components/apps/deployment-section";
 import { isAttention, matchesApp, type FilterState } from "@/components/apps/filters";
 import { SectionHeader } from "@/components/apps/section-header";
+import { Notice } from "@/components/notice";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { AppsSkeleton } from "@/components/skeletons";
@@ -16,6 +17,7 @@ import { GroupForm } from "./group-form";
 export function AppsPage() {
   const apps = useApps();
   const session = useSession();
+  const reconcile = useReconcile();
   const location = useLocation();
   const canOperate = session.data?.can_operate ?? false;
   const [grouped, setGrouped] = useState<string | null>(null);
@@ -99,36 +101,44 @@ export function AppsPage() {
           <h1>Apps</h1>
           <PageSub>Every deployment on this node. Open an app to inspect state and logs.</PageSub>
         </div>
-        <PageActions>
-          <Button variant="primary" asChild>
-            <Link to="/deployments/new">
-              <Plus aria-hidden="true" />
-              New deployment
-            </Link>
-          </Button>
-        </PageActions>
+        {canOperate ? (
+          <PageActions>
+            <Button
+              type="button"
+              variant="default"
+              disabled={reconcile.isPending}
+              onClick={() =>
+                reconcile.mutate(undefined, {
+                  onSuccess: () => setGrouped("Reconciled fleet state."),
+                })
+              }
+            >
+              {reconcile.isPending ? (
+                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              {reconcile.isPending ? "Syncing…" : "Sync now"}
+            </Button>
+            <Button variant="primary" asChild>
+              <Link to="/deployments/new">
+                <Plus aria-hidden="true" />
+                New deployment
+              </Link>
+            </Button>
+          </PageActions>
+        ) : null}
       </PageHead>
 
       {grouped ? (
-        <div
-          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-[12.5px] text-fg-2"
-          role="status"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-green" aria-hidden="true" />
-            <span>{grouped}</span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-6 text-muted hover:text-fg"
-            aria-label="Dismiss notification"
-            onClick={() => setGrouped(null)}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
+        <Notice tone="notice" onDismiss={() => setGrouped(null)}>
+          {grouped}
+        </Notice>
+      ) : null}
+      {reconcile.isError ? (
+        <Notice tone="error" onDismiss={() => reconcile.reset()}>
+          {reconcile.error instanceof ApiError ? reconcile.error.message : "Sync failed."}
+        </Notice>
       ) : null}
 
       {!isEmpty ? (
@@ -175,7 +185,7 @@ export function AppsPage() {
                   }`}
                 >
                   <span>{item.label}</span>
-                  <span className="font-mono text-[10.5px] tabular-nums text-faint">{item.count}</span>
+                  <span className="font-mono text-[11px] tabular-nums text-faint">{item.count}</span>
                 </button>
               );
             })}
@@ -189,12 +199,14 @@ export function AppsPage() {
           icon={<Boxes aria-hidden="true" className="size-6" />}
           hint="Create a deployment to run your first app."
           action={
-            <Button variant="primary" asChild>
-              <Link to="/deployments/new">
-                <Plus aria-hidden="true" />
-                New deployment
-              </Link>
-            </Button>
+            canOperate ? (
+              <Button variant="primary" asChild>
+                <Link to="/deployments/new">
+                  <Plus aria-hidden="true" />
+                  New deployment
+                </Link>
+              </Button>
+            ) : undefined
           }
         />
       ) : null}

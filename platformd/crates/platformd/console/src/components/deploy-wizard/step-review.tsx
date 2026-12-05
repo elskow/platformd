@@ -14,6 +14,7 @@ export function StepReview({
   serverError,
   allProblems,
   pending,
+  pendingLabel = "Deploying...",
   disabled,
   onEdit,
   onBack,
@@ -25,6 +26,7 @@ export function StepReview({
   serverError: ApiError | null;
   allProblems: [string, string][];
   pending: boolean;
+  pendingLabel?: string;
   disabled: boolean;
   onEdit: (index: number) => void;
   onBack: () => void;
@@ -101,11 +103,27 @@ export function StepReview({
           ) : null}
           {allProblems.length > 0 ? (
             <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-[12px] text-red">
-              {allProblems.map(([key, message]) => (
-                <li key={key}>
-                  <span className="font-mono">{key}</span>: {message}
-                </li>
-              ))}
+              {allProblems.map(([key, message]) => {
+                const match = key.match(/^members\[(\d+)\]\.(.+)$/);
+                const member = match ? entries.find((entry) => entry.index === Number(match[1]))?.member : null;
+                const prefix = match ? `${member?.name || `app-${Number(match[1]) + 1}`} (${match[2]})` : key;
+                return (
+                  <li key={key} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="font-mono">{prefix}</span>: {message}
+                    </span>
+                    {match ? (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(Number(match[1]))}
+                        className="cursor-pointer font-medium text-fg underline underline-offset-2"
+                      >
+                        Fix in step 2
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>
@@ -137,7 +155,7 @@ export function StepReview({
           ) : (
             <Rocket aria-hidden="true" className="size-3.5" />
           )}
-          {pending ? "Deploying..." : `Deploy ${filledCount} ${filledCount === 1 ? "app" : "apps"}`}
+          {pending ? pendingLabel : `Deploy ${filledCount} ${filledCount === 1 ? "app" : "apps"}`}
         </Button>
       </div>
     </section>

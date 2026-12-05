@@ -37,6 +37,7 @@ fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) 
         ),
         ("Apps", crate::handler::urls::APPS, true),
         ("Backups", crate::handler::urls::BACKUPS, true),
+        ("apps.yaml", "/spec", account.can_operate()),
         ("Users", crate::handler::urls::USERS, administer),
         ("Registries", crate::handler::urls::REGISTRIES, administer),
         ("Audit log", crate::handler::urls::AUDIT, administer),

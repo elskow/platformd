@@ -53,7 +53,7 @@ export function Stepper({
                   }`}
                 >
                   <span
-                    className={`grid size-5 shrink-0 place-items-center rounded-full border font-mono text-[10.5px] font-medium ${
+                    className={`grid size-5 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-medium ${
                       isCurrent
                         ? "border-fg bg-fg text-bg"
                         : isDone

@@ -161,6 +161,9 @@ function AuthPage() {
               onChange={(e) => setUsername(e.target.value)}
               className="h-10 rounded-lg bg-bg px-3 text-[13.5px]"
             />
+            {copy.confirm ? (
+              <p className="m-0 text-[12px] text-muted">3–32 characters: lowercase letters, digits, ., -, or _</p>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -193,6 +196,9 @@ function AuthPage() {
                 )}
               </button>
             </div>
+            {copy.confirm ? (
+              <p className="m-0 text-[12px] text-muted">At least 10 characters.</p>
+            ) : null}
           </div>
 
           {copy.confirm ? (

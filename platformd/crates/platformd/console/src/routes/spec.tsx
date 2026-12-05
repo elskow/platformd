@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Check, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, LoaderCircle, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
 
 import { ApiError } from "../api/client";
-import { useSaveSpec, useSpec } from "../api/hooks";
+import { useReconcile, useSaveSpec, useSpec } from "../api/hooks";
+import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { Field, Hint } from "@/components/field";
 import { Notice } from "@/components/notice";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
@@ -15,14 +16,21 @@ import { Textarea } from "@/components/ui/textarea";
 export function SpecPage() {
   const spec = useSpec();
   const save = useSaveSpec();
+  const reconcile = useReconcile();
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const original = spec.data?.yaml ?? "";
   const text = draft ?? original;
   const dirty = draft !== null && draft !== original;
-  const error = save.error instanceof ApiError ? save.error : null;
+  const error = save.error instanceof ApiError
+    ? save.error
+    : reconcile.error instanceof ApiError
+      ? reconcile.error
+      : null;
   const lines = text === "" ? 0 : text.split("\n").length;
+
+  useUnsavedGuard(dirty);
 
   const onSave = () => {
     setNotice(null);
@@ -33,6 +41,19 @@ export function SpecPage() {
       },
     });
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (dirty && !save.isPending) {
+          onSave();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   return (
     <>
@@ -46,6 +67,29 @@ export function SpecPage() {
         </div>
         {spec.data ? (
           <PageActions>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={reconcile.isPending || save.isPending}
+              onClick={() => {
+                setNotice(null);
+                reconcile.mutate(undefined, {
+                  onSuccess: (res) =>
+                    setNotice(
+                      res.routes_error
+                        ? `Synced ${res.apps_seen} apps (${res.transitioned} changed), route sync warning: ${res.routes_error}`
+                        : `Synced ${res.apps_seen} apps (${res.transitioned} changed).`,
+                    ),
+                });
+              }}
+            >
+              {reconcile.isPending ? (
+                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Sync now
+            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -79,7 +123,14 @@ export function SpecPage() {
           </Notice>
         ) : null}
         {error ? (
-          <Notice tone="error" onDismiss={() => save.reset()} className="mb-4">
+          <Notice
+            tone="error"
+            onDismiss={() => {
+              save.reset();
+              reconcile.reset();
+            }}
+            className="mb-4"
+          >
             {error.message}
           </Notice>
         ) : null}
@@ -122,7 +173,11 @@ export function SpecPage() {
                 onChange={(event) => setDraft(event.target.value)}
               />
             </Field>
-            {dirty ? <Hint className="mt-2">Saving replaces the file atomically after validation.</Hint> : null}
+            {dirty ? (
+              <Hint className="mt-2">Saving replaces the file atomically after validation. Tip: press Cmd/Ctrl+S to save.</Hint>
+            ) : (
+              <Hint className="mt-2">Tip: press Cmd/Ctrl+S to save changes when editing.</Hint>
+            )}
           </CardContent>
         </Card>
       )}

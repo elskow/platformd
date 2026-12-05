@@ -31,7 +31,15 @@ export function useApps() {
   return useQuery({
     queryKey: keys.apps,
     queryFn: api.apps,
-    refetchInterval: 5_000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return 5_000;
+      const busy =
+        data.deployments.some((d) =>
+          d.members.some((m) => m.pending || m.lifecycle === "waking"),
+        ) || data.ungrouped.some((m) => m.pending || m.lifecycle === "waking");
+      return busy ? 2_000 : 5_000;
+    },
   });
 }
 
@@ -39,7 +47,11 @@ export function useDashboard() {
   return useQuery({
     queryKey: keys.dashboard,
     queryFn: api.dashboard,
-    refetchInterval: 5_000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const busy = data?.attention.some((row) => row.lifecycle === "waking") ?? false;
+      return busy ? 2_000 : 5_000;
+    },
   });
 }
 
@@ -157,7 +169,7 @@ export function useCreateDeployment() {
       members,
     }: {
       deployment: string;
-      members: { form: Record<string, string>; env_text: string }[];
+      members: { form: AppForm; env_text: string }[];
     }) => api.createDeployment(deployment, members),
     onSuccess: () =>
       Promise.all([
@@ -292,6 +304,40 @@ export function useRetry() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.apps }),
         queryClient.invalidateQueries({ queryKey: keys.app(name) }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+      ]),
+  });
+}
+
+export function useResolveImage() {
+  return useMutation({
+    mutationFn: (image: string) => api.resolveImage(image),
+  });
+}
+
+export function useReconcile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.reconcile(),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.spec }),
+      ]),
+  });
+}
+
+export function useRestoreApp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.restoreApp(name),
+    onSettled: (_data, _error, name) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.app(name) }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
       ]),
   });
 }

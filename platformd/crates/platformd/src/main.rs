@@ -21,6 +21,14 @@ const SIGTERM: i32 = 15;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        print_help();
+        return;
+    }
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+        println!("platformd {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
     let daemon = args.iter().any(|arg| arg == "--daemon");
 
@@ -311,6 +319,23 @@ fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 
 fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+fn print_help() {
+    println!(
+        "\
+platformd — single-server application platform
+
+Usage: platformd [OPTIONS]
+
+Options:
+  --daemon          Run the reconciliation loop and web console server
+  --dry-run         Validate apps.yaml and preview changes without applying them
+  --check           Verify host prerequisites (podman, systemd-user, linger, nginx)
+  --config <PATH>   Path to config.toml (default: ~/.config/platformd/config.toml)
+  -h, --help        Show this help message
+  -V, --version     Show version"
+    );
 }
 
 fn fail(message: &str) -> ! {

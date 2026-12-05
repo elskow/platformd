@@ -74,6 +74,7 @@ export interface WorkloadRow {
   lifecycle: Lifecycle;
   remedy: string;
   detail: string;
+  deployment?: string;
 }
 
 export interface DashboardData {
@@ -132,12 +133,20 @@ export interface SpecDocument {
   yaml: string;
 }
 
+export interface ExistingAppInfo {
+  name: string;
+  deployment: string | null;
+}
+
 export interface DeployForm {
   blank: Record<string, string>;
   profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
   healths: string[];
   max_members: number;
+  used_ports: number[];
+  existing_apps: ExistingAppInfo[];
+  existing_deployments: string[];
 }
 
 export interface UserRow {
@@ -273,12 +282,37 @@ export const api = {
       body: "{}",
     }),
   appForm: (name: string) =>
-    request<{ form: AppForm }>(`/api/apps/${encodeURIComponent(name)}/form`),
+    request<{
+      form: AppForm;
+      existing_apps: ExistingAppInfo[];
+      existing_deployments: string[];
+    }>(`/api/apps/${encodeURIComponent(name)}/form`),
   saveAppForm: (name: string, form: AppForm) =>
     request<{ saved: string }>(`/api/apps/${encodeURIComponent(name)}`, {
       method: "PUT",
       body: JSON.stringify({ form }),
     }),
+  resolveImage: (image: string) =>
+    request<{ pinned: string }>("/api/images/resolve", {
+      method: "POST",
+      body: JSON.stringify({ image }),
+    }),
+  reconcile: () =>
+    request<{
+      generation: number;
+      apps_seen: number;
+      transitioned: number;
+      routes_applied: boolean;
+      routes_error: string | null;
+    }>("/api/reconcile", {
+      method: "POST",
+      body: "{}",
+    }),
+  restoreApp: (name: string) =>
+    request<{ restored: boolean; name: string; notice: string }>(
+      `/api/apps/${encodeURIComponent(name)}/restore`,
+      { method: "POST", body: "{}" },
+    ),
   saveEnv: (name: string, content: string) =>
     request<{ saved: boolean }>(`/api/apps/${encodeURIComponent(name)}/env`, {
       method: "PUT",
@@ -291,7 +325,7 @@ export const api = {
     }),
   createDeployment: (
     deployment: string,
-    members: { form: Record<string, string>; env_text: string }[],
+    members: { form: AppForm; env_text: string }[],
   ) =>
     request<{ deployment: string; apps: number }>("/api/deployments", {
       method: "POST",

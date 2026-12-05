@@ -1,19 +1,48 @@
-export type MemberForm = Record<string, string> & {
+import type { VolumeForm } from "@/api/client";
+import { pickFreeManagedPort } from "@/lib/app-rules";
+
+export interface MemberForm {
   name: string;
   kind: string;
   health: string;
+  links: string;
+  deployment: string;
   profile: string;
   image: string;
   port: string;
   mem: string;
-};
+  cpu: string;
+  idle_timeout: string;
+  cold_start_budget: string;
+  health_path: string;
+  env_file: boolean;
+  volumes: VolumeForm[];
+  backup_hour: string;
+  backup_keep: string;
+  env_text: string;
+}
 
-export type MemberPatch = Record<string, string> & Partial<MemberForm>;
+export type MemberPatch = Partial<MemberForm>;
 
-export function blankForm(blank: Record<string, string>, index: number): MemberForm {
+export function blankForm(blank: Record<string, string>, usedPorts: Iterable<number>): MemberForm {
   return {
-    ...blank,
     name: "",
-    port: String(8100 + index),
-  } as MemberForm;
+    kind: blank.kind ?? "web",
+    health: blank.health ?? "http",
+    links: blank.links ?? "",
+    deployment: blank.deployment ?? "",
+    profile: blank.profile ?? "go",
+    image: blank.image ?? "",
+    port: pickFreeManagedPort(usedPorts),
+    mem: blank.mem ?? "64MiB",
+    cpu: blank.cpu ?? "0.25",
+    idle_timeout: blank.idle_timeout ?? "10m",
+    cold_start_budget: blank.cold_start_budget ?? "15s",
+    health_path: blank.health_path ?? "/healthz",
+    env_file: false,
+    volumes: [],
+    backup_hour: "",
+    backup_keep: "",
+    env_text: "",
+  };
 }

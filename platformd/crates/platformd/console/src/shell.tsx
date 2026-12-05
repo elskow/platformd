@@ -23,12 +23,12 @@ const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/apps", label: "Apps", icon: Boxes },
   { to: "/backups", label: "Backups", icon: Archive },
-  { to: "/admin/audit", label: "Audit log", icon: ScrollText },
 ] as const;
 
 const ADMIN = [
   { to: "/admin/users", label: "Users", icon: Users },
   { to: "/admin/registries", label: "Registries", icon: Container },
+  { to: "/admin/audit", label: "Audit log", icon: ScrollText },
 ] as const;
 
 const navLink =
@@ -40,9 +40,11 @@ function useTheme() {
   const toggle = () => {
     const next = !light;
     setLight(next);
-    document.documentElement.dataset.theme = next ? "light" : "dark";
+    const theme = next ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
     try {
-      localStorage.setItem("theme", next ? "light" : "dark");
+      localStorage.setItem("platformd-theme", theme);
+      localStorage.setItem("theme", theme);
     } catch {
       // ignore storage errors
     }
@@ -159,12 +161,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
       >
         <BrandLink onClick={closeMenu} />
         <div className="flex items-center gap-2">
-          <ThemeToggle light={light} onToggle={toggle} className="size-8 rounded-full border border-border" />
+          <ThemeToggle light={light} onToggle={toggle} className="size-11 rounded-full border border-border" />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-8 rounded-full border border-border text-fg"
+            className="size-11 rounded-full border border-border text-fg"
             aria-expanded={menuOpen}
             aria-controls="shell-nav"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -231,7 +233,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               aria-label="Admin"
               className="mt-4 flex flex-col gap-0.5 [@media(max-width:820px)]:mt-4 [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border [@media(max-width:820px)]:pt-4"
             >
-              <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted/70 [@media(max-width:820px)]:px-2.5">
+              <div className="px-2 pb-1 text-[11.5px] font-medium uppercase tracking-wider text-muted [@media(max-width:820px)]:px-2.5">
                 Admin
               </div>
               {ADMIN.map((item) => (
@@ -268,7 +270,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="ml-auto flex items-center gap-1 [@media(max-width:820px)]:ml-0">
             <ThemeToggle light={light} onToggle={toggle} className="[@media(max-width:820px)]:hidden" />
-            <SignOutButton className="[@media(max-width:820px)]:size-8 [@media(max-width:820px)]:rounded-full [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border" />
+            <SignOutButton className="[@media(max-width:820px)]:size-11 [@media(max-width:820px)]:rounded-full [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border" />
           </div>
         </div>
       </aside>

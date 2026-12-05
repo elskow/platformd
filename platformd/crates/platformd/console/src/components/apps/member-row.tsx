@@ -25,12 +25,12 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
             >
               {app.name}
             </Link>
-            <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[10.5px] text-muted">
+            <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
               {app.kind}
             </span>
             <span className="font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
           </div>
-          {app.detail ? <p className="m-0 mt-0.5 truncate text-[11.5px] text-muted">{app.detail}</p> : null}
+          {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}
         </div>
 
         <div className="shrink-0">
@@ -40,7 +40,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
         <div className="min-w-0">
           {app.url ? (
             <a
-              className="inline-flex max-w-full items-center gap-1 font-mono text-[11.5px] text-fg-2 no-underline transition-colors duration-120 ease-quiet hover:text-fg hover:underline"
+              className="inline-flex max-w-full items-center gap-1 font-mono text-[12px] text-fg-2 no-underline transition-colors duration-120 ease-quiet hover:text-fg hover:underline"
               href={app.url}
               target="_blank"
               rel="noreferrer"
@@ -49,7 +49,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
           ) : (
-            <span className="font-mono text-[11.5px] text-faint">No route</span>
+            <span className="font-mono text-[12px] text-faint">No route</span>
           )}
         </div>
 
@@ -82,7 +82,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
       </div>
 
       {retryError ? (
-        <p className="m-0 mt-2 text-[11.5px] text-red" role="alert">
+        <p className="m-0 mt-2 text-[12px] text-red" role="alert">
           {retryError}
         </p>
       ) : null}

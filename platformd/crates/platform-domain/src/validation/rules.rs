@@ -1,5 +1,4 @@
 use crate::app::App;
-use crate::kind::{Health, Kind};
 use crate::validation::violation::{
     Violation, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_CPU, MAX_HEALTH_PATH_BYTES, SECRET_KEY_HINTS,
 };
@@ -65,13 +64,7 @@ pub(crate) fn port_matches_kind(app: &App) -> Result<(), Violation> {
 }
 
 pub(crate) fn health_matches_kind(app: &App) -> Result<(), Violation> {
-    let fits = match (app.kind, app.health) {
-        (Kind::Web, Health::Http)
-        | (Kind::Service, Health::Tcp | Health::None)
-        | (Kind::Job, Health::None) => true,
-        (Kind::Web | Kind::Job, _) | (Kind::Service, Health::Http) => false,
-    };
-    if fits {
+    if app.kind.accepts_health(app.health) {
         Ok(())
     } else {
         Err(Violation::HealthKindMismatch {

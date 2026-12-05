@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Search, Shield, UserPlus, UserX, Users, X } from "lucide-react";
+import { Search, Shield, UserPlus, UserX, Users, X } from "lucide-react";
 
 import { useSession, useUsers } from "../api/hooks";
 import { ApiError } from "../api/client";
+import { Notice } from "@/components/notice";
 import { AddUserCard } from "@/components/users/AddUserCard";
 import { UserListRow } from "@/components/users/UserListRow";
 import { UsersSkeleton } from "@/components/users/UsersSkeleton";
@@ -61,9 +62,9 @@ export function UsersPage() {
 
   const cell =
     "flex min-w-0 flex-col justify-between bg-bg p-4 transition-colors duration-[120ms] ease-quiet hover:bg-surface-2/40";
-  const labelRow = "flex items-center justify-between gap-2 text-[11.5px] font-medium text-muted";
+  const labelRow = "flex items-center justify-between gap-2 text-[12px] font-medium text-muted";
   const value = "mt-2 text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg";
-  const meta = "mt-1.5 truncate text-[11.5px] text-muted";
+  const meta = "mt-1.5 truncate text-[12px] text-muted";
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,25 +89,9 @@ export function UsersPage() {
       </PageHead>
 
       {notice ? (
-        <div
-          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-[12.5px] text-fg-2"
-          role="status"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-green" aria-hidden="true" />
-            <span>{notice}</span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-6 text-muted hover:text-fg"
-            aria-label="Dismiss notification"
-            onClick={() => setNotice(null)}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
+        <Notice tone="notice" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
       ) : null}
 
       {adding && canAct ? (
@@ -211,7 +196,7 @@ export function UsersPage() {
                     }`}
                   >
                     <span>{item.label}</span>
-                    <span className="font-mono text-[10.5px] tabular-nums text-faint">{item.count}</span>
+                    <span className="font-mono text-[11px] tabular-nums text-faint">{item.count}</span>
                   </button>
                 );
               })}
@@ -242,7 +227,7 @@ export function UsersPage() {
               <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Accounts</h2>
-                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[10.5px] tabular-nums text-muted">
+                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[11px] tabular-nums text-muted">
                     {filteredUsers.length}
                   </span>
                 </div>

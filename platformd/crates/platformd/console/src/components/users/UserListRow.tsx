@@ -67,7 +67,7 @@ export function UserListRow({
               {user.username}
             </span>
             {isSelf ? (
-              <span className="inline-flex h-4.5 shrink-0 items-center rounded-full border border-border bg-surface-2 px-1.5 font-mono text-[10px] text-muted">
+              <span className="inline-flex h-4.5 shrink-0 items-center rounded-full border border-border bg-surface-2 px-1.5 font-mono text-[11px] text-muted">
                 you
               </span>
             ) : null}
@@ -110,7 +110,7 @@ export function UserListRow({
                     type="button"
                     variant="primary"
                     size="sm"
-                    className="h-7 shrink-0 gap-1 px-2 text-[11.5px]"
+                    className="h-7 shrink-0 gap-1 px-2 text-[12px]"
                     disabled={roleAction.isPending}
                     onClick={() =>
                       roleAction.mutate(
@@ -145,7 +145,7 @@ export function UserListRow({
           ) : (
             <span
               title={isSelf ? "You cannot change your own role." : undefined}
-              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2/60 px-2.5 font-mono text-[11.5px] text-fg-2"
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2/60 px-2.5 font-mono text-[12px] text-fg-2"
             >
               <Shield className="size-3 text-faint" aria-hidden="true" />
               {user.role}
@@ -235,7 +235,7 @@ export function UserListRow({
             type="password"
             autoComplete="new-password"
             autoFocus
-            placeholder={`Set password for ${user.username}`}
+            placeholder="Min 10 characters"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="h-7 min-w-48 max-w-[18rem] flex-1 bg-bg text-[12px]"
@@ -272,7 +272,7 @@ export function UserListRow({
       ) : null}
 
       {rowError ? (
-        <p className="m-0 mt-2 text-[11.5px] text-red" role="alert">
+        <p className="m-0 mt-2 text-[12px] text-red" role="alert">
           {rowError}
         </p>
       ) : null}

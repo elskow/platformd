@@ -21,7 +21,7 @@ export function PageHead({
 
 export function PageSub({ className, ...props }: React.ComponentProps<"p">) {
   return (
-    <p className={cn("mb-0 mt-[0.2rem] text-[12.5px] text-muted", className)} {...props} />
+    <p className={cn("mb-0 mt-[0.2rem] text-[13px] text-muted", className)} {...props} />
   );
 }
 

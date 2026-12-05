@@ -1,9 +1,9 @@
-import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Lock, TriangleAlert, X } from "lucide-react";
 
-import { useDeployForm, useCreateDeployment, useSession } from "../api/hooks";
-import { ApiError } from "../api/client";
+import { api, ApiError } from "../api/client";
+import { useCreateDeployment, useDeployForm, useSession } from "../api/hooks";
 import { DeployWizardSkeleton } from "@/components/deploy-wizard/skeleton";
 import { StepApps } from "@/components/deploy-wizard/step-apps";
 import { StepName } from "@/components/deploy-wizard/step-name";
@@ -11,27 +11,62 @@ import { StepReview } from "@/components/deploy-wizard/step-review";
 import { Stepper } from "@/components/deploy-wizard/stepper";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { isPinnedImage, NAME_RE, validateAppFields } from "@/lib/app-rules";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { blankForm, type MemberForm } from "./member-form";
 
-const NAME_RE = /^[a-z][a-z0-9-]{2,31}[a-z0-9]$/;
+function parseMemberErrors(fields: Record<string, string>): Record<number, Record<string, string>> {
+  const map: Record<number, Record<string, string>> = {};
+  for (const [key, msg] of Object.entries(fields)) {
+    const match = key.match(/^members\[(\d+)\]\.(.+)$/);
+    if (!match) continue;
+    const idx = Number(match[1]);
+    const fieldKey = match[2];
+    if (!fieldKey) continue;
+    map[idx] ??= {};
+    map[idx][fieldKey] = msg;
+  }
+  return map;
+}
 
 export function DeployWizardPage() {
   const session = useSession();
   const form = useDeployForm();
   const create = useCreateDeployment();
   const navigate = useNavigate();
+
   const [deployment, setDeployment] = useState("");
   const [members, setMembers] = useState<MemberForm[] | null>(null);
   const [active, setActive] = useState(0);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [showErrors, setShowErrors] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [clientFieldProblems, setClientFieldProblems] = useState<Record<string, string>>({});
+  const [submittedDone, setSubmittedDone] = useState(false);
 
   const serverError = create.error instanceof ApiError ? create.error : null;
   const readOnly = Boolean(session.data && !session.data.can_operate);
+  const usedPortsFromSpec = form.data?.used_ports ?? [];
 
-  const rows = members ?? (form.data ? [blankForm(form.data.blank, 0)] : []);
-  const fieldProblems = serverError?.fields ?? {};
-  const memberProblems = Object.entries(fieldProblems).filter(([key]) => key.startsWith("members["));
-  const allProblems = Object.entries(fieldProblems);
+  const rows = members ?? (form.data ? [blankForm(form.data.blank, usedPortsFromSpec)] : []);
+  const dirty =
+    !submittedDone &&
+    (deployment.length > 0 || rows.some((m) => m.name.trim() !== "" || m.image.trim() !== "" || m.env_text.trim() !== ""));
+  useUnsavedGuard(dirty);
+
+  const combinedServerFields = { ...(serverError?.fields ?? {}), ...clientFieldProblems };
+  const serverByIndex = parseMemberErrors(combinedServerFields);
+  const profiles = form.data?.profiles ?? [];
+
+  const errorsByIndex: Record<number, Record<string, string>> = {};
+  rows.forEach((row, index) => {
+    const serverErrs = serverByIndex[index] ?? {};
+    const clientErrs = showErrors && row.name.trim().length > 0 ? validateAppFields(row, profiles) : {};
+    errorsByIndex[index] = { ...clientErrs, ...serverErrs };
+  });
+
+  const memberProblems = Object.entries(combinedServerFields).filter(([key]) => key.startsWith("members["));
+  const allProblems = Object.entries(combinedServerFields);
 
   const nameValid = NAME_RE.test(deployment);
   const filledEntries = rows
@@ -41,13 +76,107 @@ export function DeployWizardPage() {
   const canReview = nameValid && filled.length > 0;
   const safeActive = Math.min(active, Math.max(0, rows.length - 1));
 
+  const allUsedPorts = [
+    ...usedPortsFromSpec,
+    ...rows.map((r) => Number(r.port)).filter((p) => Number.isInteger(p) && p > 0),
+  ];
+
+  const linkCandidatesFor = (index: number) => {
+    const siblings = rows
+      .filter((_, at) => at !== index)
+      .map((r) => r.name.trim())
+      .filter(Boolean);
+    const sameDeploy = (form.data?.existing_apps ?? [])
+      .filter((a) => a.deployment === deployment)
+      .map((a) => a.name);
+    return [...new Set([...siblings, ...sameDeploy])].sort();
+  };
+
   const removeMember = (index: number) => {
     const nextRows = rows.filter((_, at) => at !== index);
     setMembers(nextRows);
-    setActive((current) => {
-      if (current > index) return current - 1;
-      return Math.min(current, nextRows.length - 1);
-    });
+    setActive((current) => (current > index ? current - 1 : Math.min(current, nextRows.length - 1)));
+  };
+
+  const tryReview = () => {
+    setShowErrors(true);
+    for (const { member, index } of filledEntries) {
+      const errs = validateAppFields(member, profiles);
+      if (Object.keys(errs).length > 0) {
+        setActive(index);
+        return;
+      }
+    }
+    setStep(3);
+  };
+
+  const deploy = async () => {
+    setClientFieldProblems({});
+    setResolving(true);
+    try {
+      const resolvedMembers = [...rows];
+      for (const { index } of filledEntries) {
+        const current = resolvedMembers[index];
+        if (!current) continue;
+        if (!isPinnedImage(current.image)) {
+          try {
+            const res = await api.resolveImage(current.image.trim());
+            resolvedMembers[index] = { ...current, image: res.pinned };
+          } catch (err) {
+            const msg = err instanceof ApiError ? err.message : "Could not resolve image digest.";
+            setClientFieldProblems({
+              [`members[${index}].image`]: `${msg} Paste a repo:tag@sha256:... reference or add registry credentials.`,
+            });
+            setShowErrors(true);
+            setActive(index);
+            setStep(2);
+            return;
+          }
+        }
+      }
+      setMembers(resolvedMembers);
+
+      const payloadMembers = filledEntries.map(({ member, index }) => {
+        const m = resolvedMembers[index] ?? member;
+        return {
+          form: {
+            name: m.name.trim(),
+            kind: m.kind,
+            health: m.health,
+            links: m.links,
+            deployment,
+            profile: m.profile,
+            image: m.image.trim(),
+            port: m.port.trim(),
+            mem: m.mem.trim(),
+            cpu: m.cpu.trim(),
+            idle_timeout: m.idle_timeout.trim(),
+            cold_start_budget: m.cold_start_budget.trim(),
+            health_path: m.health_path.trim(),
+            env_file: m.env_text.trim().length > 0,
+            volumes: m.volumes,
+            backup_hour: m.backup_hour.trim(),
+            backup_keep: m.backup_keep.trim(),
+          },
+          env_text: m.env_text,
+        };
+      });
+
+      const result = await create.mutateAsync({ deployment, members: payloadMembers });
+      setSubmittedDone(true);
+      void navigate({ to: "/apps", hash: `deploy-${result.deployment}` });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const parsed = parseMemberErrors(err.fields);
+        const firstIdx = Object.keys(parsed).map(Number)[0];
+        if (firstIdx !== undefined) {
+          setShowErrors(true);
+          setActive(firstIdx);
+        }
+      }
+    } finally {
+      setResolving(false);
+    }
   };
 
   if (form.isPending) {
@@ -90,7 +219,7 @@ export function DeployWizardPage() {
     );
   }
 
-  const { profiles, kinds, healths, max_members } = form.data;
+  const { kinds, max_members, existing_deployments } = form.data;
 
   return (
     <div className="flex flex-col gap-6">
@@ -98,8 +227,8 @@ export function DeployWizardPage() {
         <div>
           <h1>New deployment</h1>
           <PageSub>
-            {step === 1 ? "Set a deployment slug." : null}
-            {step === 2 ? `Configure apps for ${deployment}.` : null}
+            {step === 1 ? "Choose a deployment slug or add to an existing deployment." : null}
+            {step === 2 ? `Configure apps for ${deployment}. Image tags resolve to sha256 automatically.` : null}
             {step === 3 ? `Review ${deployment} before deploying.` : null}
           </PageSub>
         </div>
@@ -128,13 +257,17 @@ export function DeployWizardPage() {
         deployment={deployment}
         canGoStep2={nameValid}
         canGoStep3={canReview}
-        onSelect={(next) => setStep(next)}
+        onSelect={(next) => {
+          if (next === 3) tryReview();
+          else setStep(next);
+        }}
       />
 
       {step === 1 ? (
         <StepName
           deployment={deployment}
           nameValid={nameValid}
+          existingDeployments={existing_deployments}
           onDeploymentChange={setDeployment}
           onContinue={() => setStep(2)}
         />
@@ -147,20 +280,23 @@ export function DeployWizardPage() {
           maxMembers={max_members}
           profiles={profiles}
           kinds={kinds}
-          healths={healths}
+          usedPorts={allUsedPorts}
+          linkCandidatesFor={linkCandidatesFor}
+          errorsByIndex={errorsByIndex}
           memberProblems={memberProblems}
           filledCount={filled.length}
           onSelect={setActive}
           onRemove={removeMember}
           onAdd={() => {
-            setMembers([...rows, blankForm(form.data.blank, rows.length)]);
+            setMembers([...rows, blankForm(form.data.blank, allUsedPorts)]);
             setActive(rows.length);
           }}
-          onMemberChange={(index, patch) =>
-            setMembers(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)))
-          }
+          onMemberChange={(index, patch) => {
+            setClientFieldProblems({});
+            setMembers(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
+          }}
           onBack={() => setStep(1)}
-          onReview={() => setStep(3)}
+          onReview={tryReview}
         />
       ) : null}
 
@@ -171,29 +307,15 @@ export function DeployWizardPage() {
           entries={filledEntries}
           serverError={serverError}
           allProblems={allProblems}
-          pending={create.isPending}
-          disabled={create.isPending || !canReview || readOnly}
+          pending={resolving || create.isPending}
+          pendingLabel={resolving ? "Resolving image digests…" : "Deploying…"}
+          disabled={resolving || create.isPending || !canReview || readOnly}
           onEdit={(index) => {
             setActive(index);
             setStep(2);
           }}
           onBack={() => setStep(2)}
-          onDeploy={() =>
-            create.mutate(
-              {
-                deployment,
-                members: filled.map((member) => ({
-                  form: { ...member, deployment },
-                  env_text: "",
-                })),
-              },
-              {
-                onSuccess: (result) => {
-                  void navigate({ to: "/apps", hash: `deploy-${result.deployment}` });
-                },
-              },
-            )
-          }
+          onDeploy={() => void deploy()}
         />
       ) : null}
     </div>

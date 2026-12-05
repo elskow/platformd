@@ -19,7 +19,7 @@ export function Notice({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 rounded-control border border-border bg-surface px-[0.9rem] py-2 text-[12px] text-fg-2",
+        "flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-[0.9rem] py-2.5 text-[12.5px] text-fg-2",
         failed && "border-red text-red",
         className,
       )}

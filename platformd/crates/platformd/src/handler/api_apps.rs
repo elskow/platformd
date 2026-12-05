@@ -8,19 +8,60 @@ pub(super) fn palette(api: &Api, request: &Request) -> Response {
     })
 }
 
+struct SpecContext {
+    used_ports: Vec<u16>,
+    existing_apps: Vec<serde_json::Value>,
+    existing_deployments: Vec<String>,
+}
+
+fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
+    let apps = api.parsed_spec().unwrap_or_default();
+    let mut used_ports: Vec<u16> = apps.iter().map(|app| app.port.get()).collect();
+    used_ports.sort_unstable();
+
+    let mut existing_deployments: Vec<String> = apps
+        .iter()
+        .filter_map(|app| app.deployment_name().map(ToString::to_string))
+        .collect();
+    existing_deployments.sort_unstable();
+    existing_deployments.dedup();
+
+    let mut existing_apps: Vec<(String, Option<String>)> = apps
+        .iter()
+        .filter(|app| exclude_app != Some(app.name.as_str()))
+        .map(|app| (
+            app.name.to_string(),
+            app.deployment_name().map(ToString::to_string),
+        ))
+        .collect();
+    existing_apps.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let existing_apps = existing_apps
+        .into_iter()
+        .map(|(name, deployment)| serde_json::json!({ "name": name, "deployment": deployment }))
+        .collect();
+
+    SpecContext {
+        used_ports,
+        existing_apps,
+        existing_deployments,
+    }
+}
+
 pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
-    super::api_auth::with_session(request, api, Role::Operator, |_, _| {
+    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
         let blank = crate::handler::appform::AppForm::blank();
         let profiles: Vec<_> = platform_domain::Profile::ALL
             .iter()
             .map(|profile| {
                 serde_json::json!({
                     "name": profile.label(),
-                    "label": profile.label(),
+                    "label": profile.summary(),
                     "floor_mib": profile.mem_floor_mib(),
                 })
             })
             .collect();
+        let context = spec_context(api, None);
         Response::json(
             200,
             serde_json::json!({
@@ -29,9 +70,61 @@ pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
                 "kinds": ["web", "service", "job"],
                 "healths": ["http", "tcp", "none"],
                 "max_members": crate::handler::deploy_wizard::BATCH_CAP,
+                "used_ports": context.used_ports,
+                "existing_apps": context.existing_apps,
+                "existing_deployments": context.existing_deployments,
             })
             .to_string(),
         )
+    })
+}
+
+pub(super) fn resolve_image(api: &Api, request: &Request) -> Response {
+    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
+        #[derive(serde::Deserialize)]
+        struct Body {
+            image: String,
+        }
+        let body: Body = match request.json() {
+            Ok(body) => body,
+            Err(response) => return response,
+        };
+        match crate::handler::images::resolve_ref(api, &body.image) {
+            Ok(pinned) => {
+                Response::json(200, serde_json::json!({ "pinned": pinned }).to_string())
+            }
+            Err(error) => Response::error(422, &error),
+        }
+    })
+}
+
+pub(super) fn restore_app(api: &Api, request: &Request, raw_name: &str) -> Response {
+    super::api_auth::with_session(request, api, Role::Operator, |api, current| {
+        let name = match platform_domain::Name::new(raw_name) {
+            Ok(name) => name,
+            Err(e) => return Response::error(400, &e.to_string()),
+        };
+        match crate::reconcile::Reconcile::for_api(api).restore_units(&name) {
+            Ok(_) => {
+                super::apps::audit_record(
+                    api,
+                    &current.account.username,
+                    "restored units",
+                    name.as_str(),
+                    None,
+                );
+                Response::json(
+                    200,
+                    serde_json::json!({
+                        "restored": true,
+                        "name": name.as_str(),
+                        "notice": format!("Restored {} from its last good units.", name),
+                    })
+                    .to_string(),
+                )
+            }
+            Err(error) => Response::error(400, &error),
+        }
     })
 }
 
@@ -192,10 +285,15 @@ pub(super) fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
         let Some(app) = apps.iter().find(|app| app.name.as_str() == name) else {
             return Response::error(404, &format!("no app named {name}"));
         };
+        let context = spec_context(api, Some(name));
         Response::json(
             200,
-            serde_json::json!({ "form": crate::handler::appform::AppForm::from_app(app) })
-                .to_string(),
+            serde_json::json!({
+                "form": crate::handler::appform::AppForm::from_app(app),
+                "existing_apps": context.existing_apps,
+                "existing_deployments": context.existing_deployments,
+            })
+            .to_string(),
         )
     })
 }

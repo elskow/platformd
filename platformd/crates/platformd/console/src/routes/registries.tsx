@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Container, Plus, Search, X } from "lucide-react";
+import { Container, Plus, Search, X } from "lucide-react";
 
 import { useSession, useRegistries } from "../api/hooks";
 import { ApiError } from "../api/client";
+import { Notice } from "@/components/notice";
 import { AddRegistryCard } from "@/components/registries/AddRegistryCard";
 import { RegistriesSkeleton } from "@/components/registries/RegistriesSkeleton";
 import { RegistryRow } from "@/components/registries/RegistryRow";
@@ -53,25 +54,9 @@ export function RegistriesPage() {
       </PageHead>
 
       {notice ? (
-        <div
-          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-[12.5px] text-fg-2"
-          role="status"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-green" aria-hidden="true" />
-            <span>{notice}</span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-6 text-muted hover:text-fg"
-            aria-label="Dismiss notification"
-            onClick={() => setNotice(null)}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
+        <Notice tone="notice" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
       ) : null}
 
       {adding && canAct ? (
@@ -153,7 +138,7 @@ export function RegistriesPage() {
               <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Configured hosts</h2>
-                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[10.5px] tabular-nums text-muted">
+                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[11px] tabular-nums text-muted">
                     {filteredHosts.length}
                   </span>
                 </div>

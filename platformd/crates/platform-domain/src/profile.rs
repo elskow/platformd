@@ -46,4 +46,17 @@ impl Profile {
             Profile::Jvm => "jvm",
         }
     }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Profile::Generic => "Generic container",
+            Profile::Go => "Go binary",
+            Profile::Rust => "Rust binary",
+            Profile::Bun => "Bun runtime",
+            Profile::Node => "Node.js runtime",
+            Profile::Python => "Python runtime",
+            Profile::Elixir => "Elixir / BEAM",
+            Profile::Jvm => "JVM / Java",
+        }
+    }
 }

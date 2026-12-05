@@ -1,7 +1,7 @@
 use crate::handler::form::{violation_code, violation_field, FieldError, FormErrors};
 use platform_domain::{
-    check_app, parse, App, Backup, DeclaredPort, Duration, Health, Image, Kind, Mem, Name, Profile,
-    Volume,
+    check_app_all, parse, App, Backup, DeclaredPort, Duration, Health, Image, Kind, Mem, Name,
+    Profile, Volume,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -196,6 +196,17 @@ impl AppForm {
             }
         };
 
+        if let (Some(kind), Some(health)) = (kind, health) {
+            if !kind.accepts_health(health) {
+                errors.push(FieldError {
+                    field: "health".to_string(),
+                    code: "health_kind",
+                    message: format!("{} apps cannot use {health:?} health checks", kind.label())
+                        .to_lowercase(),
+                });
+            }
+        }
+
         let declared = if let Ok(port) = self.port.trim().parse::<u16>() {
             match DeclaredPort::new(port) {
                 Ok(declared) => match kind.as_ref() {
@@ -373,6 +384,22 @@ impl AppForm {
             })
             .collect();
 
+        if let (Some(profile), Some(mem)) = (profile, mem) {
+            let floor = profile.mem_floor_mib();
+            if mem.mib_value() < floor {
+                errors.push(FieldError {
+                    field: "mem".to_string(),
+                    code: "range",
+                    message: format!(
+                        "memory {} is below the {}MiB floor for {} profile",
+                        mem,
+                        floor,
+                        profile.label()
+                    ),
+                });
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -407,12 +434,16 @@ impl AppForm {
                 })
             },
         };
-        if let Err(violation) = check_app(&app) {
-            return Err(FormErrors::field(
-                violation_field(&violation),
-                violation_code(&violation),
-                violation.to_string(),
-            ));
+        let violations = check_app_all(&app);
+        if !violations.is_empty() {
+            for violation in violations {
+                errors.push(FieldError {
+                    field: violation_field(&violation).to_string(),
+                    code: violation_code(&violation),
+                    message: violation.to_string(),
+                });
+            }
+            return Err(errors);
         }
         Ok(app)
     }

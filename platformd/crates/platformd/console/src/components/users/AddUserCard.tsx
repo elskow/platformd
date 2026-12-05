@@ -37,7 +37,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
         <div className="flex items-center gap-2">
           <UserPlus className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium text-fg">Add user</h2>
-          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] text-muted">
+          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] text-muted">
             viewer
           </span>
         </div>
@@ -67,6 +67,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
             onChange={(event) => setUsername(event.target.value)}
             className="h-8 bg-bg text-[12.5px]"
           />
+          <p className="m-0 text-[12px] text-muted">3–32 chars (a–z, 0–9, ., -, _)</p>
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -82,11 +83,12 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
             onChange={(event) => setPassword(event.target.value)}
             className="h-8 bg-bg text-[12.5px]"
           />
+          <p className="m-0 text-[12px] text-muted">At least 10 characters.</p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-2.5">
-        <p className="m-0 text-[11.5px] text-muted">
+        <p className="m-0 text-[12px] text-muted">
           New accounts start as <span className="font-mono text-fg-2">viewer</span> and can be promoted below.
         </p>
         <div className="flex items-center gap-2">

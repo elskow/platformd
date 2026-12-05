@@ -95,9 +95,9 @@ export function AuditPage() {
 
   const cell =
     "flex min-w-0 flex-col justify-between bg-bg p-4 transition-colors duration-[120ms] ease-quiet hover:bg-surface-2/40";
-  const labelRow = "flex items-center justify-between gap-2 text-[11.5px] font-medium text-muted";
+  const labelRow = "flex items-center justify-between gap-2 text-[12px] font-medium text-muted";
   const value = "mt-2 text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg";
-  const meta = "mt-1.5 truncate text-[11.5px] text-muted";
+  const meta = "mt-1.5 truncate text-[12px] text-muted";
 
   return (
     <div className="flex flex-col gap-6">
@@ -213,7 +213,7 @@ export function AuditPage() {
                     }`}
                   >
                     <span>{item.label}</span>
-                    <span className="font-mono text-[10.5px] tabular-nums text-faint">{item.count}</span>
+                    <span className="font-mono text-[11px] tabular-nums text-faint">{item.count}</span>
                   </button>
                 );
               })}
@@ -244,7 +244,7 @@ export function AuditPage() {
               <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Events</h2>
-                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[10.5px] tabular-nums text-muted">
+                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[11px] tabular-nums text-muted">
                     {entries.length}
                   </span>
                 </div>
@@ -264,7 +264,7 @@ export function AuditPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex min-w-0 items-start gap-3">
                         <span
-                          className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[10.5px] font-semibold text-fg-2"
+                          className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2"
                           aria-hidden="true"
                         >
                           {entry.actor.slice(0, 1).toUpperCase()}
@@ -281,7 +281,7 @@ export function AuditPage() {
                               <span className="text-[12.5px] text-muted">{entry.action}</span>
                             )}
                             {entry.subject ? (
-                              <span className="max-w-full truncate rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11.5px] text-fg-2">
+                              <span className="max-w-full truncate rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[12px] text-fg-2">
                                 {entry.subject}
                               </span>
                             ) : null}

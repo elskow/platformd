@@ -935,3 +935,35 @@ fn the_spa_shell_needs_a_session() {
     let gone = call(&api, request_with_cookie("GET", "/v2/apps", &session));
     assert_eq!(gone.status, 404, "the alias is gone");
 }
+
+#[test]
+fn admin_routes_return_styled_html_403_for_non_owners() {
+    platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
+    let mut auth = owner();
+    auth.accounts
+        .register(
+            "operator",
+            "operator-password",
+            Role::Operator,
+            platformd::unix_now(),
+        )
+        .unwrap();
+    let session = session_of(
+        auth.login("operator", "operator-password", platformd::unix_now())
+            .expect("the proof pool is initialized"),
+    );
+    let api = api(std::env::temp_dir(), auth);
+
+    let response = call(&api, request_with_cookie("GET", "/admin/audit", &session));
+    assert_eq!(response.status, 403);
+    assert!(
+        response.content_type.starts_with("text/html"),
+        "expected HTML 403 page, got {}",
+        response.content_type
+    );
+    assert!(
+        response.body.contains("Access restricted") && response.body.contains("Back to dashboard"),
+        "expected styled forbidden page body: {}",
+        response.body
+    );
+}

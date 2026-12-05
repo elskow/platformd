@@ -245,6 +245,8 @@ pub struct WorkloadRow {
     pub lifecycle: &'static str,
     pub remedy: String,
     pub detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
 }
 
 fn rows(state: &crate::runtime::workloads::State) -> Vec<WorkloadRow> {
@@ -258,6 +260,7 @@ fn rows(state: &crate::runtime::workloads::State) -> Vec<WorkloadRow> {
                 lifecycle: workload.lifecycle.as_str(),
                 remedy: guidance.remedy_text(),
                 detail: guidance.detail_text(),
+                deployment: workload.deployment.clone(),
             }
         })
         .collect()

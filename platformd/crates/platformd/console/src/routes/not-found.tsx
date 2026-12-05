@@ -118,7 +118,7 @@ export function NotFound() {
       <div className="relative z-10 flex w-full max-w-[520px] flex-col items-center">
         <div
           aria-hidden="true"
-          className="mt-3 select-none bg-gradient-to-b from-fg via-fg-2 to-faint/20 bg-clip-text font-mono text-[76px] font-semibold leading-none tracking-[-0.06em] text-transparent"
+          className="mt-3 select-none font-mono text-[76px] font-semibold leading-none tracking-[-0.06em] text-fg"
         >
           404
         </div>
@@ -136,7 +136,7 @@ export function NotFound() {
           <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2">
               <Terminal className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
-              <span className="truncate font-mono text-[11.5px] font-medium text-fg-2">{host}</span>
+              <span className="truncate font-mono text-[12px] font-medium text-fg-2">{host}</span>
             </div>
             <button
               type="button"
@@ -144,7 +144,7 @@ export function NotFound() {
                 event.stopPropagation();
                 copyPath();
               }}
-              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control border border-border bg-bg px-2 font-mono text-[10.5px] text-muted transition-colors duration-[120ms] ease-quiet hover:text-fg"
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control border border-border bg-bg px-2 font-mono text-[11px] text-muted transition-colors duration-[120ms] ease-quiet hover:text-fg"
             >
               {copied ? (
                 <>
@@ -222,7 +222,7 @@ export function NotFound() {
             <button
               type="submit"
               aria-label="Run command"
-              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control border border-border bg-bg px-2 font-mono text-[10.5px] text-muted transition-colors duration-[120ms] ease-quiet hover:text-fg"
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control border border-border bg-bg px-2 font-mono text-[11px] text-muted transition-colors duration-[120ms] ease-quiet hover:text-fg"
             >
               <CornerDownLeft className="size-3" aria-hidden="true" />
               <span>Run</span>

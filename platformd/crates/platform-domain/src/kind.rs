@@ -33,6 +33,15 @@ impl Kind {
             Kind::Job => 4,
         }
     }
+
+    pub fn accepts_health(self, health: Health) -> bool {
+        matches!(
+            (self, health),
+            (Kind::Web, Health::Http)
+                | (Kind::Service, Health::Tcp | Health::None)
+                | (Kind::Job, Health::None)
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]

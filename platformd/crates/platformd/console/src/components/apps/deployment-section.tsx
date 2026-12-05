@@ -28,7 +28,7 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
             <h3 className="m-0 truncate font-mono text-[13px] font-medium text-fg">{card.name}</h3>
           </div>
           <StatusDot lifecycle={card.state} />
-          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] tabular-nums text-muted">
+          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] tabular-nums text-muted">
             {card.healthy}/{card.total} up
           </span>
         </div>

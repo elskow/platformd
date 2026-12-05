@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, LoaderCircle, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { ApiError } from "../api/client";
 import { useDeleteApp, useEnv, useSaveEnv, useSession } from "../api/hooks";
+import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { Field, FieldError, Hint } from "@/components/field";
 import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
@@ -36,6 +37,8 @@ export function EnvPage({ name }: { name: string }) {
   const error = save.error instanceof ApiError ? save.error : null;
   const canOperate = session.data?.can_operate ?? false;
 
+  useUnsavedGuard(dirty);
+
   const onSave = () => {
     save.mutate(
       { name, content: text },
@@ -48,8 +51,34 @@ export function EnvPage({ name }: { name: string }) {
     );
   };
 
+  useEffect(() => {
+    if (!canOperate) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (dirty && !save.isPending) {
+          onSave();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   return (
     <>
+      <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-1.5 text-[12px] text-muted">
+        <Link to="/apps" className="text-muted no-underline hover:text-fg hover:underline">
+          Apps
+        </Link>
+        <span aria-hidden="true">/</span>
+        <Link to="/apps/$name" params={{ name }} className="font-mono text-muted no-underline hover:text-fg hover:underline">
+          {name}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="text-fg">Secrets</span>
+      </nav>
+
       <PageHead>
         <div>
           <h1>Secrets</h1>
@@ -112,10 +141,12 @@ export function EnvPage({ name }: { name: string }) {
                 className="resize-y overflow-x-auto whitespace-pre bg-surface-2 font-mono text-[12px] leading-[1.55] focus-visible:outline-accent"
                 rows={16}
                 spellCheck={false}
+                placeholder={"DATABASE_URL=postgres://...\n# Lines starting with # are ignored"}
                 value={text}
                 disabled={!canOperate}
                 onChange={(event) => setDraft(event.target.value)}
               />
+              <Hint>KEY=value lines; # comments allowed. Press Cmd/Ctrl+S to save.</Hint>
             </Field>
             {dirty ? <Hint className="mt-2">Unsaved changes.</Hint> : null}
           </CardContent>

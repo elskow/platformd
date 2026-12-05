@@ -12,6 +12,8 @@ export function CommandPalette() {
   const input = useRef<HTMLInputElement>(null);
   const results = usePalette(open ? query : "");
   const rows: PaletteRow[] = useMemo(() => (open ? (results.data?.rows ?? []) : []), [open, results.data]);
+  const isMac =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -60,7 +62,7 @@ export function CommandPalette() {
     <>
       <button
         type="button"
-        className="mb-2 mt-1 flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface-2 px-2 text-[12px] text-muted hover:border-border-strong hover:text-fg [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:m-0"
+        className="mb-2 mt-1 flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface-2 px-2.5 text-[12px] text-muted hover:border-border-strong hover:text-fg [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:m-0 [@media(max-width:820px)]:h-11"
         aria-label="Search pages and apps"
         onClick={() => setOpen(true)}
       >
@@ -68,7 +70,9 @@ export function CommandPalette() {
           <Search aria-hidden="true" className="size-4 shrink-0" />
           Search
         </span>
-        <kbd className="rounded-[3px] border border-border px-1 text-[10.5px] text-faint">Ctrl + K</kbd>
+        <kbd className="rounded-[3px] border border-border px-1.5 text-[11px] text-faint">
+          {isMac ? "⌘K" : "Ctrl + K"}
+        </kbd>
       </button>
       {open ? (
         <div
@@ -106,7 +110,7 @@ export function CommandPalette() {
                     onClick={() => go(row)}
                   >
                     <span>{row.label}</span>
-                    <span className="text-[11px] text-muted">{row.hint}</span>
+                    <span className="text-[11.5px] text-muted">{row.hint}</span>
                   </button>
                 </li>
               ))}

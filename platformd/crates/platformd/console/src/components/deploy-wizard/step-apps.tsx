@@ -10,7 +10,9 @@ export function StepApps({
   maxMembers,
   profiles,
   kinds,
-  healths,
+  usedPorts,
+  linkCandidatesFor,
+  errorsByIndex,
   memberProblems,
   filledCount,
   onSelect,
@@ -25,7 +27,9 @@ export function StepApps({
   maxMembers: number;
   profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
-  healths: string[];
+  usedPorts: number[];
+  linkCandidatesFor: (index: number) => string[];
+  errorsByIndex: Record<number, Record<string, string>>;
   memberProblems: [string, string][];
   filledCount: number;
   onSelect: (index: number) => void;
@@ -46,11 +50,12 @@ export function StepApps({
           {rows.map((member, index) => {
             const selected = index === active;
             const named = member.name.trim().length > 0;
+            const hasErrors = Object.keys(errorsByIndex[index] ?? {}).length > 0;
             const tabLabel = member.name.trim() || `app-${index + 1}`;
             return (
               <div
                 key={index}
-                className={`inline-flex h-7 items-center rounded-control border transition-colors duration-120 ease-quiet ${
+                className={`inline-flex h-8 items-center rounded-control border transition-colors duration-120 ease-quiet ${
                   selected
                     ? "border-border bg-bg text-fg"
                     : "border-transparent bg-transparent text-muted hover:bg-surface-2/70 hover:text-fg"
@@ -66,7 +71,9 @@ export function StepApps({
                   } ${selected ? "font-medium" : ""}`}
                 >
                   <span
-                    className={`size-1.5 rounded-full ${named ? "bg-green" : "bg-faint/50"}`}
+                    className={`size-2 rounded-full ${
+                      hasErrors ? "bg-red" : named ? "bg-green" : "bg-faint/50"
+                    }`}
                     aria-hidden="true"
                   />
                   <span>{tabLabel}</span>
@@ -76,9 +83,9 @@ export function StepApps({
                     type="button"
                     aria-label={`Remove ${tabLabel}`}
                     onClick={() => onRemove(index)}
-                    className="mr-1 grid size-4 cursor-pointer place-items-center rounded text-faint transition-colors hover:bg-surface-2 hover:text-red"
+                    className="mr-1 grid size-5 cursor-pointer place-items-center rounded text-faint transition-colors hover:bg-surface-2 hover:text-red"
                   >
-                    <X className="size-3" aria-hidden="true" />
+                    <X className="size-3.5" aria-hidden="true" />
                   </button>
                 ) : null}
               </div>
@@ -87,7 +94,7 @@ export function StepApps({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="font-mono text-[11px] tabular-nums text-faint">
+          <span className="font-mono text-[11.5px] tabular-nums text-faint">
             {rows.length}/{maxMembers}
           </span>
           {rows.length < maxMembers ? (
@@ -95,7 +102,7 @@ export function StepApps({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 gap-1 border border-border bg-bg px-2.5 text-[12px] text-fg-2 hover:text-fg"
+              className="h-8 gap-1 border border-border bg-bg px-2.5 text-[12px] text-fg-2 hover:text-fg"
               onClick={onAdd}
             >
               <Plus aria-hidden="true" className="size-3.5" />
@@ -114,7 +121,9 @@ export function StepApps({
             active={index === active}
             profiles={profiles}
             kinds={kinds}
-            healths={healths}
+            usedPorts={usedPorts}
+            linkCandidates={linkCandidatesFor(index)}
+            errors={errorsByIndex[index] ?? {}}
             onChange={(patch) => onMemberChange(index, patch)}
           />
         ))}
@@ -124,9 +133,7 @@ export function StepApps({
         <div className="border-t border-border bg-surface-2/60 px-4 py-2.5" role="alert">
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12px] text-red">
             {memberProblems.map(([key, message]) => (
-              <li key={key}>
-                <span className="font-mono">{key}</span>: {message}
-              </li>
+              <li key={key}>{message}</li>
             ))}
           </ul>
         </div>

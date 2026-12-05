@@ -33,4 +33,6 @@ pub use render::{remove as remove_app, render, upsert};
 pub use route::Route;
 pub use spec::{parse, CheckedApp, DesiredState, LoadError, ParseError, Readiness};
 pub use unit_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD, FAILURE_WINDOW_SECS};
-pub use validation::{check as check_app, validate_with, violation::Violation, Limits};
+pub use validation::{
+    check as check_app, check_all as check_app_all, validate_with, violation::Violation, Limits,
+};

@@ -46,7 +46,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("font-mono text-[11.5px] text-muted", className)}
+      className={cn("font-mono text-[12px] text-muted", className)}
       {...props}
     />
   );

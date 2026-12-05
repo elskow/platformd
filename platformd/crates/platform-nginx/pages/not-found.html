@@ -8,7 +8,7 @@
         <script>
             (() => {
                 try {
-                    const saved = localStorage.getItem("platformd-theme");
+                    const saved = localStorage.getItem("platformd-theme") || localStorage.getItem("theme");
                     if (saved === "light" || saved === "dark") {
                         document.documentElement.dataset.theme = saved;
                     }
@@ -261,7 +261,7 @@
                 text-align: center;
                 font-size: 12px;
                 font-weight: 500;
-                color: var(--faint);
+                color: var(--muted);
                 letter-spacing: -0.01em;
                 pointer-events: none;
             }

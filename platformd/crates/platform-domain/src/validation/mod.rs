@@ -13,18 +13,34 @@ pub use validator::{validate_with, Limits};
 
 use crate::app::App;
 
+type AppRule = fn(&App) -> Result<(), Violation>;
+
+const APP_RULES: [AppRule; 10] = [
+    port_matches_kind,
+    health_matches_kind,
+    mem_floor,
+    cpu_limits,
+    idle_timeout,
+    cold_start_budget,
+    health_path,
+    no_secrets_in_env,
+    volumes,
+    backup,
+];
+
 pub fn check(app: &App) -> Result<(), Violation> {
-    port_matches_kind(app)?;
-    health_matches_kind(app)?;
-    mem_floor(app)?;
-    cpu_limits(app)?;
-    idle_timeout(app)?;
-    cold_start_budget(app)?;
-    health_path(app)?;
-    no_secrets_in_env(app)?;
-    volumes(app)?;
-    backup(app)?;
+    for rule in APP_RULES {
+        rule(app)?;
+    }
     Ok(())
+}
+
+/// Collect every per-app validation failure at once instead of stopping on the first rule.
+pub fn check_all(app: &App) -> Vec<Violation> {
+    APP_RULES
+        .iter()
+        .filter_map(|rule| rule(app).err())
+        .collect()
 }
 
 pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
