@@ -117,6 +117,19 @@ export function useDeleteApp() {
   });
 }
 
+export function useDeleteDeployment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.deleteDeployment(name),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+        queryClient.invalidateQueries({ queryKey: keys.audit }),
+      ]),
+  });
+}
+
 export function useBackups() {
   return useQuery({ queryKey: keys.backups, queryFn: api.backups, retry: false });
 }

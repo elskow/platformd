@@ -125,6 +125,77 @@ pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
     delete_app_in(api, actor, name, &spec, &raw).map_err(|e| e.to_string())
 }
 
+pub fn delete_deployment(api: &Api, actor: &str, name: &str) -> Result<usize, EditError> {
+    let spec = api.spec_file();
+    let raw = spec.read().map_err(|e| e.to_string())?;
+    delete_deployment_in(api, actor, name, &spec, &raw)
+}
+
+fn delete_deployment_in(
+    api: &Api,
+    actor: &str,
+    name: &str,
+    spec: &SpecFile,
+    raw: &str,
+) -> Result<usize, EditError> {
+    let fleet = parse_fleet(raw)?;
+    let members: Vec<platform_domain::Name> = fleet
+        .apps
+        .iter()
+        .filter(|app| {
+            app.deployment
+                .as_ref()
+                .is_some_and(|deployment| deployment.as_str() == name)
+        })
+        .map(|app| app.name.clone())
+        .collect();
+    if members.is_empty() {
+        if let Some((app, project)) = project_deployment(api, name)? {
+            return Err(super::project_owned_error(app.as_str(), &project));
+        }
+        return Err(EditError::NotDeclared(format!("deployment {name}")));
+    }
+    for member in &members {
+        if let Some(project) = super::project_owned(api, member.as_str()) {
+            return Err(super::project_owned_error(member.as_str(), &project));
+        }
+    }
+    if members.len() == fleet.apps.len() {
+        return Err(EditError::LastWorkloadStopped);
+    }
+    let mut apps = fleet.apps.clone();
+    apps.retain(|app| !members.contains(&app.name));
+    write_spec(
+        spec,
+        &apps,
+        &fleet,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    )?;
+    audit_record(
+        api,
+        actor,
+        "deleted deployment",
+        name,
+        Some(&format!("{} apps", members.len())),
+    );
+    reconcile_in_background(api);
+    Ok(members.len())
+}
+
+fn project_deployment(
+    api: &Api,
+    name: &str,
+) -> Result<Option<(platform_domain::Name, String)>, EditError> {
+    let fleet = api.fleet().map_err(EditError::from)?;
+    Ok(fleet.origins.iter().find_map(|(app, origin)| match origin {
+        crate::runtime::projects::Origin::Project(project) if project == name => {
+            Some((app.clone(), project.clone()))
+        }
+        _ => None,
+    }))
+}
+
 pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
     mutate(api, request, name, |api, current, _form, spec, raw| {
         delete_app_in(api, &current.account.username, name, spec, raw)?;

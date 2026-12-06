@@ -1,3 +1,8 @@
+#![allow(
+    dead_code,
+    reason = "one fixture module is shared by several test binaries"
+)]
+
 use platform_domain::{parse, render, render_fleet, App, Name, ProjectSource, RepoSlug};
 use platformd::runtime::projects::{Cache, CachedProject};
 use std::collections::BTreeMap;

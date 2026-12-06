@@ -18,7 +18,9 @@ pub use group::group;
 pub use group::move_apps;
 
 mod write;
-pub use write::{delete, delete_app, env_save, update, update_app, write_secrets};
+pub use write::{
+    delete, delete_app, delete_deployment, env_save, update, update_app, write_secrets,
+};
 pub(crate) mod validate;
 pub use validate::validate;
 

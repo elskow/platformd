@@ -12,7 +12,7 @@ use axum::{
     extract::{Path, Request as HttpRequest, State},
     http::StatusCode,
     response::IntoResponse,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -266,6 +266,19 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
                     with_session(request, api, Role::Operator, |api, _| {
                         crate::handler::api_apps::deployment_action_api(api, &name, &action)
                     })
+                })
+                .await
+            },
+        ),
+    );
+    let router = router.route(
+        "/api/deployments/{name}",
+        delete(
+            |State(api): State<Arc<Api>>,
+             Path(name): Path<String>,
+             request: HttpRequest| async move {
+                api_bridge(api, request, move |api, request| {
+                    crate::handler::api_apps::delete_deployment(api, request, &name)
                 })
                 .await
             },

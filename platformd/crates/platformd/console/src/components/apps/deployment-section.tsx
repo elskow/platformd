@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Layers, LoaderCircle, Play, Square } from "lucide-react";
+import { ChevronDown, Layers, LoaderCircle, Play, Square, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import type { DeploymentCard } from "@/api/client";
@@ -7,9 +7,11 @@ import { useDeploymentAction } from "@/api/hooks";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { MemberRow } from "./member-row";
+import { RemoveDeploymentDialog } from "./remove-deployment-dialog";
 
 export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; canOperate: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const action = useDeploymentAction();
 
   const complete = card.running === card.total && card.total > 0;
@@ -17,6 +19,7 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
   const failure = action.error instanceof ApiError ? action.error.message : null;
   const pendingAction = action.isPending ? action.variables?.action : null;
   const asleep = card.state === "asleep";
+  const projectMember = card.members.find((app) => app.project);
 
   const contentId = `deploy-content-${card.name}`;
 
@@ -92,6 +95,23 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
               )}
               <span>Stop</span>
             </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1.5 border border-border bg-bg px-2 text-muted hover:border-red/40 hover:text-red sm:px-2.5"
+              disabled={action.isPending || Boolean(projectMember)}
+              title={
+                projectMember
+                  ? `${projectMember.name} is defined by project ${projectMember.project}; remove it there.`
+                  : `Delete every app in ${card.name}.`
+              }
+              onClick={() => setRemoving(true)}
+            >
+              <Trash2 className="size-3" aria-hidden="true" />
+              <span>Remove</span>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -113,6 +133,15 @@ export function DeploymentSection({ card, canOperate }: { card: DeploymentCard; 
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {removing ? (
+        <RemoveDeploymentDialog
+          name={card.name}
+          apps={card.members.length}
+          onClose={() => setRemoving(false)}
+          onDeleted={() => setRemoving(false)}
+        />
       ) : null}
     </section>
   );

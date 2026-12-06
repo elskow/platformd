@@ -330,6 +330,11 @@ export const api = {
       method: "DELETE",
       body: JSON.stringify({ confirm: name }),
     }),
+  deleteDeployment: (name: string) =>
+    request<{ deleted: string; apps: number }>(`/api/deployments/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ confirm: name }),
+    }),
   createDeployment: (
     deployment: string,
     members: { form: AppForm; env_text: string }[],

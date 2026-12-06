@@ -281,6 +281,36 @@ pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Req
     }
 }
 
+pub(super) fn delete_deployment(api: &Api, request: &Request, name: &str) -> Response {
+    super::api_auth::with_session(request, api, Role::Operator, |api, current| {
+        #[derive(serde::Deserialize)]
+        struct Body {
+            #[serde(default)]
+            confirm: String,
+        }
+        let body: Body = match request.json() {
+            Ok(body) => body,
+            Err(response) => return response,
+        };
+        if body.confirm != name {
+            return Response::error(
+                400,
+                &format!("To delete the deployment {name}, send {{\"confirm\":\"{name}\"}}."),
+            );
+        }
+        match super::apps::delete_deployment(api, &current.account.username, name) {
+            Ok(apps) => Response::json(
+                200,
+                serde_json::json!({ "deleted": name, "apps": apps }).to_string(),
+            ),
+            Err(error @ crate::handler::apps::EditError::ManagedByProject { .. }) => {
+                Response::error(409, &error.to_string())
+            }
+            Err(error) => Response::error(400, &error.to_string()),
+        }
+    })
+}
+
 pub(super) fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
         let fleet = match api.fleet() {
