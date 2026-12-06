@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Check, ExternalLink, LoaderCircle, ShieldAlert, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import {
@@ -10,58 +10,90 @@ import {
   useSaveGithubSettings,
 } from "@/api/project-hooks";
 import { useSession } from "@/api/hooks";
+import { GithubWizardStepper } from "@/components/github/wizard-stepper";
+import { StepConnect } from "@/components/github/step-connect";
+import { StepCredentials } from "@/components/github/step-credentials";
+import { StepInstall } from "@/components/github/step-install";
+import { StepRegister } from "@/components/github/step-register";
+import type { WizardStep } from "@/components/github/types";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 
 export function GithubSettingsPage({ installationId }: { installationId?: string }) {
   const session = useSession();
   const settings = useGithubSettings();
   const installations = useGithubInstallations(settings.data?.configured ?? false);
+
   const save = useSaveGithubSettings();
   const attach = useAttachInstallation();
-  const attached = useRef(false);
 
+  const attached = useRef(false);
+  const hydrated = useRef(false);
+
+  const [step, setStep] = useState<WizardStep>(1);
   const [appId, setAppId] = useState("");
   const [slug, setSlug] = useState("");
   const [privateKey, setPrivateKey] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
-  const hydrated = useRef(false);
+  const [copiedCallback, setCopiedCallback] = useState(false);
 
   const canAdminister = session.data?.role === "owner";
+  const configured = settings.data?.configured ?? false;
+  const installUrl = settings.data?.install_url ?? null;
+  const currentInstallations = installations.data?.installations ?? [];
 
   useEffect(() => {
     if (hydrated.current || !settings.data) return;
     hydrated.current = true;
-    if (settings.data.app_id) setAppId(String(settings.data.app_id));
-    if (settings.data.slug) setSlug(settings.data.slug);
-    if (settings.data.installation_id) setChosen(settings.data.installation_id);
-  }, [settings.data]);
+
+    if (settings.data.app_id) {
+      setAppId(String(settings.data.app_id));
+    }
+    if (settings.data.slug) {
+      setSlug(settings.data.slug);
+    }
+    if (settings.data.installation_id) {
+      setChosen(settings.data.installation_id);
+    }
+
+    const parsedIncomingId = installationId ? Number.parseInt(installationId, 10) : NaN;
+    if (Number.isSafeInteger(parsedIncomingId) && parsedIncomingId > 0) {
+      setStep(4);
+    } else if (settings.data.configured && settings.data.installation_id) {
+      setStep(4);
+    } else if (settings.data.configured) {
+      setStep(3);
+    } else {
+      setStep(1);
+    }
+  }, [settings.data, installationId]);
 
   useEffect(() => {
-    if (attached.current || !installationId || !settings.data?.configured) return;
+    if (attached.current || !installationId || !configured) return;
+
     const parsed = Number.parseInt(installationId, 10);
     if (!Number.isSafeInteger(parsed) || parsed <= 0) return;
+
     attached.current = true;
+    setStep(4);
+
     attach.mutate(parsed, {
       onSuccess: () => {
         setChosen(parsed);
-        setNotice(`Installation #${parsed} saved.`);
+        setNotice("GitHub installation connected successfully.");
       },
     });
-  }, [installationId, settings.data?.configured, attach]);
+  }, [installationId, configured, attach]);
 
   if (session.isPending) {
     return (
       <div className="flex flex-col gap-4">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-12 w-72" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-72 w-full" />
       </div>
     );
   }
@@ -89,56 +121,119 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     (attach.error instanceof ApiError && attach.error.message) ||
     null;
 
-  const installUrl = settings.data?.install_url ?? null;
-  const configured = settings.data?.configured ?? false;
-  const ready =
-    Number.isSafeInteger(Number(appId)) &&
-    Number(appId) > 0 &&
-    slug.trim() !== "" &&
-    (configured || privateKey.trim() !== "");
+  const settingsError = settings.isError
+    ? settings.error instanceof ApiError
+      ? settings.error.message
+      : "Could not load GitHub settings."
+    : null;
+
+  const installationsError = installations.isError
+    ? installations.error instanceof ApiError
+      ? installations.error.message
+      : "Could not retrieve GitHub installations."
+    : null;
+
+  const trimmedAppId = appId.trim();
+  const trimmedSlug = slug.trim();
+  const trimmedKey = privateKey.trim();
+
+  const parsedAppId = Number(trimmedAppId);
+  const validAppId = /^\d+$/.test(trimmedAppId) && Number.isSafeInteger(parsedAppId) && parsedAppId > 0;
+  const hasPemWarning = trimmedKey !== "" && !trimmedKey.startsWith("-----BEGIN");
+  const ready = validAppId && trimmedSlug !== "" && !hasPemWarning && (configured || trimmedKey !== "");
 
   const saveForm = () => {
     if (!ready || save.isPending) return;
+    setNotice(null);
+
     save.mutate(
       {
-        app_id: Number(appId),
-        slug: slug.trim(),
-        ...(privateKey.trim() ? { private_key: privateKey } : {}),
+        app_id: parsedAppId,
+        slug: trimmedSlug,
+        ...(trimmedKey ? { private_key: privateKey } : {}),
       },
       {
         onSuccess: () => {
           setPrivateKey("");
-          setNotice("Saved GitHub App settings.");
+          setNotice("GitHub App credentials saved.");
+          setStep(currentInstallations.length > 0 ? 4 : 3);
         },
       },
     );
   };
 
+  const callbackUrl = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "";
+
+  const handleCopyCallback = async () => {
+    if (!callbackUrl) return;
+    try {
+      await navigator.clipboard.writeText(callbackUrl);
+      setCopiedCallback(true);
+      setTimeout(() => setCopiedCallback(false), 1600);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
+  const chooseInstallation = (id: number) => {
+    setNotice(null);
+    attach.mutate(id, {
+      onSuccess: () => {
+        setChosen(id);
+        setNotice("Connected the active GitHub installation.");
+      },
+    });
+  };
+
+  const activeInstallation = currentInstallations.find((item) => item.id === chosen) ?? null;
+
+  const isStepCompleted = (id: WizardStep): boolean => {
+    if (id === 1) return configured || step > 1;
+    if (id === 2) return configured;
+    if (id === 3) return configured && currentInstallations.length > 0;
+    if (id === 4) return configured && chosen !== null;
+    return false;
+  };
+
+  const isStepUnlocked = (id: WizardStep): boolean => {
+    if (id === 1 || id === 2) return true;
+    return configured;
+  };
+
   return (
-    <div className="flex min-w-0 w-full flex-col gap-5 sm:gap-6">
+    <div className="pb-12">
       <PageHead>
-        <div className="min-w-0">
-          <h1>GitHub</h1>
-          <PageSub>App credentials let platformd read repository branches and commits for connected projects.</PageSub>
+        <div>
+          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
+            <Link to="/admin/users" className="text-muted transition-colors hover:text-fg">
+              Admin
+            </Link>
+            <span className="text-faint">/</span>
+            <span className="text-fg-2">GitHub</span>
+          </div>
+          <h1>Connect GitHub</h1>
+          <PageSub>
+            Register a GitHub App and authorize platformd to read repository branches and commits when syncing projects.
+          </PageSub>
         </div>
-        <PageActions>
-          {installUrl ? (
-            <Button variant="primary" asChild>
-              <a href={installUrl} target="_blank" rel="noreferrer">
-                <ExternalLink aria-hidden="true" />
-                Install GitHub App
-              </a>
-            </Button>
-          ) : null}
-        </PageActions>
+
+        {activeInstallation ? (
+          <PageActions>
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2.5 font-mono text-[11.5px] font-medium text-fg">
+              <span className="size-1.5 rounded-full bg-green" />
+              {activeInstallation.account}
+            </span>
+          </PageActions>
+        ) : null}
       </PageHead>
 
-      <div id="toasts" aria-live="polite" className="flex flex-col gap-2">
+      <div aria-live="polite">
         {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)}>
+          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
             {notice}
           </Notice>
         ) : null}
+
         {failure ? (
           <Notice
             tone="error"
@@ -146,171 +241,76 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
               save.reset();
               attach.reset();
             }}
+            className="mb-4"
           >
             {failure}
           </Notice>
         ) : null}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>App credentials</CardTitle>
-          <span className="font-mono text-[11px] text-muted">
-            {settings.data?.configured ? `app #${settings.data.app_id ?? "?"}` : "not configured"}
-          </span>
-        </CardHeader>
-        <CardContent className="pt-3">
-          {settings.isPending ? (
-            <Skeleton className="h-24 w-full" />
-          ) : settings.isError ? (
-            <p role="alert" className="m-0 text-[12px] text-red">
-              {settings.error instanceof ApiError ? settings.error.message : "Could not load GitHub settings."}
-            </p>
-          ) : (
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveForm();
-              }}
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Label htmlFor="github-app-id">App ID</Label>
-                  <Input
-                    id="github-app-id"
-                    value={appId}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    placeholder={settings.data?.app_id ? String(settings.data.app_id) : "123456"}
-                    onChange={(event) => setAppId(event.target.value)}
-                    className="h-8 bg-bg font-mono"
-                  />
-                </div>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Label htmlFor="github-slug">Slug</Label>
-                  <Input
-                    id="github-slug"
-                    value={slug}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={settings.data?.slug ?? "platformd"}
-                    onChange={(event) => setSlug(event.target.value)}
-                    className="h-8 bg-bg font-mono"
-                  />
-                </div>
-              </div>
+      <GithubWizardStepper
+        step={step}
+        completed={isStepCompleted}
+        unlocked={isStepUnlocked}
+        onSelect={setStep}
+      />
 
-              <div className="flex min-w-0 flex-col gap-1">
-                <Label htmlFor="github-private-key">
-                  {configured ? "Private key (leave empty to keep existing)" : "Private key"}
-                </Label>
-                <Textarea
-                  id="github-private-key"
-                  value={privateKey}
-                  autoComplete="off"
-                  spellCheck={false}
-                  rows={5}
-                  placeholder={configured ? "Configured — paste a new key only when rotating" : "-----BEGIN RSA PRIVATE KEY-----"}
-                  onChange={(event) => setPrivateKey(event.target.value)}
-                  className="bg-bg font-mono text-[11.5px]"
-                />
-                <p className="m-0 text-[11.5px] text-muted">
-                  PKCS#1 RSA key. It is written to disk with owner-only permissions and never returned by the API.
-                </p>
-              </div>
+      {step === 1 ? (
+        <StepRegister
+          callbackUrl={callbackUrl}
+          copied={copiedCallback}
+          onCopy={() => void handleCopyCallback()}
+          onNext={() => setStep(2)}
+        />
+      ) : null}
 
-              <div className="flex items-center gap-2">
-                <Button type="submit" variant="primary" size="sm" disabled={!ready || save.isPending}>
-                  {save.isPending ? (
-                    <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-                  ) : (
-                    <Check aria-hidden="true" />
-                  )}
-                  {save.isPending ? "Saving…" : "Save"}
-                </Button>
-                {settings.data?.configured ? (
-                  <span className="text-[11.5px] text-muted">
-                    Saved as <span className="font-mono">{settings.data.slug}</span>
-                  </span>
-                ) : null}
-              </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+      {step === 2 ? (
+        <StepCredentials
+          settingsPending={settings.isPending}
+          loadError={settingsError}
+          configured={configured}
+          appId={appId}
+          slug={slug}
+          privateKey={privateKey}
+          validAppId={validAppId}
+          hasPemWarning={hasPemWarning}
+          ready={ready}
+          saving={save.isPending}
+          onAppId={setAppId}
+          onSlug={setSlug}
+          onKey={setPrivateKey}
+          onSave={saveForm}
+          onBack={() => setStep(1)}
+        />
+      ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Installations</CardTitle>
-          <span className="font-mono text-[11px] text-muted">
-            {installations.data?.installations.length ?? 0}
-          </span>
-        </CardHeader>
-        <CardContent className="pt-3">
-          {!settings.data?.configured ? (
-            <p className="m-0 text-[12.5px] text-muted">Save the app credentials first, then install the app.</p>
-          ) : installations.isPending ? (
-            <p className="m-0 text-[12px] text-muted">Loading installations…</p>
-          ) : installations.isError ? (
-            <p role="alert" className="m-0 text-[12px] text-red">
-              {installations.error instanceof ApiError
-                ? installations.error.message
-                : "Could not load installations."}
-            </p>
-          ) : (installations.data?.installations.length ?? 0) === 0 ? (
-            <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-              <span>The GitHub App is not installed on any account.</span>
-              {installUrl ? (
-                <Button size="sm" asChild>
-                  <a href={installUrl} target="_blank" rel="noreferrer">
-                    Install GitHub App
-                  </a>
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <ul className="m-0 list-none divide-y divide-border p-0">
-              {installations.data?.installations.map((installation) => (
-                <li
-                  key={installation.id}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-fg">{installation.account}</div>
-                    <div className="font-mono text-[11px] text-muted">#{installation.id}</div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={attach.isPending}
-                    onClick={() =>
-                      attach.mutate(installation.id, {
-                        onSuccess: () => {
-                          setChosen(installation.id);
-                          setNotice(`Installation #${installation.id} saved.`);
-                        },
-                      })
-                    }
-                  >
-                    {attach.isPending && attach.variables === installation.id ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-                    ) : chosen === installation.id ? (
-                      <Check aria-hidden="true" />
-                    ) : null}
-                    Use this installation
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      {step === 3 ? (
+        <StepInstall
+          slug={trimmedSlug}
+          installUrl={installUrl}
+          fetching={installations.isFetching}
+          error={installationsError}
+          accounts={currentInstallations.map((item) => item.account)}
+          onRefresh={() => void installations.refetch()}
+          onNext={() => setStep(4)}
+          onBack={() => setStep(2)}
+        />
+      ) : null}
 
-      <p className="m-0 text-[11.5px] text-muted">
-        <TriangleAlert aria-hidden="true" className="mr-1 inline size-3.5 align-[-2px]" />
-        Setting a new installation replaces the one used by new project syncs.
-      </p>
+      {step === 4 ? (
+        <StepConnect
+          pending={installations.isPending}
+          error={installationsError}
+          installations={currentInstallations}
+          chosen={chosen}
+          active={activeInstallation}
+          attachPending={attach.isPending}
+          attachTarget={attach.variables}
+          installUrl={installUrl}
+          onChoose={chooseInstallation}
+          onBack={() => setStep(3)}
+        />
+      ) : null}
     </div>
   );
 }
