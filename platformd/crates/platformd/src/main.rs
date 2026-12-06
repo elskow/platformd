@@ -21,6 +21,14 @@ const SIGTERM: i32 = 15;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "routes") {
+        let config = load_config(&args);
+        let code = platformd::cli::run(&args, &config, &home()).unwrap_or_else(|| {
+            eprintln!("platformd: usage: platformd routes adopt [--check]");
+            1
+        });
+        std::process::exit(code);
+    }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         print_help();
         return;
@@ -31,11 +39,6 @@ fn main() {
     }
     let dry_run = args.iter().any(|arg| arg == "--dry-run");
     let daemon = args.iter().any(|arg| arg == "--daemon");
-
-    let config_path = arg_value(&args, "--config").map_or_else(
-        || home().join(".config/platformd/config.toml"),
-        PathBuf::from,
-    );
 
     if args.iter().any(|arg| arg == "--check") {
         let report = platformd::runtime::preflight::check_all();
@@ -74,10 +77,7 @@ fn main() {
         std::process::exit(i32::from(!report.is_healthy()));
     }
 
-    let config = match Config::load(&config_path) {
-        Ok(config) => config,
-        Err(e) => fail(&e.to_string()),
-    };
+    let config = load_config(&args);
 
     if daemon {
         run_daemon(&config);
@@ -310,6 +310,17 @@ fn ensure_dir(path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn load_config(args: &[String]) -> Config {
+    let path = arg_value(args, "--config").map_or_else(
+        || home().join(".config/platformd/config.toml"),
+        PathBuf::from,
+    );
+    match Config::load(&path) {
+        Ok(config) => config,
+        Err(e) => fail(&e.to_string()),
+    }
+}
+
 fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
         .position(|arg| arg == flag)
@@ -327,11 +338,13 @@ fn print_help() {
 platformd — single-server application platform
 
 Usage: platformd [OPTIONS]
+       platformd routes adopt [--check]
 
 Options:
   --daemon          Run the reconciliation loop and web console server
   --dry-run         Validate apps.yaml and preview changes without applying them
   --check           Verify host prerequisites (podman, systemd-user, linger, nginx)
+  routes adopt      Add a routes: entry for every app that relied on implicit routing
   --config <PATH>   Path to config.toml (default: ~/.config/platformd/config.toml)
   -h, --help        Show this help message
   -V, --version     Show version"

@@ -41,6 +41,8 @@ pub struct App {
     #[serde(default)]
     pub env: BTreeMap<String, String>,
     #[serde(default)]
+    pub required_env: Vec<String>,
+    #[serde(default)]
     pub env_file: Option<String>,
     #[serde(default)]
     pub volumes: Vec<Volume>,

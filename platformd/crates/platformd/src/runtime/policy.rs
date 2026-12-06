@@ -6,7 +6,7 @@
 //! count is expected, and a zero-sized limit is rejected at parse time.
 
 use crate::auth::AuthPolicy;
-use platform_domain::Limits;
+use platform_domain::{Limits, QuotaDefaults};
 use serde::Deserialize;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Duration;
@@ -19,6 +19,7 @@ pub struct Policy {
     pub auth: AuthPolicy,
     pub refresh: RefreshPolicy,
     pub fleet: Limits,
+    pub projects: QuotaDefaults,
 }
 
 /// The HTTP plane.

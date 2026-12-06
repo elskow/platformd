@@ -4,7 +4,7 @@ use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
 use platform_domain::assign_deployment;
 
-use super::{audit_record, parse_apps, reconcile_in_background, spec_read_error, write_spec};
+use super::{audit_record, parse_fleet, reconcile_in_background, spec_read_error, write_spec};
 
 pub fn group(api: &Api, request: &Request) -> Response {
     let current = match require_page_csrf(api, request, Role::Operator) {
@@ -45,10 +45,14 @@ pub fn move_apps(
     let spec = api.spec_file();
     let raw = spec.read().map_err(|e| spec_read_error(&e))?;
 
-    let mut apps = parse_apps(&raw).map_err(|e| e.to_string())?;
+    let fleet = parse_fleet(&raw).map_err(|e| e.to_string())?;
+    let mut apps = fleet.apps.clone();
     let mut names = Vec::new();
 
     for value in selected {
+        if let Some(project) = super::project_owned(api, value) {
+            return Err(super::project_owned_error(value, &project).to_string());
+        }
         let name = platform_domain::Name::new(value.clone())
             .map_err(|_| "Select at least one app to group.".to_string())?;
         if !apps.iter().any(|app| app.name == name) {
@@ -59,7 +63,14 @@ pub fn move_apps(
 
     assign_deployment(&mut apps, &names, &target);
 
-    write_spec(&spec, &apps, api.config.policy.fleet).map_err(|error| error.to_string())?;
+    write_spec(
+        &spec,
+        &apps,
+        &fleet,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    )
+    .map_err(|error| error.to_string())?;
 
     let joined = names
         .iter()

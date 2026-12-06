@@ -16,6 +16,7 @@ import { YamlPreviewCard } from "@/components/edit-app/YamlPreviewCard";
 import { FieldError } from "@/components/field";
 import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
+import { ManagedByProjectBanner } from "@/components/projects/project-badge";
 import { FormCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 
@@ -96,7 +97,7 @@ export function EditAppPage({ name }: { name: string }) {
   };
 
   const submitForm = useCallback(async () => {
-    if (!current || resolving || save.isPending || !canOperate) {
+    if (!current || resolving || save.isPending || !canOperate || form.data?.project) {
       return;
     }
 
@@ -144,7 +145,7 @@ export function EditAppPage({ name }: { name: string }) {
         setLocalErrors({});
       },
     });
-  }, [current, resolving, save, canOperate, profiles, name]);
+  }, [current, resolving, save, canOperate, profiles, name, form.data?.project]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -253,7 +254,7 @@ export function EditAppPage({ name }: { name: string }) {
             </Link>
           </Button>
 
-          {canOperate && dirty ? (
+          {canOperate && dirty && !form.data?.project ? (
             <Button
               type="button"
               variant="ghost"
@@ -267,7 +268,7 @@ export function EditAppPage({ name }: { name: string }) {
             </Button>
           ) : null}
 
-          {canOperate ? (
+          {canOperate && !form.data?.project ? (
             <Button
               type="button"
               variant="primary"
@@ -287,6 +288,8 @@ export function EditAppPage({ name }: { name: string }) {
           ) : null}
         </PageActions>
       </PageHead>
+
+      {form.data?.project ? <ManagedByProjectBanner project={form.data.project} /> : null}
 
       {/* Save feedback */}
       <div id="toasts" aria-live="polite" className="mb-4 flex min-w-0 flex-col gap-2">
@@ -323,43 +326,45 @@ export function EditAppPage({ name }: { name: string }) {
               void submitForm();
             }}
           >
-            <div id="section-runtime" className="scroll-mt-6">
-              <RuntimeCard
-                current={current}
-                fieldErrors={fieldErrors}
-                profiles={profiles}
-                floor={floor}
-                dirty={sectionDirty.runtime}
-                patch={patch}
-                onProfileChange={onProfileChange}
-                existingDeployments={existingDeployments}
-                parsedCurrentMem={parsedCurrentMem}
-              />
-            </div>
+            <fieldset disabled={Boolean(form.data?.project)} className="contents">
+              <div id="section-runtime" className="scroll-mt-6">
+                <RuntimeCard
+                  current={current}
+                  fieldErrors={fieldErrors}
+                  profiles={profiles}
+                  floor={floor}
+                  dirty={sectionDirty.runtime}
+                  patch={patch}
+                  onProfileChange={onProfileChange}
+                  existingDeployments={existingDeployments}
+                  parsedCurrentMem={parsedCurrentMem}
+                />
+              </div>
 
-            <div id="section-health" className="min-w-0 scroll-mt-6">
-              <HealthSleepCard
-                current={current}
-                fieldErrors={fieldErrors}
-                dirty={sectionDirty.health}
-                onPatch={patch}
-              />
-            </div>
+              <div id="section-health" className="min-w-0 scroll-mt-6">
+                <HealthSleepCard
+                  current={current}
+                  fieldErrors={fieldErrors}
+                  dirty={sectionDirty.health}
+                  onPatch={patch}
+                />
+              </div>
 
-            <div className="min-w-0 scroll-mt-6">
-              <StorageCard current={current} fieldErrors={fieldErrors} dirty={sectionDirty.storage} patch={patch} />
-            </div>
+              <div className="min-w-0 scroll-mt-6">
+                <StorageCard current={current} fieldErrors={fieldErrors} dirty={sectionDirty.storage} patch={patch} />
+              </div>
 
-            <div id="section-deps" className="min-w-0 scroll-mt-6">
-              <DependenciesCard
-                name={name}
-                current={current}
-                fieldErrors={fieldErrors}
-                dirty={sectionDirty.deps}
-                linkCandidates={linkCandidates}
-                patch={patch}
-              />
-            </div>
+              <div id="section-deps" className="min-w-0 scroll-mt-6">
+                <DependenciesCard
+                  name={name}
+                  current={current}
+                  fieldErrors={fieldErrors}
+                  dirty={sectionDirty.deps}
+                  linkCandidates={linkCandidates}
+                  patch={patch}
+                />
+              </div>
+            </fieldset>
           </form>
 
           {/* Configuration navigation and YAML preview */}
@@ -377,7 +382,7 @@ export function EditAppPage({ name }: { name: string }) {
       )}
 
       {/* Persistent unsaved-changes bar */}
-      {canOperate && dirty ? (
+      {canOperate && dirty && !form.data?.project ? (
         <UnsavedBar
           count={sectionDirty.count}
           isMac={isMac}

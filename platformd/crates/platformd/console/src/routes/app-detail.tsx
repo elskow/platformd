@@ -23,6 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Facts } from "@/components/app-detail/facts";
 import { LogsSection } from "@/components/app-detail/logs-section";
+import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
+import { RoutePanel } from "@/components/projects/route-panel";
 
 const BANNER_TONE: Record<string, string> = {
   running: "bg-green-soft/65",
@@ -98,30 +100,42 @@ export function AppDetailPage({ name }: { name: string }) {
             <span className="text-faint">/</span>
             <span className="font-mono text-fg-2">{data.name}</span>
           </div>
-          <h1>{data.name}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h1>{data.name}</h1>
+            {data.project ? <ProjectBadge /> : null}
+          </div>
           <PageSub>
+            {data.project ? (
+              <>
+                <DefinedByProject project={data.project} /> ·{" "}
+              </>
+            ) : null}
             {data.kind} app · <span className="font-mono">:{data.port}</span>
           </PageSub>
         </div>
 
         {canOperate ? (
           <PageActions>
-            <Button size="sm" asChild>
-              <Link to="/apps/$name/edit" params={{ name: data.name }}>
-                <Pencil aria-hidden="true" />
-                Edit
-              </Link>
-            </Button>
+            {data.project ? null : (
+              <Button size="sm" asChild>
+                <Link to="/apps/$name/edit" params={{ name: data.name }}>
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </Link>
+              </Button>
+            )}
             <Button size="sm" asChild>
               <Link to="/apps/$name/env" params={{ name: data.name }}>
                 <KeyRound aria-hidden="true" />
                 Secrets
               </Link>
             </Button>
-            <Button type="button" size="sm" variant="dangerQuiet" onClick={() => setDeleting(true)}>
-              <Trash2 aria-hidden="true" />
-              Delete
-            </Button>
+            {data.project ? null : (
+              <Button type="button" size="sm" variant="dangerQuiet" onClick={() => setDeleting(true)}>
+                <Trash2 aria-hidden="true" />
+                Delete
+              </Button>
+            )}
           </PageActions>
         ) : null}
       </PageHead>
@@ -212,6 +226,10 @@ export function AppDetailPage({ name }: { name: string }) {
           <Facts app={data} />
         </CardContent>
       </Card>
+
+      {data.origin === "local" && data.kind === "web" ? (
+        <RoutePanel names={[data.name]} className="mt-3 shrink-0" />
+      ) : null}
 
       {/* Full-Height Logs Card */}
       <LogsSection

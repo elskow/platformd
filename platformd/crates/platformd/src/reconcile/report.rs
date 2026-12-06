@@ -23,6 +23,8 @@ pub struct Report {
     pub backups: Vec<String>,
     pub orphans_swept: Vec<String>,
     pub unmanaged: Vec<String>,
+    pub project_errors: Vec<String>,
+    pub stale_projects: Vec<String>,
 }
 
 impl Report {
@@ -113,6 +115,12 @@ impl fmt::Display for Report {
         for name in &self.unmanaged {
             write!(f, "\n  unmanaged: {name} runs but is not declared")?;
         }
+        for message in &self.project_errors {
+            write!(f, "\n  project {message}")?;
+        }
+        for name in &self.stale_projects {
+            write!(f, "\n  stale {name} (left running)")?;
+        }
         Ok(())
     }
 }
@@ -129,6 +137,8 @@ pub struct TickSummary {
     pub routes_applied: bool,
     pub routes_error: Option<String>,
     pub unmanaged: Vec<String>,
+    pub project_errors: Vec<String>,
+    pub stale_projects: Vec<String>,
 }
 
 impl TickSummary {
@@ -144,6 +154,8 @@ impl TickSummary {
             "routes_applied": self.routes_applied,
             "routes_error": self.routes_error,
             "unmanaged": self.unmanaged,
+            "project_errors": self.project_errors,
+            "stale_projects": self.stale_projects,
         })
         .to_string()
     }

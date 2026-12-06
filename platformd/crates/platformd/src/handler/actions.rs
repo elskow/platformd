@@ -40,8 +40,8 @@ pub(crate) fn retry_workload(api: &Api, request: &Request, raw_name: &str) -> Re
 }
 
 pub(crate) fn load_plans(api: &Api) -> Result<Vec<crate::runtime::backup::BackupPlan>, String> {
-    let apps = api.parsed_spec()?;
-    Ok(crate::runtime::backup::plans(apps.iter().cloned()))
+    let fleet = api.fleet()?;
+    Ok(crate::runtime::backup::plans(fleet.apps.iter().cloned()))
 }
 
 pub(crate) fn restore_workload(api: &Api, request: &Request, name: &str) -> Response {
@@ -116,11 +116,11 @@ pub(crate) fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
 }
 
 pub(crate) fn declared_apps(api: &Api) -> Option<Vec<platform_domain::App>> {
-    api.parsed_spec().ok().map(|apps| apps.to_vec())
+    api.fleet().ok().map(|fleet| fleet.apps.clone())
 }
 
 pub(crate) fn declared_names(api: &Api) -> Option<Vec<platform_domain::Name>> {
-    api.parsed_spec()
+    api.fleet()
         .ok()
-        .map(|apps| apps.iter().map(|app| app.name.clone()).collect())
+        .map(|fleet| fleet.apps.iter().map(|app| app.name.clone()).collect())
 }

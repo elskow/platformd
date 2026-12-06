@@ -6,7 +6,7 @@ use crate::handler::auth::require_page_csrf;
 use crate::handler::form::{violation_code, violation_field, FormErrors};
 use crate::runtime::spec_file::{SpecError, SpecFile};
 use crate::transport::{Request, Response};
-use platform_domain::{render, App};
+use platform_domain::{render_fleet, App, FleetSpec, QuotaDefaults};
 use std::collections::BTreeMap;
 
 mod detail;
@@ -79,6 +79,7 @@ fn mutate(
             Some(&outcome.notice),
             None,
         )),
+        Err(error @ EditError::ManagedByProject { .. }) => Response::error(409, &error.to_string()),
         Err(error) => edit_error_response(&target, &error),
     }
 }
@@ -115,15 +116,39 @@ fn read_volumes(form: &BTreeMap<String, String>) -> Vec<crate::handler::appform:
     volumes
 }
 
-fn parse_apps(raw: &str) -> Result<Vec<App>, EditError> {
-    platform_domain::parse(raw).map_err(|e| EditError::Invalid(FormErrors::global(e.to_string())))
+pub(crate) fn parse_fleet(raw: &str) -> Result<FleetSpec, EditError> {
+    platform_domain::parse_fleet(raw)
+        .map_err(|e| EditError::Invalid(FormErrors::global(e.to_string())))
+}
+
+pub(crate) fn project_owned(api: &Api, name: &str) -> Option<String> {
+    let name = platform_domain::Name::new(name).ok()?;
+    let fleet = api.fleet().ok()?;
+    match fleet.origins.get(&name) {
+        Some(crate::runtime::projects::Origin::Project(project)) => Some(project.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn project_owned_error(name: &str, project: &str) -> EditError {
+    EditError::ManagedByProject {
+        name: name.to_string(),
+        project: project.to_string(),
+    }
 }
 
 pub(crate) fn write_spec(
     spec: &SpecFile,
     apps: &[App],
+    fleet: &FleetSpec,
     limits: platform_domain::Limits,
+    quota: QuotaDefaults,
 ) -> Result<(), EditError> {
+    let candidate = FleetSpec {
+        apps: apps.to_vec(),
+        projects: fleet.projects.clone(),
+        routes: fleet.routes.clone(),
+    };
     platform_domain::validate_with(apps.to_vec(), limits).map_err(|e| {
         EditError::Invalid(FormErrors::field(
             violation_field(&e),
@@ -131,8 +156,14 @@ pub(crate) fn write_spec(
             e.to_string(),
         ))
     })?;
-    spec.write(&render(apps))
-        .map_err(|e| EditError::Repo(e.to_string()))?;
+    platform_domain::validate_fleet(&candidate, limits, quota)
+        .map_err(|e| EditError::Invalid(FormErrors::field("spec", "invalid", e.to_string())))?;
+    spec.write(&render_fleet(
+        &candidate.apps,
+        &candidate.projects,
+        &candidate.routes,
+    ))
+    .map_err(|e| EditError::Repo(e.to_string()))?;
     Ok(())
 }
 

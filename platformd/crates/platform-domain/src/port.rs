@@ -66,6 +66,14 @@ impl From<BTreeMap<Name, Port>> for Ports {
 }
 
 impl Ports {
+    pub fn recorded(&self, name: &Name) -> Option<Port> {
+        self.0.get(name).copied()
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = u16> + '_ {
+        self.0.values().map(|port| port.get())
+    }
+
     pub fn enforce<'a>(
         &self,
         apps: impl IntoIterator<Item = &'a App>,

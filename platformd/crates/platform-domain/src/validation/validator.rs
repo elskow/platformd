@@ -169,6 +169,7 @@ mod tests {
             cold_start_budget: crate::Duration::secs(15),
             health_path: "/healthz".into(),
             env: std::collections::BTreeMap::new(),
+            required_env: Vec::new(),
             env_file: None,
             volumes: Vec::new(),
             backup: None,

@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod policy;
 pub mod ports;
 pub mod preflight;
+pub mod projects;
 pub mod registry_auth;
 
 pub mod snapshot;
@@ -21,5 +22,5 @@ pub mod workloads;
 
 pub use dirs::Dirs;
 pub use ports::{PortError, Ports};
-pub use spec::{load_with, EnvFiles, ENV_FILE_MODE};
-pub use spec_cache::SpecCache;
+pub use spec::{load_fleet, load_with, EnvFiles, ENV_FILE_MODE};
+pub use spec_cache::FleetCache;

@@ -66,7 +66,12 @@ fn sync_installs_live_targets_and_sweeps_dead_ones() {
     let live = [(String::from("shop"), vec![&app])]
         .into_iter()
         .collect::<std::collections::BTreeMap<_, _>>();
-    let (errors, swept) = sync_deployments(&dirs, "c0ffee", &live);
+    let (errors, swept) = sync_deployments(
+        &dirs,
+        "c0ffee",
+        &std::collections::BTreeMap::default(),
+        &live,
+    );
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(swept, vec!["deployment-dead.target".to_string()]);
     assert!(dirs.deployment_target_path("shop").is_file());

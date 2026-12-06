@@ -32,13 +32,22 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
             Ok(body) => body,
             Err(response) => return response,
         };
-        let apps = match platform_domain::parse(&body.yaml) {
-            Ok(apps) => apps,
+        let fleet = match platform_domain::parse_fleet(&body.yaml) {
+            Ok(fleet) => fleet,
             Err(error) => {
                 return Response::error(400, &format!("apps.yaml does not parse: {error}"))
             }
         };
-        if let Err(error) = platform_domain::validate_with(apps, api.config.policy.fleet) {
+        if let Err(error) =
+            platform_domain::validate_with(fleet.apps.clone(), api.config.policy.fleet)
+        {
+            return Response::error(400, &error.to_string());
+        }
+        if let Err(error) = platform_domain::validate_fleet(
+            &fleet,
+            api.config.policy.fleet,
+            api.config.policy.projects,
+        ) {
             return Response::error(400, &error.to_string());
         }
         let spec = api.spec_file();

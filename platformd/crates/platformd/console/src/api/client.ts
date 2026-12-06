@@ -17,6 +17,8 @@ export interface AppRow {
   port: number;
   url?: string;
   deployment?: string;
+  origin: "local" | "project";
+  project?: string;
   detail: string;
   remedy: string;
   pending: boolean;
@@ -183,6 +185,10 @@ export interface AppDetail {
   port: number;
   url?: string | null;
   deployment?: string | null;
+  origin: "local" | "project";
+  project?: string;
+  required_env?: string[];
+  missing_env?: string[];
   image: string;
   has_backup: boolean;
   backup_label: string;
@@ -221,7 +227,7 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init: RequestInit & { method?: string } = {},
 ): Promise<T> {
@@ -284,6 +290,7 @@ export const api = {
   appForm: (name: string) =>
     request<{
       form: AppForm;
+      project?: string;
       existing_apps: ExistingAppInfo[];
       existing_deployments: string[];
     }>(`/api/apps/${encodeURIComponent(name)}/form`),

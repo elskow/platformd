@@ -15,6 +15,9 @@ pub struct DetailView {
     pub backup_label: String,
     pub logs: Vec<crate::runtime::logs::LogLine>,
     pub logs_visible: bool,
+    pub required_env: Vec<String>,
+    pub missing_env: Vec<String>,
+    pub project: Option<String>,
 }
 
 impl std::fmt::Debug for DetailView {
@@ -24,6 +27,9 @@ impl std::fmt::Debug for DetailView {
             .field("backup_label", &self.backup_label)
             .field("log_count", &self.logs.len())
             .field("logs_visible", &self.logs_visible)
+            .field("required_env", &self.required_env)
+            .field("missing_env", &self.missing_env)
+            .field("project", &self.project)
             .finish()
     }
 }
@@ -31,8 +37,8 @@ impl std::fmt::Debug for DetailView {
 impl DetailView {
     pub fn load(api: &Api, name: &str, can_operate: CanOperate) -> Option<Self> {
         let show_logs = matches!(can_operate, CanOperate::Yes);
-        let apps = api.parsed_spec().ok()?;
-        let app = apps.iter().find(|app| app.name.as_str() == name)?;
+        let fleet = api.fleet().ok()?;
+        let app = fleet.apps.iter().find(|app| app.name.as_str() == name)?;
         let state = api.store.load(&api.state_path()).unwrap_or_default();
         let dirs = api.install_dirs();
         let has_lastgood = crate::runtime::install::has_lastgood(&dirs, &app.name);
@@ -41,12 +47,24 @@ impl DetailView {
         } else {
             Vec::new()
         };
+        let origin = fleet
+            .origins
+            .get(&app.name)
+            .cloned()
+            .unwrap_or(crate::runtime::projects::Origin::Local);
+        let content = crate::runtime::envfiles::read(&api.env_root(), app.name.as_str());
+        let missing_env = absent_env(&content, &app.required_env);
+        let project = match &origin {
+            crate::runtime::projects::Origin::Project(project) => Some(project.clone()),
+            crate::runtime::projects::Origin::Local => None,
+        };
         Some(DetailView {
             row: crate::views::apps::app_row(
                 app,
                 state.workloads.get(name),
                 has_lastgood,
                 &api.config.dns.suffix,
+                &origin,
             ),
             backup_label: app
                 .backup
@@ -54,6 +72,9 @@ impl DetailView {
                 .map_or_default(|backup| format!("Hour {}:00, keep {}", backup.hour, backup.keep)),
             logs,
             logs_visible: show_logs,
+            required_env: app.required_env.clone(),
+            missing_env,
+            project,
         })
     }
 
@@ -68,6 +89,10 @@ impl DetailView {
             "port": row.port,
             "url": row.url,
             "deployment": row.deployment,
+            "origin": row.origin,
+            "project": self.project,
+            "required_env": self.required_env,
+            "missing_env": self.missing_env,
             "image": row.image,
             "has_backup": row.has_backup,
             "backup_label": self.backup_label,
@@ -77,6 +102,26 @@ impl DetailView {
         })
         .to_string()
     }
+}
+
+fn absent_env(content: &str, declared: &[String]) -> Vec<String> {
+    let present: std::collections::BTreeSet<&str> = content
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            line.split_once('=')
+                .map(|(key, _)| key.trim())
+                .filter(|key| !key.is_empty())
+        })
+        .collect();
+    declared
+        .iter()
+        .filter(|name| !present.contains(name.as_str()))
+        .cloned()
+        .collect()
 }
 
 pub fn logs(api: &Api, request: &Request, name: &str) -> Response {

@@ -18,6 +18,9 @@ pub struct AppRow {
     pub image: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deployment: Option<String>,
+    pub origin: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     pub pending: bool,
 }
 
@@ -30,6 +33,7 @@ pub fn app_row(
     workload: Option<&crate::runtime::workloads::WorkloadState>,
     has_lastgood: bool,
     suffix: &str,
+    origin: &crate::runtime::projects::Origin,
 ) -> AppRow {
     let (lifecycle, detail, remedy) = match workload {
         Some(workload) => {
@@ -53,6 +57,10 @@ pub fn app_row(
     } else {
         None
     };
+    let (origin_label, project) = match origin {
+        crate::runtime::projects::Origin::Local => ("local", None),
+        crate::runtime::projects::Origin::Project(name) => ("project", Some(name.clone())),
+    };
     AppRow {
         name: app.name.to_string(),
         kind: app.kind,
@@ -65,6 +73,8 @@ pub fn app_row(
         has_lastgood,
         image: app.image.as_str().to_string(),
         deployment: app.deployment_name().map(ToString::to_string),
+        origin: origin_label,
+        project,
         pending: workload.is_none(),
     }
 }

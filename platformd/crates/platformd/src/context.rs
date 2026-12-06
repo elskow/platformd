@@ -1,7 +1,8 @@
 use crate::auth::{Account, AuthState};
 use crate::runtime::config::Config;
+use crate::runtime::projects::{Fleet, Projects};
 use crate::runtime::workloads::StateStore;
-use crate::runtime::{Dirs, SpecCache};
+use crate::runtime::{Dirs, FleetCache};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
@@ -31,10 +32,11 @@ pub struct Api {
     interest: Interest,
     pub auth: RwLock<AuthState>,
     pub store: Arc<StateStore>,
+    pub projects: Arc<Projects>,
 
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
 
-    spec_cache: SpecCache,
+    fleet_cache: FleetCache,
 
     pub secure_cookies: bool,
 }
@@ -48,9 +50,10 @@ impl std::fmt::Debug for Api {
             .field("shutdown", &self.shutdown)
             .field("auth", &"<opaque>")
             .field("store", &self.store)
+            .field("projects", &"<projects>")
             .field("traces", &"<ring>")
             .field("interest", &self.interest)
-            .field("spec_cache", &"<cache>")
+            .field("fleet_cache", &"<cache>")
             .field("secure_cookies", &self.secure_cookies)
             .finish()
     }
@@ -88,6 +91,7 @@ impl Api {
             sessions: dirs.sessions.clone(),
             audit: dirs.audit.clone(),
         });
+        let projects = Projects::start(&config, &dirs, Arc::clone(&shutdown));
         Api {
             config,
             home,
@@ -96,8 +100,9 @@ impl Api {
             interest: Interest::default(),
             auth: RwLock::new(auth),
             store: Arc::new(StateStore::new()),
+            projects,
             traces: Mutex::new(std::collections::VecDeque::new()),
-            spec_cache: SpecCache::default(),
+            fleet_cache: FleetCache::default(),
             secure_cookies,
         }
     }
@@ -148,6 +153,10 @@ impl Api {
         self.dirs.registry_auth.clone()
     }
 
+    pub fn github_settings_path(&self) -> PathBuf {
+        self.dirs.github.clone()
+    }
+
     pub fn ports_tbl_path(&self) -> PathBuf {
         self.dirs.ports_tbl.clone()
     }
@@ -172,14 +181,13 @@ impl Api {
         crate::runtime::spec_file::SpecFile::open(&self.config, &self.dirs.home)
     }
 
-    /// The parsed spec, cached by the file's identity.
-    ///
-    /// `GET /api/apps` runs on every console poll; re-reading and re-parsing
-    /// the yaml is the bulk of its cost. A spec save rewrites the file,
-    /// so mtime+len catch every change. Failures are cached under the same
-    /// key: a broken spec must not be re-parsed per poll either.
-    pub fn parsed_spec(&self) -> Result<Arc<[platform_domain::App]>, String> {
-        self.spec_cache.get(self.spec_file().path())
+    pub fn fleet(&self) -> Result<Arc<Fleet>, String> {
+        self.fleet_cache.get(
+            &self.spec_file(),
+            &self.projects,
+            self.config.policy.fleet,
+            self.config.policy.projects,
+        )
     }
 }
 

@@ -1,5 +1,7 @@
 use platform_domain::route::{build, RouteError};
-use platform_domain::{CheckedApp, DeclaredPort, DesiredState, Limits, Readiness};
+use platform_domain::{
+    CheckedApp, DeclaredPort, DesiredState, Limits, Name, Readiness, RouteSource,
+};
 use std::fmt::Write;
 
 fn desired(names: &[(&str, u16)]) -> DesiredState {
@@ -24,15 +26,27 @@ fn desired(names: &[(&str, u16)]) -> DesiredState {
     }
 }
 
+fn routed(name: &str) -> RouteSource {
+    RouteSource {
+        name: Name::new(name).expect("valid name"),
+        host: None,
+    }
+}
+
 #[test]
 fn builds_hosts_from_the_suffix() {
-    let table = build(&desired(&[("go-hello", 8101)]), "example.com").expect("routes");
+    let table = build(
+        &desired(&[("go-hello", 8101)]),
+        &[routed("go-hello")],
+        "example.com",
+    )
+    .expect("routes");
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello.example.com");
 }
 
 #[test]
 fn works_without_a_suffix() {
-    let table = build(&desired(&[("go-hello", 8101)]), "").expect("routes");
+    let table = build(&desired(&[("go-hello", 8101)]), &[routed("go-hello")], "").expect("routes");
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello");
 }
 
@@ -41,14 +55,18 @@ fn rejects_duplicate_hosts() {
     let mut state = desired(&[("go-hello", 8101)]);
     let mut second = state.apps[0].app.clone();
     second.port = DeclaredPort::new(8102).expect("managed port");
-    second.name = platform_domain::Name::new("go-hello").expect("valid");
+    second.name = Name::new("go-hello").expect("valid");
     state.apps.push(CheckedApp {
         app: second,
         readiness: Readiness::Ready,
     });
 
-    let error =
-        build(&state, "example.com").expect_err("duplicate names must not produce two vhosts");
+    let error = build(
+        &state,
+        &[routed("go-hello"), routed("go-hello")],
+        "example.com",
+    )
+    .expect_err("duplicate names must not produce two vhosts");
     assert_eq!(
         error.to_string(),
         "two workloads would answer on go-hello.example.com"
@@ -62,13 +80,26 @@ fn unconfigured_workloads_get_no_route() {
         path: "/missing.env".into(),
         reason: "missing".into(),
     };
-    let table = build(&state, "example.com").expect("routes");
+    let table = build(&state, &[], "example.com").expect("routes");
     assert_eq!(table.len(), 0);
+    let error = build(&state, &[routed("go-hello")], "example.com")
+        .expect_err("an unconfigured app must not get a vhost");
+    assert_eq!(
+        error,
+        RouteError::NotDeployed {
+            name: "go-hello".into(),
+        }
+    );
 }
 
 #[test]
 fn a_bad_suffix_names_the_app_and_reason() {
-    let error = build(&desired(&[("go-hello", 8101)]), "bad_suffix").expect_err("invalid host");
+    let error = build(
+        &desired(&[("go-hello", 8101)]),
+        &[routed("go-hello")],
+        "bad_suffix",
+    )
+    .expect_err("invalid host");
     assert_eq!(
         error,
         RouteError::BadHost {
@@ -86,7 +117,7 @@ fn a_bad_suffix_names_the_app_and_reason() {
 fn a_web_workload_without_a_managed_port_is_not_routable() {
     let mut state = desired(&[("go-hello", 8101)]);
     state.apps[0].app.port = DeclaredPort::new(5432).expect("native port");
-    let error = build(&state, "example.com").expect_err("no managed port");
+    let error = build(&state, &[routed("go-hello")], "example.com").expect_err("no managed port");
     assert_eq!(
         error,
         RouteError::NotRoutable {

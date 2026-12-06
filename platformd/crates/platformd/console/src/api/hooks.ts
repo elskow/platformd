@@ -98,6 +98,7 @@ export function useSaveEnv() {
       api.saveEnv(name, content),
     onSuccess: (_, { name }) => {
       void queryClient.invalidateQueries({ queryKey: keys.env(name) });
+      void queryClient.invalidateQueries({ queryKey: keys.app(name) });
       return queryClient.invalidateQueries({ queryKey: keys.apps });
     },
   });

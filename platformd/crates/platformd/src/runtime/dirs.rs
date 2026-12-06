@@ -15,6 +15,7 @@ pub struct Dirs {
     pub backups: PathBuf,
     pub history: PathBuf,
     pub registry_auth: PathBuf,
+    pub github: PathBuf,
 }
 
 impl Dirs {
@@ -31,6 +32,7 @@ impl Dirs {
             backups: home.join(&paths.backups),
             history: home.join(&paths.history),
             registry_auth: home.join(&paths.registry_auth),
+            github: home.join(&paths.github),
             home: home.to_path_buf(),
         }
     }

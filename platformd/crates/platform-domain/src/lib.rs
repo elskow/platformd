@@ -3,6 +3,7 @@ pub mod deployment;
 pub mod kind;
 pub mod lifecycle;
 pub mod port;
+pub mod project;
 pub mod route;
 pub mod unit_status;
 
@@ -28,10 +29,16 @@ pub use lifecycle::{next_from_readiness, next_from_status, Lifecycle, Transition
 pub use name::{Name, NameError};
 pub use port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
 pub use profile::Profile;
+pub use project::{
+    reserve, FleetSpec, ProjectError, ProjectSource, Quota, QuotaDefaults, RepoSlug, RouteSource,
+    MAX_PROJECTS,
+};
 pub use quantity::{Duration, DurationError, Mem, MemError};
-pub use render::{remove as remove_app, render, upsert};
+pub use render::{remove as remove_app, render, render_fleet, upsert};
 pub use route::Route;
-pub use spec::{parse, CheckedApp, DesiredState, LoadError, ParseError, Readiness};
+pub use spec::{
+    parse, parse_fleet, validate_fleet, CheckedApp, DesiredState, LoadError, ParseError, Readiness,
+};
 pub use unit_status::{has_flapped, UnitStatus, FAILURE_THRESHOLD, FAILURE_WINDOW_SECS};
 pub use validation::{
     check as check_app, check_all as check_app_all, validate_with, violation::Violation, Limits,

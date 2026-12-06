@@ -1,5 +1,6 @@
 use platformd::history::{History, Point};
 use platformd::runtime::metrics::{Load, Memory, Nginx, Uptime};
+use platformd::runtime::projects::Origin;
 use platformd::runtime::workloads::{Lifecycle, State, WorkloadState};
 use platformd::views::apps::app_row;
 use platformd::views::{summarise, Chart, Summary};
@@ -242,13 +243,20 @@ fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
 #[test]
 fn only_traffic_serving_kinds_get_a_url() {
     let suffix = "helmyl.com";
-    let web = app_row(&app(platform_domain::Kind::Web, "web"), None, false, suffix);
+    let web = app_row(
+        &app(platform_domain::Kind::Web, "web"),
+        None,
+        false,
+        suffix,
+        &Origin::Local,
+    );
     assert_eq!(web.url.as_deref(), Some("https://web.helmyl.com"));
     let service = app_row(
         &app(platform_domain::Kind::Service, "api-db"),
         None,
         false,
         suffix,
+        &Origin::Local,
     );
     assert_eq!(service.url, None, "a service has no route");
     assert_eq!(service.lifecycle, Lifecycle::Unconfigured);
@@ -259,15 +267,19 @@ fn only_traffic_serving_kinds_get_a_url() {
 fn the_url_follows_the_host_rules() {
     let web = app(platform_domain::Kind::Web, "web");
     assert_eq!(
-        app_row(&web, None, false, "").url.as_deref(),
+        app_row(&web, None, false, "", &Origin::Local)
+            .url
+            .as_deref(),
         Some("https://web")
     );
     assert_eq!(
-        app_row(&web, None, false, ".helmyl.com.").url.as_deref(),
+        app_row(&web, None, false, ".helmyl.com.", &Origin::Local)
+            .url
+            .as_deref(),
         Some("https://web.helmyl.com")
     );
     assert_eq!(
-        app_row(&web, None, false, "bad suffix!").url,
+        app_row(&web, None, false, "bad suffix!", &Origin::Local).url,
         None,
         "an invalid suffix yields no URL"
     );

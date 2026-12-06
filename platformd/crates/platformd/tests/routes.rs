@@ -1,5 +1,5 @@
-use platform_domain::route;
-use platform_domain::{DesiredState, Limits};
+use platform_domain::route::{self, RouteError};
+use platform_domain::{DesiredState, Host, Limits, Name, RouteSource};
 use std::fmt::Write;
 
 fn desired(names: &[(&str, u16)]) -> DesiredState {
@@ -24,34 +24,50 @@ fn desired(names: &[(&str, u16)]) -> DesiredState {
     }
 }
 
+fn routes(names: &[&str]) -> Vec<RouteSource> {
+    names
+        .iter()
+        .map(|name| RouteSource {
+            name: Name::new(*name).expect("valid route name"),
+            host: None,
+        })
+        .collect()
+}
+
 #[test]
 fn builds_hosts_from_the_suffix() {
-    let table = route::build(&desired(&[("go-hello", 8101)]), "example.com").unwrap();
+    let table = route::build(
+        &desired(&[("go-hello", 8101)]),
+        &routes(&["go-hello"]),
+        "example.com",
+    )
+    .unwrap();
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello.example.com");
 }
 
 #[test]
 fn works_without_a_suffix() {
-    let table = route::build(&desired(&[("go-hello", 8101)]), "").unwrap();
+    let table = route::build(&desired(&[("go-hello", 8101)]), &routes(&["go-hello"]), "").unwrap();
     assert_eq!(table.as_slice()[0].host.as_str(), "go-hello");
 }
 
 #[test]
 fn rejects_duplicate_hosts() {
-    let mut state = desired(&[("go-hello", 8101)]);
-    let mut second = state.apps[0].app.clone();
-    second.port = platform_domain::DeclaredPort::new(8102).unwrap();
-    second.name = platform_domain::Name::new("go-hello").unwrap();
-    state.apps.push(platform_domain::CheckedApp {
-        app: second,
-        readiness: platform_domain::Readiness::Ready,
-    });
+    let state = desired(&[("go-hello", 8101), ("go-bye", 8102)]);
+    let shared = Host::new("shared.example.com").expect("valid host");
+    let list = vec![
+        RouteSource {
+            name: Name::new("go-hello").unwrap(),
+            host: Some(shared.clone()),
+        },
+        RouteSource {
+            name: Name::new("go-bye").unwrap(),
+            host: Some(shared),
+        },
+    ];
 
-    let table = route::build(&state, "example.com");
-    assert!(
-        table.is_err(),
-        "duplicate names must not produce two vhosts"
-    );
+    let table = route::build(&state, &list, "example.com");
+    assert!(table.is_err(), "two workloads must not produce one vhost");
 }
 
 #[test]
@@ -61,6 +77,12 @@ fn unconfigured_workloads_get_no_route() {
         path: "/missing.env".into(),
         reason: "missing".into(),
     };
-    let table = route::build(&state, "example.com").unwrap();
-    assert_eq!(table.len(), 0);
+    let error = route::build(&state, &routes(&["go-hello"]), "example.com")
+        .expect_err("an unconfigured workload must not get a vhost");
+    assert_eq!(
+        error,
+        RouteError::NotDeployed {
+            name: "go-hello".into()
+        }
+    );
 }

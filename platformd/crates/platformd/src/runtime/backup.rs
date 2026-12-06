@@ -84,6 +84,36 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64) -> RunOutcome {
     }
 }
 
+pub fn run_due(
+    desired: &platform_domain::DesiredState,
+    state: &mut State,
+    root: &Path,
+    now: u64,
+) -> Vec<String> {
+    let plans = plans(desired.apps.iter().map(|checked| checked.app.clone()));
+    let mut lines = Vec::new();
+    for plan in &plans {
+        if !due(plan, state, now) {
+            continue;
+        }
+        let outcome = run(plan, root, now);
+        match (&outcome.archive, &outcome.error) {
+            (Some(archive), _) => {
+                state.backups.insert(plan.name.clone(), now);
+                lines.push(format!(
+                    "{}: {} ({} pruned)",
+                    plan.name,
+                    archive.display(),
+                    outcome.pruned
+                ));
+            }
+            (None, Some(error)) => lines.push(format!("{}: {error}", plan.name)),
+            (None, None) => {}
+        }
+    }
+    lines
+}
+
 fn export_volumes(volumes: &[String], archive: &Path) -> Result<(), String> {
     let podman = crate::runtime::preflight::resolve("podman")
         .ok_or_else(|| "podman is not installed; backups need it to export volumes".to_string())?;

@@ -308,12 +308,20 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         "/api/apps/{name}/backup",
         crate::handler::api_apps::backup_now
     );
-    let router = named_route!(
-        router,
-        get,
-        "/api/apps/{name}/form",
-        crate::handler::api_apps::edit_form
-    );
+    let form = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |api, request| {
+            crate::handler::api_apps::edit_form(api, request, &name)
+        })
+        .await
+    };
+    let form_save =
+        |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+            api_bridge(api, request, move |api, request| {
+                crate::handler::api_apps::save_form(api, request, &name)
+            })
+            .await
+        };
+    let router = router.route("/api/apps/{name}/form", get(form).post(form_save));
 
     let save = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
@@ -356,5 +364,7 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         ),
     );
 
-    router
+    let router = crate::handler::projects::router(router);
+    let router = crate::handler::routes::router(router);
+    crate::handler::github::router(router)
 }

@@ -1,8 +1,15 @@
-use platform_domain::App;
-use std::path::Path;
+use crate::runtime::projects::{merge, Fleet, Projects};
+use crate::runtime::spec_file::SpecFile;
+use platform_domain::{FleetSpec, Limits, Name, QuotaDefaults};
 use std::sync::{Arc, Mutex};
 
-type Cache = Mutex<Option<(SpecKey, Result<Arc<[App]>, String>)>>;
+type Cache = Mutex<Option<(FleetKey, Result<Arc<Fleet>, String>)>>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FleetKey {
+    spec: SpecKey,
+    projects: Vec<(String, (u64, u64))>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SpecKey {
@@ -27,22 +34,57 @@ impl SpecKey {
     }
 }
 
-fn empty_spec() -> Arc<[App]> {
-    Arc::from(Vec::new())
+fn empty_spec() -> FleetSpec {
+    FleetSpec {
+        apps: Vec::new(),
+        projects: Vec::new(),
+        routes: Vec::new(),
+    }
+}
+
+fn empty_fleet(limits: Limits, quota: QuotaDefaults) -> Result<Arc<Fleet>, String> {
+    merge::local_only(empty_spec(), limits, quota)
+        .map(Arc::new)
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Default)]
-pub struct SpecCache {
+pub struct FleetCache {
     cache: Cache,
 }
 
-impl SpecCache {
-    pub fn get(&self, yaml: &Path) -> Result<Arc<[App]>, String> {
-        let Ok(meta) = std::fs::metadata(yaml) else {
-            return Ok(empty_spec());
+impl FleetCache {
+    pub fn get(
+        &self,
+        spec: &SpecFile,
+        projects: &Projects,
+        limits: Limits,
+        quota: QuotaDefaults,
+    ) -> Result<Arc<Fleet>, String> {
+        let Ok(meta) = std::fs::metadata(spec.path()) else {
+            return empty_fleet(limits, quota);
         };
-        let Some(key) = SpecKey::of(&meta) else {
-            return Ok(empty_spec());
+        let Some(spec_key) = SpecKey::of(&meta) else {
+            return empty_fleet(limits, quota);
+        };
+        let Ok(raw) = std::fs::read_to_string(spec.path()) else {
+            return empty_fleet(limits, quota);
+        };
+        let parsed = if raw.trim().is_empty() {
+            Ok(empty_spec())
+        } else {
+            platform_domain::parse_fleet(&raw)
+                .map_err(|error| format!("apps.yaml does not parse: {error}"))
+        };
+        let names: Vec<Name> = parsed.as_ref().map_or_default(|spec| {
+            spec.projects
+                .iter()
+                .map(|project| project.name.clone())
+                .collect()
+        });
+        let key = FleetKey {
+            spec: spec_key,
+            projects: projects.keys(&names),
         };
         if let Ok(cache) = self.cache.lock() {
             if let Some((cached, outcome)) = cache.as_ref() {
@@ -51,12 +93,12 @@ impl SpecCache {
                 }
             }
         }
-        let outcome = match std::fs::read_to_string(yaml) {
-            Ok(raw) if raw.trim().is_empty() => Ok(empty_spec()),
-            Ok(raw) => platform_domain::parse(&raw)
-                .map(Arc::from)
-                .map_err(|e| format!("apps.yaml does not parse: {e}")),
-            Err(_) => Ok(empty_spec()),
+        let outcome = match parsed {
+            Err(message) => Err(message),
+            Ok(spec) => projects
+                .merge(spec, limits, quota)
+                .map(Arc::new)
+                .map_err(|error| error.to_string()),
         };
         if let Ok(mut cache) = self.cache.lock() {
             *cache = Some((key, outcome.clone()));

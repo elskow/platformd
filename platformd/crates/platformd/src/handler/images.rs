@@ -9,7 +9,7 @@ pub(crate) fn resolve_ref(api: &Api, raw_image: &str) -> Result<String, String> 
         let file = crate::runtime::registry_auth::load(&api.registry_auth_path()).ok()?;
         file.basic(&host).map(str::to_string)
     });
-    crate::registry::resolve::resolve_auth(trimmed, basic.as_deref()).map_err(|e| e.to_string())
+    crate::registry::resolve::resolve_fresh(trimmed, basic.as_deref()).map_err(|e| e.to_string())
 }
 
 pub fn resolve(api: &Api, request: &Request) -> Response {

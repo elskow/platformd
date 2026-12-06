@@ -1,6 +1,10 @@
 use crate::app::App;
 use crate::name::Name;
-use crate::validation::{check_document_size, Violation};
+use crate::project::{
+    validate_projects, validate_routes, FleetSpec, ProjectError, ProjectSource, QuotaDefaults,
+    RouteSource,
+};
+use crate::validation::{check_document_size, Limits, Violation};
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -8,6 +12,10 @@ use std::path::PathBuf;
 #[serde(deny_unknown_fields)]
 struct Document {
     apps: Vec<App>,
+    #[serde(default)]
+    projects: Vec<ProjectSource>,
+    #[serde(default)]
+    routes: Vec<RouteSource>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -77,11 +85,28 @@ impl std::fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-pub fn parse(raw: &str) -> Result<Vec<App>, ParseError> {
+pub fn parse_fleet(raw: &str) -> Result<FleetSpec, ParseError> {
     check_document_size(raw).map_err(|_| ParseError::TooLarge)?;
     let document: Document =
         serde_yaml::from_str(raw).map_err(|e| ParseError::Yaml(e.to_string()))?;
-    Ok(document.apps)
+    Ok(FleetSpec {
+        apps: document.apps,
+        projects: document.projects,
+        routes: document.routes,
+    })
+}
+
+pub fn parse(raw: &str) -> Result<Vec<App>, ParseError> {
+    parse_fleet(raw).map(|fleet| fleet.apps)
+}
+
+pub fn validate_fleet(
+    spec: &FleetSpec,
+    limits: Limits,
+    defaults: QuotaDefaults,
+) -> Result<(), ProjectError> {
+    validate_projects(&spec.projects, &spec.apps, limits, defaults)?;
+    validate_routes(&spec.routes, &spec.apps, &spec.projects)
 }
 
 #[derive(Debug, thiserror::Error)]

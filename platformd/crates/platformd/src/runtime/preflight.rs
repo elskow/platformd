@@ -54,7 +54,7 @@ impl Report {
     }
 }
 
-const TOOLS: [(&str, Need, &str); 5] = [
+const TOOLS: [(&str, Need, &str); 7] = [
     (
         "systemctl",
         Need::Required,
@@ -79,6 +79,16 @@ const TOOLS: [(&str, Need, &str); 5] = [
         "journalctl",
         Need::Optional,
         "part of systemd; needed to read container logs from the console",
+    ),
+    (
+        "nix",
+        Need::Optional,
+        "install Nix and enable flakes; required only for projects",
+    ),
+    (
+        "timeout",
+        Need::Optional,
+        "install coreutils for timeout; required only for projects",
     ),
 ];
 

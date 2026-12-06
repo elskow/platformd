@@ -1240,7 +1240,10 @@ fn deploy_form_exposes_used_ports_apps_and_deployments() {
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
 
-    let response = support::call(&api, with_cookie(request("GET", "/api/deployments/new"), &id));
+    let response = support::call(
+        &api,
+        with_cookie(request("GET", "/api/deployments/new"), &id),
+    );
     assert_eq!(response.status, 200, "{}", response.body);
     let body = json(&response);
     assert_eq!(body["used_ports"], serde_json::json!([5432, 8101, 8102]));
@@ -1249,7 +1252,9 @@ fn deploy_form_exposes_used_ports_apps_and_deployments() {
     assert!(
         body["profiles"][0]["label"]
             .as_str()
-            .is_some_and(|label| label.contains("runtime") || label.contains("Generic") || label.contains("binary")),
+            .is_some_and(|label| label.contains("runtime")
+                || label.contains("Generic")
+                || label.contains("binary")),
         "expected friendly profile summary label: {}",
         body["profiles"][0]
     );

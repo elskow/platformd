@@ -49,6 +49,20 @@ impl EnvFiles {
     }
 }
 
+pub fn load_fleet(fleet: &super::projects::Fleet, env_root: &Path) -> DesiredState {
+    let env_files = EnvFiles::at(env_root);
+    DesiredState {
+        apps: fleet
+            .apps
+            .iter()
+            .map(|app| CheckedApp {
+                readiness: env_files.inspect(app),
+                app: app.clone(),
+            })
+            .collect(),
+    }
+}
+
 pub fn load_with(
     raw: &str,
     env_root: &Path,

@@ -13,6 +13,12 @@ pub(super) fn group_api(api: &Api, request: &Request, actor: &str) -> Response {
         Ok(body) => body,
         Err(response) => return response,
     };
+    for value in &body.apps {
+        if let Some(project) = super::apps::project_owned(api, value) {
+            let error = super::apps::project_owned_error(value, &project);
+            return Response::error(409, &error.to_string());
+        }
+    }
     match super::apps::move_apps(api, actor, &body.deployment, &body.apps) {
         Ok((deployment, moved)) => Response::json(
             200,
@@ -223,13 +229,19 @@ pub(super) fn console_apps(api: &Api) -> Response {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    let apps = match api.parsed_spec() {
-        Ok(apps) => apps,
+    let fleet = match api.fleet() {
+        Ok(fleet) => fleet,
         Err(message) => return Response::error(500, &message),
     };
     Response::json(
         200,
-        crate::views::api::view_apps(apps.as_ref(), &state, &api.config.dns.suffix).to_json(),
+        crate::views::api::view_apps(
+            fleet.apps.as_slice(),
+            &fleet.origins,
+            &state,
+            &api.config.dns.suffix,
+        )
+        .to_json(),
     )
 }
 

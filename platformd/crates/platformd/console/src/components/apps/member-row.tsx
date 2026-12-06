@@ -6,6 +6,7 @@ import type { AppRow } from "@/api/client";
 import { useRetry } from "@/api/hooks";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
 import { isAttention } from "./filters";
 
 export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolean }) {
@@ -30,6 +31,8 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
             <span className="shrink-0 rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
               {app.kind}
             </span>
+
+            {app.project ? <ProjectBadge /> : null}
 
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
           </div>
@@ -60,9 +63,9 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
         </div>
 
         {/* Actions */}
-        {canOperate ? (
+        {canOperate || app.project ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2">
-            {wantsRetry ? (
+            {canOperate && wantsRetry ? (
               <Button
                 type="button"
                 size="sm"
@@ -79,19 +82,28 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               </Button>
             ) : null}
 
-            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
-              <Link to="/apps/$name/edit" params={{ name: app.name }}>
-                <Pencil className="size-3.5" aria-hidden="true" />
-                Edit
-              </Link>
-            </Button>
+            {app.project ? (
+              <DefinedByProject
+                project={app.project}
+                className="px-1 text-[11.5px] leading-snug text-muted"
+              />
+            ) : (
+              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+                <Link to="/apps/$name/edit" params={{ name: app.name }}>
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  Edit
+                </Link>
+              </Button>
+            )}
 
-            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
-              <Link to="/apps/$name/env" params={{ name: app.name }}>
-                <KeyRound className="size-3.5" aria-hidden="true" />
-                Secrets
-              </Link>
-            </Button>
+            {canOperate ? (
+              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+                <Link to="/apps/$name/env" params={{ name: app.name }}>
+                  <KeyRound className="size-3.5" aria-hidden="true" />
+                  Secrets
+                </Link>
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

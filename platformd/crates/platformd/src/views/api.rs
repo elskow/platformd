@@ -26,13 +26,28 @@ impl ConsoleView {
     }
 }
 
-pub(crate) fn view_apps(apps: &[App], state: &State, suffix: &str) -> ConsoleView {
+pub(crate) fn view_apps(
+    apps: &[App],
+    origins: &std::collections::BTreeMap<platform_domain::Name, crate::runtime::projects::Origin>,
+    state: &State,
+    suffix: &str,
+) -> ConsoleView {
     let mut view = ConsoleView::default();
     let mut members: std::collections::BTreeMap<String, Vec<AppRow>> =
         std::collections::BTreeMap::default();
 
     for app in apps {
-        let row = app_row(app, state.workloads.get(app.name.as_str()), false, suffix);
+        let origin = origins
+            .get(&app.name)
+            .cloned()
+            .unwrap_or(crate::runtime::projects::Origin::Local);
+        let row = app_row(
+            app,
+            state.workloads.get(app.name.as_str()),
+            false,
+            suffix,
+            &origin,
+        );
         match row.deployment.clone() {
             Some(deployment) => members.entry(deployment).or_default().push(row),
             None => view.ungrouped.push(row),

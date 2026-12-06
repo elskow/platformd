@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Check, LoaderCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, CircleCheck, CircleX, LoaderCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 import { ApiError } from "../api/client";
-import { useEnv, useSaveEnv, useSession } from "../api/hooks";
+import { useApp, useEnv, useSaveEnv, useSession } from "../api/hooks";
 import { analyzeEnvContent } from "../lib/env-analysis";
 import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { EnvCardHeader } from "@/components/env/env-card-header";
@@ -20,6 +20,7 @@ const EnvEditor = lazy(() => import("@/components/env/env-editor").then((module)
 export function EnvPage({ name }: { name: string }) {
   const session = useSession();
   const env = useEnv(name);
+  const detail = useApp(name, false);
   const save = useSaveEnv();
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -36,6 +37,8 @@ export function EnvPage({ name }: { name: string }) {
   const dirty = draft !== null && draft !== original;
   const error = save.error instanceof ApiError ? save.error : null;
   const canOperate = session.data?.can_operate ?? false;
+  const requiredEnv = detail.data?.required_env ?? [];
+  const missingEnv = new Set(detail.data?.missing_env ?? []);
 
   const lineCount = useMemo(() => (text === "" ? 1 : text.split("\n").length), [text]);
   const analysis = useMemo(() => analyzeEnvContent(text), [text]);
@@ -206,6 +209,35 @@ export function EnvPage({ name }: { name: string }) {
                 isExpanded={isExpanded}
                 onToggleExpanded={() => setIsExpanded((prev) => !prev)}
               />
+
+              {requiredEnv.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface-2/35 px-4 py-2">
+                  <span className="mr-0.5 text-[11.5px] font-medium text-muted">Required</span>
+                  {requiredEnv.map((key) => {
+                    const missing = missingEnv.has(key);
+                    return (
+                      <span
+                        key={key}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] ${
+                          missing
+                            ? "border-[color-mix(in_srgb,var(--color-red)_35%,var(--color-border))] bg-red-soft text-red"
+                            : "border-[color-mix(in_srgb,var(--color-green)_35%,var(--color-border))] bg-green-soft text-green"
+                        }`}
+                      >
+                        {missing ? (
+                          <CircleX aria-hidden="true" className="size-3" />
+                        ) : (
+                          <CircleCheck aria-hidden="true" className="size-3" />
+                        )}
+                        {key}
+                      </span>
+                    );
+                  })}
+                  <span className="ml-auto text-[11px] text-muted">
+                    {requiredEnv.length - missingEnv.size} of {requiredEnv.length} present
+                  </span>
+                </div>
+              ) : null}
 
               {/* Integrated Key Jump Sub-Bar */}
               {analysis.entries.length > 0 ? (

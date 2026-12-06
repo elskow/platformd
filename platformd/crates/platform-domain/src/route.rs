@@ -1,7 +1,9 @@
 use crate::host::Host;
 use crate::name::Name;
 use crate::port::Port;
+use crate::project::RouteSource;
 use crate::spec::DesiredState;
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Route {
@@ -10,33 +12,54 @@ pub struct Route {
     pub port: Port,
 }
 
-pub fn build(desired: &DesiredState, suffix: &str) -> Result<Vec<Route>, RouteError> {
-    let mut routes = Vec::new();
-    let mut seen: std::collections::BTreeSet<Host> = std::collections::BTreeSet::new();
+pub fn build(
+    desired: &DesiredState,
+    routes: &[RouteSource],
+    suffix: &str,
+) -> Result<Vec<Route>, RouteError> {
+    let mut table = Vec::new();
+    let mut seen: BTreeSet<Host> = BTreeSet::new();
 
-    for app in desired.deployed().filter(|app| app.exposes_route()) {
-        let host = Host::with_suffix(&app.name, suffix).map_err(|e| RouteError::BadHost {
-            name: app.name.to_string(),
-            reason: e.to_string(),
-        })?;
+    for source in routes {
+        let Some(checked) = desired
+            .apps
+            .iter()
+            .find(|checked| checked.app.name == source.name)
+        else {
+            return Err(RouteError::UnknownApp {
+                name: source.name.to_string(),
+            });
+        };
+        if !checked.readiness.is_ready() {
+            return Err(RouteError::NotDeployed {
+                name: source.name.to_string(),
+            });
+        }
+        let Some(port) = checked.app.routed_port() else {
+            return Err(RouteError::NotRoutable {
+                name: source.name.to_string(),
+            });
+        };
+        let host = match &source.host {
+            Some(host) => host.clone(),
+            None => Host::with_suffix(&source.name, suffix).map_err(|e| RouteError::BadHost {
+                name: source.name.to_string(),
+                reason: e.to_string(),
+            })?,
+        };
         if !seen.insert(host.clone()) {
             return Err(RouteError::DuplicateHost {
                 host: host.to_string(),
             });
         }
-        let Some(port) = app.routed_port() else {
-            return Err(RouteError::NotRoutable {
-                name: app.name.to_string(),
-            });
-        };
-        routes.push(Route {
-            name: app.name.clone(),
+        table.push(Route {
+            name: source.name.clone(),
             host,
             port,
         });
     }
 
-    Ok(routes)
+    Ok(table)
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -47,4 +70,8 @@ pub enum RouteError {
     NotRoutable { name: String },
     #[error("two workloads would answer on {host}")]
     DuplicateHost { host: String },
+    #[error("{name}: route names no app")]
+    UnknownApp { name: String },
+    #[error("{name}: route names an app that is not deployed")]
+    NotDeployed { name: String },
 }

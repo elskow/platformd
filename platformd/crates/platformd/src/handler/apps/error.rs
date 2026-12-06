@@ -16,6 +16,10 @@ pub enum EditError {
         to: String,
     },
     PortUnsupported,
+    ManagedByProject {
+        name: String,
+        project: String,
+    },
     Repo(String),
     Apply(String),
     Audit(String),
@@ -59,6 +63,11 @@ impl fmt::Display for EditError {
             EditError::PortUnsupported => {
                 write!(f, "A port cannot be changed after an app is created.")
             }
+
+            EditError::ManagedByProject { name, project } => write!(
+                f,
+                "{name} is defined by project {project}. Edit its contract and sync."
+            ),
 
             EditError::Repo(detail) => write!(f, "couldn't save the change: {detail}"),
 

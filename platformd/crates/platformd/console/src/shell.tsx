@@ -5,7 +5,9 @@ import {
   Boxes,
   Container,
   FileCode2,
+  GitBranch,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
   Moon,
@@ -21,11 +23,13 @@ import { CommandPalette } from "./palette";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/apps", label: "Apps", icon: Boxes },
+  { to: "/apps", label: "Apps", icon: LayoutGrid },
+  { to: "/projects", label: "Projects", icon: Boxes },
   { to: "/backups", label: "Backups", icon: Archive },
 ] as const;
 
 const ADMIN = [
+  { to: "/admin/github", label: "GitHub", icon: GitBranch },
   { to: "/admin/users", label: "Users", icon: Users },
   { to: "/admin/registries", label: "Registries", icon: Container },
   { to: "/admin/audit", label: "Audit log", icon: ScrollText },

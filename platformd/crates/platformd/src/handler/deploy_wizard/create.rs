@@ -104,9 +104,32 @@ pub fn create_deployment(
     if !problems.is_empty() {
         return Err(problems.into_iter().collect());
     }
+    let fleet = match spec.read() {
+        Ok(raw) => match platform_domain::parse_fleet(&raw) {
+            Ok(fleet) => fleet,
+            Err(error) => {
+                return Err(vec![(
+                    "form".to_string(),
+                    format!("the stored apps.yaml does not parse: {error}"),
+                )])
+            }
+        },
+        Err(error) => {
+            return Err(vec![(
+                "form".to_string(),
+                crate::handler::apps::spec_read_error(&error),
+            )])
+        }
+    };
     let names: Vec<String> = batch.iter().map(|(_, app)| app.name.to_string()).collect();
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
-    if let Err(error) = write_spec(&spec, &apps, api.config.policy.fleet) {
+    if let Err(error) = write_spec(
+        &spec,
+        &apps,
+        &fleet,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    ) {
         return Err(vec![("form".to_string(), error.to_string())]);
     }
     audit_record(

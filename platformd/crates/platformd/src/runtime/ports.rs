@@ -69,6 +69,14 @@ impl Ports {
         Ok(self.0.enforce(apps)?)
     }
 
+    pub fn recorded(&self, name: &Name) -> Option<Port> {
+        self.0.recorded(name)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = u16> + '_ {
+        self.0.values()
+    }
+
     pub fn append(path: &Path, entries: &[(Name, Port)]) -> Result<(), PortError> {
         if entries.is_empty() {
             return Ok(());

@@ -1,0 +1,94 @@
+mod create;
+mod list;
+mod preview;
+mod remove;
+
+use crate::auth::Role;
+use crate::context::Api;
+use crate::handler::api_auth::with_session;
+use crate::handler::http::{api_bridge, route};
+use crate::transport::Response;
+use axum::{
+    extract::{Path, Request as HttpRequest, State},
+    routing::{get, post},
+    Router,
+};
+use platform_domain::{Name, ProjectSource, RepoSlug};
+use std::sync::Arc;
+
+#[derive(serde::Deserialize)]
+pub(super) struct ProjectBody {
+    pub name: String,
+    pub repo: String,
+    pub branch: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub installation_id: Option<u64>,
+    #[serde(default)]
+    pub quota_mib: Option<u32>,
+    #[serde(default)]
+    pub quota_apps: Option<usize>,
+}
+
+impl ProjectBody {
+    pub(super) fn source(&self) -> Result<ProjectSource, Response> {
+        let name = match Name::new(self.name.trim().to_string()) {
+            Ok(name) => name,
+            Err(error) => return Err(field_error("name", &error.to_string())),
+        };
+        let repo = match RepoSlug::new(self.repo.trim().to_string()) {
+            Ok(repo) => repo,
+            Err(error) => return Err(crate::handler::project_error(&error)),
+        };
+        let source = ProjectSource {
+            name,
+            repo,
+            branch: self.branch.trim().to_string(),
+            path: self.path.trim().to_string(),
+            installation_id: self.installation_id,
+            quota_mib: self.quota_mib,
+            quota_apps: self.quota_apps,
+        };
+        if let Err(error) = source.validate() {
+            return Err(crate::handler::project_error(&error));
+        }
+        Ok(source)
+    }
+}
+
+pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
+    let router = route!(router, get, "/api/projects", list::list);
+    let router = route!(router, post, "/api/projects/preview", preview::preview);
+    let router = route!(router, post, "/api/projects", create::create);
+    let one = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |api, request| {
+            list::one(api, request, &name)
+        })
+        .await
+    };
+    let sync = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |api, request| {
+            with_session(request, api, Role::Operator, |api, _| {
+                api.projects.request(&name);
+                Response::json(202, serde_json::json!({ "accepted": true }).to_string())
+            })
+        })
+        .await
+    };
+    let delete_project =
+        |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+            api_bridge(api, request, move |api, request| {
+                remove::remove(api, request, &name)
+            })
+            .await
+        };
+    router
+        .route("/api/projects/{name}", get(one).delete(delete_project))
+        .route("/api/projects/{name}/sync", post(sync))
+}
+
+fn field_error(field: &str, message: &str) -> Response {
+    let fields = std::collections::BTreeMap::from([(field.to_string(), message.to_string())]);
+    Response::error_with_fields(400, message, &fields)
+}

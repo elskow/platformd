@@ -138,9 +138,20 @@ fn reports_multiple_field_errors_at_once() {
     form.mem = "32MiB".into();
     form.image = "localhost/unpinned:latest".into();
 
-    let errors = form.to_app().expect_err("expected multiple validation errors");
+    let errors = form
+        .to_app()
+        .expect_err("expected multiple validation errors");
     let keys: Vec<&str> = errors.0.iter().map(|e| e.field.as_str()).collect();
-    assert!(keys.contains(&"health"), "missing health mismatch: {errors:?}");
-    assert!(keys.contains(&"mem"), "missing memory floor error: {errors:?}");
-    assert!(keys.contains(&"image"), "missing image digest error: {errors:?}");
+    assert!(
+        keys.contains(&"health"),
+        "missing health mismatch: {errors:?}"
+    );
+    assert!(
+        keys.contains(&"mem"),
+        "missing memory floor error: {errors:?}"
+    );
+    assert!(
+        keys.contains(&"image"),
+        "missing image digest error: {errors:?}"
+    );
 }

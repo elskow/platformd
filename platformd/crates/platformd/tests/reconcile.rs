@@ -2,6 +2,7 @@ use platform_domain::Name;
 use platformd::reconcile::Reconcile;
 use platformd::runtime::config::Config;
 use platformd::runtime::workloads::{Lifecycle, State};
+use std::fmt::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
@@ -96,10 +97,22 @@ fn single_app(name: &str, port: u16, env_file: &str) -> String {
     )
 }
 
+fn with_routes(body: &str, names: &[&str]) -> String {
+    let mut out = body.to_string();
+    out.push_str("routes:\n");
+    for name in names {
+        let _ = writeln!(out, "  - name: {name}");
+    }
+    out
+}
+
 #[test]
 fn full_lifecycle_through_reconcile_ticks() {
     let fixture = Fixture::new("lifecycle");
-    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_apps(&with_routes(
+        &single_app("go-hello", 8101, "go-hello.env"),
+        &["go-hello"],
+    ));
     fixture.write_env("go-hello", 0o600);
 
     let first = fixture.tick();
@@ -134,6 +147,10 @@ fn readiness_gates_routes_and_units_are_still_installed() {
     );
 
     fixture.write_env("go-hello", 0o600);
+    fixture.write_apps(&with_routes(
+        &single_app("go-hello", 8101, "go-hello.env"),
+        &["go-hello"],
+    ));
     let promoted = fixture.tick();
     assert_eq!(promoted.unconfigured, Vec::<platform_domain::Name>::new());
     assert_eq!(promoted.routes, 1);
@@ -187,7 +204,10 @@ fn an_unchanged_spec_does_not_reinstall() {
 #[test]
 fn dry_run_changes_nothing_on_disk() {
     let fixture = Fixture::new("dry");
-    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_apps(&with_routes(
+        &single_app("go-hello", 8101, "go-hello.env"),
+        &["go-hello"],
+    ));
     fixture.write_env("go-hello", 0o600);
 
     let report = fixture.dry_tick();
@@ -268,7 +288,10 @@ fn structural_rejection_leaves_everything_untouched() {
 #[test]
 fn local_spec_changes_are_followed() {
     let fixture = Fixture::new("local-spec");
-    fixture.write_apps(&single_app("local-app", 8150, "local-app.env"));
+    fixture.write_apps(&with_routes(
+        &single_app("local-app", 8150, "local-app.env"),
+        &["local-app"],
+    ));
     fixture.write_env("local-app", 0o600);
 
     let first = fixture.tick();
@@ -281,7 +304,7 @@ fn local_spec_changes_are_followed() {
         format!("  - name: second-app\n    profile: go\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
             .replace("apps:\n", "")
     );
-    fixture.write_apps(&second_body);
+    fixture.write_apps(&with_routes(&second_body, &["local-app", "second-app"]));
     fixture.write_env("second-app", 0o600);
 
     let second = fixture.tick();
@@ -341,7 +364,10 @@ fn a_relative_helper_socket_is_resolved_against_home() {
     use std::os::unix::net::UnixListener;
 
     let fixture = Fixture::new("relative-socket");
-    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_apps(&with_routes(
+        &single_app("go-hello", 8101, "go-hello.env"),
+        &["go-hello"],
+    ));
     fixture.write_env("go-hello", 0o600);
     std::fs::write(
         &fixture.config_path,

@@ -8,6 +8,10 @@ import { DashboardPage } from "@/routes/dashboard";
 import { DeployWizardPage } from "@/routes/deploy-wizard";
 import { EditAppPage } from "@/routes/edit-app";
 import { EnvPage } from "@/routes/env";
+import { GithubSettingsPage } from "@/routes/github-settings";
+import { ProjectDetailPage } from "@/routes/project-detail";
+import { ProjectNewPage } from "@/routes/project-new";
+import { ProjectsPage } from "@/routes/projects";
 import { RegistriesPage } from "@/routes/registries";
 import { UsersPage } from "@/routes/users";
 import { SpecPage } from "@/routes/spec";
@@ -98,6 +102,39 @@ const registriesRoute = createRoute({
   component: RegistriesPage,
 });
 
+const projectsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/projects",
+  component: ProjectsPage,
+});
+
+const projectNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/projects/new",
+  component: ProjectNewPage,
+});
+
+const projectDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/projects/$name",
+  component: function ProjectDetailRouteComponent() {
+    const { name } = projectDetailRoute.useParams();
+    return <ProjectDetailPage name={name} />;
+  },
+});
+
+const githubSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/github",
+  validateSearch: (search: Record<string, unknown>): { installation_id?: string } => ({
+    installation_id: typeof search.installation_id === "string" ? search.installation_id : undefined,
+  }),
+  component: function GithubSettingsRouteComponent() {
+    const { installation_id } = githubSettingsRoute.useSearch();
+    return <GithubSettingsPage installationId={installation_id} />;
+  },
+});
+
 const auditRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/audit",
@@ -114,6 +151,10 @@ const routeTree = rootRoute.addChildren([
   backupsRoute,
   specRoute,
   deployWizardRoute,
+  projectsRoute,
+  projectNewRoute,
+  projectDetailRoute,
+  githubSettingsRoute,
   usersRoute,
   registriesRoute,
   auditRoute,

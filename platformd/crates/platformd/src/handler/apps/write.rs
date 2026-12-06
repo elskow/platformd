@@ -8,7 +8,7 @@ use crate::transport::{Request, Response};
 use platform_domain::{removal_blocker, remove_app, retains_port, upsert, RemovalBlocker};
 
 use super::{
-    audit_record, mutate, parse_apps, reconcile_in_background, write_spec, EditError, Outcome,
+    audit_record, mutate, parse_fleet, reconcile_in_background, write_spec, EditError, Outcome,
 };
 
 pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<(), EditError> {
@@ -25,6 +25,9 @@ fn update_app_in(
     spec: &SpecFile,
     raw: &str,
 ) -> Result<(), EditError> {
+    if let Some(project) = super::project_owned(api, name) {
+        return Err(super::project_owned_error(name, &project));
+    }
     let app = form.to_app()?;
     if app.name.as_str() != name {
         return Err(EditError::RenameUnsupported {
@@ -32,7 +35,8 @@ fn update_app_in(
             to: app.name.to_string(),
         });
     }
-    let mut apps = parse_apps(raw)?;
+    let fleet = parse_fleet(raw)?;
+    let mut apps = fleet.apps.clone();
     let Some(existing) = apps.iter().find(|a| a.name.as_str() == name) else {
         return Err(EditError::NotDeclared(name.to_string()));
     };
@@ -42,7 +46,13 @@ fn update_app_in(
     let mut app = app;
     app.env = existing.env.clone();
     upsert(&mut apps, app);
-    write_spec(spec, &apps, api.config.policy.fleet)?;
+    write_spec(
+        spec,
+        &apps,
+        &fleet,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    )?;
     audit_record(api, actor, "updated app", name, None);
     reconcile_in_background(api);
     Ok(())
@@ -76,10 +86,14 @@ fn delete_app_in(
     spec: &SpecFile,
     raw: &str,
 ) -> Result<(), EditError> {
+    if let Some(project) = super::project_owned(api, name) {
+        return Err(super::project_owned_error(name, &project));
+    }
     let target = platform_domain::Name::new(name).map_err(|_| {
         EditError::Invalid(FormErrors::global(format!("invalid app name {name:?}")))
     })?;
-    let mut apps = parse_apps(raw)?;
+    let fleet = parse_fleet(raw)?;
+    let mut apps = fleet.apps.clone();
     match removal_blocker(&apps, &target) {
         Ok(()) => {}
         Err(RemovalBlocker::LastWorkload) => return Err(EditError::LastWorkloadStopped),
@@ -93,7 +107,13 @@ fn delete_app_in(
     if !remove_app(&mut apps, &target) {
         return Err(EditError::NotDeclared(name.to_string()));
     }
-    write_spec(spec, &apps, api.config.policy.fleet)?;
+    write_spec(
+        spec,
+        &apps,
+        &fleet,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    )?;
     audit_record(api, actor, "deleted app", name, None);
     reconcile_in_background(api);
     Ok(())

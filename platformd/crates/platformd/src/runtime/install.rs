@@ -245,15 +245,19 @@ pub fn is_current(rendered: &crate::runtime::units::Units, paths: &UnitPaths) ->
 
 pub fn sync_deployments(
     dirs: &InstallDirs,
-    revision: &str,
+    network_revision: &str,
+    revisions: &std::collections::BTreeMap<String, String>,
     live: &std::collections::BTreeMap<String, Vec<&App>>,
 ) -> (Vec<String>, Vec<String>) {
     let mut errors = Vec::new();
     let mut swept = Vec::new();
-    if let Err(e) = install_network(dirs, revision) {
+    if let Err(e) = install_network(dirs, network_revision) {
         errors.push(format!("network unit: {e}"));
     }
     for (deployment, members) in live {
+        let revision = revisions
+            .get(deployment)
+            .map_or(network_revision, String::as_str);
         if let Err(e) = install_deployment(dirs, revision, deployment, members) {
             errors.push(format!("deployment {deployment}: {e}"));
         }

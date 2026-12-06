@@ -50,6 +50,19 @@ pub fn resolve_auth(input: &str, basic: Option<&str>) -> Result<String, ResolveE
     Ok(pinned)
 }
 
+pub fn resolve_fresh(input: &str, basic: Option<&str>) -> Result<String, ResolveError> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Err(ResolveError::InvalidRef(
+            "enter an image like redis:7".to_string(),
+        ));
+    }
+    if is_pinned(input) {
+        return Ok(input.to_string());
+    }
+    resolve_with(input, basic, &real_fetch)
+}
+
 pub fn host_of(input: &str) -> Option<String> {
     parse_ref(input.trim()).map(|reference| reference.host).ok()
 }

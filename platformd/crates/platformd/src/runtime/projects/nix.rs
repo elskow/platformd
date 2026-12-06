@@ -1,0 +1,249 @@
+use crate::runtime::config::ProjectSettings;
+use platform_domain::RepoSlug;
+use std::ffi::OsStr;
+use std::io::Read as _;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use super::contract::ProjectContract;
+
+const CHILD_PATH: &str =
+    "/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin";
+const STDERR_CAP: u64 = 65_536;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedContract {
+    pub contract: ProjectContract,
+    pub commit: String,
+    pub nar_hash: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct Nix {
+    binary: PathBuf,
+    timeout: Duration,
+    max_contract_bytes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NixError {
+    #[error("{tool} is not installed; projects need Nix and coreutils")]
+    Unavailable { tool: String },
+    #[error("nix timed out")]
+    Timeout,
+    #[error("nix exited {code}: {stderr}")]
+    Failed { code: i32, stderr: String },
+    #[error("nix wrote more than the contract byte cap")]
+    OutputTooLarge,
+    #[error("the flake metadata has no locked revision")]
+    BadMetadata,
+    #[error("{0}")]
+    InvalidContract(String),
+}
+
+impl Nix {
+    pub fn from_config(settings: &ProjectSettings) -> Self {
+        Nix {
+            binary: PathBuf::from(&settings.nix_bin),
+            timeout: Duration::from_secs(settings.nix_timeout_secs),
+            max_contract_bytes: settings.max_contract_bytes,
+        }
+    }
+
+    pub fn resolve(
+        &self,
+        repo: &RepoSlug,
+        path: &str,
+        commit: &str,
+        token: Option<&str>,
+    ) -> Result<ResolvedContract, NixError> {
+        let reference = reference(repo, path, commit);
+        let metadata = self.run(&metadata_args(&reference), token)?;
+        let (revision, nar_hash) = locked(&metadata)?;
+        let eval = self.run(&eval_args(&reference), token)?;
+        let value: serde_json::Value = serde_json::from_str(&eval)
+            .map_err(|error| NixError::InvalidContract(error.to_string()))?;
+        let contract: ProjectContract = serde_json::from_value(value)
+            .map_err(|error| NixError::InvalidContract(error.to_string()))?;
+        contract
+            .validate()
+            .map_err(|error| NixError::InvalidContract(error.to_string()))?;
+        Ok(ResolvedContract {
+            contract,
+            commit: revision,
+            nar_hash,
+        })
+    }
+
+    fn run(&self, args: &[String], token: Option<&str>) -> Result<String, NixError> {
+        let binary = self.locate_nix()?;
+        let timeout = locate_timeout()?;
+        let mut command = Command::new(timeout);
+        command
+            .arg("--signal=TERM")
+            .arg(self.timeout.as_secs().to_string())
+            .arg(binary)
+            .args(args)
+            .env_clear()
+            .env("PATH", CHILD_PATH)
+            .env("NIX_CONFIG", nix_config(token))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for name in ["HOME", "USER"] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        let mut child = command.spawn().map_err(|_| NixError::Unavailable {
+            tool: "timeout".to_string(),
+        })?;
+        let stdout_pipe = child.stdout.take().ok_or_else(|| NixError::Failed {
+            code: -1,
+            stderr: "nix stdout is not piped".to_string(),
+        })?;
+        let stderr_pipe = child.stderr.take().ok_or_else(|| NixError::Failed {
+            code: -1,
+            stderr: "nix stderr is not piped".to_string(),
+        })?;
+        let stderr_reader = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let _ = stderr_pipe.take(STDERR_CAP).read_to_end(&mut buffer);
+            buffer
+        });
+        let mut stdout = Vec::new();
+        let cap = u64::try_from(self.max_contract_bytes.saturating_add(1)).unwrap_or(u64::MAX);
+        let read = stdout_pipe.take(cap).read_to_end(&mut stdout);
+        if read.is_err() || stdout.len() > self.max_contract_bytes {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stderr_reader.join();
+            if let Err(error) = read {
+                return Err(NixError::Failed {
+                    code: -1,
+                    stderr: format!("cannot read nix output: {error}"),
+                });
+            }
+            return Err(NixError::OutputTooLarge);
+        }
+        let stderr_bytes = stderr_reader.join().unwrap_or_default();
+        let status = child.wait().map_err(|error| NixError::Failed {
+            code: -1,
+            stderr: error.to_string(),
+        })?;
+        let stderr = String::from_utf8_lossy(&stderr_bytes).into_owned();
+        let code = status.code().unwrap_or(-1);
+        if !status.success() {
+            if code == 124 || code == 137 {
+                return Err(NixError::Timeout);
+            }
+            return Err(NixError::Failed { code, stderr });
+        }
+        String::from_utf8(stdout).map_err(|_| NixError::OutputTooLarge)
+    }
+
+    fn locate_nix(&self) -> Result<PathBuf, NixError> {
+        let raw = self.binary.as_os_str();
+        let text = raw.to_string_lossy();
+        if text.contains('/') {
+            if self.binary.is_file() {
+                return Ok(self.binary.clone());
+            }
+            return Err(NixError::Unavailable {
+                tool: "nix".to_string(),
+            });
+        }
+        locate(&text, CHILD_PATH).ok_or_else(|| NixError::Unavailable {
+            tool: "nix".to_string(),
+        })
+    }
+}
+
+fn reference(repo: &RepoSlug, path: &str, commit: &str) -> String {
+    let mut reference = format!("github:{}/{commit}", repo.as_str());
+    if !path.is_empty() {
+        reference.push_str("?dir=");
+        reference.push_str(path);
+    }
+    reference
+}
+
+fn metadata_args(reference: &str) -> Vec<String> {
+    vec![
+        "flake".to_string(),
+        "metadata".to_string(),
+        "--json".to_string(),
+        "--no-update-lock-file".to_string(),
+        "--no-write-lock-file".to_string(),
+        "--option".to_string(),
+        "use-registries".to_string(),
+        "false".to_string(),
+        "--option".to_string(),
+        "accept-flake-config".to_string(),
+        "false".to_string(),
+        reference.to_string(),
+    ]
+}
+
+fn eval_args(reference: &str) -> Vec<String> {
+    vec![
+        "eval".to_string(),
+        "--json".to_string(),
+        "--no-pretty".to_string(),
+        "--no-update-lock-file".to_string(),
+        "--no-write-lock-file".to_string(),
+        "--option".to_string(),
+        "use-registries".to_string(),
+        "false".to_string(),
+        "--option".to_string(),
+        "accept-flake-config".to_string(),
+        "false".to_string(),
+        "--option".to_string(),
+        "allow-import-from-derivation".to_string(),
+        "false".to_string(),
+        format!("{reference}#platformd"),
+    ]
+}
+
+fn nix_config(token: Option<&str>) -> String {
+    let mut config = String::from("experimental-features = nix-command flakes");
+    if let Some(token) = token {
+        config.push_str("\naccess-tokens = github.com=");
+        config.push_str(token);
+    }
+    config
+}
+
+fn locate_timeout() -> Result<PathBuf, NixError> {
+    let parent = std::env::var("PATH").unwrap_or_default();
+    let search = if parent.is_empty() {
+        CHILD_PATH.to_string()
+    } else {
+        format!("{CHILD_PATH}:{parent}")
+    };
+    locate("timeout", &search).ok_or_else(|| NixError::Unavailable {
+        tool: "timeout".to_string(),
+    })
+}
+
+fn locate(tool: &str, path: &str) -> Option<PathBuf> {
+    std::env::split_paths(OsStr::new(path))
+        .map(|dir| dir.join(tool))
+        .find(|candidate| candidate.is_file())
+}
+
+fn locked(raw: &str) -> Result<(String, Option<String>), NixError> {
+    let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| NixError::BadMetadata)?;
+    let locked = value.get("locked").ok_or(NixError::BadMetadata)?;
+    let rev = locked
+        .get("rev")
+        .and_then(serde_json::Value::as_str)
+        .ok_or(NixError::BadMetadata)?
+        .to_string();
+    let nar_hash = locked
+        .get("narHash")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    Ok((rev, nar_hash))
+}

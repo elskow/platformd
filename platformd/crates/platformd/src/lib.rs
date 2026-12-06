@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod cli;
 pub mod context;
 pub mod handler;
 pub mod history;

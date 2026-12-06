@@ -11,6 +11,7 @@ pub struct Config {
     pub api: ApiConfig,
     pub dns: Dns,
     pub policy: Policy,
+    pub projects: ProjectSettings,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -50,19 +51,52 @@ pub struct Paths {
     pub history: PathBuf,
     pub nginx_status: String,
     pub registry_auth: PathBuf,
+    pub github: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ProjectSettings {
+    pub poll_interval_secs: u64,
+    pub nix_timeout_secs: u64,
+    pub max_contract_bytes: usize,
+    pub nix_bin: String,
+    pub default_quota_mib: u32,
+    pub default_quota_apps: usize,
+}
+
+impl Default for ProjectSettings {
+    fn default() -> Self {
+        ProjectSettings {
+            poll_interval_secs: 300,
+            nix_timeout_secs: 60,
+            max_contract_bytes: 1_048_576,
+            nix_bin: "nix".into(),
+            default_quota_mib: 256,
+            default_quota_apps: 4,
+        }
+    }
 }
 
 pub const STATE_DIR: &str = ".local/state/platformd";
 
 impl Default for Config {
     fn default() -> Self {
+        let projects = ProjectSettings::default();
         Config {
             manage_systemd: true,
             spec: Spec::default(),
             paths: Paths::default(),
             api: ApiConfig::default(),
             dns: Dns::default(),
-            policy: Policy::default(),
+            policy: Policy {
+                projects: platform_domain::QuotaDefaults {
+                    mib: projects.default_quota_mib,
+                    apps: projects.default_quota_apps,
+                },
+                ..Policy::default()
+            },
+            projects,
         }
     }
 }
@@ -93,6 +127,7 @@ impl Default for Paths {
             history: state.join("history.tbl"),
             nginx_status: "127.0.0.1:8080".into(),
             registry_auth: Path::new(".config/containers/auth.json").to_path_buf(),
+            github: Path::new(".config/platformd/github.json").to_path_buf(),
         }
     }
 }
@@ -110,7 +145,13 @@ impl Config {
         if let Some(hint) = moved_key(raw) {
             return Err(ConfigError::Moved(hint));
         }
-        toml::from_str(raw).map_err(|source| ConfigError::Toml(source.to_string()))
+        let mut config: Config =
+            toml::from_str(raw).map_err(|source| ConfigError::Toml(source.to_string()))?;
+        config.policy.projects = platform_domain::QuotaDefaults {
+            mib: config.projects.default_quota_mib,
+            apps: config.projects.default_quota_apps,
+        };
+        Ok(config)
     }
 }
 

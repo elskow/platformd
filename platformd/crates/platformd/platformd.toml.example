@@ -30,6 +30,16 @@ backups = ".local/state/platformd/backups"
 history = ".local/state/platformd/history.tbl"        # metric ring
 nginx_status = "127.0.0.1:8080"                      # stub_status for edge metrics
 registry_auth = ".config/containers/auth.json"        # registry credentials, mode 0600
+github = ".config/platformd/github.json"             # github app credentials, mode 0600
+
+[projects]
+# Connected repositories: sync cadence, Nix evaluation bounds, quota defaults.
+poll_interval_secs = 300
+nix_timeout_secs = 60
+max_contract_bytes = 1048576
+nix_bin = "nix"
+default_quota_mib = 256
+default_quota_apps = 4
 
 [policy.fleet]
 # Components one spec may declare, and the memory it may commit.

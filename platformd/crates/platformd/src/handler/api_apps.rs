@@ -15,7 +15,8 @@ struct SpecContext {
 }
 
 fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
-    let apps = api.parsed_spec().unwrap_or_default();
+    let fleet = api.fleet();
+    let apps: &[platform_domain::App] = fleet.as_ref().map_or(&[], |fleet| fleet.apps.as_slice());
     let mut used_ports: Vec<u16> = apps.iter().map(|app| app.port.get()).collect();
     used_ports.sort_unstable();
 
@@ -29,10 +30,12 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
     let mut existing_apps: Vec<(String, Option<String>)> = apps
         .iter()
         .filter(|app| exclude_app != Some(app.name.as_str()))
-        .map(|app| (
-            app.name.to_string(),
-            app.deployment_name().map(ToString::to_string),
-        ))
+        .map(|app| {
+            (
+                app.name.to_string(),
+                app.deployment_name().map(ToString::to_string),
+            )
+        })
         .collect();
     existing_apps.sort_by(|a, b| a.0.cmp(&b.0));
 
@@ -90,9 +93,7 @@ pub(super) fn resolve_image(api: &Api, request: &Request) -> Response {
             Err(response) => return response,
         };
         match crate::handler::images::resolve_ref(api, &body.image) {
-            Ok(pinned) => {
-                Response::json(200, serde_json::json!({ "pinned": pinned }).to_string())
-            }
+            Ok(pinned) => Response::json(200, serde_json::json!({ "pinned": pinned }).to_string()),
             Err(error) => Response::error(422, &error),
         }
     })
@@ -270,6 +271,10 @@ pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Req
             &format!("To delete {name}, send {{\"confirm\":\"{name}\"}}."),
         );
     }
+    if let Some(project) = super::apps::project_owned(api, name) {
+        let error = super::apps::project_owned_error(name, &project);
+        return Response::error(409, &error.to_string());
+    }
     match super::apps::delete_app(api, &current.account.username, name) {
         Ok(()) => Response::json(200, serde_json::json!({ "deleted": name }).to_string()),
         Err(error) => Response::error(400, &error),
@@ -278,23 +283,27 @@ pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Req
 
 pub(super) fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
-        let apps = match api.parsed_spec() {
-            Ok(apps) => apps,
+        let fleet = match api.fleet() {
+            Ok(fleet) => fleet,
             Err(message) => return Response::error(400, &message),
         };
-        let Some(app) = apps.iter().find(|app| app.name.as_str() == name) else {
+        let Some(app) = fleet.apps.iter().find(|app| app.name.as_str() == name) else {
             return Response::error(404, &format!("no app named {name}"));
         };
+        let project = match fleet.origins.get(&app.name) {
+            Some(crate::runtime::projects::Origin::Project(project)) => Some(project.clone()),
+            _ => None,
+        };
         let context = spec_context(api, Some(name));
-        Response::json(
-            200,
-            serde_json::json!({
-                "form": crate::handler::appform::AppForm::from_app(app),
-                "existing_apps": context.existing_apps,
-                "existing_deployments": context.existing_deployments,
-            })
-            .to_string(),
-        )
+        let mut body = serde_json::json!({
+            "form": crate::handler::appform::AppForm::from_app(app),
+            "existing_apps": context.existing_apps,
+            "existing_deployments": context.existing_deployments,
+        });
+        if let Some(project) = project {
+            body["project"] = serde_json::json!(project);
+        }
+        Response::json(200, body.to_string())
     })
 }
 
@@ -310,6 +319,9 @@ pub(super) fn save_form(api: &Api, request: &Request, name: &str) -> Response {
         };
         match super::apps::update_app(api, &current.account.username, name, &body.form) {
             Ok(()) => Response::json(200, serde_json::json!({ "saved": name }).to_string()),
+            Err(error @ crate::handler::apps::EditError::ManagedByProject { .. }) => {
+                Response::error(409, &error.to_string())
+            }
             Err(error) => match error {
                 crate::handler::apps::EditError::Invalid(problems) => {
                     let fields = problems

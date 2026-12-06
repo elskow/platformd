@@ -419,6 +419,7 @@ impl AppForm {
             cold_start_budget: cold_start_budget.expect("decode was clean"),
             health_path: self.health_path.trim().to_string(),
             env: std::collections::BTreeMap::new(),
+            required_env: Vec::new(),
             env_file: if self.env_file {
                 Some(format!("{}.env", self.name))
             } else {
