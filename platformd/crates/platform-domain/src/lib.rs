@@ -30,8 +30,8 @@ pub use name::{Name, NameError};
 pub use port::{Port, PortRangeError, CONTAINER_OFFSET, SOCKET_RANGE};
 pub use profile::Profile;
 pub use project::{
-    reserve, FleetSpec, ProjectError, ProjectSource, Quota, QuotaDefaults, RepoSlug, RouteSource,
-    MAX_PROJECTS,
+    local_limits, reserve, FleetSpec, ProjectError, ProjectSource, Quota, QuotaDefaults,
+    QuotaPoolError, RepoSlug, RouteSource, MAX_PROJECTS,
 };
 pub use quantity::{Duration, DurationError, Mem, MemError};
 pub use render::{remove as remove_app, render, render_fleet, upsert};

@@ -444,3 +444,119 @@ fn project_list_reports_quota_headroom_and_cache_state() {
     assert_eq!(sync.status, 202, "{}", sync.body);
     assert_eq!(json(&sync)["accepted"], true);
 }
+
+#[test]
+fn removing_a_routed_project_prunes_its_routes() {
+    let dir = home("platformd-projects-api-test", Some("remove-routed-project"));
+    write_spec(
+        &dir,
+        &local_apps(),
+        &[project()],
+        &[
+            platform_domain::RouteSource {
+                name: platform_domain::Name::new("prospectus-web").unwrap(),
+                host: None,
+            },
+            platform_domain::RouteSource {
+                name: platform_domain::Name::new("go-hello").unwrap(),
+                host: None,
+            },
+        ],
+    );
+    cached_apps(&dir);
+    let api = api_with_auth(owner(), dir.clone());
+    let (id, csrf) = login(&api);
+
+    let response = support::call(
+        &api,
+        json_request(
+            "DELETE",
+            "/api/projects/prospectus",
+            "{\"confirm\":\"prospectus\"}",
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(response.status, 200, "{}", response.body);
+    let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
+    assert!(
+        !yaml.contains("prospectus-web"),
+        "project route pruned: {yaml}"
+    );
+    assert!(yaml.contains("go-hello"), "local route stays: {yaml}");
+}
+
+#[test]
+fn console_apps_includes_pending_projects_and_honest_routes() {
+    let dir = home("platformd-projects-api-test", Some("apps-pending-project"));
+    write_spec(&dir, &local_apps(), &[project()], &[]);
+    let api = api_with_auth(owner(), dir);
+    let (id, _) = login(&api);
+
+    let list = support::call(&api, with_cookie(request("GET", "/api/apps"), &id));
+    assert_eq!(list.status, 200, "{}", list.body);
+    let body = json(&list);
+    let deployments = body["deployments"].as_array().expect("deployments");
+    assert_eq!(deployments.len(), 1);
+    assert_eq!(deployments[0]["name"], "prospectus");
+    assert_eq!(deployments[0]["project"]["state"], "pending");
+    assert_eq!(body["ungrouped"][0]["routed"], false);
+    assert!(body["ungrouped"][0].get("url").is_none());
+}
+
+#[test]
+fn github_status_and_keyless_update_and_palette_work() {
+    let dir = home("platformd-projects-api-test", Some("github-status-palette"));
+    write_spec(&dir, &local_apps(), &[project()], &[]);
+    let api = api_with_auth(owner(), dir);
+    let (id, csrf) = login(&api);
+
+    let save = serde_json::json!({
+        "app_id": 4242,
+        "slug": "platformd-test",
+        "private_key": PRIVATE_KEY,
+    })
+    .to_string();
+    assert_eq!(
+        support::call(
+            &api,
+            json_request("PUT", "/api/github/settings", &save, &id, &csrf)
+        )
+        .status,
+        200
+    );
+
+    let update_without_key = serde_json::json!({
+        "app_id": 5151,
+        "slug": "platformd-next",
+    })
+    .to_string();
+    let updated = support::call(
+        &api,
+        json_request(
+            "PUT",
+            "/api/github/settings",
+            &update_without_key,
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(updated.status, 200, "{}", updated.body);
+
+    let status = support::call(&api, with_cookie(request("GET", "/api/github/status"), &id));
+    assert_eq!(status.status, 200, "{}", status.body);
+    assert_eq!(json(&status)["configured"], true);
+    assert_eq!(json(&status)["has_installation"], false);
+
+    let palette = support::call(&api, with_cookie(request("GET", "/api/palette"), &id));
+    assert_eq!(palette.status, 200, "{}", palette.body);
+    let palette_json = json(&palette);
+    let labels: Vec<&str> = palette_json["rows"]
+        .as_array()
+        .expect("palette rows")
+        .iter()
+        .filter_map(|row| row["label"].as_str())
+        .collect();
+    assert!(labels.contains(&"Connect repository"), "{labels:?}");
+    assert!(labels.contains(&"GitHub App"), "{labels:?}");
+}

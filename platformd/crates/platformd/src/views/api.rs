@@ -1,8 +1,37 @@
+use crate::runtime::projects::{Fleet, ProjectState, Projects};
 use crate::runtime::workloads::health::deployment_status;
 use crate::runtime::workloads::State;
 use crate::views::apps::{app_row, AppRow};
-use platform_domain::App;
+use platform_domain::{Limits, QuotaDefaults};
 use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct ProjectSummary {
+    pub repo: String,
+    pub branch: String,
+    pub path: String,
+    pub state: ProjectState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evaluated_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    pub quota_mib: u32,
+    pub quota_apps: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct QuotaView {
+    pub mib: u32,
+    pub apps: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct FleetLimitsView {
+    pub budget_mib: u32,
+    pub max_apps: usize,
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub(crate) struct DeploymentCard {
@@ -11,6 +40,8 @@ pub(crate) struct DeploymentCard {
     pub running: usize,
     pub healthy: usize,
     pub total: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectSummary>,
     pub members: Vec<AppRow>,
 }
 
@@ -18,6 +49,10 @@ pub(crate) struct DeploymentCard {
 pub(crate) struct ConsoleView {
     pub deployments: Vec<DeploymentCard>,
     pub ungrouped: Vec<AppRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<FleetLimitsView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_headroom: Option<QuotaView>,
 }
 
 impl ConsoleView {
@@ -26,18 +61,59 @@ impl ConsoleView {
     }
 }
 
+fn project_summary(
+    source: &platform_domain::ProjectSource,
+    fleet: &Fleet,
+    projects: &Projects,
+    defaults: QuotaDefaults,
+) -> ProjectSummary {
+    let status = projects.status(&source.name);
+    let cached = projects.cached(&source.name);
+    let proj_state = ProjectState::of(&status, cached.as_ref(), &fleet.stale, &source.name);
+    let commit = status
+        .commit
+        .clone()
+        .or_else(|| cached.as_ref().map(|item| item.commit.clone()));
+    let evaluated_at = status
+        .evaluated_at
+        .or_else(|| cached.as_ref().map(|item| item.evaluated_at));
+    let quota = source.quota(defaults);
+    ProjectSummary {
+        repo: source.repo.to_string(),
+        branch: source.branch.clone(),
+        path: source.path.clone(),
+        state: proj_state,
+        commit,
+        evaluated_at,
+        last_error: status.last_error,
+        quota_mib: quota.mib,
+        quota_apps: quota.apps,
+    }
+}
+
 pub(crate) fn view_apps(
-    apps: &[App],
-    origins: &std::collections::BTreeMap<platform_domain::Name, crate::runtime::projects::Origin>,
+    fleet: &Fleet,
+    projects: &Projects,
     state: &State,
     suffix: &str,
+    limits: Limits,
+    defaults: QuotaDefaults,
 ) -> ConsoleView {
     let mut view = ConsoleView::default();
     let mut members: std::collections::BTreeMap<String, Vec<AppRow>> =
         std::collections::BTreeMap::default();
+    let mut projects_by_name: std::collections::BTreeMap<String, ProjectSummary> =
+        std::collections::BTreeMap::default();
 
-    for app in apps {
-        let origin = origins
+    for source in &fleet.projects {
+        let name = source.name.to_string();
+        members.entry(name.clone()).or_default();
+        projects_by_name.insert(name, project_summary(source, fleet, projects, defaults));
+    }
+
+    for app in &fleet.apps {
+        let origin = fleet
+            .origins
             .get(&app.name)
             .cloned()
             .unwrap_or(crate::runtime::projects::Origin::Local);
@@ -47,6 +123,7 @@ pub(crate) fn view_apps(
             false,
             suffix,
             &origin,
+            &fleet.routes,
         );
         match row.deployment.clone() {
             Some(deployment) => members.entry(deployment).or_default().push(row),
@@ -57,6 +134,7 @@ pub(crate) fn view_apps(
     view.deployments = members
         .into_iter()
         .map(|(name, members)| {
+            let project = projects_by_name.remove(&name);
             let status = deployment_status(
                 name.clone(),
                 &members
@@ -64,15 +142,35 @@ pub(crate) fn view_apps(
                     .map(|row| (row.lifecycle, row.kind))
                     .collect::<Vec<_>>(),
             );
+            let card_state = if members.is_empty() {
+                match project.as_ref().map(|summary| summary.state) {
+                    Some(ProjectState::Error) => "failed",
+                    Some(ProjectState::Pending) => "waking",
+                    _ => status.state.as_str(),
+                }
+            } else {
+                status.state.as_str()
+            };
             DeploymentCard {
                 name,
-                state: status.state.as_str(),
+                state: card_state,
                 running: status.running,
                 healthy: status.healthy,
                 total: status.total,
+                project,
                 members,
             }
         })
         .collect();
+
+    let reserved = platform_domain::reserve(&fleet.projects, defaults);
+    view.limits = Some(FleetLimitsView {
+        budget_mib: limits.budget_mib,
+        max_apps: limits.max_apps.get(),
+    });
+    view.local_headroom = Some(QuotaView {
+        mib: limits.budget_mib.saturating_sub(reserved.mib),
+        apps: limits.max_apps.get().saturating_sub(reserved.apps),
+    });
     view
 }

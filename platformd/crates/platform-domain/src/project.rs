@@ -161,14 +161,45 @@ pub enum ProjectError {
     DuplicateRoute { host: String },
 }
 
-pub fn reserve(projects: &[ProjectSource], defaults: QuotaDefaults) -> Result<Quota, ProjectError> {
+pub fn reserve(projects: &[ProjectSource], defaults: QuotaDefaults) -> Quota {
     let mut quota = Quota { mib: 0, apps: 0 };
     for project in projects {
         let reserved = project.quota(defaults);
         quota.mib = quota.mib.saturating_add(reserved.mib);
         quota.apps = quota.apps.saturating_add(reserved.apps);
     }
-    Ok(quota)
+    quota
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum QuotaPoolError {
+    #[error("project quotas exceed the fleet budget")]
+    Budget,
+    #[error("project quotas leave no local app slots")]
+    Slots,
+}
+
+pub fn local_limits(
+    limits: Limits,
+    reserved: Quota,
+    local_apps: usize,
+) -> Result<Limits, QuotaPoolError> {
+    let slots = limits
+        .max_apps
+        .get()
+        .checked_sub(reserved.apps)
+        .ok_or(QuotaPoolError::Budget)?;
+    let budget_mib = limits
+        .budget_mib
+        .checked_sub(reserved.mib)
+        .ok_or(QuotaPoolError::Budget)?;
+    if slots == 0 && local_apps > 0 {
+        return Err(QuotaPoolError::Slots);
+    }
+    Ok(Limits {
+        max_apps: std::num::NonZeroUsize::new(slots.max(1)).expect("clamped to at least one"),
+        budget_mib,
+    })
 }
 
 pub fn validate_projects(
@@ -198,7 +229,7 @@ pub fn validate_projects(
         }
     }
 
-    let reserved = reserve(projects, defaults)?;
+    let reserved = reserve(projects, defaults);
     if reserved.mib > limits.budget_mib {
         return Err(ProjectError::QuotaExceedsBudget {
             reserved_mib: reserved.mib,

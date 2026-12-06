@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod create;
 pub(crate) mod decode;
 mod validate;
-pub use create::{create, create_deployment};
+pub use create::{create, create_deployment, create_deployment_with_routes};
 use decode::submitted_rows;
 pub use decode::SubmittedRow;
 pub(crate) use decode::BATCH_CAP;
@@ -38,7 +38,17 @@ pub(crate) fn check_existing(
             return None;
         }
     };
-    reject_batch_collisions(batch, &apps, problems);
+    let live_apps: Vec<App> = match api.fleet() {
+        Ok(fleet) => fleet.apps.clone(),
+        Err(error) => {
+            problems.insert(
+                "form".to_string(),
+                format!("couldn't check the merged fleet: {error}"),
+            );
+            return None;
+        }
+    };
+    reject_batch_collisions(batch, &live_apps, problems);
     if batch.is_empty() && problems.is_empty() {
         problems.insert(
             "form".to_string(),

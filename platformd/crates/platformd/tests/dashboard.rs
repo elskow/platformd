@@ -243,20 +243,40 @@ fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
 #[test]
 fn only_traffic_serving_kinds_get_a_url() {
     let suffix = "helmyl.com";
+    let web_route = vec![platform_domain::RouteSource {
+        name: platform_domain::Name::new("web").unwrap(),
+        host: None,
+    }];
     let web = app_row(
         &app(platform_domain::Kind::Web, "web"),
         None,
         false,
         suffix,
         &Origin::Local,
+        &web_route,
     );
     assert_eq!(web.url.as_deref(), Some("https://web.helmyl.com"));
+    assert!(web.routed);
+    let unrouted_web = app_row(
+        &app(platform_domain::Kind::Web, "web"),
+        None,
+        false,
+        suffix,
+        &Origin::Local,
+        &[],
+    );
+    assert_eq!(
+        unrouted_web.url, None,
+        "unrouted web app exposes no fake URL"
+    );
+    assert!(!unrouted_web.routed);
     let service = app_row(
         &app(platform_domain::Kind::Service, "api-db"),
         None,
         false,
         suffix,
         &Origin::Local,
+        &[],
     );
     assert_eq!(service.url, None, "a service has no route");
     assert_eq!(service.lifecycle, Lifecycle::Unconfigured);
@@ -266,20 +286,24 @@ fn only_traffic_serving_kinds_get_a_url() {
 #[test]
 fn the_url_follows_the_host_rules() {
     let web = app(platform_domain::Kind::Web, "web");
+    let route = vec![platform_domain::RouteSource {
+        name: platform_domain::Name::new("web").unwrap(),
+        host: None,
+    }];
     assert_eq!(
-        app_row(&web, None, false, "", &Origin::Local)
+        app_row(&web, None, false, "", &Origin::Local, &route)
             .url
             .as_deref(),
         Some("https://web")
     );
     assert_eq!(
-        app_row(&web, None, false, ".helmyl.com.", &Origin::Local)
+        app_row(&web, None, false, ".helmyl.com.", &Origin::Local, &route)
             .url
             .as_deref(),
         Some("https://web.helmyl.com")
     );
     assert_eq!(
-        app_row(&web, None, false, "bad suffix!", &Origin::Local).url,
+        app_row(&web, None, false, "bad suffix!", &Origin::Local, &route).url,
         None,
         "an invalid suffix yields no URL"
     );

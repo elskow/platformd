@@ -1,18 +1,22 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, KeyRound, LoaderCircle, Pencil, RotateCw } from "lucide-react";
+import { ExternalLink, Globe, KeyRound, LoaderCircle, Pencil, RotateCw } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import type { AppRow } from "@/api/client";
 import { useRetry } from "@/api/hooks";
+import { useSetRoute } from "@/api/project-hooks";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
-import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
 import { isAttention } from "./filters";
 
 export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolean }) {
   const retry = useRetry();
+  const enableRoute = useSetRoute();
   const wantsRetry = isAttention(app.lifecycle);
-  const retryError = retry.error instanceof ApiError ? retry.error.message : null;
+  const errorMsg =
+    (retry.error instanceof ApiError && retry.error.message) ||
+    (enableRoute.error instanceof ApiError && enableRoute.error.message) ||
+    null;
 
   return (
     <li className="min-w-0 px-3 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40 sm:px-4">
@@ -32,8 +36,6 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               {app.kind}
             </span>
 
-            {app.project ? <ProjectBadge /> : null}
-
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
           </div>
 
@@ -47,7 +49,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
 
         {/* Route */}
         <div className="min-w-0 [@media(max-width:820px)]:col-start-1">
-          {app.url ? (
+          {app.routed && app.url ? (
             <a
               className="inline-flex max-w-full items-center gap-1 font-mono text-[12px] text-fg-2 no-underline hover:text-fg hover:underline"
               href={app.url}
@@ -57,15 +59,34 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               <span className="truncate">{app.url.replace(/^https?:\/\//, "")}</span>
               <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
+          ) : app.kind === "web" && canOperate ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 gap-1 px-1.5 font-mono text-[11.5px] text-muted hover:text-fg"
+              disabled={enableRoute.isPending}
+              title="Assign the default domain route so nginx forwards public traffic to this app."
+              onClick={() => enableRoute.mutate({ name: app.name, host: "" })}
+            >
+              {enableRoute.isPending ? (
+                <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden="true" />
+              ) : (
+                <Globe className="size-3" aria-hidden="true" />
+              )}
+              <span>Enable route</span>
+            </Button>
+          ) : app.kind === "web" ? (
+            <span className="font-mono text-[12px] text-faint">Not routed</span>
           ) : (
-            <span className="font-mono text-[12px] text-faint">No route</span>
+            <span className="font-mono text-[12px] text-faint">Internal</span>
           )}
         </div>
 
         {/* Actions */}
-        {canOperate || app.project ? (
+        {canOperate ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2">
-            {canOperate && wantsRetry ? (
+            {wantsRetry ? (
               <Button
                 type="button"
                 size="sm"
@@ -82,12 +103,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               </Button>
             ) : null}
 
-            {app.project ? (
-              <DefinedByProject
-                project={app.project}
-                className="px-1 text-[11.5px] leading-snug text-muted"
-              />
-            ) : (
+            {app.project ? null : (
               <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
                 <Link to="/apps/$name/edit" params={{ name: app.name }}>
                   <Pencil className="size-3.5" aria-hidden="true" />
@@ -96,21 +112,19 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               </Button>
             )}
 
-            {canOperate ? (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
-                <Link to="/apps/$name/env" params={{ name: app.name }}>
-                  <KeyRound className="size-3.5" aria-hidden="true" />
-                  Secrets
-                </Link>
-              </Button>
-            ) : null}
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+              <Link to="/apps/$name/env" params={{ name: app.name }}>
+                <KeyRound className="size-3.5" aria-hidden="true" />
+                Secrets
+              </Link>
+            </Button>
           </div>
         ) : null}
       </div>
 
-      {retryError ? (
+      {errorMsg ? (
         <p className="m-0 mt-2 text-[12px] text-red" role="alert">
-          {retryError}
+          {errorMsg}
         </p>
       ) : null}
     </li>

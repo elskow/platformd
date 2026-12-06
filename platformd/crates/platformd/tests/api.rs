@@ -27,7 +27,9 @@ fn apps_yaml() -> String {
         \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 8102\n\
-        \x20   mem: 256MiB\n"
+        \x20   mem: 256MiB\n\
+        routes:\n\
+        \x20 - name: e2e-web\n"
     )
 }
 
@@ -1279,4 +1281,51 @@ fn resolve_image_endpoint_passes_through_pinned_digest() {
     );
     assert_eq!(response.status, 200, "{}", response.body);
     assert_eq!(json(&response)["pinned"], pinned);
+}
+
+#[test]
+fn create_deployment_accepts_optional_routes() {
+    let dir = home("platformd-api-test", Some("deploy-with-routes"));
+    std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
+    let api = api_with_auth(owner(), dir.clone());
+    let (id, csrf) = login(&api);
+    let digest = "ab".repeat(32);
+
+    let body = serde_json::json!({
+        "deployment": "edge-demo",
+        "members": [
+            {
+                "form": {
+                    "name": "edge-web",
+                    "kind": "web",
+                    "health": "http",
+                    "links": "",
+                    "deployment": "edge-demo",
+                    "profile": "go",
+                    "image": format!("example.com/edge/web:1@sha256:{digest}"),
+                    "port": "8105",
+                    "mem": "64MiB",
+                    "cpu": "0.25",
+                    "idle_timeout": "10m",
+                    "cold_start_budget": "15s",
+                    "health_path": "/healthz",
+                    "env_file": false,
+                    "volumes": [],
+                    "backup_hour": "",
+                    "backup_keep": "",
+                },
+                "env_text": "",
+            }
+        ],
+        "routes": [{ "name": "edge-web", "host": "demo.example.com" }]
+    })
+    .to_string();
+
+    let response = support::call(
+        &api,
+        json_request("POST", "/api/deployments", &body, &id, &csrf),
+    );
+    assert_eq!(response.status, 201, "{}", response.body);
+    let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
+    assert!(yaml.contains("demo.example.com"), "route saved: {yaml}");
 }

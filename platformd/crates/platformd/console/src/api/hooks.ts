@@ -181,10 +181,12 @@ export function useCreateDeployment() {
     mutationFn: ({
       deployment,
       members,
+      routes = [],
     }: {
       deployment: string;
       members: { form: AppForm; env_text: string }[];
-    }) => api.createDeployment(deployment, members),
+      routes?: { name: string; host?: string }[];
+    }) => api.createDeployment(deployment, members, routes),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.apps }),

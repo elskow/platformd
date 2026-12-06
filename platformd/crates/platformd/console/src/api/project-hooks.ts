@@ -7,6 +7,7 @@ import {
   githubInstallations,
   githubRepos,
   githubSettings,
+  githubStatus,
   saveGithubSettings,
 } from "./github";
 import {
@@ -25,6 +26,7 @@ const projectKeys = {
   project: (name: string) => ["projects", name] as const,
   routes: ["routes"] as const,
   githubSettings: ["github", "settings"] as const,
+  githubStatus: ["github", "status"] as const,
   githubInstallations: ["github", "installations"] as const,
   githubRepos: (installation: number) => ["github", "repos", installation] as const,
   githubBranches: (installation: number, repo: string) =>
@@ -76,6 +78,15 @@ export function useGithubSettings() {
     queryKey: projectKeys.githubSettings,
     queryFn: githubSettings,
     staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useGithubStatus() {
+  return useQuery({
+    queryKey: projectKeys.githubStatus,
+    queryFn: githubStatus,
+    staleTime: 30_000,
     retry: false,
   });
 }
@@ -155,7 +166,7 @@ export function useDeleteRoute() {
 export function useSaveGithubSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (fields: { app_id: number; slug: string; private_key: string }) =>
+    mutationFn: (fields: { app_id: number; slug: string; private_key?: string }) =>
       saveGithubSettings(fields),
     onSuccess: () => invalidateGithub(queryClient),
   });

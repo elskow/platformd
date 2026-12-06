@@ -151,7 +151,10 @@ pub(crate) fn write_spec(
         projects: fleet.projects.clone(),
         routes: fleet.routes.clone(),
     };
-    platform_domain::validate_with(apps.to_vec(), limits).map_err(|e| {
+    let reserved = platform_domain::reserve(&fleet.projects, quota);
+    let local_limits = platform_domain::local_limits(limits, reserved, apps.len())
+        .map_err(|e| EditError::Invalid(FormErrors::field("spec", "quota", e.to_string())))?;
+    platform_domain::validate_with(apps.to_vec(), local_limits).map_err(|e| {
         EditError::Invalid(FormErrors::field(
             violation_field(&e),
             violation_code(&e),

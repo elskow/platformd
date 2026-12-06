@@ -1,9 +1,9 @@
 use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::api_auth::with_session;
-use crate::runtime::projects::{Fleet, Origin};
+use crate::runtime::projects::{Fleet, Origin, ProjectState};
 use crate::transport::{Request, Response};
-use platform_domain::{ProjectSource, Quota};
+use platform_domain::ProjectSource;
 
 pub(super) fn list(api: &Api, request: &Request) -> Response {
     with_session(request, api, Role::Viewer, |api, _| match body(api) {
@@ -37,7 +37,7 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
         .map(|source| row(api, &fleet, source))
         .collect();
     let limits = api.config.policy.fleet;
-    let reserved = reserved(&fleet, api.config.policy.projects);
+    let reserved = platform_domain::reserve(&fleet.projects, api.config.policy.projects);
     Ok(serde_json::json!({
         "projects": rows,
         "limits": {
@@ -54,15 +54,7 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
 fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
     let status = api.projects.status(&source.name);
     let cached = api.projects.cached(&source.name);
-    let state = if status.last_error.is_some() {
-        "error"
-    } else if fleet.stale.iter().any(|stale| stale.project == source.name) {
-        "stale"
-    } else if cached.is_some() {
-        "ready"
-    } else {
-        "pending"
-    };
+    let label = ProjectState::of(&status, cached.as_ref(), &fleet.stale, &source.name).label();
     let commit = status
         .commit
         .clone()
@@ -105,7 +97,7 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
         "installation_id": source.installation_id,
         "quota": { "mib": quota.mib, "apps": quota.apps },
         "status": {
-            "state": state,
+            "state": label,
             "commit": commit,
             "evaluated_at": evaluated_at,
             "last_error": status.last_error,
@@ -120,8 +112,4 @@ fn belongs(fleet: &Fleet, name: &platform_domain::Name, source: &ProjectSource) 
         fleet.origins.get(name),
         Some(Origin::Project(project)) if project == source.name.as_str()
     )
-}
-
-fn reserved(fleet: &Fleet, defaults: platform_domain::QuotaDefaults) -> Quota {
-    platform_domain::reserve(&fleet.projects, defaults).unwrap_or(Quota { mib: 0, apps: 0 })
 }

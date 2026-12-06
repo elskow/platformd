@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CircleCheck, CircleX, LoaderCircle, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, CircleCheck, CircleX, GitBranch, LoaderCircle, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 import { ApiError } from "../api/client";
 import { useApp, useEnv, useSaveEnv, useSession } from "../api/hooks";
@@ -107,6 +107,15 @@ export function EnvPage({ name }: { name: string }) {
     }
   };
 
+  const insertMissingKeys = () => {
+    const existingKeys = new Set(analysis.entries.map((entry) => entry.key));
+    const toAdd = missingEnv.size > 0 ? requiredEnv.filter((key) => missingEnv.has(key) && !existingKeys.has(key)) : [];
+    if (toAdd.length === 0) return;
+    const prefix = text.length > 0 && !text.endsWith("\n") ? `${text}\n` : text;
+    const next = `${prefix}${toAdd.map((key) => `${key}=`).join("\n")}\n`;
+    setDraft(next);
+  };
+
   const hasSyntaxWarning = analysis.invalidLine !== null || analysis.duplicateCount > 0;
 
   return (
@@ -132,12 +141,21 @@ export function EnvPage({ name }: { name: string }) {
         </div>
 
         <PageActions>
-          <Button variant="default" size="sm" asChild>
-            <Link to="/apps/$name/edit" params={{ name }}>
-              <SlidersHorizontal aria-hidden="true" />
-              Configure
-            </Link>
-          </Button>
+          {detail.data?.project ? (
+            <Button variant="default" size="sm" asChild>
+              <Link to="/apps" hash={`deploy-${detail.data.project}`}>
+                <GitBranch aria-hidden="true" />
+                Open deployment
+              </Link>
+            </Button>
+          ) : (
+            <Button variant="default" size="sm" asChild>
+              <Link to="/apps/$name/edit" params={{ name }}>
+                <SlidersHorizontal aria-hidden="true" />
+                Configure
+              </Link>
+            </Button>
+          )}
           {canOperate && dirty ? (
             <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => setDraft(null)}>
               <RotateCcw aria-hidden="true" />
@@ -233,9 +251,23 @@ export function EnvPage({ name }: { name: string }) {
                       </span>
                     );
                   })}
-                  <span className="ml-auto text-[11px] text-muted">
-                    {requiredEnv.length - missingEnv.size} of {requiredEnv.length} present
-                  </span>
+                  <div className="ml-auto flex items-center gap-2">
+                    <span className="text-[11px] text-muted">
+                      {requiredEnv.length - missingEnv.size} of {requiredEnv.length} present
+                    </span>
+                    {canOperate && missingEnv.size > 0 ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 gap-1 border border-border bg-bg px-2 text-[11px]"
+                        onClick={insertMissingKeys}
+                      >
+                        <Plus aria-hidden="true" className="size-3" />
+                        Insert missing
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 

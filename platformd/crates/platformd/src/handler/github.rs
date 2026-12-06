@@ -17,6 +17,7 @@ const CONFIGURE: &str = "the GitHub App is not configured; set it up under /admi
 struct SettingsBody {
     app_id: u64,
     slug: String,
+    #[serde(default)]
     private_key: String,
 }
 
@@ -28,10 +29,39 @@ struct InstallationBody {
 pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
     let router = route!(router, get, "/api/github/settings", settings_get);
     let router = route!(router, put, "/api/github/settings", settings_put);
+    let router = route!(router, get, "/api/github/status", status_get);
     let router = route!(router, get, "/api/github/installations", installations_get);
     let router = route!(router, put, "/api/github/installation", installation_put);
     let router = route!(router, get, "/api/github/repos", repos_get);
     route!(router, get, "/api/github/branches", branches_get)
+}
+
+fn status_get(api: &Api, request: &Request) -> Response {
+    with_session(request, api, Role::Operator, |api, _| {
+        match api.projects.settings() {
+            Ok(Some(settings)) => Response::json(
+                200,
+                serde_json::json!({
+                    "configured": true,
+                    "has_installation": settings.installation_id.is_some(),
+                    "installation_id": settings.installation_id,
+                    "install_url": Github::install_url(&settings),
+                })
+                .to_string(),
+            ),
+            Ok(None) => Response::json(
+                200,
+                serde_json::json!({
+                    "configured": false,
+                    "has_installation": false,
+                    "installation_id": null,
+                    "install_url": null,
+                })
+                .to_string(),
+            ),
+            Err(message) => Response::error(500, &message),
+        }
+    })
 }
 
 fn settings_get(api: &Api, request: &Request) -> Response {
@@ -43,6 +73,7 @@ fn settings_get(api: &Api, request: &Request) -> Response {
                     "configured": true,
                     "app_id": settings.app_id,
                     "slug": settings.slug,
+                    "installation_id": settings.installation_id,
                     "install_url": Github::install_url(&settings),
                 })
                 .to_string(),
@@ -53,6 +84,7 @@ fn settings_get(api: &Api, request: &Request) -> Response {
                     "configured": false,
                     "app_id": null,
                     "slug": null,
+                    "installation_id": null,
                     "install_url": null,
                 })
                 .to_string(),
@@ -80,20 +112,37 @@ fn settings_put(api: &Api, request: &Request) -> Response {
             )]);
             return Response::error_with_fields(400, "The app slug is invalid.", &fields);
         }
-        if let Err(error) = jsonwebtoken::EncodingKey::from_rsa_pem(body.private_key.as_bytes()) {
-            let message = format!("The private key is not a PKCS#1 RSA key: {error}");
-            let fields =
-                std::collections::BTreeMap::from([("private_key".to_string(), message.clone())]);
-            return Response::error_with_fields(400, &message, &fields);
-        }
         let existing = match api.projects.settings() {
             Ok(existing) => existing,
             Err(message) => return Response::error(500, &message),
         };
+        let key_pem = if body.private_key.trim().is_empty() {
+            if let Some(prev) = existing.as_ref() {
+                prev.private_key_pem.clone()
+            } else {
+                let message = "The private key is required.".to_string();
+                let fields = std::collections::BTreeMap::from([(
+                    "private_key".to_string(),
+                    message.clone(),
+                )]);
+                return Response::error_with_fields(400, &message, &fields);
+            }
+        } else {
+            if let Err(error) = jsonwebtoken::EncodingKey::from_rsa_pem(body.private_key.as_bytes())
+            {
+                let message = format!("The private key is not a PKCS#1 RSA key: {error}");
+                let fields = std::collections::BTreeMap::from([(
+                    "private_key".to_string(),
+                    message.clone(),
+                )]);
+                return Response::error_with_fields(400, &message, &fields);
+            }
+            body.private_key
+        };
         let settings = GithubSettings {
             app_id: body.app_id,
             slug,
-            private_key_pem: body.private_key,
+            private_key_pem: key_pem,
             installation_id: existing.and_then(|settings| settings.installation_id),
         };
         if let Err(message) = api.projects.save_settings(&settings) {

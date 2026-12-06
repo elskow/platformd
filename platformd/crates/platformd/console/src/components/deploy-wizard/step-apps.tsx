@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 export function StepApps({
   rows,
   active,
+  dnsSuffix,
   maxMembers,
   profiles,
   kinds,
@@ -24,6 +25,7 @@ export function StepApps({
 }: {
   rows: MemberForm[];
   active: number;
+  dnsSuffix: string;
   maxMembers: number;
   profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
@@ -119,6 +121,7 @@ export function StepApps({
             member={member}
             index={index}
             active={index === active}
+            dnsSuffix={dnsSuffix}
             profiles={profiles}
             kinds={kinds}
             usedPorts={usedPorts}

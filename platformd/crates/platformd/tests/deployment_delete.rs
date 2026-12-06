@@ -158,3 +158,44 @@ fn a_project_deployment_is_refused() {
         before
     );
 }
+
+#[test]
+fn deleting_a_routed_deployment_prunes_its_routes() {
+    let dir = seeded(
+        "routed",
+        "  - name: lone\n    profile: generic\n    image: example.com/shop/lone@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    port: 8101\n    mem: 128MiB\nroutes:\n  - name: shop-web\n    host: shop.example.com\n  - name: lone\n",
+    );
+    let api = api_with_auth(owner(), dir.clone());
+    let response = remove(&api, "store", "store");
+
+    assert_eq!(response.status, 200, "{}", response.body);
+    let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
+    assert!(!yaml.contains("shop-web"), "{}", yaml);
+    assert!(!yaml.contains("shop.example.com"), "route pruned: {yaml}");
+    assert!(yaml.contains("lone"), "unrelated route preserved: {yaml}");
+}
+
+#[test]
+fn deleting_the_last_local_deployment_is_allowed_when_projects_exist() {
+    let dir = home("platformd-deployment-delete", Some("last-with-project"));
+    fixtures::write_spec(
+        &dir,
+        &[fixtures::local_apps()
+            .into_iter()
+            .map(|mut app| {
+                app.deployment = Some(platform_domain::Name::new("store").unwrap());
+                app
+            })
+            .next()
+            .unwrap()],
+        &[fixtures::project()],
+        &[],
+    );
+    let api = api_with_auth(owner(), dir.clone());
+
+    let response = remove(&api, "store", "store");
+
+    assert_eq!(response.status, 200, "{}", response.body);
+    let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
+    assert!(yaml.contains("prospectus"), "project remains: {yaml}");
+}

@@ -54,6 +54,8 @@ const APPS_YAML: &str = r"apps:
   image: example.com/shop/cache:1@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
   port: 6379
   mem: 128MiB
+routes:
+- name: shop-web
 ";
 
 fn count_as_f32(n: u64) -> f32 {

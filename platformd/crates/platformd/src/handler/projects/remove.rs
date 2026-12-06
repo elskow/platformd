@@ -44,6 +44,17 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
             return Response::error(404, &format!("no project named {name}"));
         };
         document.projects.remove(position);
+        document.routes.retain(|route| {
+            let matches_local = document.apps.iter().any(|app| app.name == route.name);
+            let matches_other_project = document.projects.iter().any(|project| {
+                route
+                    .name
+                    .as_str()
+                    .strip_prefix(project.name.as_str())
+                    .is_some_and(|rest| rest.starts_with('-'))
+            });
+            matches_local || matches_other_project
+        });
         if let Err(error) = validate_with(document.apps.clone(), api.config.policy.fleet) {
             return Response::error(409, &error.to_string());
         }

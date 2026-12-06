@@ -16,8 +16,8 @@ export function DefinedByProject({ project, className = "" }: { project: string;
     <span className={className}>
       Defined by{" "}
       <Link
-        to="/projects/$name"
-        params={{ name: project }}
+        to="/apps"
+        hash={`deploy-${project}`}
         className="font-mono text-muted underline decoration-border underline-offset-4 transition-colors hover:text-fg"
       >
         {project}
@@ -36,12 +36,12 @@ export function ManagedByProjectBanner({ project }: { project: string }) {
         <ShieldAlert aria-hidden="true" className="size-4 shrink-0 text-amber" />
         <span>
           Defined by project <code className="font-mono text-fg">{project}</code>. Edit its flake contract and sync the
-          project instead.
+          deployment instead.
         </span>
       </span>
       <Button variant="ghost" size="sm" className="border border-border" asChild>
-        <Link to="/projects/$name" params={{ name: project }}>
-          Open project
+        <Link to="/apps" hash={`deploy-${project}`}>
+          Open in Apps
         </Link>
       </Button>
     </div>

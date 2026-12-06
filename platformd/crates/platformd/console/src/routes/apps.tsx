@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, LoaderCircle, Plus, RefreshCw, RotateCw, Search, TriangleAlert, X } from "lucide-react";
+import { Boxes, GitBranch, LoaderCircle, Plus, RefreshCw, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 
 import { useApps, useReconcile, useSession } from "../api/hooks";
 import type { DeploymentCard } from "../api/client";
@@ -16,10 +16,9 @@ import { AppsSkeleton } from "@/components/skeletons";
 
 import { GroupForm } from "./group-form";
 
-const FILTERS: {
-  id: FilterState;
-  label: string;
-}[] = [
+type SourceFilter = "all" | "local" | "project";
+
+const FILTERS: { id: FilterState; label: string }[] = [
   { id: "all", label: "All apps" },
   { id: "running", label: "Running" },
   { id: "attention", label: "Needs attention" },
@@ -32,26 +31,19 @@ export function AppsPage() {
   const location = useLocation();
 
   const canOperate = session.data?.can_operate ?? false;
-
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterState>("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
 
-  // Existing deployment names for the grouping datalist.
   const known = useMemo(() => {
     const names = apps.data?.deployments.map((deployment) => deployment.name) ?? [];
-
     return [...new Set(names)].sort();
   }, [apps.data]);
 
-  // Global app counts. These are independent of the active filters.
   const counts = useMemo(() => {
-    if (!apps.data) {
-      return { all: 0, running: 0, attention: 0 };
-    }
-
+    if (!apps.data) return { all: 0, running: 0, attention: 0 };
     const allApps = [...apps.data.deployments.flatMap((deployment) => deployment.members), ...apps.data.ungrouped];
-
     return {
       all: allApps.length,
       running: allApps.filter((app) => app.lifecycle === "running").length,
@@ -59,62 +51,58 @@ export function AppsPage() {
     };
   }, [apps.data]);
 
-  // Filter deployments and ungrouped apps.
-  const { filteredDeployments, filteredUngrouped } = useMemo(() => {
-    if (!apps.data) {
-      return {
-        filteredDeployments: [],
-        filteredUngrouped: [],
-      };
-    }
+  const hasLocalDeployments = useMemo(
+    () => (apps.data?.deployments.some((d) => !d.project) ?? false) || (apps.data?.ungrouped.length ?? 0) > 0,
+    [apps.data],
+  );
+  const hasProjects = useMemo(() => apps.data?.deployments.some((d) => Boolean(d.project)) ?? false, [apps.data]);
+  const showSourceFilter = hasLocalDeployments && hasProjects;
 
+  const { filteredDeployments, filteredUngrouped } = useMemo(() => {
+    if (!apps.data) return { filteredDeployments: [], filteredUngrouped: [] };
     const search = query.trim().toLowerCase();
 
     const filteredDeployments = apps.data.deployments
       .map((deployment) => {
-        // If the deployment name matches, include all matching-status members.
-        const deploymentMatches = search !== "" && deployment.name.toLowerCase().includes(search);
+        const isProject = Boolean(deployment.project);
+        if (sourceFilter === "local" && isProject) return null;
+        if (sourceFilter === "project" && !isProject) return null;
 
-        const members = deployment.members.filter((app) => matchesApp(app, deploymentMatches ? "" : search, filter));
+        const metaHay = `${deployment.name} ${deployment.project?.repo ?? ""} ${deployment.project?.branch ?? ""}`.toLowerCase();
+        const cardMatches = search !== "" && metaHay.includes(search);
+        const members = deployment.members.filter((app) => matchesApp(app, cardMatches ? "" : search, filter));
 
-        if (members.length === 0) {
-          return null;
+        const projectNeedsAttention =
+          deployment.project?.state === "error" || deployment.project?.state === "stale";
+        if (deployment.members.length === 0 && isProject) {
+          const statusOk =
+            filter === "all" || (filter === "attention" && projectNeedsAttention);
+          if (!statusOk) return null;
+          if (search !== "" && !cardMatches) return null;
+          return deployment;
         }
-
-        return {
-          ...deployment,
-          members,
-        };
+        if (members.length === 0) return null;
+        return { ...deployment, members };
       })
       .filter((deployment): deployment is DeploymentCard => deployment !== null);
 
-    const filteredUngrouped = apps.data.ungrouped.filter((app) => matchesApp(app, search, filter));
+    const filteredUngrouped =
+      sourceFilter === "project" ? [] : apps.data.ungrouped.filter((app) => matchesApp(app, search, filter));
 
-    return {
-      filteredDeployments,
-      filteredUngrouped,
-    };
-  }, [apps.data, query, filter]);
+    return { filteredDeployments, filteredUngrouped };
+  }, [apps.data, query, filter, sourceFilter]);
 
-  // Navigate to a deployment or app referenced by the URL hash.
+  const targetHashId = location.hash ? decodeURIComponent(location.hash.slice(1)) : null;
+
   useEffect(() => {
-    if (!location.hash) return;
+    if (!targetHashId) return;
+    document.getElementById(targetHashId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [targetHashId]);
 
-    const id = decodeURIComponent(location.hash.slice(1));
-
-    document.getElementById(id)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, [location.hash]);
-
-  if (apps.isPending) {
-    return <AppsSkeleton />;
-  }
+  if (apps.isPending) return <AppsSkeleton />;
 
   if (apps.isError) {
     const message = apps.error instanceof ApiError ? apps.error.message : "Could not load apps.";
-
     return (
       <EmptyState
         title={message}
@@ -131,23 +119,19 @@ export function AppsPage() {
   }
 
   const view = apps.data;
-
   const isEmpty = view.deployments.length === 0 && view.ungrouped.length === 0;
-
-  const isFiltering = query.trim() !== "" || filter !== "all";
-
+  const isFiltering = query.trim() !== "" || filter !== "all" || sourceFilter !== "all";
   const noMatches = !isEmpty && filteredDeployments.length === 0 && filteredUngrouped.length === 0;
-
   const hasResults = !isEmpty && !noMatches;
+  const autoExpandAll = isFiltering || filteredDeployments.length <= 4;
 
   return (
     <div className="flex min-w-0 w-full flex-col gap-5 sm:gap-6">
-      {/* Page heading */}
       <PageHead>
         <div className="flex min-w-0 w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h1>Apps</h1>
-            <PageSub>Manage your apps, deployments, and their running status.</PageSub>
+            <PageSub>Manage container deployments, connected GitHub Nix repositories, routes, and secrets.</PageSub>
           </div>
 
           {canOperate ? (
@@ -159,11 +143,8 @@ export function AppsPage() {
                 disabled={reconcile.isPending}
                 onClick={() => {
                   setNotice(null);
-
                   reconcile.mutate(undefined, {
-                    onSuccess: () => {
-                      setNotice("All apps have been synced with their configuration.");
-                    },
+                    onSuccess: () => setNotice("All apps have been synced with their configuration."),
                   });
                 }}
               >
@@ -172,8 +153,14 @@ export function AppsPage() {
                 ) : (
                   <RefreshCw aria-hidden="true" />
                 )}
-
                 {reconcile.isPending ? "Syncing…" : "Sync now"}
+              </Button>
+
+              <Button variant="default" className="w-full sm:w-auto" asChild>
+                <Link to="/projects/new">
+                  <GitBranch aria-hidden="true" />
+                  Connect repo
+                </Link>
               </Button>
 
               <Button variant="primary" className="w-full sm:w-auto" asChild>
@@ -187,7 +174,6 @@ export function AppsPage() {
         </div>
       </PageHead>
 
-      {/* Operation feedback */}
       {notice ? (
         <Notice tone="notice" onDismiss={() => setNotice(null)}>
           {notice}
@@ -200,25 +186,35 @@ export function AppsPage() {
         </Notice>
       ) : null}
 
-      {/* Search and filters */}
+      {hasProjects && view.local_headroom && view.limits ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control border border-border bg-surface px-4 py-2 text-[12px] text-muted">
+          <span className="inline-flex items-center gap-2">
+            <span>Remaining for container deployments</span>
+            <span className="font-mono tabular-nums text-fg-2">
+              {view.local_headroom.mib} MiB · {view.local_headroom.apps} apps
+            </span>
+          </span>
+          <span className="text-faint">
+            Fleet limit {view.limits.budget_mib} MiB · {view.limits.max_apps} apps
+          </span>
+        </div>
+      ) : null}
+
       {!isEmpty ? (
-        <section aria-label="Find apps" className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
-          {/* Search input */}
-          <div className="relative min-w-0 w-full sm:flex-1">
+        <section aria-label="Find apps" className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="relative min-w-52 flex-1">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint"
               aria-hidden="true"
             />
-
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search deployments, apps, or routes..."
-              aria-label="Search deployments, apps, or routes"
+              placeholder="Search deployments, repos, apps, or routes..."
+              aria-label="Search deployments, repos, apps, or routes"
               className="h-9 w-full min-w-0 rounded-control border border-border bg-bg pl-9 pr-9 text-[13px] text-fg placeholder:text-faint transition-colors duration-120 ease-quiet focus:border-fg-2/40 focus:outline-none"
             />
-
             {query ? (
               <button
                 type="button"
@@ -231,7 +227,33 @@ export function AppsPage() {
             ) : null}
           </div>
 
-          {/* Status filters */}
+          {showSourceFilter ? (
+            <div role="group" aria-label="Filter by source" className="inline-flex h-9 rounded-control border border-border bg-bg p-0.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "local", label: "Containers" },
+                  { id: "project", label: "Repos" },
+                ] as const
+              ).map((item) => {
+                const active = sourceFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSourceFilter(item.id)}
+                    className={`rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors duration-120 ease-quiet ${
+                      active ? "bg-surface-2 text-fg shadow-sm" : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
           <div
             role="group"
             aria-label="Filter apps by status"
@@ -240,26 +262,18 @@ export function AppsPage() {
             {FILTERS.map((item) => {
               const active = filter === item.id;
               const count = counts[item.id];
-
               return (
                 <button
                   key={item.id}
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter(item.id)}
-                  className={[
-                    "inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--radius-control)-2px)] px-1.5 text-[11px] font-medium transition-colors duration-120 ease-quiet sm:gap-2 sm:px-3 sm:text-xs",
-                    active ? "bg-surface-2 text-fg shadow-sm" : "text-muted hover:text-fg",
-                  ].join(" ")}
+                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors duration-120 ease-quiet sm:gap-2 sm:px-3 ${
+                    active ? "bg-surface-2 text-fg shadow-sm" : "text-muted hover:text-fg"
+                  }`}
                 >
                   <span className="truncate">{item.label}</span>
-
-                  <span
-                    className={[
-                      "shrink-0 font-mono text-[10px] tabular-nums sm:text-[11px]",
-                      active ? "text-fg-2" : "text-faint",
-                    ].join(" ")}
-                  >
+                  <span className={`shrink-0 font-mono text-[11px] tabular-nums ${active ? "text-fg-2" : "text-faint"}`}>
                     {count}
                   </span>
                 </button>
@@ -269,38 +283,38 @@ export function AppsPage() {
         </section>
       ) : null}
 
-      {/* Empty state: no apps configured */}
       {isEmpty ? (
         <EmptyState
           title="No apps yet"
           icon={<Boxes aria-hidden="true" className="size-6" />}
-          hint="Create a deployment to start managing your apps."
+          hint="Deploy container images directly or connect a GitHub repository with a Nix flake contract."
           action={
             canOperate ? (
-              <Button variant="primary" className="w-full sm:w-auto" asChild>
-                <Link to="/deployments/new">
-                  <Plus aria-hidden="true" />
-                  New deployment
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button variant="primary" asChild>
+                  <Link to="/deployments/new">
+                    <Plus aria-hidden="true" />
+                    New deployment
+                  </Link>
+                </Button>
+                <Button variant="default" asChild>
+                  <Link to="/projects/new">
+                    <GitBranch aria-hidden="true" />
+                    Connect repo
+                  </Link>
+                </Button>
+              </div>
             ) : undefined
           }
         />
       ) : null}
 
-      {/* Empty state: search returned no results */}
       {noMatches ? (
         <div className="flex min-w-0 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-bg px-4 py-10 text-center sm:px-6 sm:py-12">
-          <div className="mb-3 grid size-10 place-items-center rounded-full bg-surface-2 text-muted">
-            <Search className="size-4" aria-hidden="true" />
-          </div>
-
           <p className="m-0 text-sm font-medium text-fg">No matching apps</p>
-
           <p className="m-0 mt-1 max-w-sm text-xs leading-relaxed text-muted">
-            Try another search term or change the selected status filter.
+            Try another search term or clear your filters.
           </p>
-
           {isFiltering ? (
             <Button
               type="button"
@@ -310,6 +324,7 @@ export function AppsPage() {
               onClick={() => {
                 setQuery("");
                 setFilter("all");
+                setSourceFilter("all");
               }}
             >
               <X aria-hidden="true" />
@@ -319,34 +334,34 @@ export function AppsPage() {
         </div>
       ) : null}
 
-      {/* Deployment groups */}
       {hasResults && filteredDeployments.length > 0 ? (
         <section aria-label="Deployments" className="flex min-w-0 flex-col gap-3">
           <SectionHeader title="Deployments" count={filteredDeployments.length} />
-
           <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
             {filteredDeployments.map((deployment) => (
-              <DeploymentSection key={deployment.name} card={deployment} canOperate={canOperate} />
+              <DeploymentSection
+                key={deployment.name}
+                card={deployment}
+                canOperate={canOperate}
+                defaultExpanded={autoExpandAll}
+                targeted={targetHashId === `deploy-${deployment.name}`}
+              />
             ))}
           </div>
         </section>
       ) : null}
 
-      {/* Apps not assigned to a deployment */}
       {hasResults && filteredUngrouped.length > 0 ? (
         <section aria-label="Apps not assigned to a deployment" className="flex min-w-0 flex-col gap-3">
           <div className="min-w-0">
             <SectionHeader title="Not in a deployment" count={filteredUngrouped.length} />
-
             <p className="m-0 mt-1 text-xs leading-relaxed text-muted">
               These apps run independently. Group them into a deployment to manage them together.
             </p>
           </div>
-
           <div className="min-w-0">
             <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={setNotice} />
           </div>
-
           {known.length > 0 ? (
             <datalist id="deployment-names">
               {known.map((name) => (

@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Boxes, KeyRound, LoaderCircle, Play, Plus, RotateCw } from "lucide-react";
+import { ArrowRight, Boxes, GitBranch, KeyRound, LoaderCircle, Play, Plus, RefreshCw, RotateCw } from "lucide-react";
 
-import { ApiError, type WorkloadRow } from "@/api/client";
+import { ApiError, type ProjectIssue, type WorkloadRow } from "@/api/client";
 import { useDeploymentAction, useRetry } from "@/api/hooks";
+import { useSyncProject } from "@/api/project-hooks";
 import { SectionHeader } from "@/components/apps/section-header";
 import { EmptyState } from "@/components/page";
 import { StatusDot } from "@/components/status-dot";
@@ -11,43 +12,56 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, tableWra
 
 export function Attention({
   rows,
+  projectIssues = [],
   total,
   canOperate,
 }: {
   rows: WorkloadRow[];
+  projectIssues?: ProjectIssue[];
   total: number;
   canOperate: boolean;
 }) {
   const retry = useRetry();
+  const syncProject = useSyncProject();
   const deployAction = useDeploymentAction();
   const failure =
     (retry.error instanceof ApiError && retry.error.message) ||
+    (syncProject.error instanceof ApiError && syncProject.error.message) ||
     (deployAction.error instanceof ApiError && deployAction.error.message) ||
     null;
   const retryingName = retry.isPending ? retry.variables : null;
+  const syncingProj = syncProject.isPending ? syncProject.variables : null;
   const startingDep = deployAction.isPending ? deployAction.variables?.name : null;
 
-  if (total === 0) {
+  if (total === 0 && projectIssues.length === 0) {
     return (
       <EmptyState
         title="No apps yet"
         icon={<Boxes aria-hidden="true" className="size-6" />}
-        hint="Create a deployment to run your first app."
+        hint="Deploy containers or connect a Nix repository to get started."
         action={
           canOperate ? (
-            <Button variant="primary" asChild>
-              <Link to="/deployments/new">
-                <Plus aria-hidden="true" />
-                New deployment
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="primary" asChild>
+                <Link to="/deployments/new">
+                  <Plus aria-hidden="true" />
+                  New deployment
+                </Link>
+              </Button>
+              <Button variant="default" asChild>
+                <Link to="/projects/new">
+                  <GitBranch aria-hidden="true" />
+                  Connect repo
+                </Link>
+              </Button>
+            </div>
           ) : undefined
         }
       />
     );
   }
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && projectIssues.length === 0) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -70,7 +84,7 @@ export function Attention({
 
   return (
     <section>
-      <SectionHeader title="Needs attention" count={rows.length} />
+      <SectionHeader title="Needs attention" count={rows.length + projectIssues.length} />
       {failure ? (
         <p
           className="mb-3 rounded-lg border border-border bg-surface-2/60 px-3.5 py-2.5 text-[12px] text-red"
@@ -89,6 +103,55 @@ export function Attention({
             </TableRow>
           </TableHeader>
           <TableBody>
+            {projectIssues.map((issue) => (
+              <TableRow key={`proj-${issue.name}`}>
+                <TableCell data-label="App">
+                  <Link
+                    to="/apps"
+                    hash={`deploy-${issue.name}`}
+                    className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-fg hover:underline"
+                  >
+                    <GitBranch aria-hidden="true" className="size-3.5 text-faint" />
+                    {issue.name}
+                  </Link>
+                </TableCell>
+                <TableCell data-label="State">
+                  <StatusDot lifecycle={issue.state === "error" ? "failed" : "partial"}>
+                    {issue.state}
+                  </StatusDot>
+                  <span className="mt-0.5 block font-mono text-[11.5px] text-muted">
+                    {issue.repo}@{issue.branch}
+                  </span>
+                </TableCell>
+                <TableCell data-label="Next step" className="text-muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12.5px]">{issue.last_error || "Project sync failed."}</span>
+                    {canOperate ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button variant="ghost" size="sm" className="border border-border" asChild>
+                          <Link to="/apps" hash={`deploy-${issue.name}`}>
+                            Open
+                          </Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={syncProject.isPending}
+                          onClick={() => syncProject.mutate(issue.name)}
+                        >
+                          {syncingProj === issue.name ? (
+                            <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                          ) : (
+                            <RefreshCw aria-hidden="true" className="size-3.5" />
+                          )}
+                          Sync now
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
             {rows.map((row) => {
               const isRowRetrying = retryingName === row.name;
               const isStarting = Boolean(row.deployment && startingDep === row.deployment);

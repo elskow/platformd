@@ -1,7 +1,7 @@
 use platform_domain::render::{render_fleet, upsert};
 use platform_domain::{
-    parse, parse_fleet, reserve, validate_fleet, Limits, Name, ProjectError, Quota, QuotaDefaults,
-    RepoSlug, MAX_PROJECTS,
+    local_limits, parse, parse_fleet, reserve, validate_fleet, Limits, Name, ProjectError, Quota,
+    QuotaDefaults, QuotaPoolError, RepoSlug, MAX_PROJECTS,
 };
 use std::fmt::Write;
 
@@ -355,9 +355,51 @@ fn reserve_sums_explicit_quotas_over_the_defaults() {
     ))
     .expect("parses");
     assert_eq!(
-        reserve(&spec.projects, QuotaDefaults::default()).expect("sums"),
+        reserve(&spec.projects, QuotaDefaults::default()),
         Quota { mib: 384, apps: 7 }
     );
     let defaults = QuotaDefaults::default();
     assert_eq!((defaults.mib, defaults.apps), (256, 4));
+}
+
+#[test]
+fn the_local_pool_subtracts_the_reservation() {
+    let limits = Limits {
+        max_apps: std::num::NonZeroUsize::new(24).expect("slots"),
+        budget_mib: 1536,
+    };
+    let pool = local_limits(limits, Quota { mib: 512, apps: 6 }, 3).expect("pool");
+    assert_eq!(pool.max_apps.get(), 18);
+    assert_eq!(pool.budget_mib, 1024);
+}
+
+#[test]
+fn the_local_pool_rejects_an_overdrawn_reservation() {
+    let limits = Limits {
+        max_apps: std::num::NonZeroUsize::new(4).expect("slots"),
+        budget_mib: 512,
+    };
+    assert_eq!(
+        local_limits(limits, Quota { mib: 600, apps: 1 }, 0),
+        Err(QuotaPoolError::Budget)
+    );
+}
+
+#[test]
+fn the_local_pool_requires_a_slot_for_each_local_app() {
+    let limits = Limits {
+        max_apps: std::num::NonZeroUsize::new(4).expect("slots"),
+        budget_mib: 512,
+    };
+    assert_eq!(
+        local_limits(limits, Quota { mib: 128, apps: 4 }, 1),
+        Err(QuotaPoolError::Slots)
+    );
+    assert_eq!(
+        local_limits(limits, Quota { mib: 128, apps: 4 }, 0)
+            .expect("an empty local fleet needs no slot")
+            .max_apps
+            .get(),
+        1
+    );
 }

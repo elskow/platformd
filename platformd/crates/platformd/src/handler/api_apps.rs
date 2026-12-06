@@ -73,6 +73,7 @@ pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
                 "kinds": ["web", "service", "job"],
                 "healths": ["http", "tcp", "none"],
                 "max_members": crate::handler::deploy_wizard::BATCH_CAP,
+                "dns_suffix": api.config.dns.suffix,
                 "used_ports": context.used_ports,
                 "existing_apps": context.existing_apps,
                 "existing_deployments": context.existing_deployments,
@@ -168,7 +169,37 @@ pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
             Some(session) => session.account.username,
             None => return Response::error(401, "sign in required"),
         };
-        match crate::handler::deploy_wizard::create_deployment(api, &actor, &deployment, &rows) {
+        let mut parsed_routes = Vec::with_capacity(body.routes.len());
+        for route in body.routes {
+            let name = match platform_domain::Name::new(route.name.trim()) {
+                Ok(name) => name,
+                Err(error) => {
+                    return Response::error(400, &format!("route name: {error}"));
+                }
+            };
+            let host = match route
+                .host
+                .as_deref()
+                .map(str::trim)
+                .filter(|h| !h.is_empty())
+            {
+                Some(raw_host) => match platform_domain::Host::new(raw_host) {
+                    Ok(host) => Some(host),
+                    Err(error) => {
+                        return Response::error(400, &format!("route host: {error}"));
+                    }
+                },
+                None => None,
+            };
+            parsed_routes.push(platform_domain::RouteSource { name, host });
+        }
+        match crate::handler::deploy_wizard::create_deployment_with_routes(
+            api,
+            &actor,
+            &deployment,
+            &rows,
+            &parsed_routes,
+        ) {
             Ok((deployment, count)) => Response::json(
                 201,
                 serde_json::json!({ "deployment": deployment, "apps": count }).to_string(),
@@ -183,9 +214,18 @@ pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
 }
 
 #[derive(serde::Deserialize)]
+struct RouteInput {
+    name: String,
+    #[serde(default)]
+    host: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
 struct CreateDeploymentBody {
     deployment: String,
     members: Vec<MemberBody>,
+    #[serde(default)]
+    routes: Vec<RouteInput>,
 }
 
 #[derive(serde::Deserialize)]

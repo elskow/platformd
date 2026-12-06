@@ -20,6 +20,8 @@ export interface MemberForm {
   backup_hour: string;
   backup_keep: string;
   env_text: string;
+  expose_route: boolean;
+  route_host: string;
 }
 
 export type MemberPatch = Partial<MemberForm>;
@@ -44,5 +46,7 @@ export function blankForm(blank: Record<string, string>, usedPorts: Iterable<num
     backup_hour: "",
     backup_keep: "",
     env_text: "",
+    expose_route: true,
+    route_host: "",
   };
 }

@@ -1,4 +1,4 @@
-import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { Navigate, Outlet, RouterProvider, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 
 import { AppDetailPage } from "@/routes/app-detail";
 import { AppsPage } from "@/routes/apps";
@@ -9,9 +9,7 @@ import { DeployWizardPage } from "@/routes/deploy-wizard";
 import { EditAppPage } from "@/routes/edit-app";
 import { EnvPage } from "@/routes/env";
 import { GithubSettingsPage } from "@/routes/github-settings";
-import { ProjectDetailPage } from "@/routes/project-detail";
 import { ProjectNewPage } from "@/routes/project-new";
-import { ProjectsPage } from "@/routes/projects";
 import { RegistriesPage } from "@/routes/registries";
 import { UsersPage } from "@/routes/users";
 import { SpecPage } from "@/routes/spec";
@@ -105,7 +103,7 @@ const registriesRoute = createRoute({
 const projectsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects",
-  component: ProjectsPage,
+  component: () => <Navigate to="/apps" replace />,
 });
 
 const projectNewRoute = createRoute({
@@ -119,7 +117,7 @@ const projectDetailRoute = createRoute({
   path: "/projects/$name",
   component: function ProjectDetailRouteComponent() {
     const { name } = projectDetailRoute.useParams();
-    return <ProjectDetailPage name={name} />;
+    return <Navigate to="/apps" hash={`deploy-${name}`} replace />;
   },
 });
 

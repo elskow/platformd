@@ -3,6 +3,10 @@ use platform_domain::Kind;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "API view row mirrors independent boolean status flags"
+)]
 pub struct AppRow {
     pub name: String,
     pub kind: Kind,
@@ -12,6 +16,9 @@ pub struct AppRow {
     pub port: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    pub routed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub route_host: Option<String>,
     pub has_backup: bool,
     #[serde(skip)]
     pub has_lastgood: bool,
@@ -34,6 +41,7 @@ pub fn app_row(
     has_lastgood: bool,
     suffix: &str,
     origin: &crate::runtime::projects::Origin,
+    routes: &[platform_domain::RouteSource],
 ) -> AppRow {
     let (lifecycle, detail, remedy) = match workload {
         Some(workload) => {
@@ -50,13 +58,18 @@ pub fn app_row(
             String::new(),
         ),
     };
-    let url = if app.kind.serves_traffic() {
-        platform_domain::Host::with_suffix(&app.name, suffix)
-            .ok()
-            .map(|host| format!("https://{host}"))
+    let configured_route = if app.kind.serves_traffic() {
+        routes.iter().find(|route| route.name == app.name)
     } else {
         None
     };
+    let route_host = configured_route.and_then(|route| match &route.host {
+        Some(host) => Some(host.to_string()),
+        None => platform_domain::Host::with_suffix(&route.name, suffix)
+            .ok()
+            .map(|host| host.to_string()),
+    });
+    let url = route_host.as_ref().map(|host| format!("https://{host}"));
     let (origin_label, project) = match origin {
         crate::runtime::projects::Origin::Local => ("local", None),
         crate::runtime::projects::Origin::Project(name) => ("project", Some(name.clone())),
@@ -69,6 +82,8 @@ pub fn app_row(
         remedy,
         port: workload.map_or(app.port.get(), |workload| workload.port),
         url,
+        routed: configured_route.is_some(),
+        route_host,
         has_backup: app.backup.is_some(),
         has_lastgood,
         image: app.image.as_str().to_string(),

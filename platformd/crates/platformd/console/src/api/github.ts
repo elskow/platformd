@@ -4,6 +4,14 @@ export interface GithubSettings {
   configured: boolean;
   app_id: number | null;
   slug: string | null;
+  installation_id: number | null;
+  install_url: string | null;
+}
+
+export interface GithubStatus {
+  configured: boolean;
+  has_installation: boolean;
+  installation_id: number | null;
   install_url: string | null;
 }
 
@@ -21,10 +29,14 @@ export function githubSettings(): Promise<GithubSettings> {
   return request<GithubSettings>("/api/github/settings");
 }
 
+export function githubStatus(): Promise<GithubStatus> {
+  return request<GithubStatus>("/api/github/status");
+}
+
 export function saveGithubSettings(fields: {
   app_id: number;
   slug: string;
-  private_key: string;
+  private_key?: string;
 }): Promise<{ saved: boolean }> {
   return request<{ saved: boolean }>("/api/github/settings", {
     method: "PUT",

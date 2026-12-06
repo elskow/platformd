@@ -11,12 +11,19 @@ pub fn search(api: &Api, current: &crate::context::Session, request: &Request) -
         return serde_json::json!({ "rows": [] }).to_string();
     };
     let mut found = Vec::new();
+    let project_names: Vec<String> = api.fleet().map_or_default(|fleet| {
+        fleet
+            .projects
+            .iter()
+            .map(|project| project.name.to_string())
+            .collect()
+    });
     if query.is_empty() {
         push_pages(&mut found, account, "");
         push_workloads(&mut found, &state, "", MAX_WORKLOADS_EMPTY_QUERY);
     } else {
         push_pages(&mut found, account, &query);
-        push_deployments(&mut found, &state, &query);
+        push_deployments(&mut found, &state, &project_names, &query);
         push_workloads(&mut found, &state, &query, MAX_ROWS);
     }
     found.truncate(MAX_ROWS);
@@ -35,9 +42,11 @@ fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) 
             crate::handler::urls::DEPLOYMENTS_NEW,
             account.can_operate(),
         ),
+        ("Connect repository", "/projects/new", account.can_operate()),
         ("Apps", crate::handler::urls::APPS, true),
         ("Backups", crate::handler::urls::BACKUPS, true),
         ("apps.yaml", "/spec", account.can_operate()),
+        ("GitHub App", "/admin/github", administer),
         ("Users", crate::handler::urls::USERS, administer),
         ("Registries", crate::handler::urls::REGISTRIES, administer),
         ("Audit log", crate::handler::urls::AUDIT, administer),
@@ -53,19 +62,30 @@ fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) 
     }
 }
 
-fn push_deployments(rows: &mut Vec<Row>, state: &crate::runtime::workloads::State, query: &str) {
+fn push_deployments(
+    rows: &mut Vec<Row>,
+    state: &crate::runtime::workloads::State,
+    projects: &[String],
+    query: &str,
+) {
     let mut deployments: Vec<&str> = state
         .workloads
         .values()
         .filter_map(|workload| workload.deployment.as_deref())
+        .chain(projects.iter().map(String::as_str))
         .collect();
     deployments.sort_unstable();
     deployments.dedup();
     for name in deployments {
         if name.to_lowercase().contains(query) {
+            let hint = if projects.iter().any(|project| project == name) {
+                "project"
+            } else {
+                "deployment"
+            };
             rows.push(Row {
                 label: name.to_string(),
-                hint: "deployment",
+                hint,
                 url: format!("/apps#deploy-{name}"),
             });
         }

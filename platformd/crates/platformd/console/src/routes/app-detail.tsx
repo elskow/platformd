@@ -227,7 +227,7 @@ export function AppDetailPage({ name }: { name: string }) {
         </CardContent>
       </Card>
 
-      {data.origin === "local" && data.kind === "web" ? (
+      {data.kind === "web" ? (
         <RoutePanel names={[data.name]} className="mt-3 shrink-0" />
       ) : null}
 

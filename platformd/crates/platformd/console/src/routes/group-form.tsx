@@ -78,7 +78,7 @@ function UngroupedRow({
 
         {/* Route */}
         <div className="min-w-0 [@media(max-width:820px)]:col-start-1 [@media(max-width:820px)]:pl-7">
-          {app.url ? (
+          {app.routed && app.url ? (
             <a
               className="inline-flex max-w-full min-w-0 items-center gap-1 font-mono text-[12px] text-fg-2 no-underline transition-colors duration-120 ease-quiet hover:text-fg hover:underline"
               href={app.url}
@@ -89,8 +89,10 @@ function UngroupedRow({
 
               <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
+          ) : app.kind === "web" ? (
+            <span className="font-mono text-[12px] text-faint">Not routed</span>
           ) : (
-            <span className="font-mono text-[12px] text-faint">No route</span>
+            <span className="font-mono text-[12px] text-faint">Internal</span>
           )}
         </div>
 

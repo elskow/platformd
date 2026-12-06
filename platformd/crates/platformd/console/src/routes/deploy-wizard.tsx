@@ -162,7 +162,15 @@ export function DeployWizardPage() {
         };
       });
 
-      const result = await create.mutateAsync({ deployment, members: payloadMembers });
+      const routesPayload = filledEntries
+        .map(({ member, index }) => resolvedMembers[index] ?? member)
+        .filter((m) => m.kind === "web" && m.expose_route)
+        .map((m) => ({
+          name: m.name.trim(),
+          ...(m.route_host.trim() ? { host: m.route_host.trim() } : {}),
+        }));
+
+      const result = await create.mutateAsync({ deployment, members: payloadMembers, routes: routesPayload });
       setSubmittedDone(true);
       void navigate({ to: "/apps", hash: `deploy-${result.deployment}` });
     } catch (err) {
@@ -277,6 +285,7 @@ export function DeployWizardPage() {
         <StepApps
           rows={rows}
           active={safeActive}
+          dnsSuffix={form.data.dns_suffix ?? ""}
           maxMembers={max_members}
           profiles={profiles}
           kinds={kinds}

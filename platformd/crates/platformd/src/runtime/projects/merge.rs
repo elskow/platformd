@@ -1,6 +1,6 @@
 use super::cache::Cache;
 use platform_domain::{
-    reserve, validate_with, App, FleetSpec, Limits, Name, ProjectSource, Quota, QuotaDefaults,
+    reserve, validate_with, App, FleetSpec, Limits, Name, ProjectSource, QuotaDefaults,
     RouteSource, Violation,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,8 +45,9 @@ pub fn merge(
     limits: Limits,
     quota: QuotaDefaults,
 ) -> Result<Fleet, MergeError> {
-    let reserved = reservation(&spec.projects, quota)?;
-    let local_limits = local_limits(limits, reserved, spec.apps.len())?;
+    let reserved = reserve(&spec.projects, quota);
+    let local_limits =
+        platform_domain::local_limits(limits, reserved, spec.apps.len()).map_err(pool_error)?;
     validate_with(spec.apps.clone(), local_limits)?;
 
     let mut apps = spec.apps.clone();
@@ -118,8 +119,9 @@ pub fn local_only(
     limits: Limits,
     quota: QuotaDefaults,
 ) -> Result<Fleet, MergeError> {
-    let reserved = reservation(&spec.projects, quota)?;
-    let local_limits = local_limits(limits, reserved, spec.apps.len())?;
+    let reserved = reserve(&spec.projects, quota);
+    let local_limits =
+        platform_domain::local_limits(limits, reserved, spec.apps.len()).map_err(pool_error)?;
     validate_with(spec.apps.clone(), local_limits)?;
     let names: BTreeSet<Name> = spec.apps.iter().map(|app| app.name.clone()).collect();
     let mut errors = Vec::new();
@@ -170,39 +172,10 @@ fn accept(
     Ok(())
 }
 
-fn reservation(projects: &[ProjectSource], quota: QuotaDefaults) -> Result<Quota, MergeError> {
-    reserve(projects, quota).map_err(|error| MergeError::Project {
-        name: "projects".into(),
-        message: error.to_string(),
-    })
-}
-
-fn local_limits(limits: Limits, reserved: Quota, local_apps: usize) -> Result<Limits, MergeError> {
-    let slots = limits
-        .max_apps
-        .get()
-        .checked_sub(reserved.apps)
-        .ok_or_else(underflow)?;
-    let budget_mib = limits
-        .budget_mib
-        .checked_sub(reserved.mib)
-        .ok_or_else(underflow)?;
-    if slots == 0 && local_apps > 0 {
-        return Err(MergeError::Project {
-            name: "projects".into(),
-            message: "quotas leave no local app slots".into(),
-        });
-    }
-    Ok(Limits {
-        max_apps: NonZeroUsize::new(slots).unwrap_or(NonZeroUsize::MIN),
-        budget_mib,
-    })
-}
-
-fn underflow() -> MergeError {
+fn pool_error(error: platform_domain::QuotaPoolError) -> MergeError {
     MergeError::Project {
         name: "projects".into(),
-        message: "project quotas exceed the fleet budget".into(),
+        message: error.to_string(),
     }
 }
 

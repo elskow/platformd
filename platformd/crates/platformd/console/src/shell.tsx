@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Archive,
-  Boxes,
   Container,
   FileCode2,
   GitBranch,
@@ -24,7 +23,6 @@ import { CommandPalette } from "./palette";
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/apps", label: "Apps", icon: LayoutGrid },
-  { to: "/projects", label: "Projects", icon: Boxes },
   { to: "/backups", label: "Backups", icon: Archive },
 ] as const;
 

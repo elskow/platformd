@@ -67,12 +67,38 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
     let unmanaged = crate::handler::actions::declared_names(api).map_or_default(|names| {
         crate::runtime::install::unmanaged_units(&api.install_dirs(), &names)
     });
+    let project_issues: Vec<_> = api.fleet().map_or_default(|fleet| {
+        fleet
+            .projects
+            .iter()
+            .filter_map(|source| {
+                let status = api.projects.status(&source.name);
+                let stale_reason = fleet
+                    .stale
+                    .iter()
+                    .find(|stale| stale.project == source.name)
+                    .map(|stale| stale.reason.clone());
+                let is_stale = stale_reason.is_some();
+                if status.last_error.is_none() && !is_stale {
+                    return None;
+                }
+                Some(serde_json::json!({
+                    "name": source.name.as_str(),
+                    "repo": source.repo.as_str(),
+                    "branch": source.branch,
+                    "state": if status.last_error.is_some() { "error" } else { "stale" },
+                    "last_error": status.last_error.or(stale_reason),
+                }))
+            })
+            .collect()
+    });
     Response::json(
         200,
         serde_json::json!({
             "summary": summary,
             "attention": mine.attention,
             "attention_total": mine.attention_total,
+            "project_issues": project_issues,
             "unmanaged": unmanaged,
         })
         .to_string(),
@@ -236,10 +262,12 @@ pub(super) fn console_apps(api: &Api) -> Response {
     Response::json(
         200,
         crate::views::api::view_apps(
-            fleet.apps.as_slice(),
-            &fleet.origins,
+            &fleet,
+            &api.projects,
             &state,
             &api.config.dns.suffix,
+            api.config.policy.fleet,
+            api.config.policy.projects,
         )
         .to_json(),
     )

@@ -65,6 +65,16 @@ pub fn create_deployment(
     deployment: &str,
     rows: &[SubmittedRow],
 ) -> Result<(String, usize), Vec<(String, String)>> {
+    create_deployment_with_routes(api, actor, deployment, rows, &[])
+}
+
+pub fn create_deployment_with_routes(
+    api: &Api,
+    actor: &str,
+    deployment: &str,
+    rows: &[SubmittedRow],
+    new_routes: &[platform_domain::RouteSource],
+) -> Result<(String, usize), Vec<(String, String)>> {
     let mut problems = BTreeMap::new();
     if deployment.is_empty() {
         problems.insert(
@@ -104,7 +114,7 @@ pub fn create_deployment(
     if !problems.is_empty() {
         return Err(problems.into_iter().collect());
     }
-    let fleet = match spec.read() {
+    let mut fleet = match spec.read() {
         Ok(raw) => match platform_domain::parse_fleet(&raw) {
             Ok(fleet) => fleet,
             Err(error) => {
@@ -121,6 +131,13 @@ pub fn create_deployment(
             )])
         }
     };
+    for route in new_routes {
+        if let Some(pos) = fleet.routes.iter().position(|r| r.name == route.name) {
+            fleet.routes[pos] = route.clone();
+        } else {
+            fleet.routes.push(route.clone());
+        }
+    }
     let names: Vec<String> = batch.iter().map(|(_, app)| app.name.to_string()).collect();
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
     if let Err(error) = write_spec(

@@ -29,7 +29,7 @@ export function DashboardPage() {
     return <RetryEmpty message={message} onRetry={() => void dashboard.refetch()} />;
   }
 
-  const { summary, attention, attention_total, unmanaged } = dashboard.data;
+  const { summary, attention, attention_total, project_issues, unmanaged } = dashboard.data;
 
   const charts = [
     {
@@ -102,7 +102,7 @@ export function DashboardPage() {
       </section>
 
       {/* Apps requiring attention */}
-      <Attention rows={attention} total={attention_total} canOperate={canOperate} />
+      <Attention rows={attention} projectIssues={project_issues} total={attention_total} canOperate={canOperate} />
 
       {/* Recent user activity */}
       <RecentActivity />

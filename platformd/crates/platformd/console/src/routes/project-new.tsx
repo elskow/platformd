@@ -9,7 +9,7 @@ import {
   useGithubBranches,
   useGithubInstallations,
   useGithubRepos,
-  useGithubSettings,
+  useGithubStatus,
   usePreviewProject,
 } from "@/api/project-hooks";
 import { useSession } from "@/api/hooks";
@@ -38,7 +38,7 @@ function slugFromRepo(fullName: string): string {
 
 export function ProjectNewPage() {
   const session = useSession();
-  const settings = useGithubSettings();
+  const status = useGithubStatus();
   const navigate = useNavigate();
 
   const [installationId, setInstallationId] = useState<number | null>(null);
@@ -52,10 +52,10 @@ export function ProjectNewPage() {
   const [repoFilter, setRepoFilter] = useState("");
   const [previewedSignature, setPreviewedSignature] = useState<string | null>(null);
 
-  const settingsForbidden = settings.error instanceof ApiError && settings.error.status === 403;
-  const installations = useGithubInstallations(settings.data?.configured ?? settingsForbidden);
+  const settingsConfigured = status.data?.configured ?? false;
+  const installations = useGithubInstallations(settingsConfigured);
   const installList = installations.data?.installations ?? [];
-  const activeInstallation = installationId ?? installList[0]?.id ?? null;
+  const activeInstallation = installationId ?? status.data?.installation_id ?? installList[0]?.id ?? null;
   const repos = useGithubRepos(activeInstallation);
   const branches = useGithubBranches(activeInstallation, repo);
   const preview = usePreviewProject();
@@ -136,10 +136,8 @@ export function ProjectNewPage() {
     });
   };
 
-  const runCreate = () => {
-    if (!source || !previewFresh) return;
-    const parsedMib = quotaMib.trim() === "" ? undefined : Number(quotaMib);
-    const parsedApps = quotaApps.trim() === "" ? undefined : Number(quotaApps);
+  const submitCreate = (parsedMib?: number, parsedApps?: number) => {
+    if (!source) return;
     create.mutate(
       {
         ...source,
@@ -147,9 +145,28 @@ export function ProjectNewPage() {
         ...(parsedApps === undefined ? {} : { quota_apps: parsedApps }),
       },
       {
-        onSuccess: (result) => void navigate({ to: "/projects/$name", params: { name: result.created } }),
+        onSuccess: (result) => void navigate({ to: "/apps", hash: `deploy-${result.created}` }),
       },
     );
+  };
+
+  const runCreate = () => {
+    if (!source || nameProblem || pathProblem) return;
+    const parsedMib = quotaMib.trim() === "" ? undefined : Number(quotaMib);
+    const parsedApps = quotaApps.trim() === "" ? undefined : Number(quotaApps);
+    if (previewFresh) {
+      submitCreate(parsedMib, parsedApps);
+      return;
+    }
+    setPreviewedSignature(null);
+    preview.mutate(source, {
+      onSuccess: (result, variables) => {
+        setPreviewedSignature(JSON.stringify(variables));
+        if (result.errors.length === 0) {
+          submitCreate(parsedMib, parsedApps);
+        }
+      },
+    });
   };
 
   if (!canOperate) {
@@ -157,12 +174,12 @@ export function ProjectNewPage() {
       <EmptyState
         title="Operator role required"
         icon={<TriangleAlert aria-hidden="true" className="size-6" />}
-        hint="Connecting a project writes apps.yaml and requires the operator role."
+        hint="Connecting a repository writes apps.yaml and requires the operator role."
         action={
           <Button asChild>
-            <Link to="/projects">
+            <Link to="/apps">
               <ArrowLeft aria-hidden="true" />
-              Back to projects
+              Back to apps
             </Link>
           </Button>
         }
@@ -170,7 +187,7 @@ export function ProjectNewPage() {
     );
   }
 
-  if (settings.isPending) {
+  if (status.isPending) {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-9 w-64" />
@@ -180,16 +197,16 @@ export function ProjectNewPage() {
     );
   }
 
-  if (!settings.data && !settingsForbidden) {
+  if (status.isError) {
     return (
       <EmptyState
-        title={settings.error instanceof ApiError ? settings.error.message : "Could not load GitHub settings."}
+        title={status.error instanceof ApiError ? status.error.message : "Could not check GitHub setup."}
         icon={<TriangleAlert aria-hidden="true" className="size-6" />}
         action={
           <Button asChild>
-            <Link to="/projects">
+            <Link to="/apps">
               <ArrowLeft aria-hidden="true" />
-              Back to projects
+              Back to apps
             </Link>
           </Button>
         }
@@ -197,7 +214,6 @@ export function ProjectNewPage() {
     );
   }
 
-  const settingsConfigured = settings.data?.configured ?? settingsForbidden;
   const stepFourDisabled = repo === "" || branch === "";
 
   return (
@@ -205,13 +221,13 @@ export function ProjectNewPage() {
       <PageHead>
         <div className="min-w-0">
           <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-            <Link to="/projects" className="text-muted transition-colors hover:text-fg">
-              Projects
+            <Link to="/apps" className="text-muted transition-colors hover:text-fg">
+              Apps
             </Link>
             <span className="text-faint">/</span>
-            <span className="text-fg-2">Connect</span>
+            <span className="text-fg-2">Connect repo</span>
           </div>
-          <h1>Connect project</h1>
+          <h1>Connect repository</h1>
           <PageSub>
             Point platformd at a repository whose <code className="font-mono">flake.nix</code> exports the deployment
             contract.
@@ -219,7 +235,7 @@ export function ProjectNewPage() {
         </div>
         <PageActions>
           <Button variant="default" asChild>
-            <Link to="/projects">
+            <Link to="/apps">
               <ArrowLeft aria-hidden="true" />
               Cancel
             </Link>
@@ -240,7 +256,7 @@ export function ProjectNewPage() {
           <Step index={1} title="GitHub App" description="Select the installation that can read the repository.">
             <InstallationPicker
               configured={settingsConfigured}
-              installUrl={settings.data?.install_url ?? null}
+              installUrl={status.data?.install_url ?? null}
               installations={installList}
               active={activeInstallation}
               onChoose={chooseInstallation}

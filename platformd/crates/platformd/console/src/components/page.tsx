@@ -26,7 +26,7 @@ export function PageSub({ className, ...props }: React.ComponentProps<"p">) {
 }
 
 export function PageActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex items-center gap-2", className)} {...props} />;
+  return <div className={cn("flex flex-wrap items-center gap-2", className)} {...props} />;
 }
 
 export function EmptyState({

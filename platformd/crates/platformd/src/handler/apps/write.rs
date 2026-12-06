@@ -96,6 +96,7 @@ fn delete_app_in(
     let mut apps = fleet.apps.clone();
     match removal_blocker(&apps, &target) {
         Ok(()) => {}
+        Err(RemovalBlocker::LastWorkload) if !fleet.projects.is_empty() => {}
         Err(RemovalBlocker::LastWorkload) => return Err(EditError::LastWorkloadStopped),
         Err(RemovalBlocker::LinkedBy(dependents)) => {
             return Err(EditError::LinkedBy {
@@ -107,10 +108,12 @@ fn delete_app_in(
     if !remove_app(&mut apps, &target) {
         return Err(EditError::NotDeclared(name.to_string()));
     }
+    let mut updated_fleet = fleet;
+    updated_fleet.routes.retain(|route| route.name != target);
     write_spec(
         spec,
         &apps,
-        &fleet,
+        &updated_fleet,
         api.config.policy.fleet,
         api.config.policy.projects,
     )?;
@@ -160,15 +163,19 @@ fn delete_deployment_in(
             return Err(super::project_owned_error(member.as_str(), &project));
         }
     }
-    if members.len() == fleet.apps.len() {
+    if members.len() == fleet.apps.len() && fleet.projects.is_empty() {
         return Err(EditError::LastWorkloadStopped);
     }
     let mut apps = fleet.apps.clone();
     apps.retain(|app| !members.contains(&app.name));
+    let mut updated_fleet = fleet;
+    updated_fleet
+        .routes
+        .retain(|route| !members.contains(&route.name));
     write_spec(
         spec,
         &apps,
-        &fleet,
+        &updated_fleet,
         api.config.policy.fleet,
         api.config.policy.projects,
     )?;

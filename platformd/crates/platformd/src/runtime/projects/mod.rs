@@ -19,3 +19,40 @@ pub use merge::{Fleet, MergeError, Origin, Stale};
 pub use nix::{Nix, NixError, ResolvedContract};
 pub use ports::PortAllocator;
 pub use sync::Projects;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectState {
+    Pending,
+    Ready,
+    Stale,
+    Error,
+}
+
+impl ProjectState {
+    pub fn of(
+        status: &ProjectStatus,
+        cached: Option<&CachedProject>,
+        stale: &[Stale],
+        name: &platform_domain::Name,
+    ) -> Self {
+        if status.last_error.is_some() {
+            ProjectState::Error
+        } else if cached.is_none() {
+            ProjectState::Pending
+        } else if stale.iter().any(|entry| &entry.project == name) {
+            ProjectState::Stale
+        } else {
+            ProjectState::Ready
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ProjectState::Pending => "pending",
+            ProjectState::Ready => "ready",
+            ProjectState::Stale => "stale",
+            ProjectState::Error => "error",
+        }
+    }
+}

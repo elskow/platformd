@@ -32,8 +32,17 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const [privateKey, setPrivateKey] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
+  const hydrated = useRef(false);
 
   const canAdminister = session.data?.role === "owner";
+
+  useEffect(() => {
+    if (hydrated.current || !settings.data) return;
+    hydrated.current = true;
+    if (settings.data.app_id) setAppId(String(settings.data.app_id));
+    if (settings.data.slug) setSlug(settings.data.slug);
+    if (settings.data.installation_id) setChosen(settings.data.installation_id);
+  }, [settings.data]);
 
   useEffect(() => {
     if (attached.current || !installationId || !settings.data?.configured) return;
@@ -81,12 +90,21 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     null;
 
   const installUrl = settings.data?.install_url ?? null;
-  const ready = Number.isSafeInteger(Number(appId)) && Number(appId) > 0 && slug.trim() !== "" && privateKey.trim() !== "";
+  const configured = settings.data?.configured ?? false;
+  const ready =
+    Number.isSafeInteger(Number(appId)) &&
+    Number(appId) > 0 &&
+    slug.trim() !== "" &&
+    (configured || privateKey.trim() !== "");
 
   const saveForm = () => {
     if (!ready || save.isPending) return;
     save.mutate(
-      { app_id: Number(appId), slug: slug.trim(), private_key: privateKey },
+      {
+        app_id: Number(appId),
+        slug: slug.trim(),
+        ...(privateKey.trim() ? { private_key: privateKey } : {}),
+      },
       {
         onSuccess: () => {
           setPrivateKey("");
@@ -184,14 +202,16 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
               </div>
 
               <div className="flex min-w-0 flex-col gap-1">
-                <Label htmlFor="github-private-key">Private key</Label>
+                <Label htmlFor="github-private-key">
+                  {configured ? "Private key (leave empty to keep existing)" : "Private key"}
+                </Label>
                 <Textarea
                   id="github-private-key"
                   value={privateKey}
                   autoComplete="off"
                   spellCheck={false}
                   rows={5}
-                  placeholder="-----BEGIN RSA PRIVATE KEY-----"
+                  placeholder={configured ? "Configured — paste a new key only when rotating" : "-----BEGIN RSA PRIVATE KEY-----"}
                   onChange={(event) => setPrivateKey(event.target.value)}
                   className="bg-bg font-mono text-[11.5px]"
                 />

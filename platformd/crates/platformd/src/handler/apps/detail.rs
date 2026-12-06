@@ -65,6 +65,7 @@ impl DetailView {
                 has_lastgood,
                 &api.config.dns.suffix,
                 &origin,
+                &fleet.routes,
             ),
             backup_label: app
                 .backup
@@ -88,6 +89,8 @@ impl DetailView {
             "remedy": row.remedy,
             "port": row.port,
             "url": row.url,
+            "routed": row.routed,
+            "route_host": row.route_host,
             "deployment": row.deployment,
             "origin": row.origin,
             "project": self.project,

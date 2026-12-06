@@ -29,7 +29,7 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
   if (names.length === 0) return null;
 
   return (
-    <Card className={className}>
+    <Card id="routes" className={`scroll-mt-16 ${className ?? ""}`}>
       <CardHeader>
         <CardTitle>Routes</CardTitle>
         <span className="font-mono text-[11px] text-muted">opt-in</span>

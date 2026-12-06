@@ -153,17 +153,23 @@ export function ContractStep({
       ) : null}
 
       {previewStale ? (
-        <p className="m-0 mt-2 text-[11.5px] text-amber">Inputs changed. Preview again before creating.</p>
+        <p className="m-0 mt-2 text-[11.5px] text-amber">Inputs changed — creating will re-evaluate the contract automatically.</p>
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="primary" size="sm" disabled={!previewFresh || creating} onClick={onCreate}>
-          {creating ? (
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          disabled={!canPreview || nameProblem || pathProblem || previewing || creating}
+          onClick={onCreate}
+        >
+          {creating || (previewing && !previewFresh) ? (
             <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
           ) : (
             <Rocket aria-hidden="true" />
           )}
-          {creating ? "Creating…" : "Create project"}
+          {creating ? "Creating…" : "Create deployment"}
         </Button>
         {fieldErrors.name && canPreview ? (
           <span className="text-[11.5px] text-red">Fix the highlighted fields before creating.</span>
