@@ -8,11 +8,62 @@
         <script>
             (() => {
                 try {
-                    const saved = localStorage.getItem("platformd-theme") || localStorage.getItem("theme");
-                    if (saved === "light" || saved === "dark") {
-                        document.documentElement.dataset.theme = saved;
-                    }
-                } catch (_) {}
+                    const root = document.documentElement;
+                    const host = location.hostname;
+                    const labels = host.split(".");
+                    const suffix = labels.slice(-2).join(".");
+                    const compound = {
+                        "co.uk": true,
+                        "org.uk": true,
+                        "ac.uk": true,
+                        "gov.uk": true,
+                        "com.au": true,
+                        "net.au": true,
+                        "org.au": true,
+                        "co.jp": true,
+                        "co.nz": true,
+                        "com.br": true,
+                        "com.cn": true,
+                        "com.tr": true,
+                        "com.hk": true,
+                        "co.in": true,
+                        "co.za": true,
+                        "com.sg": true,
+                    }[suffix];
+                    const domain =
+                        host === "localhost" ||
+                        host.includes(":") ||
+                        /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) ||
+                        labels.length < 2
+                            ? ""
+                            : labels.slice(-(compound ? 3 : 2)).join(".");
+                    const cookie =
+                        document.cookie.match(/(?:^|;\s*)platformd-theme=(light|dark)(?:;|$)/)?.[1] || "";
+                    let stored = "";
+                    try {
+                        stored = localStorage.getItem("platformd-theme") || localStorage.getItem("theme") || "";
+                    } catch (_) {}
+                    const theme = cookie || (stored === "light" || stored === "dark" ? stored : "dark");
+                    root.dataset.theme = theme;
+                    root.style.colorScheme = theme;
+                    const persist = (next) => {
+                        root.dataset.theme = next;
+                        root.style.colorScheme = next;
+                        try {
+                            localStorage.setItem("platformd-theme", next);
+                            localStorage.setItem("theme", next);
+                        } catch (_) {}
+                        const secure = location.protocol === "https:" ? "; Secure" : "";
+                        document.cookie = `platformd-theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax${
+                            domain ? `; Domain=${domain}` : ""
+                        }${secure}`;
+                    };
+                    window.__platformdPersistTheme = persist;
+                    persist(theme);
+                } catch (_) {
+                    document.documentElement.dataset.theme = "dark";
+                    document.documentElement.style.colorScheme = "dark";
+                }
             })();
         </script>
         <style>
@@ -664,24 +715,29 @@
 
         <script>
             (() => {
-                // 1. Theme toggle
                 const root = document.documentElement;
                 const toggle = document.getElementById("theme-toggle");
-
                 function isDark() {
-                    const explicit = root.dataset.theme;
-                    if (explicit === "dark" || explicit === "light") return explicit === "dark";
-                    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+                    return root.dataset.theme !== "light";
                 }
-
+                function sync() {
+                    const dark = isDark();
+                    toggle.setAttribute("aria-pressed", String(dark));
+                    const label = dark ? "Switch to light mode" : "Switch to dark mode";
+                    toggle.setAttribute("aria-label", label);
+                    toggle.title = label;
+                }
                 toggle.addEventListener("click", () => {
                     const next = isDark() ? "light" : "dark";
-                    root.dataset.theme = next;
-                    toggle.setAttribute("aria-pressed", String(next === "dark"));
-                    try {
-                        localStorage.setItem("platformd-theme", next);
-                    } catch (_) {}
+                    if (typeof window.__platformdPersistTheme === "function") {
+                        window.__platformdPersistTheme(next);
+                    } else {
+                        root.dataset.theme = next;
+                        root.style.colorScheme = next;
+                    }
+                    sync();
                 });
+                sync();
 
                 // 2. Interactive Blown Fuse Lightning Physics
                 const stage = document.getElementById("stage");

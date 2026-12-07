@@ -5,7 +5,63 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>platformd</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230a0a0a'/><path d='M11 22V10h6.5a4 4 0 0 1 0 8H11' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/></svg>" />
-    <script>try{var t=localStorage.getItem("platformd-theme")||localStorage.getItem("theme");if(t==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
+    <script>
+      (() => {
+        try {
+          const root = document.documentElement;
+          const host = location.hostname;
+          const labels = host.split(".");
+          const suffix = labels.slice(-2).join(".");
+          const compound = {
+            "co.uk": true,
+            "org.uk": true,
+            "ac.uk": true,
+            "gov.uk": true,
+            "com.au": true,
+            "net.au": true,
+            "org.au": true,
+            "co.jp": true,
+            "co.nz": true,
+            "com.br": true,
+            "com.cn": true,
+            "com.tr": true,
+            "com.hk": true,
+            "co.in": true,
+            "co.za": true,
+            "com.sg": true,
+          }[suffix];
+          const domain =
+            host === "localhost" || host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || labels.length < 2
+              ? ""
+              : labels.slice(-(compound ? 3 : 2)).join(".");
+          const cookie = document.cookie.match(/(?:^|;\s*)platformd-theme=(light|dark)(?:;|$)/)?.[1] || "";
+          let stored = "";
+          try {
+            stored = localStorage.getItem("platformd-theme") || localStorage.getItem("theme") || "";
+          } catch (_) {}
+          const theme = cookie || (stored === "light" || stored === "dark" ? stored : "dark");
+          root.dataset.theme = theme;
+          root.style.colorScheme = theme;
+          const persist = (next) => {
+            root.dataset.theme = next;
+            root.style.colorScheme = next;
+            try {
+              localStorage.setItem("platformd-theme", next);
+              localStorage.setItem("theme", next);
+            } catch (_) {}
+            const secure = location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `platformd-theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax${
+              domain ? `; Domain=${domain}` : ""
+            }${secure}`;
+          };
+          window.__platformdPersistTheme = persist;
+          persist(theme);
+        } catch (_) {
+          document.documentElement.dataset.theme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+        }
+      })();
+    </script>
   </head>
   <body>
     <noscript>

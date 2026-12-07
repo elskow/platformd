@@ -44,6 +44,7 @@
 }
 
 html[data-theme="light"] {
+    color-scheme: light;
     --color-bg: #fafafa;
     --color-surface: #ffffff;
     --color-surface-2: #f4f4f5;
@@ -69,7 +70,7 @@ html[data-theme="light"] {
 
 @layer base {
     html {
-        color-scheme: dark light;
+        color-scheme: dark;
         -webkit-text-size-adjust: 100%;
     }
 

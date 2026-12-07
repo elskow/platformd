@@ -9,9 +9,7 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
-  Moon,
   ScrollText,
-  Sun,
   Users,
   X,
 } from "lucide-react";
@@ -19,6 +17,7 @@ import {
 import { useLogout, useSession } from "./api/hooks";
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "./palette";
+import { ThemeToggle, useTheme } from "./theme-toggle";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -35,50 +34,6 @@ const ADMIN = [
 
 const navLink =
   "flex h-7 items-center gap-2 rounded-control px-2 text-[13px] text-muted no-underline transition-colors duration-[120ms] ease-quiet hover:bg-surface-2 hover:text-fg [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-2.5 [@media(max-width:820px)]:text-[15px]";
-
-function useTheme() {
-  const [light, setLight] = useState(() => document.documentElement.dataset.theme === "light");
-
-  const toggle = () => {
-    const next = !light;
-    setLight(next);
-    const theme = next ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("platformd-theme", theme);
-      localStorage.setItem("theme", theme);
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  return { light, toggle };
-}
-
-function ThemeToggle({
-  light,
-  onToggle,
-  className = "",
-}: {
-  light: boolean;
-  onToggle: () => void;
-  className?: string;
-}) {
-  const label = light ? "Switch to dark mode" : "Switch to light mode";
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={`text-muted hover:text-fg ${className}`}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-    >
-      {light ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
-    </Button>
-  );
-}
 
 function SignOutButton({ className = "" }: { className?: string }) {
   const logout = useLogout();
