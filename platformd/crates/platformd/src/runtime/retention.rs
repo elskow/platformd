@@ -254,20 +254,24 @@ fn prune_images(dirs: &InstallDirs) -> Result<usize, String> {
     let podman = podman()?;
     let mut references = unit_images(dirs);
     references.extend(container_images(&podman)?);
+    let managed: BTreeSet<String> = references.iter().map(|image| repository(image)).collect();
     let mut keep = BTreeSet::new();
     for reference in references {
         if let Some(id) = image_id(&podman, &reference)? {
             keep.insert(id);
         }
     }
-    let listing = run(&podman, &["images", "--format", "{{.Id}}|{{.Tag}}"])?;
+    let listing = run(
+        &podman,
+        &["images", "--format", "{{.Id}}|{{.Tag}}|{{.Repository}}"],
+    )?;
     if !listing.status.success() {
         return Err(format!(
             "podman images: {}",
             String::from_utf8_lossy(&listing.stderr).trim()
         ));
     }
-    let candidates = prunable(&String::from_utf8_lossy(&listing.stdout), &keep);
+    let candidates = prunable(&String::from_utf8_lossy(&listing.stdout), &keep, &managed);
     let mut removed = 0;
     for id in candidates {
         if keep.contains(&id) {
@@ -281,22 +285,36 @@ fn prune_images(dirs: &InstallDirs) -> Result<usize, String> {
     Ok(removed)
 }
 
-fn prunable(listing: &str, keep: &BTreeSet<String>) -> BTreeSet<String> {
-    let rows: Vec<(&str, &str)> = listing
+fn prunable(
+    listing: &str,
+    keep: &BTreeSet<String>,
+    managed: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let rows: Vec<(&str, &str, &str)> = listing
         .lines()
-        .filter_map(|line| line.split_once('|'))
+        .filter_map(|line| {
+            let mut parts = line.split('|');
+            Some((parts.next()?, parts.next()?, parts.next()?))
+        })
         .collect();
-    let tagged: BTreeSet<&str> = rows
+    let outside: BTreeSet<&str> = rows
         .iter()
-        .filter(|(_, tag)| *tag != "<none>")
-        .map(|(id, _)| *id)
+        .filter(|(_, tag, repository)| *tag != "<none>" && !managed.contains(*repository))
+        .map(|(id, _, _)| *id)
         .collect();
     rows.iter()
-        .filter(|(_, tag)| *tag == "<none>")
-        .map(|(id, _)| *id)
-        .filter(|id| !tagged.contains(id) && !keep.contains(*id))
+        .map(|(id, _, _)| *id)
+        .filter(|id| !outside.contains(id) && !keep.contains(*id))
         .map(str::to_string)
         .collect()
+}
+
+fn repository(reference: &str) -> String {
+    let reference = reference.split('@').next().unwrap_or(reference);
+    match reference.rsplit_once(':') {
+        Some((repo, tag)) if !tag.contains('/') => repo.to_string(),
+        _ => reference.to_string(),
+    }
 }
 
 fn unit_images(dirs: &InstallDirs) -> BTreeSet<String> {
@@ -371,12 +389,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_untagged_images_outside_the_keep_set_are_prunable() {
+    fn managed_or_untagged_images_outside_the_keep_set_are_prunable() {
         let keep = BTreeSet::from(["current".to_string()]);
-        let listing = "current|<none>\nold|<none>\nbase|docker.io/library/alpine:3\nold|<none>\n";
+        let listing = "current|<none>|ghcr.io/x/app\nold|<none>|ghcr.io/x/app\nbase|docker.io/library/alpine:3|docker.io/library/alpine\nold|<none>|ghcr.io/x/app\nmulti|<none>|ghcr.io/x/app\nmulti|ghcr.io/x/app:1|ghcr.io/x/app\n";
         assert_eq!(
-            prunable(listing, &keep),
-            BTreeSet::from(["old".to_string()])
+            prunable(
+                listing,
+                &keep,
+                &BTreeSet::from(["ghcr.io/x/app".to_string()])
+            ),
+            BTreeSet::from(["old".to_string(), "multi".to_string()])
         );
     }
 }

@@ -137,7 +137,20 @@ impl Activation for Systemd {
     }
 
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]))
+        let mut failure = None;
+        for unit in [
+            format!("app-{name}.socket"),
+            format!("app-{name}-bridge.service"),
+            format!("app-{name}.service"),
+        ] {
+            match run(Command::new("systemctl").args(["--user", "stop", &unit])) {
+                Ok(()) => {}
+                Err(ActivationError::Failed { stderr })
+                    if stderr.contains("not loaded") || stderr.contains("not found") => {}
+                Err(error) => failure = Some(error),
+            }
+        }
+        failure.map_or(Ok(()), Err)
     }
 
     fn control_deployment(
