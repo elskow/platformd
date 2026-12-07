@@ -101,6 +101,9 @@ fn inspection_results_flow_into_transitions() {
         fn start_unit(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }
+        fn restart_unit(&self, _: &Name) -> Result<(), ActivationError> {
+            Ok(())
+        }
         fn stop_unit(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }

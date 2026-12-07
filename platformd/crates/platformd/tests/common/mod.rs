@@ -7,6 +7,7 @@ pub(crate) enum Call {
     DaemonReload,
     EnsureNetwork,
     Start(Name),
+    Restart(Name),
     Stop(Name),
     ResetFailed(Name),
     EnableSocket(Name),
@@ -68,6 +69,10 @@ impl Activation for Recording {
 
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError> {
         self.record(Call::Start(name.clone()))
+    }
+
+    fn restart_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        self.record(Call::Restart(name.clone()))
     }
 
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError> {

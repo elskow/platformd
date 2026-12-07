@@ -153,7 +153,7 @@ pub fn activate(
         let outcome = if kind.socket_activated() {
             node.enable_socket(name)
         } else {
-            node.start_unit(name)
+            node.restart_unit(name)
         };
         if let Err(source) = outcome {
             errors.push(OperationError {

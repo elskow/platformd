@@ -38,6 +38,7 @@ pub trait Activation {
     fn daemon_reload(&self) -> Result<(), ActivationError>;
     fn ensure_network(&self) -> Result<(), ActivationError>;
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError>;
+    fn restart_unit(&self, name: &Name) -> Result<(), ActivationError>;
 
     fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
         names
@@ -115,6 +116,10 @@ impl Activation for Noop {
     }
 
     fn start_unit(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn restart_unit(&self, _name: &Name) -> Result<(), ActivationError> {
         Ok(())
     }
 

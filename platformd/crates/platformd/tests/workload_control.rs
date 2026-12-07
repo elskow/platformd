@@ -216,7 +216,7 @@ fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<(Name, Kind, Option<Stri
 }
 
 #[test]
-fn activate_reloads_and_arms_new_units() {
+fn activate_reloads_and_arms_changed_units() {
     let node = Recording::new();
     let members = installed(&[
         ("shop-web", Kind::Web, None),
@@ -232,8 +232,8 @@ fn activate_reloads_and_arms_new_units() {
         "a sleeping workload is armed, not started: {calls:?}"
     );
     assert!(
-        calls.contains(&Call::Start(Name::new("shop-db").unwrap())),
-        "an always-on workload is started: {calls:?}"
+        calls.contains(&Call::Restart(Name::new("shop-db").unwrap())),
+        "an always-on workload is restarted so unit changes take effect: {calls:?}"
     );
 }
 
@@ -244,10 +244,10 @@ fn activate_skips_stopped_deployments() {
     let stopped = std::collections::BTreeSet::from(["shop".to_string()]);
     activate(&node, &members, &stopped);
     assert!(
-        !node
-            .calls()
-            .iter()
-            .any(|call| matches!(call, Call::EnableSocket(_) | Call::Start(_))),
+        !node.calls().iter().any(|call| matches!(
+            call,
+            Call::EnableSocket(_) | Call::Start(_) | Call::Restart(_)
+        )),
         "a deliberately stopped deployment must not be re-armed"
     );
 }

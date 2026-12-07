@@ -38,6 +38,10 @@ impl Activation for Systemd {
         run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.service")]))
     }
 
+    fn restart_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        run(Command::new("systemctl").args(["--user", "restart", &format!("app-{name}.service")]))
+    }
+
     fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
         if names.is_empty() {
             return Vec::new();
