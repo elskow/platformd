@@ -29,7 +29,7 @@ export default defineConfig(({ command }) => ({
     port: consolePort,
     strictPort: true,
     proxy: {
-      "/api": apiTarget,
+      "/api": { target: apiTarget, changeOrigin: false },
     },
   },
   base: command === "build" ? "/assets/" : "/",
