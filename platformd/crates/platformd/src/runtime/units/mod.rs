@@ -1,4 +1,5 @@
-use platform_domain::{App, Kind, Mem};
+use platform_domain::{App, Health, Kind, Mem};
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 pub const NETWORK: &str = "app-network";
@@ -70,13 +71,29 @@ pub fn render(app: &App, revision: &str) -> Units {
 }
 
 pub fn render_with_env(app: &App, revision: &str, env_dir: &str) -> Units {
+    render_with_links(app, revision, env_dir, &BTreeMap::new())
+}
+
+pub fn render_with_links(
+    app: &App,
+    revision: &str,
+    env_dir: &str,
+    service_ports: &BTreeMap<&str, u16>,
+) -> Units {
     let header = header(revision);
     let socket_activated = app.kind.socket_activated();
     Units {
         socket: socket_activated.then(|| socket_unit(app, &header)),
         bridge: socket_activated.then(|| bridge_unit(app, &header)),
-        container: container_unit(app, &header, env_dir),
+        container: container_unit(app, &header, env_dir, service_ports),
     }
+}
+
+pub fn service_ports<'a>(apps: impl IntoIterator<Item = &'a App>) -> BTreeMap<&'a str, u16> {
+    apps.into_iter()
+        .filter(|app| app.kind == Kind::Service && app.health != Health::None)
+        .map(|app| (app.name.as_str(), app.port.container()))
+        .collect()
 }
 
 fn header(revision: &str) -> String {
@@ -126,7 +143,12 @@ fn memory_max(mem: Mem) -> String {
     format!("{}M", mem.mib_value())
 }
 
-fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
+fn container_unit(
+    app: &App,
+    header: &str,
+    env_dir: &str,
+    service_ports: &BTreeMap<&str, u16>,
+) -> String {
     let mut unit = UnitWriter::new();
     unit.push(header.trim_end());
 
@@ -142,9 +164,17 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
         }
     }
 
+    let mut readiness = Vec::new();
     for link in &app.links {
         unit.field("After", &format!("app-{link}.service"));
         unit.field("Wants", &format!("app-{link}.service"));
+        if let Some(port) = service_ports.get(link.as_str()) {
+            readiness.push(readiness_gate(
+                link.as_str(),
+                *port,
+                app.cold_start_budget.secs_value(),
+            ));
+        }
     }
     unit.field(
         "StartLimitIntervalSec",
@@ -186,6 +216,9 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
     }
 
     unit.section("[Service]");
+    for gate in readiness {
+        unit.field("ExecStartPre", &gate);
+    }
     unit.field("MemoryMax", &memory_max(app.mem));
     unit.field("CPUQuota", &format!("{:.0}%", app.cpu * 100.0));
     unit.field("Restart", restart_policy(app.kind));
@@ -198,6 +231,15 @@ fn container_unit(app: &App, header: &str, env_dir: &str) -> String {
 }
 
 const STOP_GRACE_SECS: u64 = 20;
+
+fn readiness_gate(link: &str, port: u16, budget: u64) -> String {
+    format!(
+        "/bin/bash -c \"deadline=$$((SECONDS + {budget})); while (( SECONDS < deadline )); do \
+         ip=$$(podman inspect systemd-app-{link} --format '{{{{(index .NetworkSettings.Networks `{NETWORK}`).IPAddress}}}}' 2>/dev/null); \
+         if [ -n \\\"$$ip\\\" ] && podman unshare --rootless-netns /bin/bash -c \\\"exec 3<>/dev/tcp/$$ip/{port}\\\" 2>/dev/null; then \
+         exit 0; fi; sleep 1; done; exit 1\""
+    )
+}
 
 struct UnitWriter(String);
 

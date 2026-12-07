@@ -4,7 +4,7 @@ pub mod report;
 use crate::runtime::activation::{Activation, Noop, Systemd};
 use crate::runtime::config::Config;
 use crate::runtime::helper::HelperClient;
-use crate::runtime::install::{install, uninstall, InstallDirs};
+use crate::runtime::install::{install_with_links, uninstall, InstallDirs};
 use crate::runtime::projects::{merge, Fleet, Projects};
 use crate::runtime::snapshot;
 use crate::runtime::spec_file::{self, SpecError, SpecFile};
@@ -193,6 +193,7 @@ impl Reconcile {
                 };
 
                 let transitions = report.transitions.clone();
+                let service_ports = crate::runtime::units::service_ports(desired.deployed());
                 for transition in &transitions {
                     let checked = desired
                         .apps
@@ -202,10 +203,11 @@ impl Reconcile {
 
                     match (transition.to, app) {
                         (Some(_), Some(app)) => {
-                            install(
+                            install_with_links(
                                 app,
                                 &dirs,
                                 revision_for(app, &sources.fleet, &sources.revision),
+                                &service_ports,
                             )?;
                             report.installed.push(app.name.clone());
                             touched = true;
@@ -241,11 +243,15 @@ impl Reconcile {
 
                 for app in desired.deployed() {
                     let revision = revision_for(app, &sources.fleet, &sources.revision);
-                    let drifted =
-                        crate::runtime::units::render_with_env(app, revision, &dirs.env_file_dir());
+                    let drifted = crate::runtime::units::render_with_links(
+                        app,
+                        revision,
+                        &dirs.env_file_dir(),
+                        &service_ports,
+                    );
                     let dirs_for_app = dirs.paths_for(&app.name);
                     if !crate::runtime::install::is_current(&drifted, &dirs_for_app) {
-                        install(app, &dirs, revision)?;
+                        install_with_links(app, &dirs, revision, &service_ports)?;
                         report.reinstalled.push(app.name.clone());
                         touched = true;
                     }

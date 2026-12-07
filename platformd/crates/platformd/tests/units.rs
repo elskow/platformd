@@ -1,5 +1,6 @@
 use platform_domain::App;
-use platformd::runtime::units::{render, render_with_env, Units};
+use platformd::runtime::units::{render, render_with_env, render_with_links, Units};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -317,6 +318,46 @@ fn a_link_becomes_an_ordering_edge_in_the_unit() {
         units.container.contains("Wants=app-shop-db.service"),
         "starting the dependent pulls its provider in: {}",
         units.container
+    );
+}
+
+#[test]
+fn a_linked_service_gets_a_tcp_readiness_gate() {
+    let app = parse("    deployment: shop\n    links: [shop-db]\n");
+    let ports = BTreeMap::from([("shop-db", 5432)]);
+    let units = render_with_links(
+        &app,
+        "abc",
+        platformd::runtime::units::DEFAULT_ENV_DIR,
+        &ports,
+    );
+    let service = units
+        .container
+        .split("[Service]")
+        .nth(1)
+        .expect("container unit has a [Service] section");
+    assert!(
+        service.contains("ExecStartPre=/bin/bash -c"),
+        "the dependent must wait for its provider: {service}"
+    );
+    assert!(service.contains("systemd-app-shop-db"), "{service}");
+    assert!(service.contains("5432"), "{service}");
+    assert!(
+        service.contains("$$ip"),
+        "systemd would expand the probe's shell variables: {service}"
+    );
+    assert!(
+        service.contains("podman unshare --rootless-netns"),
+        "{service}"
+    );
+    assert!(
+        !units
+            .container
+            .split("[Container]")
+            .next()
+            .unwrap()
+            .contains("ExecStartPre"),
+        "a service directive cannot live in [Unit]"
     );
 }
 

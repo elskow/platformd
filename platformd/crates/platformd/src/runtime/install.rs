@@ -1,7 +1,7 @@
-use crate::runtime::units::render_with_env;
+use crate::runtime::units::render_with_links;
 use platform_domain::{App, Name};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -129,7 +129,16 @@ pub fn install_network(dirs: &InstallDirs, revision: &str) -> Result<PathBuf, In
 }
 
 pub fn install(app: &App, dirs: &InstallDirs, revision: &str) -> Result<UnitPaths, InstallError> {
-    let units = render_with_env(app, revision, &dirs.env_file_dir());
+    install_with_links(app, dirs, revision, &BTreeMap::new())
+}
+
+pub fn install_with_links(
+    app: &App,
+    dirs: &InstallDirs,
+    revision: &str,
+    service_ports: &BTreeMap<&str, u16>,
+) -> Result<UnitPaths, InstallError> {
+    let units = render_with_links(app, revision, &dirs.env_file_dir(), service_ports);
     let paths = dirs.paths_for(&app.name);
 
     for dir in [&dirs.containers, &dirs.user_units, &dirs.lastgood] {

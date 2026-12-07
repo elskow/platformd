@@ -1,8 +1,9 @@
 use platform_domain::{App, Name};
 use platformd::runtime::install::{
-    install, install_deployment, is_current, sweep_orphaned_lastgood, sync_deployments,
-    unmanaged_units, InstallDirs,
+    install, install_deployment, install_with_links, is_current, sweep_orphaned_lastgood,
+    sync_deployments, unmanaged_units, InstallDirs,
 };
+use std::collections::BTreeMap;
 
 fn dirs(tag: &str) -> InstallDirs {
     let home = std::env::temp_dir().join(format!("platform-install-{tag}-{}", std::process::id()));
@@ -43,6 +44,21 @@ fn configured_env_root_reaches_installed_units() {
             "{root}: {unit}"
         );
     }
+}
+
+#[test]
+fn linked_install_writes_the_provider_readiness_gate() {
+    let dirs = dirs("linked-gate");
+    let app: App = serde_yaml::from_str(
+        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nlinks: [shop-db]\n",
+    )
+    .expect("app");
+    let ports = BTreeMap::from([("shop-db", 5432)]);
+    let paths = install_with_links(&app, &dirs, "c0ffee", &ports).expect("install");
+    let unit = std::fs::read_to_string(paths.container).expect("container unit");
+    assert!(unit.contains("ExecStartPre=/bin/bash -c"), "{unit}");
+    assert!(unit.contains("systemd-app-shop-db"), "{unit}");
+    assert!(unit.contains("5432"), "{unit}");
 }
 
 #[test]
