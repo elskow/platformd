@@ -183,7 +183,7 @@ fn nginx_counter_drives_the_edge_traffic_card() {
 #[test]
 fn missing_nginx_status_is_reported_not_faked() {
     let summary = summary_with(&History::default(), None);
-    assert_eq!(summary.active_connections, "—");
+    assert_eq!(summary.active_connections, "-");
     assert!(!summary.has_nginx);
 }
 

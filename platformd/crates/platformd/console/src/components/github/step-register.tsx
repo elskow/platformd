@@ -20,7 +20,7 @@ export function StepRegister({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
             <Sparkles aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 1 of 4 — Register a GitHub App</span>
+            <span className="text-[13px] font-semibold text-fg">Step 1 of 4 - Register a GitHub App</span>
           </div>
           <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface px-2 font-mono text-[11px] text-muted">
             ~2 min

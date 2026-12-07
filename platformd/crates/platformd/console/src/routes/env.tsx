@@ -334,7 +334,7 @@ export function EnvPage({ name }: { name: string }) {
                     </span>
                   ) : analysis.duplicateCount > 0 ? (
                     <span className="text-amber-700 dark:text-amber-300">
-                      {analysis.duplicateCount} duplicate {analysis.duplicateCount === 1 ? "key" : "keys"} detected —
+                      {analysis.duplicateCount} duplicate {analysis.duplicateCount === 1 ? "key" : "keys"} detected,
                       later definitions override earlier ones.
                     </span>
                   ) : !canOperate ? (

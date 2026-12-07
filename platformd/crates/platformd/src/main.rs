@@ -104,7 +104,7 @@ fn run_daemon(config: &Config) {
     if !preflight.is_healthy() {
         eprintln!("platformd: {}", preflight.summary());
         for check in preflight.blocking() {
-            eprintln!("  {} — {}", check.name, check.remedy);
+            eprintln!("  {} - {}", check.name, check.remedy);
         }
         eprintln!("run `platformd --check` for the full report; refusing to start");
         std::process::exit(1);
@@ -335,7 +335,7 @@ fn home() -> PathBuf {
 fn print_help() {
     println!(
         "\
-platformd — single-server application platform
+platformd - single-server application platform
 
 Usage: platformd [OPTIONS]
        platformd routes adopt [--check]

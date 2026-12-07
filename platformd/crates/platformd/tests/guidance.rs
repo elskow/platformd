@@ -53,6 +53,6 @@ fn every_remedy_is_a_sentence_without_a_dash() {
     ] {
         let remedy = for_workload(&workload(lifecycle)).remedy_text();
         assert!(remedy.ends_with('.'), "{remedy} reads as a sentence");
-        assert!(!remedy.contains('—'), "{remedy} keeps no em dash");
+        assert!(!remedy.contains('-'), "{remedy} keeps no em dash");
     }
 }

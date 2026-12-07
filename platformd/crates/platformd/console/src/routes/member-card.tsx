@@ -40,8 +40,7 @@ export function MemberCard({
 
   const floor = profiles.find((profile) => profile.name === member.profile)?.floor_mib;
   const allowedHealths = allowedHealthsForKind(member.kind);
-  const portHint =
-    member.kind === "web" ? "Managed port 8100–8199" : "Container port outside 8100–8199";
+  const portHint = member.kind === "web" ? "Managed port 8100–8199" : "Container port outside 8100–8199";
   const defaultHost = `${member.name.trim() || `app-${index + 1}`}${dnsSuffix ? `.${dnsSuffix}` : ""}`;
 
   const onKindChange = (nextKind: string) => {
@@ -160,7 +159,7 @@ export function MemberCard({
               className="h-7.5 bg-bg font-mono text-[12px]"
             />
           ) : (
-            <span className="text-[12px] text-muted">Internal only — add a route later from Apps if needed.</span>
+            <span className="text-[12px] text-muted">Internal only, add a route later from Apps if needed.</span>
           )}
         </div>
       ) : null}

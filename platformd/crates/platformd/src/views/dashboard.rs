@@ -190,7 +190,7 @@ pub fn summarise(
         ),
         requests_window: requests_recent.to_string(),
         window_minutes,
-        active_connections: nginx.map_or_else(|| "—".into(), |nginx| nginx.active.to_string()),
+        active_connections: nginx.map_or_else(|| "-".into(), |nginx| nginx.active.to_string()),
         uptime: format_uptime(uptime.seconds),
         samples: history.points().len().to_string(),
         has_history: !history.is_empty(),
@@ -213,7 +213,7 @@ pub fn summarise(
 
 fn format_mib(kib: u64) -> String {
     if kib == 0 {
-        return "—".into();
+        return "-".into();
     }
     let mib = crate::runtime::metrics::count_as_f64(kib) / 1024.0;
     if mib >= 1024.0 {
@@ -225,7 +225,7 @@ fn format_mib(kib: u64) -> String {
 
 fn format_uptime(seconds: u64) -> String {
     if seconds == 0 {
-        return "—".into();
+        return "-".into();
     }
     let days = seconds / 86_400;
     let hours = (seconds % 86_400) / 3_600;

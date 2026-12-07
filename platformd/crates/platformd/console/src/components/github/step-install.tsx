@@ -29,7 +29,7 @@ export function StepInstall({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
             <GitBranch aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 3 of 4 — Install App on GitHub</span>
+            <span className="text-[13px] font-semibold text-fg">Step 3 of 4 - Install App on GitHub</span>
           </div>
           <button
             type="button"
@@ -71,7 +71,7 @@ export function StepInstall({
                 ) : (
                   <RefreshCw aria-hidden="true" />
                 )}
-                I&apos;ve installed it — check now
+                I&apos;ve installed it, check now
               </Button>
             </div>
           </div>

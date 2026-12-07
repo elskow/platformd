@@ -61,7 +61,7 @@ export function StepCredentials({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
             <KeyRound aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 2 of 4 — Enter App Credentials</span>
+            <span className="text-[13px] font-semibold text-fg">Step 2 of 4 - Enter App Credentials</span>
           </div>
           {configured ? (
             <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2 text-[11px] font-medium text-fg">
