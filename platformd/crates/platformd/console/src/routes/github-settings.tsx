@@ -17,9 +17,10 @@ import { StepInstall } from "@/components/github/step-install";
 import { StepRegister } from "@/components/github/step-register";
 import type { WizardStep } from "@/components/github/types";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
-import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 export function GithubSettingsPage({ installationId }: { installationId?: string }) {
   const session = useSession();
@@ -28,6 +29,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
   const save = useSaveGithubSettings();
   const attach = useAttachInstallation();
+  const toast = useToast();
 
   const attached = useRef(false);
   const hydrated = useRef(false);
@@ -36,7 +38,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const [appId, setAppId] = useState("");
   const [slug, setSlug] = useState("");
   const [privateKey, setPrivateKey] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [copiedCallback, setCopiedCallback] = useState(false);
 
@@ -83,17 +84,54 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     attach.mutate(parsed, {
       onSuccess: () => {
         setChosen(parsed);
-        setNotice("GitHub installation connected successfully.");
+        toast.success("GitHub installation connected successfully.");
       },
+      onError: (error) => toast.error(errorMessage(error, "Could not connect the GitHub installation.")),
     });
   }, [installationId, configured, attach]);
 
   if (session.isPending) {
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-12 w-72" />
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-72 w-full" />
+      <div className="pb-12" role="status" aria-busy="true" aria-label="Loading GitHub settings">
+        <span className="sr-only">Loading GitHub settings</span>
+        <PageHead>
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
+              <span>Admin</span>
+              <span className="text-faint">/</span>
+              <span className="text-fg-2">GitHub</span>
+            </div>
+            <h1>Connect GitHub</h1>
+            <PageSub>
+              Register a GitHub App and authorize platformd to read repository branches and commits when syncing
+              projects.
+            </PageSub>
+          </div>
+          <PageActions>
+            <Skeleton className="h-7 w-28" />
+          </PageActions>
+        </PageHead>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border pb-4">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-5 w-24" />
+          </div>
+          <div className="overflow-hidden rounded-lg border border-border bg-bg">
+            <div className="border-b border-border bg-surface-2/40 px-4 py-3">
+              <Skeleton className="h-4 w-44" />
+            </div>
+            <div className="grid gap-4 p-4 sm:grid-cols-2">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-28 w-full sm:col-span-2" />
+            </div>
+            <div className="flex justify-end border-t border-border bg-surface-2/30 px-4 py-3">
+              <Skeleton className="h-8 w-24" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -115,11 +153,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
       />
     );
   }
-
-  const failure =
-    (save.error instanceof ApiError && save.error.message) ||
-    (attach.error instanceof ApiError && attach.error.message) ||
-    null;
 
   const settingsError = settings.isError
     ? settings.error instanceof ApiError
@@ -144,7 +177,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
   const saveForm = () => {
     if (!ready || save.isPending) return;
-    setNotice(null);
 
     save.mutate(
       {
@@ -155,9 +187,10 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
       {
         onSuccess: () => {
           setPrivateKey("");
-          setNotice("GitHub App credentials saved.");
+          toast.success("GitHub App credentials saved.");
           setStep(currentInstallations.length > 0 ? 4 : 3);
         },
+        onError: (error) => toast.error(errorMessage(error, "Could not save GitHub App credentials.")),
       },
     );
   };
@@ -176,12 +209,12 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   };
 
   const chooseInstallation = (id: number) => {
-    setNotice(null);
     attach.mutate(id, {
       onSuccess: () => {
         setChosen(id);
-        setNotice("Connected the active GitHub installation.");
+        toast.success("Connected the active GitHub installation.");
       },
+      onError: (error) => toast.error(errorMessage(error, "Could not connect the GitHub installation.")),
     });
   };
 
@@ -226,27 +259,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           </PageActions>
         ) : null}
       </PageHead>
-
-      <div aria-live="polite">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
-            {notice}
-          </Notice>
-        ) : null}
-
-        {failure ? (
-          <Notice
-            tone="error"
-            onDismiss={() => {
-              save.reset();
-              attach.reset();
-            }}
-            className="mb-4"
-          >
-            {failure}
-          </Notice>
-        ) : null}
-      </div>
 
       <GithubWizardStepper
         step={step}

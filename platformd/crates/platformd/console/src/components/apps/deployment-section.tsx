@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, GitBranch, Layers, LoaderCircle, Play, RefreshCw, Square, Trash2 } from "lucide-react";
 
-import { ApiError } from "@/api/client";
 import type { DeploymentCard } from "@/api/client";
 import { useDeploymentAction } from "@/api/hooks";
 import { useSyncProject } from "@/api/project-hooks";
@@ -11,6 +10,8 @@ import { PROJECT_STATE_HINTS, ProjectStateBadge } from "@/components/projects/pr
 import { RemoveProjectDialog } from "@/components/projects/remove-project-dialog";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 import { isAttention } from "./filters";
 import { MemberRow } from "./member-row";
 import { RemoveDeploymentDialog } from "./remove-deployment-dialog";
@@ -37,6 +38,7 @@ export function DeploymentSection({
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const action = useDeploymentAction();
   const sync = useSyncProject();
+  const toast = useToast();
 
   useEffect(() => {
     if (targeted) setExpanded(true);
@@ -44,10 +46,6 @@ export function DeploymentSection({
 
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
-  const failure =
-    (action.error instanceof ApiError && action.error.message) ||
-    (sync.error instanceof ApiError && sync.error.message) ||
-    null;
   const pendingAction = action.isPending ? action.variables?.action : null;
   const asleep = card.state === "asleep";
 
@@ -99,7 +97,12 @@ export function DeploymentSection({
                 size="sm"
                 className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
                 disabled={sync.isPending}
-                onClick={() => sync.mutate(card.name)}
+                onClick={() =>
+                  sync.mutate(card.name, {
+                    onSuccess: () => toast.success(`Sync queued for ${card.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not sync ${card.name}.`)),
+                  })
+                }
               >
                 {sync.isPending ? (
                   <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
@@ -123,7 +126,15 @@ export function DeploymentSection({
                     ? "Every app in this deployment is already up."
                     : undefined
               }
-              onClick={() => action.mutate({ name: card.name, action: "start" })}
+              onClick={() =>
+                action.mutate(
+                  { name: card.name, action: "start" },
+                  {
+                    onSuccess: () => toast.success(`Started ${card.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not start ${card.name}.`)),
+                  },
+                )
+              }
             >
               {pendingAction === "start" ? (
                 <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
@@ -140,7 +151,15 @@ export function DeploymentSection({
               className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
               disabled={!anythingUp || action.isPending}
               title={anythingUp ? undefined : "Nothing in this deployment is running."}
-              onClick={() => action.mutate({ name: card.name, action: "stop" })}
+              onClick={() =>
+                action.mutate(
+                  { name: card.name, action: "stop" },
+                  {
+                    onSuccess: () => toast.success(`Stopped ${card.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not stop ${card.name}.`)),
+                  },
+                )
+              }
             >
               {pendingAction === "stop" ? (
                 <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
@@ -183,21 +202,6 @@ export function DeploymentSection({
                 <span>{proj.evaluated_at ? `Synced ${timeAgo(proj.evaluated_at)}` : "Never evaluated"}</span>
               </span>
             </div>
-          ) : null}
-
-          {sync.isSuccess ? (
-            <p className="m-0 border-b border-border bg-surface-2/30 px-3 py-2 text-[12px] text-muted sm:px-4">
-              Sync queued. The latest flake contract applies on the next reconcile tick.
-            </p>
-          ) : null}
-
-          {failure ? (
-            <p
-              className="m-0 border-b border-border bg-surface-2/60 px-3 py-2 text-[12px] text-red sm:px-4"
-              role="alert"
-            >
-              {failure}
-            </p>
           ) : null}
 
           {proj?.last_error && dismissedError !== proj.last_error ? (

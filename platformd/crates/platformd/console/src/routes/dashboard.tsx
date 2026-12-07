@@ -8,6 +8,7 @@ import { Attention } from "@/components/dashboard/Attention";
 import { DashboardStats, Spark } from "@/components/dashboard/Stats";
 import { PageActions, PageHead, PageSub, RetryEmpty } from "@/components/page";
 import { RecentActivity } from "@/components/recent-activity";
+import { RecentActivitySkeleton } from "@/components/recent-activity-skeleton";
 import { DashboardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 
@@ -19,7 +20,12 @@ export function DashboardPage() {
   const canOperate = session.data?.can_operate ?? false;
 
   if (dashboard.isPending) {
-    return <DashboardSkeleton />;
+    return (
+      <>
+        <DashboardSkeleton />
+        {session.data?.role === "owner" ? <RecentActivitySkeleton /> : null}
+      </>
+    );
   }
 
   if (dashboard.isError) {

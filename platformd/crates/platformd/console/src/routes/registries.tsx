@@ -3,22 +3,22 @@ import { Container, Plus, Search, X } from "lucide-react";
 
 import { useSession, useRegistries } from "../api/hooks";
 import { ApiError } from "../api/client";
-import { Notice } from "@/components/notice";
 import { AddRegistryCard } from "@/components/registries/AddRegistryCard";
 import { RegistriesSkeleton } from "@/components/registries/RegistriesSkeleton";
 import { RegistryRow } from "@/components/registries/RegistryRow";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "@/components/registries/row-grid";
 import { EmptyState, PageActions, PageHead, PageSub, RetryEmpty } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 export function RegistriesPage() {
   const session = useSession();
   const registries = useRegistries();
+  const toast = useToast();
   const canAct = session.data?.role === "owner";
 
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const hosts = registries.data?.hosts ?? [];
 
@@ -53,17 +53,11 @@ export function RegistriesPage() {
         ) : null}
       </PageHead>
 
-      {notice ? (
-        <Notice tone="notice" onDismiss={() => setNotice(null)}>
-          {notice}
-        </Notice>
-      ) : null}
-
       {adding && canAct ? (
         <AddRegistryCard
           onSaved={(savedHost) => {
             setAdding(false);
-            setNotice(`Saved credentials for ${savedHost}.`);
+            toast.success(`Saved credentials for ${savedHost}.`);
           }}
           onCancel={() => setAdding(false)}
         />
@@ -162,7 +156,7 @@ export function RegistriesPage() {
                     key={host}
                     host={host}
                     canAct={canAct}
-                    onRemoved={(removedHost) => setNotice(`Removed credentials for ${removedHost}.`)}
+                    onRemoved={(removedHost) => toast.success(`Removed credentials for ${removedHost}.`)}
                   />
                 ))}
               </ul>

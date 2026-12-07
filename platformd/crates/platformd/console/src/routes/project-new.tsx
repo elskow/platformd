@@ -15,18 +15,20 @@ import {
 import { useSession } from "@/api/hooks";
 import { NAME_RE } from "@/lib/app-rules";
 import { EmptyState } from "@/components/page";
-import { Notice } from "@/components/notice";
 import { ContractStep } from "@/components/projects/project-contract-step";
 import { RepositoryStep } from "@/components/projects/repository-step";
 import { SourceStep } from "@/components/projects/source-route-step";
 import { ConnectRepoHeader, slugFromRepo, WizardFooter, WizardStepper } from "@/components/projects/new-wizard-chrome";
+import { ProjectNewSkeleton } from "@/components/projects/new-skeleton";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 export function ProjectNewPage() {
   const session = useSession();
   const status = useGithubStatus();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -114,8 +116,6 @@ export function ProjectNewPage() {
     previewedSignature === currentSignature &&
     preview.data.errors.length === 0;
 
-  const message = previewError?.message ?? createError?.message ?? null;
-
   const dismissErrors = () => {
     preview.reset();
     create.reset();
@@ -154,6 +154,11 @@ export function ProjectNewPage() {
       onSuccess: (_result, variables) => {
         setPreviewedSignature(JSON.stringify(variables));
       },
+      onError: (error) => {
+        if (!(error instanceof ApiError && Object.keys(error.fields).length > 0)) {
+          toast.error(errorMessage(error, "Could not preview this project."));
+        }
+      },
     });
   };
 
@@ -168,10 +173,16 @@ export function ProjectNewPage() {
       },
       {
         onSuccess: (result) => {
+          toast.success(`Created project ${result.created}.`);
           void navigate({
             to: "/apps",
             hash: `deploy-${result.created}`,
           });
+        },
+        onError: (error) => {
+          if (!(error instanceof ApiError && Object.keys(error.fields).length > 0)) {
+            toast.error(errorMessage(error, "Could not create this project."));
+          }
         },
       },
     );
@@ -253,12 +264,7 @@ export function ProjectNewPage() {
   }
 
   if (status.isPending) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
+    return <ProjectNewSkeleton />;
   }
 
   if (status.isError) {
@@ -283,14 +289,6 @@ export function ProjectNewPage() {
       {/* Original header concept preserved */}
 
       <ConnectRepoHeader />
-
-      {message ? (
-        <div id="toasts" aria-live="polite">
-          <Notice tone="error" onDismiss={dismissErrors}>
-            {message}
-          </Notice>
-        </div>
-      ) : null}
 
       {/* Three-step wizard */}
 

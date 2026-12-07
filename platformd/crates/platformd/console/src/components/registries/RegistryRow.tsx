@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Container, LoaderCircle, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useRegistryChange } from "../../api/hooks";
-import { ApiError } from "../../api/client";
 import { Button } from "../ui/button";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "./row-grid";
+import { useToast } from "../ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 export function RegistryRow({
   host,
@@ -16,8 +17,8 @@ export function RegistryRow({
   onRemoved: (host: string) => void;
 }) {
   const change = useRegistryChange();
+  const toast = useToast();
   const [confirming, setConfirming] = useState(false);
-  const failure = change.error instanceof ApiError ? change.error.message : null;
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
 
   return (
@@ -55,6 +56,7 @@ export function RegistryRow({
                       { host },
                       {
                         onSuccess: () => onRemoved(host),
+                        onError: (error) => toast.error(errorMessage(error, `Could not remove ${host}.`)),
                       },
                     )
                   }
@@ -103,12 +105,6 @@ export function RegistryRow({
         <p className="m-0 mt-2 pl-10 text-[12px] text-muted">
           Apps pulling from <code className="font-mono text-fg-2">{host}</code> will fail until credentials are added
           again.
-        </p>
-      ) : null}
-
-      {failure ? (
-        <p className="m-0 mt-2 pl-10 text-[12px] text-red" role="alert">
-          {failure}
         </p>
       ) : null}
     </li>

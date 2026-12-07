@@ -2,7 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { Archive, Clock, DatabaseBackup, HardDrive, History, LoaderCircle, SlidersHorizontal } from "lucide-react";
 
 import type { BackupRow } from "@/api/client";
+import { SkeletonListCard, SkeletonStats, SkeletonToolbar } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function formatHour(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
@@ -20,32 +22,23 @@ function since(at: number): string {
 
 export function BackupsSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading backups">
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border [@media(max-width:820px)]:grid-cols-1">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="bg-bg p-4">
-            <div className="h-3 w-24 animate-pulse rounded bg-surface-2" />
-            <div className="mt-3 h-6 w-16 animate-pulse rounded bg-surface-2" />
-            <div className="mt-2 h-3 w-32 animate-pulse rounded bg-surface-2" />
-          </div>
-        ))}
-      </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-bg">
-        <div className="border-b border-border bg-surface-2/40 px-4 py-3">
-          <div className="h-3.5 w-28 animate-pulse rounded bg-surface-2" />
-        </div>
-        <div className="divide-y divide-border">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="flex items-center justify-between gap-4 px-4 py-3.5">
-              <div className="flex items-center gap-3">
-                <div className="h-4 w-28 animate-pulse rounded bg-surface-2" />
-                <div className="h-5 w-20 animate-pulse rounded bg-surface-2" />
-              </div>
-              <div className="h-7 w-24 animate-pulse rounded bg-surface-2" />
+    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading backups">
+      <span className="sr-only">Loading backups</span>
+      <SkeletonStats />
+      <SkeletonToolbar />
+      <SkeletonListCard
+        rows={3}
+        row={() => (
+          <>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-5 w-20" />
+              <Skeleton className="h-3.5 w-24" />
             </div>
-          ))}
-        </div>
-      </div>
+            <Skeleton className="h-7 w-24" />
+          </>
+        )}
+      />
     </div>
   );
 }

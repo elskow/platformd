@@ -72,10 +72,31 @@ export function StepCredentials({
         </div>
 
         {settingsPending ? (
-          <div className="flex flex-col gap-4 p-4">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-28 w-full" />
+          <div
+            className="flex flex-col gap-4 p-4"
+            role="status"
+            aria-busy="true"
+            aria-label="Loading GitHub app credentials"
+          >
+            <span className="sr-only">Loading GitHub app credentials</span>
+            <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+              {[0, 1].map((index) => (
+                <div key={index} className="flex flex-col gap-1.5">
+                  <Skeleton className="h-5 w-20" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-3 w-48" />
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-3 w-64 max-w-full" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="h-7 w-28" />
+            </div>
           </div>
         ) : loadError ? (
           <div className="p-4">

@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Boxes, GitBranch, KeyRound, LoaderCircle, Play, Plus, RefreshCw, RotateCw } from "lucide-react";
 
-import { ApiError, type ProjectIssue, type WorkloadRow } from "@/api/client";
+import type { ProjectIssue, WorkloadRow } from "@/api/client";
 import { useDeploymentAction, useRetry } from "@/api/hooks";
 import { useSyncProject } from "@/api/project-hooks";
 import { SectionHeader } from "@/components/apps/section-header";
 import { EmptyState } from "@/components/page";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, tableWrapClass } from "@/components/ui/table";
 
 export function Attention({
@@ -24,11 +26,7 @@ export function Attention({
   const retry = useRetry();
   const syncProject = useSyncProject();
   const deployAction = useDeploymentAction();
-  const failure =
-    (retry.error instanceof ApiError && retry.error.message) ||
-    (syncProject.error instanceof ApiError && syncProject.error.message) ||
-    (deployAction.error instanceof ApiError && deployAction.error.message) ||
-    null;
+  const toast = useToast();
   const retryingName = retry.isPending ? retry.variables : null;
   const syncingProj = syncProject.isPending ? syncProject.variables : null;
   const startingDep = deployAction.isPending ? deployAction.variables?.name : null;
@@ -85,14 +83,6 @@ export function Attention({
   return (
     <section>
       <SectionHeader title="Needs attention" count={rows.length + projectIssues.length} />
-      {failure ? (
-        <p
-          className="mb-3 rounded-lg border border-border bg-surface-2/60 px-3.5 py-2.5 text-[12px] text-red"
-          role="alert"
-        >
-          {failure}
-        </p>
-      ) : null}
       <div className={`overflow-hidden rounded-lg border border-border bg-bg ${tableWrapClass}`}>
         <Table>
           <TableHeader>
@@ -137,7 +127,13 @@ export function Attention({
                           type="button"
                           size="sm"
                           disabled={syncProject.isPending}
-                          onClick={() => syncProject.mutate(issue.name)}
+                          onClick={() =>
+                            syncProject.mutate(issue.name, {
+                              onSuccess: () => toast.success(`Sync queued for ${issue.name}.`),
+                              onError: (error) =>
+                                toast.error(errorMessage(error, `Could not sync ${issue.name}.`)),
+                            })
+                          }
                         >
                           {syncingProj === issue.name ? (
                             <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
@@ -180,7 +176,16 @@ export function Attention({
                               type="button"
                               size="sm"
                               disabled={deployAction.isPending}
-                              onClick={() => deployAction.mutate({ name: row.deployment!, action: "start" })}
+                              onClick={() =>
+                                deployAction.mutate(
+                                  { name: row.deployment!, action: "start" },
+                                  {
+                                    onSuccess: () => toast.success(`Started ${row.deployment}.`),
+                                    onError: (error) =>
+                                      toast.error(errorMessage(error, `Could not start ${row.deployment}.`)),
+                                  },
+                                )
+                              }
                             >
                               {isStarting ? (
                                 <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
@@ -207,7 +212,13 @@ export function Attention({
                                 type="button"
                                 size="sm"
                                 disabled={retry.isPending}
-                                onClick={() => retry.mutate(row.name)}
+                                onClick={() =>
+                                  retry.mutate(row.name, {
+                                    onSuccess: () => toast.success(`Retried ${row.name}.`),
+                                    onError: (error) =>
+                                      toast.error(errorMessage(error, `Could not retry ${row.name}.`)),
+                                  })
+                                }
                               >
                                 {isRowRetrying ? (
                                   <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />

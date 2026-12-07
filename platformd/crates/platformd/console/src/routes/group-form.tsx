@@ -4,13 +4,14 @@ import { ExternalLink, Group, KeyRound, LoaderCircle, Pencil, RotateCw, X } from
 
 import { useGroupApps, useRetry } from "../api/hooks";
 import type { AppRow } from "../api/client";
-import { ApiError } from "../api/client";
 
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 const DEPLOYMENT_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 
@@ -26,10 +27,9 @@ function UngroupedRow({
   onToggle: (checked: boolean) => void;
 }) {
   const retry = useRetry();
+  const toast = useToast();
 
   const wantsRetry = app.lifecycle === "failed" || app.lifecycle === "unconfigured";
-
-  const retryError = retry.error instanceof ApiError ? retry.error.message : null;
 
   return (
     <li
@@ -105,7 +105,12 @@ function UngroupedRow({
                 size="sm"
                 className="h-7 gap-1 px-2"
                 disabled={retry.isPending}
-                onClick={() => retry.mutate(app.name)}
+                onClick={() =>
+                  retry.mutate(app.name, {
+                    onSuccess: () => toast.success(`Retried ${app.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not retry ${app.name}.`)),
+                  })
+                }
               >
                 {retry.isPending ? (
                   <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
@@ -132,12 +137,6 @@ function UngroupedRow({
           </div>
         ) : null}
       </div>
-
-      {retryError ? (
-        <p className="m-0 mt-2 pl-7 text-[12px] text-red" role="alert">
-          {retryError}
-        </p>
-      ) : null}
     </li>
   );
 }
@@ -152,6 +151,7 @@ export function GroupForm({
   onGrouped: (message: string) => void;
 }) {
   const group = useGroupApps();
+  const toast = useToast();
 
   const [selected, setSelected] = useState<string[]>([]);
   const [deployment, setDeployment] = useState("");
@@ -164,8 +164,6 @@ export function GroupForm({
 
   const validName = DEPLOYMENT_RE.test(deployment);
   const ready = activeSelected.length > 0 && validName;
-
-  const failure = group.error instanceof ApiError ? group.error.message : null;
 
   const toggleApp = (name: string, checked: boolean) => {
     setSelected((current) =>
@@ -203,6 +201,7 @@ export function GroupForm({
               setSelected([]);
               setDeployment("");
             },
+            onError: (error) => toast.error(errorMessage(error, "Could not group the selected apps.")),
           },
         );
       }}
@@ -292,12 +291,6 @@ export function GroupForm({
               ? "Use 3–32 lowercase letters, numbers, or hyphens, starting with a letter."
               : "Pick an existing deployment or enter a new name. Grouped apps move into that deployment."}
           </p>
-
-          {failure ? (
-            <p className="m-0 text-[12px] text-red" role="alert">
-              {failure}
-            </p>
-          ) : null}
         </div>
       ) : null}
     </form>

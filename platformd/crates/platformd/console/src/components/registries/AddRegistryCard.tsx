@@ -2,22 +2,23 @@ import { useState } from "react";
 import { Check, Container, LoaderCircle, Lock, X } from "lucide-react";
 
 import { useRegistryChange } from "../../api/hooks";
-import { ApiError } from "../../api/client";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { useToast } from "../ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 const COMMON_HOSTS = ["ghcr.io", "docker.io", "registry.gitlab.com", "gcr.io"] as const;
 
 export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string) => void; onCancel: () => void }) {
   const change = useRegistryChange();
+  const toast = useToast();
   const [host, setHost] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [verify, setVerify] = useState(true);
 
-  const failure = change.error instanceof ApiError ? change.error.message : null;
   const ready = host.trim().length > 0 && username.trim().length > 0 && password.length > 0;
 
   return (
@@ -36,6 +37,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
               setPassword("");
               onSaved(trimmedHost);
             },
+            onError: (error) => toast.error(errorMessage(error, "Could not save registry credentials.")),
           },
         );
       }}
@@ -160,12 +162,6 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
         <Lock className="size-3 shrink-0 text-faint" aria-hidden="true" />
         <span>Stored on this node only for image pulls. Credentials are never shown again after saving.</span>
       </div>
-
-      {failure ? (
-        <p className="m-0 border-t border-border bg-surface-2/60 px-4 py-2 text-[12px] text-red" role="alert">
-          {failure}
-        </p>
-      ) : null}
     </form>
   );
 }

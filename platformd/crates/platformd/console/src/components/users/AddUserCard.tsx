@@ -2,16 +2,17 @@ import { useState } from "react";
 import { LoaderCircle, UserPlus, X } from "lucide-react";
 
 import { useCreateUser } from "../../api/hooks";
-import { ApiError } from "../../api/client";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { useToast } from "../ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: string) => void; onCancel: () => void }) {
   const create = useCreateUser();
+  const toast = useToast();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const failure = create.error instanceof ApiError ? create.error.message : null;
   const ready = username.trim().length > 0 && password.length > 0;
 
   return (
@@ -29,6 +30,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
               setPassword("");
               onCreated(nextName);
             },
+            onError: (error) => toast.error(errorMessage(error, "Could not create the user.")),
           },
         );
       }}
@@ -111,12 +113,6 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
           </Button>
         </div>
       </div>
-
-      {failure ? (
-        <p className="m-0 border-t border-border bg-surface-2/60 px-4 py-2 text-[12px] text-red" role="alert">
-          {failure}
-        </p>
-      ) : null}
     </form>
   );
 }

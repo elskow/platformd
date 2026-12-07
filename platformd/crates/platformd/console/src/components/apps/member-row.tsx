@@ -1,22 +1,20 @@
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, Globe, KeyRound, LoaderCircle, Pencil, RotateCw } from "lucide-react";
 
-import { ApiError } from "@/api/client";
 import type { AppRow } from "@/api/client";
 import { useRetry } from "@/api/hooks";
 import { useSetRoute } from "@/api/project-hooks";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 import { isAttention } from "./filters";
 
 export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolean }) {
   const retry = useRetry();
   const enableRoute = useSetRoute();
+  const toast = useToast();
   const wantsRetry = isAttention(app.lifecycle);
-  const errorMsg =
-    (retry.error instanceof ApiError && retry.error.message) ||
-    (enableRoute.error instanceof ApiError && enableRoute.error.message) ||
-    null;
 
   return (
     <li className="min-w-0 px-3 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40 sm:px-4">
@@ -67,7 +65,15 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               className="h-6 gap-1 px-1.5 font-mono text-[11.5px] text-muted hover:text-fg"
               disabled={enableRoute.isPending}
               title="Assign the default domain route so nginx forwards public traffic to this app."
-              onClick={() => enableRoute.mutate({ name: app.name, host: "" })}
+              onClick={() =>
+                enableRoute.mutate(
+                  { name: app.name, host: "" },
+                  {
+                    onSuccess: () => toast.success(`Enabled the default route for ${app.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not route ${app.name}.`)),
+                  },
+                )
+              }
             >
               {enableRoute.isPending ? (
                 <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden="true" />
@@ -92,7 +98,12 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
                 size="sm"
                 className="h-7 px-2"
                 disabled={retry.isPending}
-                onClick={() => retry.mutate(app.name)}
+                onClick={() =>
+                  retry.mutate(app.name, {
+                    onSuccess: () => toast.success(`Retried ${app.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not retry ${app.name}.`)),
+                  })
+                }
               >
                 {retry.isPending ? (
                   <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
@@ -121,12 +132,6 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
           </div>
         ) : null}
       </div>
-
-      {errorMsg ? (
-        <p className="m-0 mt-2 text-[12px] text-red" role="alert">
-          {errorMsg}
-        </p>
-      ) : null}
     </li>
   );
 }

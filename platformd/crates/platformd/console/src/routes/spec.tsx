@@ -4,11 +4,13 @@ import { Check, LoaderCircle, RefreshCw, RotateCcw, TriangleAlert } from "lucide
 import { ApiError } from "../api/client";
 import { useReconcile, useSaveSpec, useSpec } from "../api/hooks";
 import { useUnsavedGuard } from "../lib/use-unsaved-guard";
-import { Notice } from "@/components/notice";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { EditorCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 import { DefinedApps, type ParsedAppEntry } from "@/components/spec/defined-apps";
 import { DesiredStateHeader } from "@/components/spec/desired-state-header";
 import type { YamlEditorHandle } from "@/components/spec/yaml-editor";
@@ -52,8 +54,8 @@ export function SpecPage() {
   const spec = useSpec();
   const save = useSaveSpec();
   const reconcile = useReconcile();
+  const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState(false);
   const [copiedYaml, setCopiedYaml] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(false);
@@ -65,8 +67,6 @@ export function SpecPage() {
   const original = spec.data?.yaml ?? "";
   const text = draft ?? original;
   const dirty = draft !== null && draft !== original;
-  const error =
-    save.error instanceof ApiError ? save.error : reconcile.error instanceof ApiError ? reconcile.error : null;
 
   const lineCount = useMemo(() => (text === "" ? 1 : text.split("\n").length), [text]);
   const appEntries = useMemo(() => parseAppEntries(text), [text]);
@@ -88,12 +88,12 @@ export function SpecPage() {
 
   const onSave = () => {
     if (!dirty || save.isPending) return;
-    setNotice(null);
     save.mutate(text, {
       onSuccess: () => {
         setDraft(null);
-        setNotice("Saved apps.yaml. The daemon is reconciling the fleet.");
+        toast.success("Saved apps.yaml. The daemon is reconciling the fleet.");
       },
+      onError: (error) => toast.error(errorMessage(error, "Could not save apps.yaml.")),
     });
   };
 
@@ -157,14 +157,18 @@ export function SpecPage() {
               variant="ghost"
               disabled={reconcile.isPending || save.isPending}
               onClick={() => {
-                setNotice(null);
                 reconcile.mutate(undefined, {
-                  onSuccess: (res) =>
-                    setNotice(
-                      res.routes_error
-                        ? `Synced ${res.apps_seen} apps (${res.transitioned} changed), route sync warning: ${res.routes_error}`
-                        : `Synced ${res.apps_seen} apps (${res.transitioned} changed).`,
-                    ),
+                  onSuccess: (res) => {
+                    const message = res.routes_error
+                      ? `Synced ${res.apps_seen} apps (${res.transitioned} changed), route sync warning: ${res.routes_error}`
+                      : `Synced ${res.apps_seen} apps (${res.transitioned} changed).`;
+                    if (res.routes_error) {
+                      toast.error(message);
+                    } else {
+                      toast.success(message);
+                    }
+                  },
+                  onError: (error) => toast.error(errorMessage(error, "Could not sync the fleet.")),
                 });
               }}
             >
@@ -192,26 +196,6 @@ export function SpecPage() {
           </PageActions>
         ) : null}
       </PageHead>
-
-      <div id="toasts" aria-live="polite">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
-            {notice}
-          </Notice>
-        ) : null}
-        {error ? (
-          <Notice
-            tone="error"
-            onDismiss={() => {
-              save.reset();
-              reconcile.reset();
-            }}
-            className="mb-4"
-          >
-            {error.message}
-          </Notice>
-        ) : null}
-      </div>
 
       {spec.isPending ? (
         <EditorCardSkeleton />
@@ -267,7 +251,7 @@ export function SpecPage() {
 
               {/* Full-Height CodeMirror Viewport */}
               <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto">
-                <Suspense fallback={<div className="min-h-0 flex-1 animate-pulse bg-surface-2/40" />}>
+                <Suspense fallback={<Skeleton className="min-h-0 flex-1 rounded-none" />}>
                   <YamlEditor
                     ref={editorRef}
                     value={text}

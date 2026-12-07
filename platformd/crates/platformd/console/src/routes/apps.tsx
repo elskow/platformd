@@ -9,10 +9,11 @@ import { ApiError } from "../api/client";
 import { DeploymentSection } from "@/components/apps/deployment-section";
 import { isAttention, matchesApp, type FilterState } from "@/components/apps/filters";
 import { SectionHeader } from "@/components/apps/section-header";
-import { Notice } from "@/components/notice";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { AppsSkeleton } from "@/components/skeletons";
+import { errorMessage } from "@/lib/errors";
 
 import { GroupForm } from "./group-form";
 
@@ -29,9 +30,9 @@ export function AppsPage() {
   const session = useSession();
   const reconcile = useReconcile();
   const location = useLocation();
+  const toast = useToast();
 
   const canOperate = session.data?.can_operate ?? false;
-  const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterState>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
@@ -142,9 +143,9 @@ export function AppsPage() {
                 className="w-full sm:w-auto"
                 disabled={reconcile.isPending}
                 onClick={() => {
-                  setNotice(null);
                   reconcile.mutate(undefined, {
-                    onSuccess: () => setNotice("All apps have been synced with their configuration."),
+                    onSuccess: () => toast.success("All apps have been synced with their configuration."),
+                    onError: (error) => toast.error(errorMessage(error, "Could not sync apps. Please try again.")),
                   });
                 }}
               >
@@ -173,18 +174,6 @@ export function AppsPage() {
           ) : null}
         </div>
       </PageHead>
-
-      {notice ? (
-        <Notice tone="notice" onDismiss={() => setNotice(null)}>
-          {notice}
-        </Notice>
-      ) : null}
-
-      {reconcile.isError ? (
-        <Notice tone="error" onDismiss={() => reconcile.reset()}>
-          {reconcile.error instanceof ApiError ? reconcile.error.message : "Could not sync apps. Please try again."}
-        </Notice>
-      ) : null}
 
       {hasProjects && view.local_headroom && view.limits ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control border border-border bg-surface px-4 py-2 text-[12px] text-muted">
@@ -360,7 +349,7 @@ export function AppsPage() {
             </p>
           </div>
           <div className="min-w-0">
-            <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={setNotice} />
+            <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={(message) => toast.success(message)} />
           </div>
           {known.length > 0 ? (
             <datalist id="deployment-names">

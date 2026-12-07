@@ -6,9 +6,10 @@ import { ApiError } from "../api/client";
 import type { BackupRow } from "../api/client";
 import { useBackups, useBackupNow, useSession } from "../api/hooks";
 import { BackupPlanRow, BackupsSkeleton, BackupStats } from "@/components/backups/BackupPlanRow";
-import { Notice } from "@/components/notice";
 import { EmptyState, PageHead, PageSub, RetryEmpty } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 type BackupFilter = "all" | "ran" | "never";
 
@@ -20,12 +21,11 @@ export function BackupsPage() {
   const session = useSession();
   const backups = useBackups();
   const run = useBackupNow();
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BackupFilter>("all");
 
   const canOperate = session.data?.can_operate ?? false;
-  const error = run.error instanceof ApiError ? run.error : null;
-  const notice = run.data?.notice ?? null;
   const rows: BackupRow[] = backups.data?.rows ?? [];
   const runningWorkload = run.isPending ? run.variables : null;
 
@@ -65,19 +65,6 @@ export function BackupsPage() {
           <PageSub>Automatic volume archives. Each app keeps its own daily schedule and retention policy.</PageSub>
         </div>
       </PageHead>
-
-      <div id="toasts" aria-live="polite" className="flex flex-col gap-2 empty:hidden">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => run.reset()}>
-            {notice}
-          </Notice>
-        ) : null}
-        {error ? (
-          <Notice tone="error" onDismiss={() => run.reset()}>
-            {error.message}
-          </Notice>
-        ) : null}
-      </div>
 
       {backups.isPending ? (
         <BackupsSkeleton />
@@ -198,7 +185,13 @@ export function BackupsPage() {
                     canOperate={canOperate}
                     isRunning={runningWorkload === row.workload}
                     isAnyRunning={run.isPending}
-                    onRun={() => run.mutate(row.workload)}
+                    onRun={() =>
+                      run.mutate(row.workload, {
+                        onSuccess: (result) => toast.success(result.notice),
+                        onError: (error) =>
+                          toast.error(errorMessage(error, `Could not back up ${row.workload}.`)),
+                      })
+                    }
                   />
                 ))}
               </ul>

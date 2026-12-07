@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 import { useAudit, useSession } from "../api/hooks";
 import { isoTime, timeAgo } from "../lib/time";
+import { RecentActivitySkeleton } from "./recent-activity-skeleton";
 import { StatusDot } from "./status-dot";
 import { Button } from "./ui/button";
 
@@ -14,7 +15,11 @@ export function RecentActivity() {
   const audit = useAudit(isOwner);
   const entries = (audit.data?.entries ?? []).slice(0, MAX_ENTRIES);
 
-  if (!isOwner || !audit.data || entries.length === 0) return null;
+  if (!isOwner) return null;
+
+  if (audit.isPending) return <RecentActivitySkeleton />;
+
+  if (!audit.data || entries.length === 0) return null;
 
   return (
     <section aria-label="Recent activity">

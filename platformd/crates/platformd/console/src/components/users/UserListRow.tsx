@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Check, KeyRound, LoaderCircle, Shield, UserCheck, UserX, X } from "lucide-react";
 
 import { useUserAction } from "../../api/hooks";
-import { ApiError } from "../../api/client";
 import type { UserRow } from "../../api/client";
 import { StatusDot } from "../status-dot";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useToast } from "../ui/toast";
+import { errorMessage } from "@/lib/errors";
 import { ROLES } from "./filters";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "./row-grid";
 
@@ -26,6 +27,7 @@ export function UserListRow({
   const roleAction = useUserAction();
   const passwordAction = useUserAction();
   const toggleAction = useUserAction();
+  const toast = useToast();
 
   const [role, setRole] = useState<UserRow["role"]>(user.role);
   const [resetOpen, setResetOpen] = useState(false);
@@ -39,12 +41,6 @@ export function UserListRow({
   const editable = canAct && !isSelf;
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
   const mobileIndent = canAct ? "[@media(max-width:1024px)]:pl-10" : "[@media(max-width:820px)]:pl-10";
-
-  const rowError =
-    (roleAction.error instanceof ApiError && roleAction.error.message) ||
-    (passwordAction.error instanceof ApiError && passwordAction.error.message) ||
-    (toggleAction.error instanceof ApiError && toggleAction.error.message) ||
-    null;
 
   return (
     <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40">
@@ -117,6 +113,7 @@ export function UserListRow({
                         { name: user.username, action: "role", role },
                         {
                           onSuccess: () => onNotice(`Updated ${user.username} to ${role}.`),
+                          onError: (error) => toast.error(errorMessage(error, `Could not update ${user.username}.`)),
                         },
                       )
                     }
@@ -190,6 +187,13 @@ export function UserListRow({
                       {
                         onSuccess: () =>
                           onNotice(user.disabled ? `Enabled ${user.username}.` : `Disabled ${user.username}.`),
+                        onError: (error) =>
+                          toast.error(
+                            errorMessage(
+                              error,
+                              user.disabled ? `Could not enable ${user.username}.` : `Could not disable ${user.username}.`,
+                            ),
+                          ),
                       },
                     )
                   }
@@ -223,6 +227,7 @@ export function UserListRow({
                   setResetOpen(false);
                   onNotice(`Reset password for ${user.username}.`);
                 },
+                onError: (error) => toast.error(errorMessage(error, `Could not reset the password for ${user.username}.`)),
               },
             );
           }}
@@ -269,12 +274,6 @@ export function UserListRow({
             </Button>
           </div>
         </form>
-      ) : null}
-
-      {rowError ? (
-        <p className="m-0 mt-2 text-[12px] text-red" role="alert">
-          {rowError}
-        </p>
       ) : null}
     </li>
   );

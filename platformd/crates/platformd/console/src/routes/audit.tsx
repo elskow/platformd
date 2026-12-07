@@ -6,46 +6,32 @@ import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
 import { isoTime, timeAgo } from "@/lib/time";
 import { EmptyState, PageHead, PageSub, RetryEmpty } from "@/components/page";
+import { SkeletonListCard, SkeletonStats, SkeletonToolbar } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type AuditFilter = "all" | "succeeded" | "failed";
 
 function AuditSkeleton() {
   return (
-    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading the audit log">
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border [@media(max-width:820px)]:grid-cols-1">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="bg-bg p-4">
-            <div className="h-3 w-24 animate-pulse rounded bg-surface-2" />
-            <div className="mt-3 h-6 w-16 animate-pulse rounded bg-surface-2" />
-            <div className="mt-2 h-3 w-32 animate-pulse rounded bg-surface-2" />
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="h-8 min-w-55 flex-1 animate-pulse rounded-control bg-surface-2" />
-        <div className="h-8 w-56 animate-pulse rounded-control bg-surface-2" />
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-border bg-bg">
-        <div className="border-b border-border bg-surface-2/40 px-4 py-3">
-          <div className="h-3.5 w-28 animate-pulse rounded bg-surface-2" />
-        </div>
-        <div className="divide-y divide-border">
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <div key={index} className="flex items-center justify-between gap-4 px-4 py-3.5">
-              <div className="flex items-center gap-3">
-                <div className="size-6 animate-pulse rounded-full bg-surface-2" />
-                <div className="h-3.5 w-20 animate-pulse rounded bg-surface-2" />
-                <div className="h-3.5 w-28 animate-pulse rounded bg-surface-2" />
-                <div className="h-5 w-24 animate-pulse rounded bg-surface-2" />
-              </div>
-              <div className="h-3 w-12 animate-pulse rounded bg-surface-2" />
+    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading the audit log">
+      <span className="sr-only">Loading the audit log</span>
+      <SkeletonStats />
+      <SkeletonToolbar />
+      <SkeletonListCard
+        rows={6}
+        row={() => (
+          <>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <Skeleton className="size-6 rounded-full" />
+              <Skeleton className="h-3.5 w-20" />
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-5 w-24" />
             </div>
-          ))}
-        </div>
-      </div>
+            <Skeleton className="h-3 w-12" />
+          </>
+        )}
+      />
     </div>
   );
 }

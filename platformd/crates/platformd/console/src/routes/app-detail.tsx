@@ -15,16 +15,17 @@ import {
 import { useApp, useDeploymentAction, useRestoreApp, useRetry, useSession } from "../api/hooks";
 import { DeleteAppDialog } from "@/components/env/delete-app-dialog";
 import { ApiError } from "../api/client";
-import { Notice } from "@/components/notice";
 import { StatusDot } from "@/components/status-dot";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
-import { AppDetailSkeleton } from "@/components/skeletons";
+import { AppDetailSkeleton } from "@/components/app-detail/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useToast } from "@/components/ui/toast";
 import { Facts } from "@/components/app-detail/facts";
 import { LogsSection } from "@/components/app-detail/logs-section";
 import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
+import { errorMessage } from "@/lib/errors";
 
 const BANNER_TONE: Record<string, string> = {
   running: "bg-green-soft/65",
@@ -39,19 +40,13 @@ export function AppDetailPage({ name }: { name: string }) {
   const session = useSession();
   const [paused, setPaused] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const app = useApp(name, !paused);
   const retry = useRetry();
   const restore = useRestoreApp();
   const deployAction = useDeploymentAction();
   const navigate = useNavigate();
   const canOperate = session.data?.can_operate ?? false;
-
-  const failure =
-    (retry.error instanceof ApiError && retry.error.message) ||
-    (restore.error instanceof ApiError && restore.error.message) ||
-    (deployAction.error instanceof ApiError && deployAction.error.message) ||
-    null;
 
   if (app.isPending) return <AppDetailSkeleton name={name} />;
 
@@ -87,7 +82,10 @@ export function AppDetailPage({ name }: { name: string }) {
         <DeleteAppDialog
           name={data.name}
           onClose={() => setDeleting(false)}
-          onDeleted={() => void navigate({ to: "/apps" })}
+          onDeleted={() => {
+            toast.success(`${data.name} deleted.`);
+            void navigate({ to: "/apps" });
+          }}
         />
       ) : null}
 
@@ -140,27 +138,6 @@ export function AppDetailPage({ name }: { name: string }) {
         ) : null}
       </PageHead>
 
-      <div id="toasts" aria-live="polite">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
-            {notice}
-          </Notice>
-        ) : null}
-        {failure ? (
-          <Notice
-            tone="error"
-            onDismiss={() => {
-              retry.reset();
-              restore.reset();
-              deployAction.reset();
-            }}
-            className="mb-4"
-          >
-            {failure}
-          </Notice>
-        ) : null}
-      </div>
-
       {/* Overview Card: Flush Status Strip + 4-Column Metadata Grid */}
       <Card className="overflow-hidden !p-0">
         <CardContent className="!p-0">
@@ -182,7 +159,15 @@ export function AppDetailPage({ name }: { name: string }) {
                     type="button"
                     size="sm"
                     disabled={deployAction.isPending}
-                    onClick={() => deployAction.mutate({ name: data.deployment!, action: "start" })}
+                    onClick={() =>
+                      deployAction.mutate(
+                        { name: data.deployment!, action: "start" },
+                        {
+                          onSuccess: () => toast.success(`Started ${data.deployment}.`),
+                          onError: (error) => toast.error(errorMessage(error, `Could not start ${data.deployment}.`)),
+                        },
+                      )
+                    }
                   >
                     {deployAction.isPending ? (
                       <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
@@ -199,7 +184,8 @@ export function AppDetailPage({ name }: { name: string }) {
                     disabled={restore.isPending}
                     onClick={() =>
                       restore.mutate(data.name, {
-                        onSuccess: (res) => setNotice(res.notice),
+                        onSuccess: (res) => toast.success(res.notice),
+                        onError: (error) => toast.error(errorMessage(error, `Could not restore ${data.name}.`)),
                       })
                     }
                   >
@@ -211,7 +197,17 @@ export function AppDetailPage({ name }: { name: string }) {
                     Restore last good
                   </Button>
                 ) : null}
-                <Button type="button" size="sm" disabled={retry.isPending} onClick={() => retry.mutate(data.name)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={retry.isPending}
+                  onClick={() =>
+                    retry.mutate(data.name, {
+                      onSuccess: () => toast.success(`Retried ${data.name}.`),
+                      onError: (error) => toast.error(errorMessage(error, `Could not retry ${data.name}.`)),
+                    })
+                  }
+                >
                   {retry.isPending ? (
                     <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
                   ) : (
@@ -237,7 +233,11 @@ export function AppDetailPage({ name }: { name: string }) {
         paused={paused}
         onToggle={() => setPaused((on) => !on)}
         canOperate={canOperate}
-        onRetry={() => retry.mutate(data.name)}
+        onRetry={() =>
+          retry.mutate(data.name, {
+            onError: (error) => toast.error(errorMessage(error, `Could not retry ${data.name}.`)),
+          })
+        }
         retrying={retry.isPending}
       />
     </div>

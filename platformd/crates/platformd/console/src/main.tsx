@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { api, ApiError, setCsrfToken } from "./api/client";
+import { ToastProvider } from "./components/ui/toast";
 import { ConsoleRouter } from "./router";
 import "./styles/theme.css";
 
@@ -29,7 +30,9 @@ async function boot() {
   root.render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ConsoleRouter />
+        <ToastProvider>
+          <ConsoleRouter />
+        </ToastProvider>
       </QueryClientProvider>
     </StrictMode>,
   );

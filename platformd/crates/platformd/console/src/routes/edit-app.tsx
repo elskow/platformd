@@ -14,12 +14,13 @@ import { StorageCard } from "@/components/edit-app/StorageCard";
 import { UnsavedBar } from "@/components/edit-app/UnsavedBar";
 import { YamlPreviewCard } from "@/components/edit-app/YamlPreviewCard";
 import { FieldError } from "@/components/field";
-import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
 import { ManagedByProjectBanner } from "@/components/projects/project-badge";
 import { FormCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
+import { errorMessage } from "@/lib/errors";
 import { buildYamlDiffPreview } from "@/lib/app-yaml";
 import { isPinnedImage, parseMemMib, validateAppFields } from "@/lib/app-rules";
 import { sectionDirty as computeSectionDirty } from "@/lib/app-sections";
@@ -30,9 +31,9 @@ export function EditAppPage({ name }: { name: string }) {
   const form = useAppForm(name);
   const presets = useDeployForm();
   const save = useSaveAppForm(name);
+  const toast = useToast();
 
   const [draft, setDraft] = useState<AppForm | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [copiedYaml, setCopiedYaml] = useState(false);
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
@@ -65,7 +66,6 @@ export function EditAppPage({ name }: { name: string }) {
 
     setDraft(original);
     setLocalErrors({});
-    setNotice(null);
     save.reset();
   }, [original, save]);
 
@@ -100,8 +100,6 @@ export function EditAppPage({ name }: { name: string }) {
     if (!current || resolving || save.isPending || !canOperate || form.data?.project) {
       return;
     }
-
-    setNotice(null);
 
     const clientErrors = validateAppFields(current, profiles);
 
@@ -141,9 +139,10 @@ export function EditAppPage({ name }: { name: string }) {
     save.mutate(nextForm, {
       onSuccess: () => {
         setDraft(nextForm);
-        setNotice(`Saved ${name}. Reconciling changes now.`);
         setLocalErrors({});
+        toast.success(`Saved ${name}. Reconciling changes now.`);
       },
+      onError: (error) => toast.error(errorMessage(error, `Could not save ${name}.`)),
     });
   }, [current, resolving, save, canOperate, profiles, name, form.data?.project]);
 
@@ -290,21 +289,6 @@ export function EditAppPage({ name }: { name: string }) {
       </PageHead>
 
       {form.data?.project ? <ManagedByProjectBanner project={form.data.project} /> : null}
-
-      {/* Save feedback */}
-      <div id="toasts" aria-live="polite" className="mb-4 flex min-w-0 flex-col gap-2">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)}>
-            {notice}
-          </Notice>
-        ) : null}
-
-        {error ? (
-          <Notice tone="error" onDismiss={() => save.reset()}>
-            {error.message}
-          </Notice>
-        ) : null}
-      </div>
 
       {/* Loading state */}
       {form.isPending ? (

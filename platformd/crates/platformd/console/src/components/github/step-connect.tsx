@@ -5,6 +5,7 @@ import type { GithubInstallation } from "@/api/github";
 import { FieldError } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function StepConnect({
   pending,
@@ -53,9 +54,27 @@ export function StepConnect({
 
         <div className="flex flex-col gap-4 p-4">
           {pending ? (
-            <div className="flex items-center gap-2 py-4 text-[12.5px] text-fg-2">
-              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-              Loading installed GitHub accounts…
+            <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading installed GitHub accounts">
+              <span className="sr-only">Loading installed GitHub accounts</span>
+              <div className="flex items-center gap-2 py-1 text-[12.5px] text-fg-2">
+                <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                Loading installed GitHub accounts…
+              </div>
+              {[0, 1].map((index) => (
+                <div
+                  key={index}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border border-border px-4 py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Skeleton className="size-8.5 rounded-full" />
+                    <div className="flex flex-col gap-1.5">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-3 w-24" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-8 w-32" />
+                </div>
+              ))}
             </div>
           ) : error ? (
             <FieldError>{error}</FieldError>

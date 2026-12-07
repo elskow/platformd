@@ -9,11 +9,13 @@ import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { EnvCardHeader } from "@/components/env/env-card-header";
 import type { EnvEditorHandle } from "@/components/env/env-editor";
 import { FieldError } from "@/components/field";
-import { Notice } from "@/components/notice";
 import { PageActions, PageHead, PageSub } from "@/components/page";
 import { EditorCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 const EnvEditor = lazy(() => import("@/components/env/env-editor").then((module) => ({ default: module.EnvEditor })));
 
@@ -22,8 +24,8 @@ export function EnvPage({ name }: { name: string }) {
   const env = useEnv(name);
   const detail = useApp(name, false);
   const save = useSaveEnv();
+  const toast = useToast();
   const [draft, setDraft] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [masked, setMasked] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(false);
@@ -35,7 +37,6 @@ export function EnvPage({ name }: { name: string }) {
   const original = env.data?.content ?? "";
   const text = draft ?? original;
   const dirty = draft !== null && draft !== original;
-  const error = save.error instanceof ApiError ? save.error : null;
   const canOperate = session.data?.can_operate ?? false;
   const requiredEnv = detail.data?.required_env ?? [];
   const missingEnv = new Set(detail.data?.missing_env ?? []);
@@ -60,14 +61,14 @@ export function EnvPage({ name }: { name: string }) {
 
   const onSave = () => {
     if (!canOperate || !dirty || save.isPending) return;
-    setNotice(null);
     save.mutate(
       { name, content: text },
       {
         onSuccess: () => {
           setDraft(null);
-          setNotice(`Saved ${name}.env. Changes take effect on the next reconcile.`);
+          toast.success(`Saved ${name}.env. Changes take effect on the next reconcile.`);
         },
+        onError: (error) => toast.error(errorMessage(error, `Could not save ${name}.env.`)),
       },
     );
   };
@@ -174,19 +175,6 @@ export function EnvPage({ name }: { name: string }) {
           ) : null}
         </PageActions>
       </PageHead>
-
-      <div id="toasts" aria-live="polite">
-        {notice ? (
-          <Notice tone="notice" onDismiss={() => setNotice(null)} className="mb-4">
-            {notice}
-          </Notice>
-        ) : null}
-        {error ? (
-          <Notice tone="error" onDismiss={() => save.reset()} className="mb-4">
-            {error.message}
-          </Notice>
-        ) : null}
-      </div>
 
       {env.isPending ? (
         <EditorCardSkeleton />
@@ -311,7 +299,7 @@ export function EnvPage({ name }: { name: string }) {
 
               {/* Full-Height CodeMirror Viewport */}
               <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto">
-                <Suspense fallback={<div className="min-h-0 flex-1 animate-pulse bg-surface-2/40" />}>
+                <Suspense fallback={<Skeleton className="min-h-0 flex-1 rounded-none" />}>
                   <EnvEditor
                     ref={editorRef}
                     value={text}

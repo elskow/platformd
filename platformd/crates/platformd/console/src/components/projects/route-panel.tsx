@@ -7,26 +7,68 @@ import { useDeleteRoute, useRoutes, useSetRoute } from "@/api/project-hooks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
+import { errorMessage } from "@/lib/errors";
 
 export function RoutePanel({ names, className }: { names: string[]; className?: string }) {
   const routes = useRoutes();
   const session = useSession();
   const save = useSetRoute();
   const remove = useDeleteRoute();
+  const toast = useToast();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const canOperate = session.data?.can_operate ?? false;
 
   const routeByName = new Map((routes.data?.routes ?? []).map((row) => [row.name, row]));
   const pendingName = save.isPending ? save.variables?.name : remove.isPending ? remove.variables : null;
-  const failure =
-    save.error instanceof ApiError
-      ? save.error.message
-      : remove.error instanceof ApiError
-        ? remove.error.message
-        : null;
+
+  const saveRoute = (name: string, host: string) => {
+    save.mutate(
+      { name, host },
+      {
+        onSuccess: () => toast.success(host ? `Saved the route for ${name}.` : `Cleared the route for ${name}.`),
+        onError: (error) => toast.error(errorMessage(error, `Could not save the route for ${name}.`)),
+      },
+    );
+  };
+
+  const removeRoute = (name: string) => {
+    remove.mutate(name, {
+      onSuccess: () => toast.success(`Removed the route for ${name}.`),
+      onError: (error) => toast.error(errorMessage(error, `Could not remove the route for ${name}.`)),
+    });
+  };
 
   if (names.length === 0) return null;
+
+  if (routes.isPending) {
+    return (
+      <Card id="routes" className={`scroll-mt-16 ${className ?? ""}`} role="status" aria-busy="true">
+        <span className="sr-only">Loading routes</span>
+        <CardHeader>
+          <CardTitle>Routes</CardTitle>
+          <span className="font-mono text-[11px] text-muted">opt-in</span>
+        </CardHeader>
+        <CardContent className="pt-3">
+          <Skeleton className="h-3 w-full max-w-md" />
+          <div className="mt-3 divide-y divide-border">
+            {[0, 1].map((index) => (
+              <div key={index} className="grid gap-2 py-3 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.5fr)_auto] sm:items-end">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-8 w-full" />
+                <div className="flex items-center gap-1.5">
+                  <Skeleton className="h-7 w-16" />
+                  <Skeleton className="h-7 w-20" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card id="routes" className={`scroll-mt-16 ${className ?? ""}`}>
@@ -47,12 +89,6 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
         {routes.isError ? (
           <p role="alert" className="m-0 mt-2 text-[12px] text-red">
             {routes.error instanceof ApiError ? routes.error.message : "Could not load routes."}
-          </p>
-        ) : null}
-
-        {failure ? (
-          <p role="alert" className="m-0 mt-2 text-[12px] text-red">
-            {failure}
           </p>
         ) : null}
 
@@ -106,7 +142,7 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();
-                        if (changed && !busy && canOperate) save.mutate({ name, host: value.trim() });
+                        if (changed && !busy && canOperate) saveRoute(name, value.trim());
                       }
                     }}
                   />
@@ -117,7 +153,7 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
                     type="button"
                     size="sm"
                     disabled={!canOperate || !changed || busy || routes.isPending}
-                    onClick={() => save.mutate({ name, host: value.trim() })}
+                    onClick={() => saveRoute(name, value.trim())}
                   >
                     {busy && save.isPending ? (
                       <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
@@ -129,7 +165,7 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
                     size="sm"
                     variant="dangerQuiet"
                     disabled={!canOperate || !route?.configured || busy}
-                    onClick={() => remove.mutate(name)}
+                    onClick={() => removeRoute(name)}
                   >
                     {busy && remove.isPending ? (
                       <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />

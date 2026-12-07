@@ -3,7 +3,6 @@ import { Search, Shield, UserPlus, UserX, Users, X } from "lucide-react";
 
 import { useSession, useUsers } from "../api/hooks";
 import { ApiError } from "../api/client";
-import { Notice } from "@/components/notice";
 import { AddUserCard } from "@/components/users/AddUserCard";
 import { UserListRow } from "@/components/users/UserListRow";
 import { UsersSkeleton } from "@/components/users/UsersSkeleton";
@@ -11,17 +10,18 @@ import type { UserFilter } from "@/components/users/filters";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "@/components/users/row-grid";
 import { PageActions, PageHead, PageSub, RetryEmpty } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 export function UsersPage() {
   const session = useSession();
   const users = useUsers();
+  const toast = useToast();
   const canAct = session.data?.role === "owner";
   const me = session.data?.user;
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<UserFilter>("all");
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const allUsers = users.data?.users ?? [];
 
@@ -88,17 +88,11 @@ export function UsersPage() {
         ) : null}
       </PageHead>
 
-      {notice ? (
-        <Notice tone="notice" onDismiss={() => setNotice(null)}>
-          {notice}
-        </Notice>
-      ) : null}
-
       {adding && canAct ? (
         <AddUserCard
           onCreated={(username) => {
             setAdding(false);
-            setNotice(`Created user ${username} as viewer.`);
+            toast.success(`Created user ${username} as viewer.`);
           }}
           onCancel={() => setAdding(false)}
         />
@@ -255,7 +249,7 @@ export function UsersPage() {
                     user={user}
                     isSelf={user.username === me}
                     canAct={canAct}
-                    onNotice={setNotice}
+                    onNotice={(message) => toast.success(message)}
                   />
                 ))}
               </ul>
