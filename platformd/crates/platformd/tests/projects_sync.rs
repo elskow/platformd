@@ -7,6 +7,7 @@ use platformd::runtime::projects::{Github, GithubSettings, Projects};
 use platformd::runtime::Dirs;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -237,8 +238,19 @@ fn name() -> platform_domain::Name {
     platform_domain::Name::new("prospectus").expect("name")
 }
 
+fn projects_supported() -> bool {
+    Command::new("timeout")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn evaluate_derives_apps_without_writing_the_cache() {
+    if !projects_supported() {
+        eprintln!("skipping: timeout is not installed");
+        return;
+    }
     let fixture = fixture().await;
     let projects = fixture.projects();
     let apps = projects.evaluate(&source()).expect("evaluate");
@@ -249,6 +261,10 @@ async fn evaluate_derives_apps_without_writing_the_cache() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_sync_writes_the_cache_and_runs_metadata_then_eval() {
+    if !projects_supported() {
+        eprintln!("skipping: timeout is not installed");
+        return;
+    }
     let fixture = fixture().await;
     let projects = fixture.projects();
     projects.sync("prospectus").expect("sync");
@@ -277,6 +293,10 @@ async fn a_sync_writes_the_cache_and_runs_metadata_then_eval() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_digest_only_contract_at_the_same_commit_skips_nix() {
+    if !projects_supported() {
+        eprintln!("skipping: timeout is not installed");
+        return;
+    }
     let fixture = fixture().await;
     let projects = fixture.projects();
     projects.sync("prospectus").expect("first sync");
@@ -290,6 +310,10 @@ async fn a_digest_only_contract_at_the_same_commit_skips_nix() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tag_at_the_same_commit_repins_from_the_cache_without_nix() {
+    if !projects_supported() {
+        eprintln!("skipping: timeout is not installed");
+        return;
+    }
     let fixture = fixture().await;
     let projects = fixture.projects();
     projects.sync("prospectus").expect("first sync");
@@ -313,6 +337,10 @@ async fn a_tag_at_the_same_commit_repins_from_the_cache_without_nix() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failed_eval_keeps_the_cache_and_records_the_error() {
+    if !projects_supported() {
+        eprintln!("skipping: timeout is not installed");
+        return;
+    }
     let fixture = fixture().await;
     let projects = fixture.projects();
     projects.sync("prospectus").expect("first sync");
