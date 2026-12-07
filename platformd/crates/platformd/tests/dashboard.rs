@@ -20,6 +20,7 @@ fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
         generation: 7,
         backups: BTreeMap::default(),
         stopped_deployments: BTreeSet::default(),
+        retired: BTreeMap::default(),
         workloads: workloads
             .iter()
             .map(|(name, lifecycle, port)| {

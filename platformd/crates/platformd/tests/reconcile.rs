@@ -445,3 +445,34 @@ fn the_api_and_the_reconciler_share_one_state_store() {
         "the tick persists through the same cache the api reads"
     );
 }
+
+#[test]
+fn removing_an_app_purges_its_env_and_backups() {
+    let fixture = Fixture::new("retention-purge");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+
+    let backups = fixture.home.join(".local/state/platformd/backups/go-hello");
+    std::fs::create_dir_all(&backups).expect("backup dir");
+    std::fs::write(backups.join("one.tar.gz"), "archive").expect("archive");
+    let env = fixture.home.join("envs/go-hello.env");
+
+    fixture.write_apps(&single_app("second-app", 8151, "second-app.env"));
+    fixture.write_env("second-app", 0o600);
+    let report = fixture.tick();
+
+    assert!(!env.exists(), "the retired env file is deleted");
+    assert!(!backups.exists(), "the retired backup directory is deleted");
+    assert!(
+        report
+            .purged
+            .iter()
+            .any(|line| line.starts_with("go-hello:")),
+        "{:?}",
+        report.purged
+    );
+    let state =
+        State::load(&fixture.home.join(".local/state/platformd/state.json")).expect("state loads");
+    assert!(state.retired.is_empty(), "purged markers are cleared");
+}

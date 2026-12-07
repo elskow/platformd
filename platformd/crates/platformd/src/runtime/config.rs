@@ -12,6 +12,7 @@ pub struct Config {
     pub dns: Dns,
     pub policy: Policy,
     pub projects: ProjectSettings,
+    pub retention: Retention,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -78,6 +79,22 @@ impl Default for ProjectSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Retention {
+    pub images: bool,
+    pub data: bool,
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        Retention {
+            images: true,
+            data: true,
+        }
+    }
+}
+
 pub const STATE_DIR: &str = ".local/state/platformd";
 
 impl Default for Config {
@@ -97,6 +114,7 @@ impl Default for Config {
                 ..Policy::default()
             },
             projects,
+            retention: Retention::default(),
         }
     }
 }

@@ -1,3 +1,4 @@
+use crate::runtime::install::RetiredApp;
 use platform_domain::Lifecycle;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -24,6 +25,8 @@ pub struct State {
     pub backups: BTreeMap<String, u64>,
     #[serde(default)]
     pub stopped_deployments: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    pub retired: BTreeMap<String, RetiredApp>,
 }
 
 impl State {

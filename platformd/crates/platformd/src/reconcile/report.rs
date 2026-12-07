@@ -25,6 +25,8 @@ pub struct Report {
     pub unmanaged: Vec<String>,
     pub project_errors: Vec<String>,
     pub stale_projects: Vec<String>,
+    pub purged: Vec<String>,
+    pub retention_errors: Vec<String>,
 }
 
 impl Report {
@@ -120,6 +122,12 @@ impl fmt::Display for Report {
         }
         for name in &self.stale_projects {
             write!(f, "\n  stale {name} (left running)")?;
+        }
+        for purge in &self.purged {
+            write!(f, "\n  purged {purge}")?;
+        }
+        for error in &self.retention_errors {
+            write!(f, "\n  retention: {error}")?;
         }
         Ok(())
     }

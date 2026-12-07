@@ -31,6 +31,7 @@ fn sample() -> State {
         workloads,
         backups: BTreeMap::default(),
         stopped_deployments: BTreeSet::default(),
+        retired: BTreeMap::default(),
     }
 }
 
@@ -100,6 +101,7 @@ fn empty_state_serialises_as_an_empty_list() {
         workloads: BTreeMap::new(),
         backups: BTreeMap::default(),
         stopped_deployments: BTreeSet::default(),
+        retired: BTreeMap::default(),
     };
     assert_eq!(view.snapshot().to_json(), "{\"generation\":0,\"apps\":[]}");
 }

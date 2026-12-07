@@ -1,5 +1,7 @@
 use crate::runtime::units::render_with_env;
 use platform_domain::{App, Name};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -13,6 +15,14 @@ impl UnitPaths {
     pub fn all(&self) -> [&PathBuf; 3] {
         [&self.socket, &self.bridge, &self.container]
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RetiredApp {
+    #[serde(default)]
+    pub volumes: Vec<String>,
+    #[serde(default)]
+    pub env_files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +181,43 @@ pub fn uninstall(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>, Instal
     }
     removed.extend(remove_lastgood(name, dirs));
     Ok(removed)
+}
+
+pub fn artifacts(dirs: &InstallDirs, name: &Name) -> RetiredApp {
+    let mut volumes = BTreeSet::new();
+    let mut env_files = BTreeSet::new();
+    if let Ok(entries) = std::fs::read_dir(dirs.lastgood_dir(name)) {
+        for entry in entries.flatten() {
+            let Ok(raw) = std::fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            for line in raw.lines() {
+                if let Some(value) = line.strip_prefix("Volume=") {
+                    if let Some((volume, _)) = value.split_once(':') {
+                        if !volume.is_empty() {
+                            volumes.insert(volume.to_string());
+                        }
+                    }
+                }
+                if let Some(value) = line.strip_prefix("EnvironmentFile=") {
+                    let expanded = value.replace("%h", &dirs.home.to_string_lossy());
+                    let path = PathBuf::from(expanded);
+                    if path.starts_with(dirs.env_dir()) {
+                        env_files.insert(path);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(path) = crate::runtime::envfiles::path(&dirs.env_dir(), name.as_str()) {
+        if path.is_file() {
+            env_files.insert(path);
+        }
+    }
+    RetiredApp {
+        volumes: volumes.into_iter().collect(),
+        env_files: env_files.into_iter().collect(),
+    }
 }
 
 pub fn has_lastgood(dirs: &InstallDirs, name: &Name) -> bool {

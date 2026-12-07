@@ -1,3 +1,4 @@
+mod commands;
 pub mod report;
 
 use crate::runtime::activation::{Activation, Noop, Systemd};
@@ -215,14 +216,18 @@ impl Reconcile {
                             }
                         }
                         (None, _) => {
+                            let artifacts =
+                                crate::runtime::install::artifacts(&dirs, &transition.name);
                             if let Err(e) = node.stop_and_disable(&transition.name) {
                                 report
                                     .activation_errors
                                     .push(format!("{}: {e}", transition.name));
+                            } else {
+                                let removed = uninstall(&transition.name, &dirs)?;
+                                state.retired.insert(transition.name.to_string(), artifacts);
+                                report.uninstalled.extend(removed);
+                                touched = true;
                             }
-                            let removed = uninstall(&transition.name, &dirs)?;
-                            report.uninstalled.extend(removed);
-                            touched = true;
                         }
                         (Some(_), None) => {}
                     }
@@ -338,6 +343,23 @@ impl Reconcile {
                     ));
                 report.unmanaged = crate::runtime::install::unmanaged_units(&dirs, &live_names);
 
+                if report.activation_errors.is_empty() {
+                    let cleanup = crate::runtime::retention::cleanup(
+                        self.config.retention,
+                        &dirs,
+                        &self.dirs.backups,
+                        &live_names,
+                        state,
+                        if self.config.manage_systemd {
+                            crate::runtime::retention::Runtime::Managed
+                        } else {
+                            crate::runtime::retention::Runtime::FilesOnly
+                        },
+                    );
+                    report.purged = cleanup.purged;
+                    report.retention_errors = cleanup.errors;
+                }
+
                 let client = HelperClient::at(self.dirs.helper_socket.clone());
                 report.route_outcome = Some(client.send(&routes, state.generation));
 
@@ -390,50 +412,6 @@ impl Reconcile {
                 Some(outcome) => Some(format!("{outcome:?}")),
             },
         })
-    }
-
-    pub fn retry(&self, name: &platform_domain::Name) -> Result<bool, TickError> {
-        if self.config.manage_systemd {
-            let _ = NODE.reset_failed(name);
-        }
-        let report = self.tick()?;
-        Ok(report.transitions.iter().any(|transition| {
-            &transition.name == name
-                && transition.from == Some(crate::runtime::workloads::Lifecycle::Failed)
-                && transition.to.is_some()
-        }))
-    }
-
-    pub fn restore_units(&self, name: &platform_domain::Name) -> Result<Vec<PathBuf>, String> {
-        let dirs = InstallDirs::under_home(&self.dirs.home);
-        if !crate::runtime::install::has_lastgood(&dirs, name) {
-            return Err(format!("no last-good units recorded for {name}"));
-        }
-        let restored =
-            crate::runtime::install::restore_lastgood(name, &dirs).map_err(|e| e.to_string())?;
-        if restored.is_empty() {
-            return Err(format!("last-good directory for {name} is empty"));
-        }
-        if self.config.manage_systemd {
-            let _ = NODE.daemon_reload();
-        }
-        Ok(restored)
-    }
-
-    pub fn refresh_status(&self) -> Result<Vec<crate::runtime::workloads::Transition>, TickError> {
-        if !self.config.manage_systemd {
-            return Ok(Vec::new());
-        }
-        let (observed, snapshot) = self.store.update(&self.state_path(), |state| {
-            let observed =
-                crate::runtime::workloads::observe_recorded(&NODE, &mut *state, crate::unix_now());
-            Ok::<_, TickError>((observed, state.snapshot()))
-        })?;
-        if observed.is_empty() {
-            return Ok(Vec::new());
-        }
-        crate::runtime::snapshot::write(&self.dirs.snapshot, &snapshot)?;
-        Ok(observed)
     }
 
     fn sources(&self) -> Result<Sources, TickError> {

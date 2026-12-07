@@ -12,6 +12,7 @@ pub mod ports;
 pub mod preflight;
 pub mod projects;
 pub mod registry_auth;
+pub mod retention;
 
 pub mod snapshot;
 pub mod spec;
