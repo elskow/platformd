@@ -4,59 +4,16 @@ use std::fmt::Write as _;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+#[path = "devserve/fixtures.rs"]
+mod fixtures;
+#[path = "devserve/stub.rs"]
+mod stub;
+
+use fixtures::APPS_YAML;
+
 const API_PORT: u16 = 8811;
 const CONSOLE_URL: &str = "http://127.0.0.1:8810";
 const OWNER_PASSWORD: &str = "correct-horse-battery";
-
-const APPS_YAML: &str = r"apps:
-- name: shop-web
-  kind: web
-  profile: go
-  image: example.com/shop/web:1@sha256:abababababababababababababababababababababababababababababababab
-  port: 8100
-  mem: 64MiB
-  deployment: store
-  health_path: /healthz
-- name: shop-db
-  kind: service
-  health: tcp
-  profile: generic
-  image: example.com/shop/db:1@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
-  port: 5432
-  mem: 128MiB
-  deployment: store
-  backup:
-    hour: 3
-    keep: 7
-  volumes:
-  - name: pgdata
-    path: /var/lib/postgresql/data
-- name: billing
-  kind: web
-  profile: go
-  image: example.com/shop/billing:1@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef
-  port: 8101
-  mem: 64MiB
-  deployment: ops
-  health_path: /healthz
-- name: nightly
-  kind: job
-  health: none
-  profile: generic
-  image: example.com/shop/nightly:1@sha256:abababababababababababababababababababababababababababababababab
-  port: 9002
-  mem: 128MiB
-  deployment: ops
-- name: cache
-  kind: service
-  health: tcp
-  profile: generic
-  image: example.com/shop/cache:1@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
-  port: 6379
-  mem: 128MiB
-routes:
-- name: shop-web
-";
 
 fn count_as_f32(n: u64) -> f32 {
     f32::from(u16::try_from(n).unwrap_or(u16::MAX))
@@ -78,25 +35,22 @@ fn main() {
     println!("seeded apps.yaml (store, ops, and one ungrouped app)");
 
     let now = platformd::unix_now();
-    std::fs::write(
-        home.join("state.json"),
-        format!(
-            "{{\"generation\":7,\"workloads\":{{\
-             \"shop-web\":{{\"lifecycle\":\"running\",\"port\":8100,\"kind\":\"web\",\"deployment\":\"store\",\"since\":{}}},\
-             \"shop-db\":{{\"lifecycle\":\"running\",\"port\":5432,\"kind\":\"service\",\"deployment\":\"store\",\"since\":{}}},\
-             \"billing\":{{\"lifecycle\":\"failed\",\"port\":8101,\"kind\":\"web\",\"deployment\":\"ops\",\"since\":{}}},\
-             \"nightly\":{{\"lifecycle\":\"stopped\",\"port\":8102,\"kind\":\"job\",\"deployment\":\"ops\",\"since\":{}}},\
-             \"cache\":{{\"lifecycle\":\"asleep\",\"port\":6379,\"kind\":\"service\",\"since\":{}}}}},\
-             \"backups\":{{\"shop-db\":{}}},\"stopped_deployments\":[]}}",
-            now - 3600,
-            now - 3600,
-            now - 120,
-            now - 7200,
-            now - 600,
-            now - 86400
-        ),
-    )
-    .expect("state.json");
+    let state = serde_json::json!({
+        "generation": 7,
+        "workloads": {
+            "shop-web": {"lifecycle": "running", "port": 8100, "kind": "web", "deployment": "store", "since": now - 3600},
+            "shop-db": {"lifecycle": "running", "port": 5432, "kind": "service", "deployment": "store", "since": now - 3600},
+            "billing": {"lifecycle": "failed", "port": 8101, "kind": "web", "deployment": "ops", "since": now - 120},
+            "nightly": {"lifecycle": "stopped", "port": 8102, "kind": "job", "deployment": "ops", "since": now - 7200},
+            "cache": {"lifecycle": "asleep", "port": 6379, "kind": "service", "since": now - 600},
+            "prospectus-web": {"lifecycle": "running", "port": 8110, "kind": "web", "deployment": "prospectus", "since": now - 3000},
+            "prospectus-db": {"lifecycle": "running", "port": 5442, "kind": "service", "deployment": "prospectus", "since": now - 3000},
+            "atlas-web": {"lifecycle": "failed", "port": 8111, "kind": "web", "deployment": "atlas", "since": now - 200}
+        },
+        "backups": {"shop-db": now - 86_400},
+        "stopped_deployments": []
+    });
+    std::fs::write(home.join("state.json"), state.to_string()).expect("state.json");
     println!("seeded state.json (running, failed, stopped, asleep)");
 
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
@@ -129,15 +83,35 @@ fn main() {
     println!("seeded users (owner, ops, watcher) and audit entries");
     platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
 
+    let seeded = fixtures::seed(&home);
+    println!("seeded project caches (ready, error, stale, pending) and a GitHub App");
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("devserve runtime");
+    let stub_addr = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind github stub");
+        let addr = listener.local_addr().expect("github stub addr");
+        tokio::spawn(stub::serve(listener));
+        addr
+    });
+    std::env::set_var("PLATFORMD_GITHUB_API", format!("http://{stub_addr}"));
+
+    let config = format!(
+        "[paths]\nstate = \"state.json\"\n[dns]\nsuffix = \"helmyl.com\"\n[projects]\nnix_bin = \"{}\"\n",
+        seeded.nix_bin.display()
+    );
     let api = Arc::new(Api::new(
-        platformd::runtime::config::Config::parse(
-            "[paths]\nstate = \"state.json\"\n[dns]\nsuffix = \"helmyl.com\"\n",
-        )
-        .expect("devserve: seeded config must parse"),
+        platformd::runtime::config::Config::parse(&config)
+            .expect("devserve: seeded config must parse"),
         home.clone(),
         Arc::new(AtomicBool::new(false)),
         auth,
     ));
+    println!("seeded GitHub stub at http://{stub_addr}");
 
     let history_path = api.home.join(&api.config.paths.history);
     if let Some(parent) = history_path.parent() {
@@ -164,6 +138,14 @@ fn main() {
     )
     .expect("shop-web env");
     println!("seeded shop-web.env");
+
+    platformd::runtime::envfiles::write(
+        &api.env_root(),
+        "prospectus-web",
+        "STRIPE_KEY=dev-only-key\n",
+    )
+    .expect("prospectus-web env");
+    println!("seeded prospectus-web.env (DATABASE_URL missing on purpose)");
 
     let backups_root = api.home.join(&api.config.paths.backups);
     let archives = backups_root.join("shop-db");
@@ -195,10 +177,6 @@ fn main() {
         "home is wiped and reseeded on every start: {}",
         home.display()
     );
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("devserve runtime");
     runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
             .await
