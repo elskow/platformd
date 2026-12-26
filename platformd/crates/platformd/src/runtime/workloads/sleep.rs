@@ -213,7 +213,7 @@ pub(super) fn needed_services(apps: &[&App], state: &State) -> BTreeSet<String> 
     let by_name = apps
         .iter()
         .map(|app| (app.name.as_str(), *app))
-        .collect::<std::collections::BTreeMap<_, _>>();
+        .collect::<BTreeMap<_, _>>();
     let mut needed = BTreeSet::new();
     let mut visited = BTreeSet::new();
     let mut queue = apps

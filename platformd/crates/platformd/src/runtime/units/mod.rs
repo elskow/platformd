@@ -54,11 +54,7 @@ pub fn fleet_slice_unit(budget_mib: u32, revision: &str) -> String {
     )
 }
 
-pub fn deployment_target(
-    revision: &str,
-    deployment: &str,
-    members: &[&platform_domain::App],
-) -> String {
+pub fn deployment_target(revision: &str, deployment: &str, members: &[&App]) -> String {
     let mut body = String::new();
     body.push_str("[Unit]\n");
     let _ = writeln!(body, "Description=Deployment {deployment}");

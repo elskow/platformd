@@ -94,10 +94,13 @@ impl Github {
 
     pub fn with_api_base(base: impl Into<String>) -> Self {
         let api_base = base.into().trim_end_matches('/').to_string();
-        let agent = ureq::AgentBuilder::new()
-            .timeout(TIMEOUT)
-            .redirects(0)
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(TIMEOUT))
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .http_status_as_error(false)
             .build();
+        let agent = ureq::Agent::new_with_config(config);
         Github {
             api_base,
             agent,
@@ -280,7 +283,7 @@ impl Github {
         authorization: &str,
     ) -> Result<T, GithubError> {
         let url = format!("{}{path}", self.api_base);
-        let response = send(self.agent.get(&url), authorization)?;
+        let response = check_response(with_headers(self.agent.get(&url), authorization).call())?;
         json(response)
     }
 
@@ -289,9 +292,11 @@ impl Github {
         url: &str,
         authorization: &str,
     ) -> Result<(T, Option<String>), GithubError> {
-        let response = send(self.agent.get(url), authorization)?;
+        let response = check_response(with_headers(self.agent.get(url), authorization).call())?;
         let next = response
-            .header("link")
+            .headers()
+            .get("link")
+            .and_then(|value| value.to_str().ok())
             .and_then(|header| parse_next_link(header, &self.api_base));
         let value = json(response)?;
         Ok((value, next))
@@ -303,34 +308,37 @@ impl Github {
         authorization: &str,
     ) -> Result<T, GithubError> {
         let url = format!("{}{path}", self.api_base);
-        let response = send(self.agent.post(&url), authorization)?;
+        let response =
+            check_response(with_headers(self.agent.post(&url), authorization).send_empty())?;
         json(response)
     }
 }
 
-fn send(call: ureq::Request, authorization: &str) -> Result<ureq::Response, GithubError> {
-    let response = match call
-        .set("Accept", ACCEPT)
-        .set("X-GitHub-Api-Version", API_VERSION)
-        .set("User-Agent", USER_AGENT)
-        .set("Authorization", authorization)
-        .call()
-    {
-        Ok(response) => response,
-        Err(ureq::Error::Status(code, _)) => return Err(status_error(code)),
-        Err(error) => return Err(GithubError::Http(error.to_string())),
-    };
-    let status = response.status();
+fn with_headers<B>(call: ureq::RequestBuilder<B>, authorization: &str) -> ureq::RequestBuilder<B> {
+    call.header("Accept", ACCEPT)
+        .header("X-GitHub-Api-Version", API_VERSION)
+        .header("User-Agent", USER_AGENT)
+        .header("Authorization", authorization)
+}
+
+fn check_response(
+    result: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<ureq::http::Response<ureq::Body>, GithubError> {
+    let response = result.map_err(|error| GithubError::Http(error.to_string()))?;
+    let status = response.status().as_u16();
     if !(200..=299).contains(&status) {
         return Err(status_error(status));
     }
     Ok(response)
 }
 
-fn json<T: serde::de::DeserializeOwned>(response: ureq::Response) -> Result<T, GithubError> {
+fn json<T: serde::de::DeserializeOwned>(
+    mut response: ureq::http::Response<ureq::Body>,
+) -> Result<T, GithubError> {
     let mut body = String::new();
     response
-        .into_reader()
+        .body_mut()
+        .as_reader()
         .take(BODY_CAP)
         .read_to_string(&mut body)
         .map_err(|error| GithubError::Http(error.to_string()))?;

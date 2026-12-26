@@ -8,7 +8,7 @@ use platformd::context::Api;
 use platformd::transport::{Request, Response};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 fn to_http(request: &Request) -> axum::extract::Request {
     let query = if request.query.is_empty() {
@@ -254,19 +254,16 @@ pub(crate) fn api_with_owner(home: impl Into<PathBuf>) -> Arc<Api> {
     api(home, owner())
 }
 
-pub(crate) fn call(
-    api: &std::sync::Arc<Api>,
-    request: impl std::borrow::Borrow<Request>,
-) -> Response {
+pub(crate) fn call(api: &Arc<Api>, request: impl std::borrow::Borrow<Request>) -> Response {
     use tower::ServiceExt;
-    static RT: std::sync::LazyLock<tokio::runtime::Runtime> = std::sync::LazyLock::new(|| {
+    static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .expect("test runtime")
     });
     RT.block_on(async {
-        let app = platformd::server::app(std::sync::Arc::clone(api));
+        let app = platformd::server::app(Arc::clone(api));
         let response = app
             .oneshot(to_http(request.borrow()))
             .await

@@ -2,7 +2,7 @@ use crate::context::Api;
 use crate::handler::auth::require_page_csrf;
 use crate::runtime::workloads::StateError;
 use crate::transport::{Request, Response};
-use platform_domain::Name;
+use platform_domain::{App, Name};
 use std::fmt::Write as _;
 
 pub(crate) fn retry_workload(api: &Api, request: &Request, raw_name: &str) -> Response {
@@ -115,11 +115,11 @@ pub(crate) fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
     }
 }
 
-pub(crate) fn declared_apps(api: &Api) -> Option<Vec<platform_domain::App>> {
+pub(crate) fn declared_apps(api: &Api) -> Option<Vec<App>> {
     api.fleet().ok().map(|fleet| fleet.apps.clone())
 }
 
-pub(crate) fn declared_names(api: &Api) -> Option<Vec<platform_domain::Name>> {
+pub(crate) fn declared_names(api: &Api) -> Option<Vec<Name>> {
     api.fleet()
         .ok()
         .map(|fleet| fleet.apps.iter().map(|app| app.name.clone()).collect())

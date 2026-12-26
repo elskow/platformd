@@ -201,10 +201,7 @@ fn installs_and_uninstalls_with_lastgood_copies() {
         !dirs.lastgood.join("go-hello").exists(),
         "last-good is a rollback cache for a live workload, not an archive"
     );
-    assert_eq!(
-        uninstall(&app.name, &dirs).unwrap(),
-        Vec::<std::path::PathBuf>::new()
-    );
+    assert_eq!(uninstall(&app.name, &dirs).unwrap(), Vec::<PathBuf>::new());
 }
 
 #[test]

@@ -170,7 +170,7 @@ fn path(tag: &str) -> std::path::PathBuf {
 
 fn workload(lifecycle: Lifecycle) -> WorkloadState {
     WorkloadState {
-        kind: platform_domain::Kind::Web,
+        kind: Kind::Web,
         deployment: None,
         lifecycle,
         port: 8101,

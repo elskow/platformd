@@ -126,14 +126,14 @@ pub fn resolve(name: &str) -> Option<std::path::PathBuf> {
             if dir.is_empty() {
                 continue;
             }
-            let candidate = std::path::Path::new(dir).join(name);
+            let candidate = Path::new(dir).join(name);
             if is_executable(&candidate) {
                 return Some(candidate);
             }
         }
     }
     for dir in SBIN_DIRS {
-        let candidate = std::path::Path::new(dir).join(name);
+        let candidate = Path::new(dir).join(name);
         if is_executable(&candidate) {
             return Some(candidate);
         }

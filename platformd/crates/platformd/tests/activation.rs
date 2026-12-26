@@ -1,7 +1,7 @@
 use platformd::runtime::activation::{Activation, Systemd};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[test]
 fn probe_succeeds_on_immediate_2xx() {
@@ -22,7 +22,7 @@ fn probe_succeeds_on_immediate_2xx() {
     });
 
     let elapsed = Systemd.probe_health(port, "/healthz", Duration::from_secs(5));
-    assert!(elapsed.is_err() || elapsed.unwrap() < std::time::Duration::from_secs(5));
+    assert!(elapsed.is_err() || elapsed.unwrap() < Duration::from_secs(5));
 }
 
 #[test]
@@ -36,10 +36,10 @@ fn probe_reports_failure_when_nothing_listens() {
 
 #[test]
 fn probe_times_out_within_the_budget() {
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let _ = Systemd.probe_health(9099, "/healthz", Duration::from_secs(1));
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(3),
+        started.elapsed() < Duration::from_secs(3),
         "probe must respect the budget"
     );
 }

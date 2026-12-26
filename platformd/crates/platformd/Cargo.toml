@@ -26,6 +26,7 @@ toml = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 jsonwebtoken = { workspace = true }
+password-hash = "0.6.1"
 
 [[bin]]
 name = "platformd"

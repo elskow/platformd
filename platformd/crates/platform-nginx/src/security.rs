@@ -58,7 +58,7 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
         uid: u32::MAX,
         gid: u32::MAX,
     };
-    let expected_len = std::mem::size_of::<PeerCredentials>();
+    let expected_len = size_of::<PeerCredentials>();
     let mut length = u32::try_from(expected_len).unwrap_or(u32::MAX);
     // SAFETY: `getsockopt(SO_PEERCRED)` writes one `struct ucred` (three i32/u32
     // fields, matching `PeerCredentials`) through the pointer. `length` starts at

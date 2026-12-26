@@ -8,6 +8,7 @@ use common::{Call, Recording};
 use platform_domain::{App, CheckedApp, DesiredState, Kind, Lifecycle, Name, Readiness};
 use platformd::runtime::workloads::{sleep_services, State, WorkloadState};
 use std::collections::BTreeMap;
+use Call::Stop;
 
 fn desired() -> DesiredState {
     let raw = platform_domain::parse(
@@ -196,7 +197,7 @@ fn a_service_sleeps_after_its_last_dependent_has_been_idle() {
     ]);
     let outcome = sleep_services(&node, &desired(), &mut state, 601);
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-    assert_eq!(node.calls(), vec![Call::Stop(name("shop-db"))]);
+    assert_eq!(node.calls(), vec![Stop(name("shop-db"))]);
     assert_eq!(
         state.workloads["shop-db"].lifecycle,
         Lifecycle::Asleep,
@@ -215,7 +216,7 @@ fn a_sleeping_web_releases_the_deployment_without_a_second_idle_window() {
     ]);
     let outcome = sleep_services(&node, &desired(), &mut state, 501);
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-    assert_eq!(node.calls(), vec![Call::Stop(name("shop-db"))]);
+    assert_eq!(node.calls(), vec![Stop(name("shop-db"))]);
     assert_eq!(
         state.workloads["shop-db"].lifecycle,
         Lifecycle::Asleep,
@@ -235,7 +236,7 @@ fn a_sleeping_web_sleeps_its_services_in_reverse_dependency_order() {
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
     assert_eq!(
         node.calls(),
-        vec![Call::Stop(name("shop-db")), Call::Stop(name("shop-cache"))],
+        vec![Stop(name("shop-db")), Stop(name("shop-cache"))],
         "dependents stop before their providers"
     );
     assert_eq!(state.workloads["shop-db"].lifecycle, Lifecycle::Asleep);
@@ -269,14 +270,14 @@ fn a_running_service_blocks_its_own_upstream_until_it_stops() {
     ]);
     let outcome = sleep_services(&node, &chained(), &mut state, 601);
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-    assert_eq!(node.calls(), vec![Call::Stop(name("shop-db"))]);
+    assert_eq!(node.calls(), vec![Stop(name("shop-db"))]);
     assert_eq!(state.workloads["shop-db"].lifecycle, Lifecycle::Asleep);
 
     let outcome = sleep_services(&node, &chained(), &mut state, 1_202);
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
     assert_eq!(
         &node.calls()[1..],
-        &[Call::Stop(name("shop-cache"))],
+        &[Stop(name("shop-cache"))],
         "the downstream service waits for its own dependent"
     );
     assert_eq!(state.workloads["shop-cache"].lifecycle, Lifecycle::Asleep);
@@ -292,7 +293,7 @@ fn a_service_without_dependents_sleeps_after_its_own_idle_window() {
     let mut state = state(&[("shop-db", Lifecycle::Running, Kind::Service, 0)]);
     let outcome = sleep_services(&node, &desired, &mut state, 601);
     assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
-    assert_eq!(node.calls(), vec![Call::Stop(name("shop-db"))]);
+    assert_eq!(node.calls(), vec![Stop(name("shop-db"))]);
 }
 
 #[test]
@@ -307,7 +308,7 @@ fn a_stopped_deployment_is_not_slept_by_the_controller() {
 
 #[test]
 fn a_failed_stop_keeps_the_service_awake() {
-    let node = Recording::failing(Call::Stop(name("shop-db")));
+    let node = Recording::failing(Stop(name("shop-db")));
     let mut state = state(&[
         ("shop-web", Lifecycle::Asleep, Kind::Web, 0),
         ("shop-db", Lifecycle::Running, Kind::Service, 0),

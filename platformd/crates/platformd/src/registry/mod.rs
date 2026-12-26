@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::Read as _;
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::net::IpAddr;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -193,23 +193,24 @@ pub(crate) fn is_non_public_ip(ip: IpAddr) -> bool {
     }
 }
 
+#[derive(Debug)]
 struct PublicResolver;
 
-impl ureq::Resolver for PublicResolver {
-    fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
-        let addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
-        if addrs.is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("cannot resolve {netloc}"),
-            ));
-        }
+impl ureq::unversioned::resolver::Resolver for PublicResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let addrs = ureq::unversioned::resolver::DefaultResolver::default()
+            .resolve(uri, config, timeout)?;
         for addr in &addrs {
             if is_non_public_ip(addr.ip()) {
-                return Err(std::io::Error::new(
+                return Err(ureq::Error::Io(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     format!("refusing non-public registry address {}", addr.ip()),
-                ));
+                )));
             }
         }
         Ok(addrs)
@@ -217,11 +218,17 @@ impl ureq::Resolver for PublicResolver {
 }
 
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::AgentBuilder::new()
-        .timeout(TIMEOUT)
-        .redirects(0)
-        .resolver(PublicResolver)
-        .build()
+    let config = ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .build();
+    ureq::Agent::with_parts(
+        config,
+        ureq::unversioned::transport::DefaultConnector::default(),
+        PublicResolver,
+    )
 });
 
 pub(crate) fn real_fetch(request: FetchRequest) -> Result<FetchResponse, String> {
@@ -234,25 +241,23 @@ pub(crate) fn real_fetch(request: FetchRequest) -> Result<FetchResponse, String>
     }
     let mut call = AGENT.get(&url);
     for (name, value) in &headers {
-        call = call.set(name, value);
+        call = call.header(name, value);
     }
-    let (status, response) = match call.call() {
-        Ok(response) => (response.status(), response),
-        Err(ureq::Error::Status(code, response)) => (code, response),
-        Err(error) => return Err(error.to_string()),
-    };
+    let mut response = call.call().map_err(|error| format!("{url}: {error}"))?;
+    let status = response.status().as_u16();
     if (300..400).contains(&status) {
         return Err(format!("registry redirected unexpectedly (HTTP {status})"));
     }
     let mut headers = Vec::new();
-    for name in response.headers_names() {
-        if let Some(value) = response.header(&name) {
-            headers.push((name, value.to_string()));
+    for (name, value) in response.headers() {
+        if let Ok(value) = value.to_str() {
+            headers.push((name.as_str().to_string(), value.to_string()));
         }
     }
     let mut body = String::new();
     response
-        .into_reader()
+        .body_mut()
+        .as_reader()
         .take(BODY_CAP)
         .read_to_string(&mut body)
         .map_err(|e| e.to_string())?;

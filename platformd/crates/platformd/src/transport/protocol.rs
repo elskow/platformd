@@ -252,7 +252,7 @@ impl Response {
     pub fn error_with_fields(
         status: u16,
         message: &str,
-        fields: &std::collections::BTreeMap<String, String>,
+        fields: &BTreeMap<String, String>,
     ) -> Self {
         let mut body = serde_json::json!({ "error": message });
         if !fields.is_empty() {

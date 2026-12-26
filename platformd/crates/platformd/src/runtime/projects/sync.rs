@@ -409,10 +409,10 @@ fn worker_loop(weak: Weak<Projects>) {
                 if projects.shutdown.load(Ordering::Relaxed) {
                     return;
                 }
-                let waited = match projects.idle.wait_timeout(queue, Duration::from_secs(1)) {
-                    Ok(waited) => waited,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
+                let waited = projects
+                    .idle
+                    .wait_timeout(queue, Duration::from_secs(1))
+                    .unwrap_or_else(PoisonError::into_inner);
                 queue = waited.0;
             }
             queue.pop_first()

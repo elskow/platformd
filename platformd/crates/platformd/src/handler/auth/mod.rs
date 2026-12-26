@@ -1,4 +1,4 @@
-use crate::auth::account::Role;
+pub(crate) use crate::auth::account::Role;
 use crate::auth::LoginOutcome;
 use crate::context::{Api, Session};
 use crate::transport::{Request, Response};

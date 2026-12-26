@@ -193,12 +193,7 @@ fn missing_nginx_status_is_reported_not_faked() {
 
 #[test]
 fn chart_rejects_a_single_sample() {
-    let chart = Chart::build(
-        &history_with(1),
-        platformd::history::Point::memory_percent,
-        600.0,
-        90.0,
-    );
+    let chart = Chart::build(&history_with(1), Point::memory_percent, 600.0, 90.0);
     assert!(!chart.has_data);
 }
 

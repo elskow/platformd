@@ -57,7 +57,7 @@ pub(crate) struct ConsoleView {
 
 impl ConsoleView {
     pub(crate) fn to_json(&self) -> String {
-        serde_json::to_string(self).expect("console view holds only serialisable fields")
+        serde_json::to_string(self).expect("console view holds only serializable fields")
     }
 }
 

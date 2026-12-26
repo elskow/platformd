@@ -49,9 +49,9 @@ pub struct Publication<'a> {
     pub config: String,
     pub bootstrap: String,
     pub default_server: String,
-    pub waking_page: Option<(&'a std::path::Path, &'a str)>,
-    pub not_found_page: Option<(&'a std::path::Path, &'a str)>,
-    pub server_error_page: Option<(&'a std::path::Path, &'a str)>,
+    pub waking_page: Option<(&'a Path, &'a str)>,
+    pub not_found_page: Option<(&'a Path, &'a str)>,
+    pub server_error_page: Option<(&'a Path, &'a str)>,
     pub validate: bool,
 }
 
@@ -86,24 +86,24 @@ pub fn publish(publication: &Publication<'_>) -> Result<PathBuf, String> {
     Ok(publication.layout.live())
 }
 
-fn nginx_binary() -> std::path::PathBuf {
+fn nginx_binary() -> PathBuf {
     for candidate in ["/usr/sbin/nginx", "/sbin/nginx", "/usr/bin/nginx"] {
-        let path = std::path::Path::new(candidate);
+        let path = Path::new(candidate);
         if path.is_file() {
             return path.to_path_buf();
         }
     }
-    std::path::PathBuf::from("nginx")
+    PathBuf::from("nginx")
 }
 
-fn systemctl_binary() -> std::path::PathBuf {
+fn systemctl_binary() -> PathBuf {
     for candidate in ["/usr/bin/systemctl", "/bin/systemctl"] {
-        let path = std::path::Path::new(candidate);
+        let path = Path::new(candidate);
         if path.is_file() {
             return path.to_path_buf();
         }
     }
-    std::path::PathBuf::from("systemctl")
+    PathBuf::from("systemctl")
 }
 
 pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), String> {
@@ -165,7 +165,7 @@ fn stage(publication: &Publication<'_>) -> Result<(), String> {
     write(&staging.join("default.conf"), &publication.default_server)
 }
 
-fn write(path: &std::path::Path, contents: impl AsRef<[u8]>) -> Result<(), String> {
+fn write(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))
 }
 

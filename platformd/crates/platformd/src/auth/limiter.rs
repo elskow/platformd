@@ -133,7 +133,7 @@ impl LoginLimiter {
 
     fn bump(&mut self, key: &str, threshold: u32, now: u64) {
         if !self.attempts.contains_key(key) && self.attempts.len() >= MAX_ENTRIES {
-            // Evict oldest unlocked entry (or oldest overall) when capped.
+            // Evict the oldest unlocked entry (or oldest overall) when capped.
             let victim = self
                 .attempts
                 .iter()

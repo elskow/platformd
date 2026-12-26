@@ -152,7 +152,7 @@ fn readiness_gates_routes_and_units_are_still_installed() {
         &["go-hello"],
     ));
     let promoted = fixture.tick();
-    assert_eq!(promoted.unconfigured, Vec::<platform_domain::Name>::new());
+    assert_eq!(promoted.unconfigured, Vec::<Name>::new());
     assert_eq!(promoted.routes, 1);
     assert_eq!(
         fixture.state().workloads["go-hello"].lifecycle,

@@ -28,7 +28,7 @@ use crate::context::Api;
 use crate::transport::{Request, Response};
 
 pub(crate) fn page(api: &Api, request: &Request) -> Response {
-    match crate::handler::auth::require_page(api, request, crate::auth::Role::Owner) {
+    match auth::require_page(api, request, auth::Role::Owner) {
         Ok(_) => spa_shell(),
         Err(response) => response,
     }

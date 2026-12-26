@@ -11,8 +11,8 @@ source the URI was generated from; regenerate it by re-encoding this file if
 the font is ever updated.
 
 - License: SIL Open Font License 1.1, see `fonts/OFL.txt`. The notice travels
-  with the font because the licence requires it, even when the bytes are
+  with the font because the license requires it, even when the bytes are
   inlined.
 
-There is no htmx and no hand-written console script any more: the SPA owns
+There is no htmx and no handwritten console script anymore: the SPA owns
 every interaction, and `static/` holds no JavaScript.

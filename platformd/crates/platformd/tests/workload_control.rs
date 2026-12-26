@@ -245,7 +245,7 @@ fn activate_reloads_and_arms_changed_units() {
 fn activate_skips_stopped_deployments() {
     let node = Recording::new();
     let members = installed(&[("shop-web", Kind::Web, Some("shop"))]);
-    let stopped = std::collections::BTreeSet::from(["shop".to_string()]);
+    let stopped = BTreeSet::from(["shop".to_string()]);
     activate(&node, &members, &stopped);
     assert!(
         !node.calls().iter().any(|call| matches!(

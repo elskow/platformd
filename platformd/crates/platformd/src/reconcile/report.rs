@@ -199,7 +199,7 @@ mod from_desired_tests {
         assert_eq!(report.revision.as_deref(), Some("abc123"));
         assert_eq!(report.kinds.len(), 2);
         assert_eq!(report.deployments.len(), 1, "only shop-web is grouped");
-        let web = platform_domain::Name::new("shop-web").unwrap();
+        let web = Name::new("shop-web").unwrap();
         assert_eq!(report.deployments[&web], "shop");
     }
 
@@ -207,8 +207,8 @@ mod from_desired_tests {
     fn changed_units_covers_installed_and_reinstalled() {
         let desired = desired();
         let mut report = Report::from_desired(&desired, None, Vec::new(), 0);
-        let web = platform_domain::Name::new("shop-web").unwrap();
-        let loose = platform_domain::Name::new("loose").unwrap();
+        let web = Name::new("shop-web").unwrap();
+        let loose = Name::new("loose").unwrap();
         report.installed.push(web.clone());
         report.reinstalled.push(loose.clone());
         assert_eq!(report.changed_units(), vec![web, loose]);
