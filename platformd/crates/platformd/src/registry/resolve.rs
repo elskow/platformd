@@ -92,7 +92,12 @@ pub fn resolve_with(
     let response = attempt(None).map_err(ResolveError::Network)?;
     if response.status == 200 {
         return digest_of(&response)
-            .map(|digest| format!("{}@{}", reference.original, digest))
+            .map(|digest| {
+                format!(
+                    "{}/{}:{}@{}",
+                    reference.host, reference.repo, reference.tag, digest
+                )
+            })
             .ok_or_else(|| {
                 ResolveError::Network("registry answered without a digest".to_string())
             });
@@ -103,7 +108,12 @@ pub fn resolve_with(
         let authed = attempt(Some(&token)).map_err(ResolveError::Network)?;
         if authed.status == 200 {
             return digest_of(&authed)
-                .map(|digest| format!("{}@{}", reference.original, digest))
+                .map(|digest| {
+                    format!(
+                        "{}/{}:{}@{}",
+                        reference.host, reference.repo, reference.tag, digest
+                    )
+                })
                 .ok_or_else(|| {
                     ResolveError::Network("registry answered without a digest".to_string())
                 });

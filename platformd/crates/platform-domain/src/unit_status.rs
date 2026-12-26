@@ -18,5 +18,5 @@ impl UnitStatus {
 }
 
 pub fn has_flapped(status: &UnitStatus) -> bool {
-    !status.active && !status.activating && status.restart_count >= FAILURE_THRESHOLD
+    !status.active && status.restart_count >= FAILURE_THRESHOLD
 }

@@ -370,6 +370,7 @@ fn a_unit_without_links_has_no_ordering_edge() {
         .filter(|line| {
             (line.starts_with("Wants=app-") || line.starts_with("After=app-"))
                 && line.ends_with(".service")
+                && *line != "After=app-network-network.service"
         })
         .collect();
     assert!(edges.is_empty(), "an unlinked unit has no edges: {edges:?}");

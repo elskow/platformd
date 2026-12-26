@@ -155,9 +155,9 @@ fn container_unit(
     unit.section("[Unit]");
     match app.kind {
         Kind::Web => unit.field("BindsTo", &format!("app-{}-bridge.service", app.name)),
-        Kind::Service | Kind::Job => unit.field("Requires", &format!("{NETWORK}.network")),
+        Kind::Service | Kind::Job => unit.field("Requires", &format!("{NETWORK}-network.service")),
     }
-    unit.field("After", &format!("{NETWORK}.network"));
+    unit.field("After", &format!("{NETWORK}-network.service"));
     if let Some(deployment) = app.deployment_name() {
         if app.kind != Kind::Service {
             unit.field("PartOf", &format!("deployment-{deployment}.target"));

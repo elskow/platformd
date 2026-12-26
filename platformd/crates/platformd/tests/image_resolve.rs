@@ -37,7 +37,7 @@ fn direct_manifest_yields_a_pinned_ref() {
         "{}",
     );
     let pinned = resolve_with("redis:7", None, &fetch).unwrap();
-    assert_eq!(pinned, "redis:7@sha256:abc123");
+    assert_eq!(pinned, "docker.io/library/redis:7@sha256:abc123");
     assert_eq!(calls.borrow().len(), 1);
     assert_eq!(
         calls.borrow()[0].url,
@@ -77,7 +77,7 @@ fn bearer_challenge_fetches_a_token_and_retries() {
         })
     };
     let pinned = resolve_with("redis:7", None, &fetch).unwrap();
-    assert_eq!(pinned, "redis:7@sha256:def456");
+    assert_eq!(pinned, "docker.io/library/redis:7@sha256:def456");
     assert_eq!(seen.borrow().len(), 3);
 }
 
@@ -113,7 +113,7 @@ fn stored_credentials_ride_the_token_request() {
         })
     };
     let pinned = resolve_with("redis:7", Some("dXNlcjpwYXNz"), &fetch).unwrap();
-    assert_eq!(pinned, "redis:7@sha256:def456");
+    assert_eq!(pinned, "docker.io/library/redis:7@sha256:def456");
     let token_call = seen
         .borrow()
         .iter()
@@ -176,4 +176,22 @@ fn non_https_token_realm_is_rejected() {
     let error = resolve_with("redis:7", None, &fetch).expect_err("http realm");
     assert!(matches!(error, ResolveError::NeedsLogin(_)));
     assert_eq!(seen.borrow().len(), 1);
+}
+
+#[test]
+fn resolved_refs_are_fully_qualified() {
+    let calls = std::cell::RefCell::new(Vec::new());
+    let fetch = fetched(
+        &calls,
+        200,
+        vec![("Docker-Content-Digest", "sha256:abc123")],
+        "{}",
+    );
+    let docker_hub = resolve_with("zimengxiong/excalidash-backend", None, &fetch).unwrap();
+    assert_eq!(
+        docker_hub,
+        "docker.io/zimengxiong/excalidash-backend:latest@sha256:abc123"
+    );
+    let ghcr = resolve_with("ghcr.io/elskow/app:1", None, &fetch).unwrap();
+    assert_eq!(ghcr, "ghcr.io/elskow/app:1@sha256:abc123");
 }

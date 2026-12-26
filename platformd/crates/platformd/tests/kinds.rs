@@ -57,6 +57,8 @@ fn web_publishes_to_the_host_but_services_do_not() {
 #[test]
 fn a_service_joins_the_shared_network_with_its_name_as_alias() {
     let unit = platformd::runtime::units::render(&service(), "c").container;
+    assert!(unit.contains("Requires=app-network-network.service"));
+    assert!(unit.contains("After=app-network-network.service"));
     assert!(unit.contains("Network=app-network"));
     assert!(unit.contains("NetworkAlias=db-1"));
 }
@@ -64,6 +66,7 @@ fn a_service_joins_the_shared_network_with_its_name_as_alias() {
 #[test]
 fn a_web_workload_also_joins_the_network() {
     let unit = platformd::runtime::units::render(&web(), "c").container;
+    assert!(unit.contains("After=app-network-network.service"));
     assert!(unit.contains("Network=app-network"));
 }
 

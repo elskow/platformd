@@ -132,6 +132,24 @@ fn flapping_unit_becomes_failed() {
 }
 
 #[test]
+fn auto_restarting_unit_past_threshold_becomes_failed() {
+    let crash_looping = UnitStatus {
+        active: false,
+        activating: true,
+        bridge_active: false,
+        restart_count: FAILURE_THRESHOLD,
+    };
+    assert_eq!(
+        next_status(Lifecycle::Waking, &crash_looping),
+        Some(Lifecycle::Failed)
+    );
+    assert_eq!(
+        next_status(Lifecycle::Running, &crash_looping),
+        Some(Lifecycle::Failed)
+    );
+}
+
+#[test]
 fn failed_unit_recovers_to_running() {
     assert_eq!(
         next_status(Lifecycle::Failed, &serving()),
