@@ -62,6 +62,7 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
             Some(&spec.path().display().to_string()),
         );
         crate::reconcile::spawn(api);
+        api.notify_state();
         Response::json(200, serde_json::json!({ "saved": true }).to_string())
     })
 }

@@ -77,6 +77,11 @@ impl InstallDirs {
             .join(format!("{}.network", crate::runtime::units::NETWORK))
     }
 
+    pub fn fleet_slice_path(&self) -> PathBuf {
+        self.user_units
+            .join(crate::runtime::units::FLEET_SLICE)
+    }
+
     pub fn deployment_target_path(&self, deployment: &str) -> PathBuf {
         self.user_units
             .join(format!("deployment-{deployment}.target"))
@@ -128,6 +133,26 @@ pub fn install_network(dirs: &InstallDirs, revision: &str) -> Result<PathBuf, In
     Ok(path)
 }
 
+pub fn install_fleet_slice(
+    dirs: &InstallDirs,
+    budget_mib: u32,
+    revision: &str,
+) -> Result<(PathBuf, bool), InstallError> {
+    let path = dirs.fleet_slice_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    let content = crate::runtime::units::fleet_slice_unit(budget_mib, revision);
+    let unchanged = std::fs::read_to_string(&path).is_ok_and(|existing| existing == content);
+    if !unchanged {
+        write_file(&path, &content)?;
+    }
+    Ok((path, !unchanged))
+}
+
 pub fn install(app: &App, dirs: &InstallDirs, revision: &str) -> Result<UnitPaths, InstallError> {
     install_with_links(app, dirs, revision, &BTreeMap::new())
 }
@@ -151,9 +176,13 @@ pub fn install_with_links(
     let mut writes: Vec<(std::path::PathBuf, String)> = Vec::with_capacity(3);
     if let Some(socket) = &units.socket {
         writes.push((paths.socket.clone(), socket.clone()));
+    } else if paths.socket.exists() {
+        let _ = std::fs::remove_file(&paths.socket);
     }
     if let Some(bridge) = &units.bridge {
         writes.push((paths.bridge.clone(), bridge.clone()));
+    } else if paths.bridge.exists() {
+        let _ = std::fs::remove_file(&paths.bridge);
     }
     writes.push((paths.container.clone(), units.container));
     for (path, content) in &writes {

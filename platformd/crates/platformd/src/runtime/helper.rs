@@ -52,14 +52,11 @@ impl HelperClient {
         stream.write_all(wire.as_bytes()).map_err(HelperError::Io)?;
         stream.flush().map_err(HelperError::Io)?;
 
+        let mut reader = BufReader::new(&stream);
         let mut response = String::new();
-        BufReader::new(&stream)
-            .read_line(&mut response)
-            .map_err(HelperError::Io)?;
+        reader.read_line(&mut response).map_err(HelperError::Io)?;
         let mut tail = String::new();
-        BufReader::new(&stream)
-            .read_line(&mut tail)
-            .map_err(HelperError::Io)?;
+        reader.read_line(&mut tail).map_err(HelperError::Io)?;
         response.push_str(&tail);
         Ok(Response::decode(&response)?)
     }

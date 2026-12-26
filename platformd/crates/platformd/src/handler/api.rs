@@ -58,7 +58,10 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
         Err(e) => return Response::server_error(e),
     };
     let mine = crate::views::Dashboard::build(&state);
-    let history = crate::history::History::load(&api.history_path());
+    let history = api
+        .history
+        .read()
+        .map_or_else(|_| crate::history::History::default(), |guard| guard.clone());
     let mut metrics = crate::runtime::metrics::read();
     metrics.nginx = crate::runtime::metrics::fetch_nginx_status(api.nginx_status());
     let summary = crate::views::summarise(

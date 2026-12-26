@@ -75,6 +75,52 @@ pub fn sleep_services(
     outcome
 }
 
+pub fn evict_lru_over_budget(
+    node: &dyn Activation,
+    desired: &DesiredState,
+    state: &mut State,
+    budget_mib: u32,
+    now: u64,
+) -> SleepOutcome {
+    let mut outcome = SleepOutcome::default();
+    let apps: Vec<&App> = desired.deployed().collect();
+    let mut running_mib: u32 = apps
+        .iter()
+        .filter(|app| !is_stopped(app, state) && running(app, state))
+        .fold(0u32, |acc, app| {
+            acc.saturating_add(app.mem.mib_value() + app.kind.overhead_mib())
+        });
+    if running_mib <= budget_mib {
+        return outcome;
+    }
+    let mut evictable: Vec<(&App, u64)> = apps
+        .iter()
+        .copied()
+        .filter(|app| app.kind == Kind::Web && !is_stopped(app, state) && running(app, state))
+        .filter_map(|app| state.workloads.get(app.name.as_str()).map(|w| (app, w.since)))
+        .collect();
+    evictable.sort_by_key(|(_, since)| *since);
+    for (app, _) in evictable {
+        if running_mib <= budget_mib {
+            break;
+        }
+        match node.stop_unit(&app.name) {
+            Ok(()) => {
+                if let Some(transition) = state.mark_asleep(&app.name, now) {
+                    outcome.transitions.push(transition);
+                }
+                running_mib =
+                    running_mib.saturating_sub(app.mem.mib_value() + app.kind.overhead_mib());
+            }
+            Err(source) => outcome.errors.push(OperationError {
+                target: app.name.to_string(),
+                source,
+            }),
+        }
+    }
+    outcome
+}
+
 fn stop_all(
     node: &dyn Activation,
     candidates: &[&App],

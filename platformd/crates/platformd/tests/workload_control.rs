@@ -52,6 +52,7 @@ fn start_brings_the_database_up_before_the_app_and_arms_traffic_last() {
         vec![
             "start shop-db",
             "arm shop-web",
+            "start shop-web",
             "target deployment-shop.target"
         ],
         "the trace keeps the order an operator needs to see"
@@ -61,12 +62,13 @@ fn start_brings_the_database_up_before_the_app_and_arms_traffic_last() {
         vec![
             Call::Start(name("shop-db")),
             Call::EnableSocket(name("shop-web")),
+            Call::Start(name("shop-web")),
             Call::ControlDeployment {
                 unit: "deployment-shop.target".into(),
                 action: DeploymentAction::Start
             },
         ],
-        "the database before the app, and traffic armed only once it is up"
+        "the database before the app, traffic armed, then the web app woken"
     );
 }
 

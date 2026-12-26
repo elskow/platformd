@@ -19,7 +19,10 @@ use crate::handler::http::{api_bridge, error, gate_shell, named_route, route};
 struct AppState {
     api: Arc<Api>,
     live: Arc<AtomicUsize>,
+    sse_live: Arc<AtomicUsize>,
 }
+
+const MAX_SSE_CONNECTIONS: usize = 16;
 
 pub async fn serve(api: Arc<Api>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&api.config.paths.api_bind).await?;
@@ -31,16 +34,21 @@ pub async fn serve_on(listener: tokio::net::TcpListener, api: Arc<Api>) -> std::
     let state = AppState {
         api: Arc::clone(&api),
         live: Arc::new(AtomicUsize::new(0)),
+        sse_live: Arc::new(AtomicUsize::new(0)),
     };
     let app = app.layer(middleware::from_fn_with_state(state, admit));
+    let mut shutdown_rx = api.subscribe_shutdown();
     let shutdown = Arc::clone(&api.shutdown);
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
-        while !shutdown.load(Ordering::Relaxed) {
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        while !shutdown.load(Ordering::Relaxed) && !*shutdown_rx.borrow() {
+            tokio::select! {
+                _ = shutdown_rx.changed() => break,
+                () = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
+            }
         }
     })
     .await
@@ -194,8 +202,15 @@ impl Drop for Slot {
 }
 
 async fn admit(State(state): State<AppState>, request: HttpRequest, next: Next) -> HttpResponse {
-    let cap = state.api.config.policy.api.max_connections.get();
-    let Some(slot) = admit_slot(&state.live, cap) else {
+    let path = request.uri().path();
+    let is_sse = path == "/api/events" || path.ends_with("/logs/stream");
+    let slot = if is_sse {
+        admit_slot(&state.sse_live, MAX_SSE_CONNECTIONS)
+    } else {
+        let cap = state.api.config.policy.api.max_connections.get();
+        admit_slot(&state.live, cap)
+    };
+    let Some(slot) = slot else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "too many connections");
     };
     let response = next.run(request).await;

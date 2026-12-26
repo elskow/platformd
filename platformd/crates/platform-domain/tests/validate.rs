@@ -45,31 +45,42 @@ fn rejects_unpinned_images_and_out_of_range_ports() {
 }
 
 #[test]
-fn budget_admits_the_measured_number_of_floor_workloads() {
-    let floor_apps = |count: usize| {
+fn budget_allows_overcommit_and_caps_single_apps() {
+    let custom_limits = Limits {
+        max_apps: std::num::NonZeroUsize::new(24).expect("non-zero"),
+        budget_mib: 1024,
+    };
+    let app_spec = |count: usize, mem: &str| {
         let mut document = String::from("apps:\n");
         for index in 0..count {
             let _ = write!(
                 document,
-                "  - name: app-{index}\n    profile: go\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: {}\n",
+                "  - name: app-{index}\n    profile: generic\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: {}\n    mem: {mem}\n",
                 8100 + index
             );
         }
         document
     };
 
-    let fits = usize::try_from(Limits::default().budget_mib / (64 + Kind::Web.overhead_mib()))
-        .unwrap_or(usize::MAX);
-    assert_eq!(
-        fits, 19,
-        "1536 MiB / (64 MiB floor + 16 MiB measured overhead) admits 19 web workloads"
+    let three_sleeping = parse(&app_spec(3, "500MiB")).expect("valid yaml");
+    let accepted = validate_with(three_sleeping, custom_limits)
+        .expect("3x500MiB can be provisioned under a 1GiB active budget");
+    assert_eq!(accepted.len(), 3);
+
+    let too_big_single = parse(&app_spec(1, "1024MiB")).expect("valid yaml");
+    let single_err = validate_with(too_big_single, custom_limits).unwrap_err();
+    assert!(
+        single_err.to_string().contains("memory budget"),
+        "{single_err}"
     );
 
-    let accepted = load(&floor_apps(fits)).expect("budget admits these");
-    assert_eq!(accepted.len(), fits);
-
-    let err = load(&floor_apps(fits + 1)).unwrap_err();
-    assert!(err.to_string().contains("memory budget"), "{err}");
+    let too_many_overcommitted = parse(&app_spec(7, "500MiB")).expect("valid yaml");
+    let overcommit_err = validate_with(too_many_overcommitted, custom_limits).unwrap_err();
+    assert!(
+        overcommit_err.to_string().contains("memory budget"),
+        "{overcommit_err}"
+    );
+    let _ = Kind::Web;
 }
 
 #[test]

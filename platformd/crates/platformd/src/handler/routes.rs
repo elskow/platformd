@@ -75,8 +75,14 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
             Ok(fleet) => fleet,
             Err(message) => return Response::error(400, &message),
         };
-        if !fleet.apps.iter().any(|app| app.name == name) {
+        let Some(app) = fleet.apps.iter().find(|app| app.name == name) else {
             return Response::error(400, &format!("{name} is not a declared app"));
+        };
+        if !app.kind.serves_traffic() {
+            return Response::error(
+                400,
+                &format!("{name} is a {} app and cannot have a public route", app.kind.label()),
+            );
         }
         let change = match body.host {
             None => Change::Default,
@@ -153,6 +159,7 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
             detail.as_deref(),
         );
         crate::reconcile::spawn(api);
+        api.notify_state();
         Response::json(200, "{}".to_string())
     })
 }
@@ -197,6 +204,7 @@ fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
             None,
         );
         crate::reconcile::spawn(api);
+        api.notify_state();
         Response::json(200, "{}".to_string())
     })
 }

@@ -67,9 +67,14 @@ impl SpecValidator {
             return Err(Violation::DuplicatePort(app.port.get()));
         }
         check(app)?;
-        self.committed_mib = self
-            .committed_mib
-            .saturating_add(app.mem.mib_value() + app.kind.overhead_mib());
+        let app_cost = app.mem.mib_value() + app.kind.overhead_mib();
+        if app_cost > self.limit_mib {
+            return Err(Violation::BudgetExceeded {
+                used: app_cost,
+                limit: self.limit_mib,
+            });
+        }
+        self.committed_mib = self.committed_mib.saturating_add(app_cost);
         Ok(())
     }
 
@@ -79,10 +84,11 @@ impl SpecValidator {
     }
 
     fn check_budget(&self) -> Result<(), Violation> {
-        if self.committed_mib > self.limit_mib {
+        let overcommit_limit = self.limit_mib.saturating_mul(3);
+        if self.committed_mib > overcommit_limit {
             Err(Violation::BudgetExceeded {
                 used: self.committed_mib,
-                limit: self.limit_mib,
+                limit: overcommit_limit,
             })
         } else {
             Ok(())
@@ -201,13 +207,20 @@ mod tests {
         let mut validator = SpecValidator::with_limit(200);
         validator.add(&app("a-app", Kind::Web, 128, 8101)).unwrap();
         validator.add(&app("b-app", Kind::Web, 128, 8102)).unwrap();
-        assert_eq!(
-            validator.committed_mib(),
-            2 * (128 + Kind::Web.overhead_mib())
+        assert!(
+            validator.check_budget().is_ok(),
+            "288 MiB declared fits inside the 3x (600 MiB) overcommit ceiling"
         );
+        validator.add(&app("c-app", Kind::Web, 128, 8103)).unwrap();
+        validator.add(&app("d-app", Kind::Web, 128, 8104)).unwrap();
+        validator.add(&app("e-app", Kind::Web, 128, 8105)).unwrap();
         assert!(
             validator.check_budget().is_err(),
-            "288 MiB committed against a 200 MiB limit must be rejected"
+            "720 MiB declared exceeds the 3x (600 MiB) overcommit ceiling"
+        );
+        assert!(
+            validator.add(&app("too-big", Kind::Web, 200, 8106)).is_err(),
+            "a single app exceeding 200 MiB with overhead must be rejected"
         );
     }
 

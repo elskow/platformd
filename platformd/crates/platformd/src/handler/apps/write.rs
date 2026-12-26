@@ -95,9 +95,7 @@ fn delete_app_in(
     let fleet = parse_fleet(raw)?;
     let mut apps = fleet.apps.clone();
     match removal_blocker(&apps, &target) {
-        Ok(()) => {}
-        Err(RemovalBlocker::LastWorkload) if !fleet.projects.is_empty() => {}
-        Err(RemovalBlocker::LastWorkload) => return Err(EditError::LastWorkloadStopped),
+        Ok(()) | Err(RemovalBlocker::LastWorkload) => {}
         Err(RemovalBlocker::LinkedBy(dependents)) => {
             return Err(EditError::LinkedBy {
                 name: name.to_string(),
@@ -164,9 +162,6 @@ fn delete_deployment_in(
         if let Some(project) = super::project_owned(api, member.as_str()) {
             return Err(super::project_owned_error(member.as_str(), &project));
         }
-    }
-    if members.len() == fleet.apps.len() && fleet.projects.is_empty() {
-        return Err(EditError::LastWorkloadStopped);
     }
     let mut apps = fleet.apps.clone();
     apps.retain(|app| !members.contains(&app.name));
@@ -255,6 +250,24 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
     }
     let path = crate::runtime::envfiles::write(&api.env_root(), name, content)
         .map_err(|e| format!("Cannot save the secrets file: {e}."))?;
+    let spec = api.spec_file();
+    if let Ok(raw) = spec.read() {
+        if let Ok(fleet) = parse_fleet(&raw) {
+            let mut apps = fleet.apps.clone();
+            if let Some(app) = apps.iter_mut().find(|a| a.name.as_str() == name) {
+                if app.env_file.is_none() {
+                    app.env_file = Some(format!("{name}.env"));
+                    let _ = write_spec(
+                        &spec,
+                        &apps,
+                        &fleet,
+                        api.config.policy.fleet,
+                        api.config.policy.projects,
+                    );
+                }
+            }
+        }
+    }
     audit_record(
         api,
         actor,

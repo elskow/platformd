@@ -108,6 +108,9 @@ pub fn control_deployment(
                             node.enable_socket(&app.name)
                         })
                         .map_err(failed(app.name.to_string()))?;
+                    trace
+                        .step(format!("start {}", app.name), || node.start_unit(&app.name))
+                        .map_err(failed(app.name.to_string()))?;
                 }
             }
 
@@ -146,6 +149,15 @@ pub fn activate(
     installed: &[(Name, Kind, Option<String>)],
     stopped: &BTreeSet<String>,
 ) -> Vec<OperationError> {
+    activate_with_running(node, installed, stopped, &BTreeSet::new())
+}
+
+pub fn activate_with_running(
+    node: &dyn Activation,
+    installed: &[(Name, Kind, Option<String>)],
+    stopped: &BTreeSet<String>,
+    running_before: &BTreeSet<Name>,
+) -> Vec<OperationError> {
     let mut errors = Vec::new();
     if installed.is_empty() {
         return errors;
@@ -174,7 +186,13 @@ pub fn activate(
             continue;
         }
         let outcome = if kind.socket_activated() {
-            node.enable_socket(name)
+            node.enable_socket(name).and_then(|()| {
+                if running_before.contains(name) {
+                    node.restart_unit(name)
+                } else {
+                    Ok(())
+                }
+            })
         } else {
             node.restart_unit(name)
         };

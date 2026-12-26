@@ -200,8 +200,12 @@ fn run_daemon(config: &Config) {
     let reconcile = Reconcile::for_api(api_handle.as_ref());
     let interval = std::time::Duration::from_secs(config.spec.poll_interval_secs.max(10));
     let history_path = dirs.history.clone();
-    let mut history = platformd::history::History::load(&history_path);
-    let mut last_requests = history.latest().map_or(0, |point| point.nginx_requests);
+    let mut last_requests = api_handle
+        .history
+        .read()
+        .ok()
+        .and_then(|h| h.latest())
+        .map_or(0, |point| point.nginx_requests);
     // These live across ticks: a tick's own observation must not look like a
     // burst of client requests, and the idle heartbeat must actually elapse.
     let mut since_refresh = std::time::Duration::ZERO;
@@ -219,8 +223,8 @@ fn run_daemon(config: &Config) {
         tick_count += 1;
         sample(
             config,
+            api_handle.as_ref(),
             &history_path,
-            &mut history,
             &mut last_requests,
             tick_count.is_multiple_of(5),
         );
@@ -276,17 +280,19 @@ fn run_daemon(config: &Config) {
             }
         }
     }
-    if let Err(e) = history.store(&history_path) {
-        eprintln!("platformd: cannot store metrics history: {e}");
+    if let Ok(history) = api_handle.history.read() {
+        if let Err(e) = history.store(&history_path) {
+            eprintln!("platformd: cannot store metrics history: {e}");
+        }
     }
-    shutdown.store(true, Ordering::SeqCst);
+    api_handle.signal_shutdown();
     let _ = api_thread.join();
 }
 
 fn sample(
     config: &Config,
+    api: &Api,
     history_path: &std::path::Path,
-    history: &mut platformd::history::History,
     last_requests: &mut u64,
     flush: bool,
 ) {
@@ -297,8 +303,13 @@ fn sample(
     if let Some(nginx) = sample.nginx {
         *last_requests = nginx.requests;
     }
-    history.record(point);
-    if flush {
+    let snapshot = if let Ok(mut history) = api.history.write() {
+        history.record(point);
+        flush.then(|| history.clone())
+    } else {
+        None
+    };
+    if let Some(history) = snapshot {
         if let Err(e) = history.store(history_path) {
             eprintln!("platformd: cannot store metrics history: {e}");
         }

@@ -65,7 +65,17 @@ export async function request<T>(
   }
 
   const raw = await response.text();
-  const body: unknown = raw ? JSON.parse(raw) : null;
+  let body: unknown = null;
+  if (raw) {
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      if (!response.ok) {
+        throw new ApiError(response.status, response.statusText || `HTTP ${response.status}`);
+      }
+      throw new ApiError(response.status, "Server returned an unexpected non-JSON response.");
+    }
+  }
 
   if (!response.ok) {
     const failure = (body ?? {}) as ErrorBody;

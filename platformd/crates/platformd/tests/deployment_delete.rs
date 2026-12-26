@@ -99,22 +99,20 @@ fn an_unknown_deployment_is_refused() {
 }
 
 #[test]
-fn the_last_workload_is_kept() {
+fn the_last_workload_can_be_removed() {
     let dir = seeded("last", "");
     let api = api_with_auth(owner(), dir.clone());
-    let before = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
 
     let response = remove(&api, "store", "store");
 
-    assert_eq!(response.status, 400, "{}", response.body);
+    assert_eq!(response.status, 200, "{}", response.body);
+    let updated = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
     assert!(
-        response.body.contains("refusing to remove the last app"),
-        "{}",
-        response.body
-    );
-    assert_eq!(
-        std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml"),
-        before
+        platform_domain::parse_fleet(&updated)
+            .expect("valid yaml")
+            .apps
+            .is_empty(),
+        "{updated}"
     );
 }
 

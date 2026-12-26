@@ -90,11 +90,16 @@ pub(crate) async fn events(State(api): State<Arc<Api>>, headers: HeaderMap) -> H
         return response;
     }
     let mut broadcast = api.subscribe_events();
+    let mut shutdown = api.subscribe_shutdown();
     let (tx, rx) = mpsc::channel(16);
     tokio::spawn(async move {
+        if *shutdown.borrow() {
+            return;
+        }
         loop {
             tokio::select! {
                 () = tx.closed() => break,
+                _ = shutdown.changed() => break,
                 received = broadcast.recv() => match received {
                     Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                         if tx.send(Event::default().event("state").data("1")).await.is_err() {
@@ -146,13 +151,18 @@ pub(crate) async fn logs_stream(
         )
             .into_response();
     };
+    let mut shutdown = api.subscribe_shutdown();
     let (tx, rx) = mpsc::channel(64);
     tokio::spawn(async move {
         let _child = child;
+        if *shutdown.borrow() {
+            return;
+        }
         let mut reader = BufReader::new(stdout).lines();
         loop {
             tokio::select! {
                 () = tx.closed() => break,
+                _ = shutdown.changed() => break,
                 next = reader.next_line() => match next {
                     Ok(Some(line)) => {
                         if line.trim().is_empty() {

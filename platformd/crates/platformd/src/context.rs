@@ -33,7 +33,9 @@ pub struct Api {
     pub auth: RwLock<AuthState>,
     pub store: Arc<StateStore>,
     pub projects: Arc<Projects>,
+    pub history: RwLock<crate::history::History>,
     events: tokio::sync::broadcast::Sender<()>,
+    shutdown_tx: tokio::sync::watch::Sender<bool>,
 
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
 
@@ -79,6 +81,15 @@ impl Api {
         self.events.subscribe()
     }
 
+    pub fn signal_shutdown(&self) {
+        self.shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = self.shutdown_tx.send(true);
+    }
+
+    pub fn subscribe_shutdown(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown_tx.subscribe()
+    }
+
     pub fn session_ttl_secs(&self) -> u64 {
         self.auth
             .read()
@@ -101,7 +112,9 @@ impl Api {
             audit: dirs.audit.clone(),
         });
         let projects = Projects::start(&config, &dirs, Arc::clone(&shutdown));
+        let history = crate::history::History::load(&dirs.history);
         let (events, _) = tokio::sync::broadcast::channel(16);
+        let (shutdown_tx, _) = tokio::sync::watch::channel(false);
         Api {
             config,
             home,
@@ -111,7 +124,9 @@ impl Api {
             auth: RwLock::new(auth),
             store: Arc::new(StateStore::new()),
             projects,
+            history: RwLock::new(history),
             events,
+            shutdown_tx,
             traces: Mutex::new(std::collections::VecDeque::new()),
             fleet_cache: FleetCache::default(),
             secure_cookies,

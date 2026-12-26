@@ -3,7 +3,7 @@ use crate::runtime::spec_file::SpecFile;
 use platform_domain::{FleetSpec, Limits, Name, QuotaDefaults};
 use std::sync::{Arc, Mutex};
 
-type Cache = Mutex<Option<(FleetKey, Result<Arc<Fleet>, String>)>>;
+type Cache = Mutex<Option<(FleetKey, Vec<Name>, Result<Arc<Fleet>, String>)>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FleetKey {
@@ -67,6 +67,13 @@ impl FleetCache {
         let Some(spec_key) = SpecKey::of(&meta) else {
             return empty_fleet(limits, quota);
         };
+        if let Ok(cache) = self.cache.lock() {
+            if let Some((cached, project_names, outcome)) = cache.as_ref() {
+                if cached.spec == spec_key && cached.projects == projects.keys(project_names) {
+                    return outcome.clone();
+                }
+            }
+        }
         let Ok(raw) = std::fs::read_to_string(spec.path()) else {
             return empty_fleet(limits, quota);
         };
@@ -86,13 +93,6 @@ impl FleetCache {
             spec: spec_key,
             projects: projects.keys(&names),
         };
-        if let Ok(cache) = self.cache.lock() {
-            if let Some((cached, outcome)) = cache.as_ref() {
-                if *cached == key {
-                    return outcome.clone();
-                }
-            }
-        }
         let outcome = match parsed {
             Err(message) => Err(message),
             Ok(spec) => projects
@@ -101,7 +101,7 @@ impl FleetCache {
                 .map_err(|error| error.to_string()),
         };
         if let Ok(mut cache) = self.cache.lock() {
-            *cache = Some((key, outcome.clone()));
+            *cache = Some((key, names, outcome.clone()));
         }
         outcome
     }

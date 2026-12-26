@@ -117,39 +117,77 @@ pub fn run_due(
 fn export_volumes(volumes: &[String], archive: &Path) -> Result<(), String> {
     let podman = crate::runtime::preflight::resolve("podman")
         .ok_or_else(|| "podman is not installed; backups need it to export volumes".to_string())?;
-    let output = std::process::Command::new(podman)
-        .arg("volume")
-        .arg("export")
-        .args(volumes)
-        .output()
-        .map_err(|e| format!("cannot run podman: {e}"))?;
-
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-
     let gzip = crate::runtime::preflight::resolve("gzip")
         .ok_or_else(|| "gzip is not installed; backups are stored compressed".to_string())?;
-    let compressed = std::process::Command::new(gzip)
-        .arg("-c")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            use std::io::Write;
-            if let Some(stdin) = child.stdin.as_mut() {
-                stdin.write_all(&output.stdout)?;
-            }
-            child.wait_with_output()
-        })
-        .map_err(|e| format!("cannot run gzip: {e}"))?;
 
-    if !compressed.status.success() {
-        return Err(String::from_utf8_lossy(&compressed.stderr)
+    if volumes.len() == 1 {
+        return stream_volume(&podman, &gzip, &volumes[0], archive);
+    }
+
+    let parent = archive.parent().unwrap_or_else(|| Path::new("."));
+    let stem = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("backup.tar.gz")
+        .trim_end_matches(".tar.gz");
+    for volume in volumes {
+        let target = parent.join(format!("{stem}-{volume}.tar.gz"));
+        stream_volume(&podman, &gzip, volume, &target)?;
+    }
+    Ok(())
+}
+
+fn stream_volume(podman: &Path, gzip: &Path, volume: &str, archive: &Path) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+
+    let tmp = archive.with_extension("tar.gz.tmp");
+    let file = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+
+    let mut exporter = Command::new(podman)
+        .args(["volume", "export", volume])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run podman: {e}"))?;
+
+    let export_stdout = exporter
+        .stdout
+        .take()
+        .ok_or_else(|| "podman volume export stdout unavailable".to_string())?;
+
+    let compressor = Command::new(gzip)
+        .arg("-c")
+        .stdin(Stdio::from(export_stdout))
+        .stdout(Stdio::from(file))
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            let _ = exporter.kill();
+            let _ = exporter.wait();
+            let _ = std::fs::remove_file(&tmp);
+            format!("cannot run gzip: {e}")
+        })?;
+
+    let export_out = exporter
+        .wait_with_output()
+        .map_err(|e| format!("cannot wait for podman: {e}"))?;
+    let gzip_out = compressor
+        .wait_with_output()
+        .map_err(|e| format!("cannot wait for gzip: {e}"))?;
+
+    if !export_out.status.success() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(String::from_utf8_lossy(&export_out.stderr)
             .trim()
             .to_string());
     }
-    std::fs::write(archive, &compressed.stdout).map_err(|e| format!("{}: {e}", archive.display()))
+    if !gzip_out.status.success() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(String::from_utf8_lossy(&gzip_out.stderr)
+            .trim()
+            .to_string());
+    }
+    std::fs::rename(&tmp, archive).map_err(|e| format!("{}: {e}", archive.display()))
 }
 
 pub fn prune(dir: &Path, keep: u32) -> usize {

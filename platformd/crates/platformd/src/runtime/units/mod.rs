@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 pub const NETWORK: &str = "app-network";
+pub const FLEET_SLICE: &str = "app-fleet.slice";
 pub const DEFAULT_ENV_DIR: &str = "%h/.config/apps";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +42,14 @@ impl Units {
 pub fn network_unit(revision: &str) -> String {
     let header = header(revision);
     format!("{header}[Unit]\nDescription=Workload network\n\n[Network]\nNetworkName={NETWORK}\nDriver=bridge\n")
+}
+
+pub fn fleet_slice_unit(budget_mib: u32, revision: &str) -> String {
+    let header = header(revision);
+    let high = (u64::from(budget_mib) * 90 / 100).max(64);
+    format!(
+        "{header}[Unit]\nDescription=platformd workload fleet memory slice\n\n[Slice]\nMemoryHigh={high}M\nMemoryMax={budget_mib}M\n"
+    )
 }
 
 pub fn deployment_target(
@@ -240,6 +249,7 @@ fn container_unit(
             &readiness_gate(&ready_targets, app.cold_start_budget.secs_value()),
         );
     }
+    unit.field("Slice", FLEET_SLICE);
     unit.field("MemoryHigh", &memory_high(app.mem));
     unit.field("MemoryMax", &memory_max(app.mem));
     unit.field("MemorySwapMax", &memory_swap_max(app.mem));

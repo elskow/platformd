@@ -74,21 +74,30 @@ impl Sessions {
     }
 
     pub fn remove(&mut self, id: &str) -> bool {
-        self.revision = self.revision.wrapping_add(1);
-        self.entries.remove(id).is_some()
+        let removed = self.entries.remove(id).is_some();
+        if removed {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
     }
 
     pub fn remove_user(&mut self, username: &str) {
-        self.revision = self.revision.wrapping_add(1);
+        let before = self.entries.len();
         self.entries
             .retain(|_, session| session.username != username);
+        if self.entries.len() != before {
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     pub fn prune(&mut self, now: u64) -> usize {
-        self.revision = self.revision.wrapping_add(1);
         let before = self.entries.len();
         self.entries.retain(|_, session| session.expires_at > now);
-        before - self.entries.len()
+        let dropped = before - self.entries.len();
+        if dropped > 0 {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        dropped
     }
 
     pub fn len(&self) -> usize {
