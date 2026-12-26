@@ -16,6 +16,7 @@ import { YamlPreviewCard } from "@/components/edit-app/YamlPreviewCard";
 import { FieldError } from "@/components/field";
 import { PageActions, PageHead, PageSub } from "@/components/page";
 import { ManagedByProjectBanner } from "@/components/projects/project-badge";
+import { RoutePanel } from "@/components/projects/route-panel";
 import { FormCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -232,8 +233,8 @@ export function EditAppPage({ name }: { name: string }) {
             <h1 className="break-words">Configure {name}</h1>
 
             <PageSub>
-              Manage runtime resources, health checks, storage, and dependencies. Changes are applied automatically when
-              saved.
+              Manage public domain routing, runtime resources, health checks, storage, and dependencies. Changes are
+              applied automatically when saved.
             </PageSub>
           </div>
         </div>
@@ -301,55 +302,63 @@ export function EditAppPage({ name }: { name: string }) {
         <FormCardSkeleton fields={9} />
       ) : (
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
-          {/* Main configuration form */}
-          <form
-            id="edit-app-form"
-            className="flex min-w-0 flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitForm();
-            }}
-          >
-            <fieldset disabled={Boolean(form.data?.project)} className="contents">
-              <div id="section-runtime" className="scroll-mt-6">
-                <RuntimeCard
-                  current={current}
-                  fieldErrors={fieldErrors}
-                  profiles={profiles}
-                  floor={floor}
-                  dirty={sectionDirty.runtime}
-                  patch={patch}
-                  onProfileChange={onProfileChange}
-                  existingDeployments={existingDeployments}
-                  parsedCurrentMem={parsedCurrentMem}
-                />
+          {/* Main configuration column */}
+          <div className="flex min-w-0 flex-col gap-4">
+            {current.kind === "web" ? (
+              <div id="section-route" className="min-w-0 scroll-mt-6">
+                <RoutePanel names={[name]} dnsSuffix={presets.data?.dns_suffix} />
               </div>
+            ) : null}
 
-              <div id="section-health" className="min-w-0 scroll-mt-6">
-                <HealthSleepCard
-                  current={current}
-                  fieldErrors={fieldErrors}
-                  dirty={sectionDirty.health}
-                  onPatch={patch}
-                />
-              </div>
+            <form
+              id="edit-app-form"
+              className="flex min-w-0 flex-col gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submitForm();
+              }}
+            >
+              <fieldset disabled={Boolean(form.data?.project)} className="contents">
+                <div id="section-runtime" className="scroll-mt-6">
+                  <RuntimeCard
+                    current={current}
+                    fieldErrors={fieldErrors}
+                    profiles={profiles}
+                    floor={floor}
+                    dirty={sectionDirty.runtime}
+                    patch={patch}
+                    onProfileChange={onProfileChange}
+                    existingDeployments={existingDeployments}
+                    parsedCurrentMem={parsedCurrentMem}
+                  />
+                </div>
 
-              <div className="min-w-0 scroll-mt-6">
-                <StorageCard current={current} fieldErrors={fieldErrors} dirty={sectionDirty.storage} patch={patch} />
-              </div>
+                <div id="section-health" className="min-w-0 scroll-mt-6">
+                  <HealthSleepCard
+                    current={current}
+                    fieldErrors={fieldErrors}
+                    dirty={sectionDirty.health}
+                    onPatch={patch}
+                  />
+                </div>
 
-              <div id="section-deps" className="min-w-0 scroll-mt-6">
-                <DependenciesCard
-                  name={name}
-                  current={current}
-                  fieldErrors={fieldErrors}
-                  dirty={sectionDirty.deps}
-                  linkCandidates={linkCandidates}
-                  patch={patch}
-                />
-              </div>
-            </fieldset>
-          </form>
+                <div className="min-w-0 scroll-mt-6">
+                  <StorageCard current={current} fieldErrors={fieldErrors} dirty={sectionDirty.storage} patch={patch} />
+                </div>
+
+                <div id="section-deps" className="min-w-0 scroll-mt-6">
+                  <DependenciesCard
+                    name={name}
+                    current={current}
+                    fieldErrors={fieldErrors}
+                    dirty={sectionDirty.deps}
+                    linkCandidates={linkCandidates}
+                    patch={patch}
+                  />
+                </div>
+              </fieldset>
+            </form>
+          </div>
 
           {/* Configuration navigation and YAML preview */}
           <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-6">

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink, Link2, LoaderCircle, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/api/client";
-import { useSession } from "@/api/hooks";
+import { useDeployForm, useSession } from "@/api/hooks";
 import { useDeleteRoute, useRoutes, useSetRoute } from "@/api/project-hooks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,8 +11,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
 
-export function RoutePanel({ names, className }: { names: string[]; className?: string }) {
+export function RoutePanel({
+  names,
+  dnsSuffix,
+  className,
+}: {
+  names: string[];
+  dnsSuffix?: string;
+  className?: string;
+}) {
   const routes = useRoutes();
+  const deployForm = useDeployForm();
   const session = useSession();
   const save = useSetRoute();
   const remove = useDeleteRoute();
@@ -20,15 +29,34 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const canOperate = session.data?.can_operate ?? false;
+  const effectiveSuffix = dnsSuffix || deployForm.data?.dns_suffix || "";
 
   const routeByName = new Map((routes.data?.routes ?? []).map((row) => [row.name, row]));
   const pendingName = save.isPending ? save.variables?.name : remove.isPending ? remove.variables : null;
 
-  const saveRoute = (name: string, host: string) => {
+  const clearDraft = (name: string) => {
+    setDrafts((previous) => {
+      if (!(name in previous)) return previous;
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const saveRoute = (name: string, host?: string) => {
     save.mutate(
       { name, host },
       {
-        onSuccess: () => toast.success(host ? `Saved the route for ${name}.` : `Cleared the route for ${name}.`),
+        onSuccess: () => {
+          clearDraft(name);
+          toast.success(
+            host === undefined
+              ? `Enabled the default route for ${name}.`
+              : host
+                ? `Saved the route for ${name}.`
+                : `Cleared the route for ${name}.`,
+          );
+        },
         onError: (error) => toast.error(errorMessage(error, `Could not save the route for ${name}.`)),
       },
     );
@@ -36,7 +64,10 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
 
   const removeRoute = (name: string) => {
     remove.mutate(name, {
-      onSuccess: () => toast.success(`Removed the route for ${name}.`),
+      onSuccess: () => {
+        clearDraft(name);
+        toast.success(`Removed the route for ${name}.`);
+      },
       onError: (error) => toast.error(errorMessage(error, `Could not remove the route for ${name}.`)),
     });
   };
@@ -96,10 +127,12 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
           {names.map((name) => {
             const route = routeByName.get(name);
             const current = route?.host ?? "";
+            const defaultHost = effectiveSuffix ? `${name}.${effectiveSuffix}` : "";
             const value = drafts[name] ?? current;
             const changed = value.trim() !== current;
             const busy = pendingName === name;
             const inputId = `route-host-${name}`;
+            const showUseDefault = canOperate && (!route?.configured || (defaultHost !== "" && route.host !== defaultHost));
 
             return (
               <li
@@ -131,7 +164,7 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
                   <Input
                     id={inputId}
                     value={value}
-                    placeholder={`${name}.<suffix>`}
+                    placeholder={defaultHost || `${name}.<suffix>`}
                     spellCheck={false}
                     autoComplete="off"
                     disabled={!canOperate || busy}
@@ -148,14 +181,28 @@ export function RoutePanel({ names, className }: { names: string[]; className?: 
                   />
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {showUseDefault ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || routes.isPending}
+                      onClick={() => saveRoute(name, undefined)}
+                    >
+                      {busy && save.isPending && save.variables?.host === undefined ? (
+                        <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      ) : null}
+                      Use default
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     size="sm"
                     disabled={!canOperate || !changed || busy || routes.isPending}
                     onClick={() => saveRoute(name, value.trim())}
                   >
-                    {busy && save.isPending ? (
+                    {busy && save.isPending && save.variables?.host !== undefined ? (
                       <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : null}
                     Save

@@ -150,7 +150,7 @@ export function useDeleteProject() {
 export function useSetRoute() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, host }: { name: string; host: string }) => setRoute(name, host),
+    mutationFn: ({ name, host }: { name: string; host?: string }) => setRoute(name, host),
     onSuccess: () => invalidateRoutes(queryClient),
   });
 }

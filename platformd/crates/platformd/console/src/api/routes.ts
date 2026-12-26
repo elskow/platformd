@@ -11,10 +11,10 @@ export function routes(): Promise<{ routes: RouteRow[] }> {
   return request<{ routes: RouteRow[] }>("/api/routes");
 }
 
-export async function setRoute(name: string, host: string): Promise<void> {
+export async function setRoute(name: string, host?: string): Promise<void> {
   await request<unknown>(`/api/routes/${encodeURIComponent(name)}`, {
     method: "PUT",
-    body: JSON.stringify({ host }),
+    body: JSON.stringify(host === undefined ? {} : { host }),
   });
 }
 

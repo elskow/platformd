@@ -67,7 +67,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               title="Assign the default domain route so nginx forwards public traffic to this app."
               onClick={() =>
                 enableRoute.mutate(
-                  { name: app.name, host: "" },
+                  { name: app.name },
                   {
                     onSuccess: () => toast.success(`Enabled the default route for ${app.name}.`),
                     onError: (error) => toast.error(errorMessage(error, `Could not route ${app.name}.`)),
