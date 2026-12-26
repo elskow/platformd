@@ -6,6 +6,10 @@ import type { SectionDirty } from "@/lib/app-sections";
 
 export function SectionNavigator({ current, sectionDirty }: { current: AppForm; sectionDirty: SectionDirty }) {
   const isWeb = current.kind === "web";
+  const linkCount = current.links
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean).length;
 
   return (
     <Card className="overflow-hidden !p-0">
@@ -79,7 +83,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
             Dependencies
           </span>
           <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
-            {current.links.length} {current.links.length === 1 ? "link" : "links"}
+            {linkCount} {linkCount === 1 ? "link" : "links"}
             {sectionDirty.deps ? <span className="size-1.5 rounded-full bg-amber-500" /> : null}
           </span>
         </a>

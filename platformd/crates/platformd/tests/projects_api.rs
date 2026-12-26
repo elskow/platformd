@@ -36,7 +36,7 @@ fn spec_api_round_trips_projects_and_rejects_invalid_fleets() {
     let api = api_with_auth(owner(), dir);
     let (id, csrf) = login(&api);
 
-    let yaml = "apps: []\nprojects:\n  - name: prospectus\n    repo: acme/prospectus\n    branch: main\n    path: deploy\n    installation_id: 12345678\n    quota_mib: 256\n    quota_apps: 3\n";
+    let yaml = "apps: []\nprojects:\n  - name: prospectus\n    repo: acme/prospectus\n    branch: main\n    path: deploy\n    quota_mib: 256\n    quota_apps: 3\n";
     let saved = put_spec(&api, &id, &csrf, yaml);
     assert_eq!(saved.status, 200, "{}", saved.body);
     let read = support::call(&api, with_cookie(request("GET", "/api/spec"), &id));
@@ -171,7 +171,6 @@ fn project_preview_returns_errors_without_network() {
         "repo": "acme/prospectus",
         "branch": "main",
         "path": "deploy",
-        "installation_id": 7,
     })
     .to_string();
     let response = support::call(
@@ -305,7 +304,6 @@ fn creating_a_project_appends_only_the_project_entry() {
         "repo": "acme/prospectus",
         "branch": "main",
         "path": "deploy",
-        "installation_id": 7,
         "quota_mib": 256,
         "quota_apps": 3,
     })
@@ -405,7 +403,6 @@ fn project_list_reports_quota_headroom_and_cache_state() {
     assert_eq!(project["repo"], "acme/prospectus");
     assert_eq!(project["branch"], "main");
     assert_eq!(project["path"], "deploy");
-    assert_eq!(project["installation_id"], 7);
     assert_eq!(
         project["quota"],
         serde_json::json!({ "mib": 256, "apps": 3 })

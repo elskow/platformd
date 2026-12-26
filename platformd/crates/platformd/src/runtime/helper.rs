@@ -40,19 +40,20 @@ impl HelperClient {
     }
 
     fn call(&self, request: &Request) -> Result<Response, HelperError> {
+        use std::io::Read as _;
         let wire = request.encode()?;
         let mut stream =
             UnixStream::connect(&self.socket).map_err(|source| HelperError::Connect {
                 path: self.socket.clone(),
                 source,
             })?;
-        stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
-            .map_err(HelperError::Io)?;
+        let timeout = Some(std::time::Duration::from_secs(10));
+        stream.set_read_timeout(timeout).map_err(HelperError::Io)?;
+        stream.set_write_timeout(timeout).map_err(HelperError::Io)?;
         stream.write_all(wire.as_bytes()).map_err(HelperError::Io)?;
         stream.flush().map_err(HelperError::Io)?;
 
-        let mut reader = BufReader::new(&stream);
+        let mut reader = BufReader::new((&stream).take(64 * 1024));
         let mut response = String::new();
         reader.read_line(&mut response).map_err(HelperError::Io)?;
         let mut tail = String::new();

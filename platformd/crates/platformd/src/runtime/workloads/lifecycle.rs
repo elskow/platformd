@@ -88,6 +88,12 @@ impl State {
                         deployment: app.deployment_name().map(str::to_string),
                         missing_env_file,
                         since: now,
+                        last_active: if lifecycle == Lifecycle::Running {
+                            now
+                        } else {
+                            0
+                        },
+                        last_bridge_cpu_usec: 0,
                     },
                 );
             }
@@ -129,6 +135,9 @@ impl State {
         if let Some(workload) = self.workloads.get_mut(name.as_str()) {
             workload.lifecycle = target;
             workload.since = now;
+            if target == Lifecycle::Running {
+                workload.last_active = now;
+            }
             self.generation += 1;
         }
         vec![transition]

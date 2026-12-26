@@ -48,6 +48,13 @@ interface ModeResponse {
   register?: boolean;
 }
 
+function safeNext(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
+    return "/";
+  }
+  return raw;
+}
+
 async function postAuth(path: string, body: Record<string, string>): Promise<{ redirect?: string }> {
   const response = await fetch(path, {
     method: "POST",
@@ -59,7 +66,17 @@ async function postAuth(path: string, body: Record<string, string>): Promise<{ r
     body: JSON.stringify(body),
   });
   const raw = await response.text();
-  const parsed: unknown = raw ? JSON.parse(raw) : {};
+  let parsed: unknown = {};
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      if (!response.ok) {
+        throw new Error(response.statusText || "Something went wrong. Try again.");
+      }
+      throw new Error("Server returned an unexpected response.");
+    }
+  }
   const data = (parsed ?? {}) as { error?: string; retry_after?: number };
   if (!response.ok) {
     throw new Error(data.error ?? "Something went wrong. Try again.");
@@ -102,7 +119,7 @@ function AuthPage() {
     };
   }, [mode]);
 
-  const next = new URLSearchParams(window.location.search).get("next") ?? "/";
+  const next = safeNext(new URLSearchParams(window.location.search).get("next"));
   const endpoint = mode === "login" ? "/api/auth/login" : mode === "setup" ? "/api/auth/setup" : "/api/auth/register";
 
   async function submit(event: React.FormEvent) {
@@ -117,8 +134,9 @@ function AuthPage() {
     try {
       const body: Record<string, string> = { username, password };
       if (copy.confirm) body.confirm = confirm;
+      if (mode === "login" && next !== "/") body.next = next;
       const data = await postAuth(endpoint, body);
-      window.location.assign(data.redirect ?? next);
+      window.location.assign(data.redirect ? safeNext(data.redirect) : next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
       setPending(false);

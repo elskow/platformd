@@ -42,19 +42,27 @@ impl Request {
     }
 
     pub fn same_origin(&self) -> bool {
-        let Some(origin) = self.header("origin") else {
-            return true;
+        let Some(host_raw) = self.header("host") else {
+            return false;
         };
-        let Some(host) = self.header("host") else {
-            return true;
+        let Some(own) = parse_authority(host_raw, None) else {
+            return false;
         };
-        match (
-            authority(origin.split_once("://").map_or(origin, |(_, rest)| rest)),
-            authority(host),
-        ) {
-            (Some(seen), Some(own)) => seen == own,
-            _ => false,
+        if let Some(origin) = self.header("origin") {
+            return parse_origin(origin).is_some_and(|seen| seen == own);
         }
+        if let Some(fetch_site) = self.header("sec-fetch-site") {
+            if fetch_site.eq_ignore_ascii_case("same-origin")
+                || fetch_site.eq_ignore_ascii_case("none")
+            {
+                return true;
+            }
+            return false;
+        }
+        if let Some(referer) = self.header("referer") {
+            return parse_origin(referer).is_some_and(|seen| seen == own);
+        }
+        true
     }
 
     pub fn form_map(&self) -> BTreeMap<String, String> {
@@ -78,21 +86,41 @@ impl Request {
     }
 }
 
-fn authority(raw: &str) -> Option<String> {
-    let rest = raw.split_once("://").map_or(raw, |(_, rest)| rest);
-    let host_port = match rest.split('/').next()?.rsplit_once('@') {
-        Some((_, after)) => after,
-        None => rest.split('/').next()?,
+fn parse_origin(raw: &str) -> Option<(String, Option<u16>)> {
+    let (scheme, rest) = raw.split_once("://")?;
+    let default_port = match scheme.to_ascii_lowercase().as_str() {
+        "http" => Some(80),
+        "https" => Some(443),
+        _ => return None,
     };
+    parse_authority(rest, default_port)
+}
 
-    let host = match host_port.strip_prefix('[') {
-        Some(bracketed) => bracketed.split_once(']')?.0,
-        None => host_port.split(':').next()?,
+fn parse_authority(raw: &str, default_port: Option<u16>) -> Option<(String, Option<u16>)> {
+    let end = raw.find(['/', '?', '#']).unwrap_or(raw.len());
+    let head = &raw[..end];
+    let host_port = head.rsplit_once('@').map_or(head, |(_, after)| after);
+    let (host, explicit_port) = if let Some(after_open) = host_port.strip_prefix('[') {
+        let (ip, tail) = after_open.split_once(']')?;
+        let port = if tail.is_empty() {
+            None
+        } else {
+            Some(tail.strip_prefix(':')?.parse::<u16>().ok()?)
+        };
+        (ip, port)
+    } else if let Some((name, port_str)) = host_port.split_once(':') {
+        (name, Some(port_str.parse::<u16>().ok()?))
+    } else {
+        (host_port, None)
     };
-    if host.is_empty() {
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
         return None;
     }
-    Some(host.to_ascii_lowercase())
+    let normalized_port = match (explicit_port, default_port) {
+        (Some(p), Some(def)) if p == def => None,
+        (other, _) => other,
+    };
+    Some((host.to_ascii_lowercase(), normalized_port))
 }
 
 pub fn parse_pairs(raw: &str) -> BTreeMap<String, String> {

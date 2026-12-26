@@ -13,8 +13,14 @@ pub fn with_flash(target: &str, notice: Option<&str>, error: Option<&str>) -> St
         None => (target, String::new()),
     };
     let mut query = String::new();
+    let has_query = path.contains('?');
     let mut push = |key: &str, value: &str| {
-        query.push(if query.is_empty() { '?' } else { '&' });
+        let sep = if query.is_empty() && !has_query {
+            '?'
+        } else {
+            '&'
+        };
+        query.push(sep);
         query.push_str(key);
         query.push('=');
         query.push_str(&encode(value));
@@ -91,5 +97,13 @@ mod tests {
             "/apps/x?error=that%20isn%27t%20valid"
         );
         assert_eq!(with_flash("/apps", None, None), "/apps");
+    }
+
+    #[test]
+    fn flash_values_preserve_existing_query_parameters() {
+        assert_eq!(
+            with_flash("/apps?tab=routes#deploy-e2e", Some("Saved."), None),
+            "/apps?tab=routes&notice=Saved.#deploy-e2e"
+        );
     }
 }

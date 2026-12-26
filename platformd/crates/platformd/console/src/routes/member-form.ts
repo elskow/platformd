@@ -1,7 +1,16 @@
 import type { VolumeForm } from "@/api/client";
 import { pickFreeManagedPort } from "@/lib/app-rules";
 
+let nextMemberId = 1;
+
+export function allocateMemberId(): string {
+  const id = `m-${nextMemberId}`;
+  nextMemberId += 1;
+  return id;
+}
+
 export interface MemberForm {
+  _id?: string;
   name: string;
   kind: string;
   health: string;
@@ -30,6 +39,7 @@ export type MemberPatch = Partial<MemberForm>;
 
 export function blankForm(blank: Record<string, string>, usedPorts: Iterable<number>): MemberForm {
   return {
+    _id: allocateMemberId(),
     name: "",
     kind: blank.kind ?? "web",
     health: blank.health ?? "http",

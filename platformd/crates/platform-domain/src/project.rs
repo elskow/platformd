@@ -24,8 +24,6 @@ pub struct ProjectSource {
     pub branch: String,
     #[serde(default)]
     pub path: String,
-    #[serde(default)]
-    pub installation_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quota_mib: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -159,6 +157,12 @@ pub enum ProjectError {
     UnknownRoute { name: String },
     #[error("{host} is assigned to two apps")]
     DuplicateRoute { host: String },
+    #[error("{name} already has a route entry")]
+    DuplicateRouteApp { name: String },
+    #[error("{name} is not a web app and cannot have a public route")]
+    NonWebRoute { name: String },
+    #[error("{name} overlaps route namespace with {other}")]
+    PrefixCollision { name: String, other: String },
 }
 
 pub fn reserve(projects: &[ProjectSource], defaults: QuotaDefaults) -> Quota {
@@ -188,7 +192,7 @@ pub fn local_limits(
         .max_apps
         .get()
         .checked_sub(reserved.apps)
-        .ok_or(QuotaPoolError::Budget)?;
+        .ok_or(QuotaPoolError::Slots)?;
     let budget_mib = limits
         .budget_mib
         .checked_sub(reserved.mib)
@@ -213,19 +217,16 @@ pub fn validate_projects(
     }
     for project in projects {
         project.validate()?;
-        if let Some(mib) = project.quota_mib {
-            if !(MIN_QUOTA_MIB..=MAX_QUOTA_MIB).contains(&mib) {
-                return Err(ProjectError::BadQuotaMib {
-                    name: project.name.to_string(),
-                });
-            }
+        let effective = project.quota(defaults);
+        if !(MIN_QUOTA_MIB..=MAX_QUOTA_MIB).contains(&effective.mib) {
+            return Err(ProjectError::BadQuotaMib {
+                name: project.name.to_string(),
+            });
         }
-        if let Some(slots) = project.quota_apps {
-            if !(MIN_QUOTA_APPS..=MAX_QUOTA_APPS).contains(&slots) {
-                return Err(ProjectError::BadQuotaApps {
-                    name: project.name.to_string(),
-                });
-            }
+        if !(MIN_QUOTA_APPS..=MAX_QUOTA_APPS).contains(&effective.apps) {
+            return Err(ProjectError::BadQuotaApps {
+                name: project.name.to_string(),
+            });
         }
     }
 
@@ -250,12 +251,31 @@ pub fn validate_projects(
                 name: project.name.to_string(),
             });
         }
+        let prefix = format!("{}-", project.name);
         if apps
             .iter()
             .any(|app| app.name == project.name || app.deployment.as_ref() == Some(&project.name))
         {
             return Err(ProjectError::NameCollision {
                 name: project.name.to_string(),
+            });
+        }
+        if let Some(other) = projects
+            .iter()
+            .find(|other| other.name != project.name && other.name.as_str().starts_with(&prefix))
+        {
+            return Err(ProjectError::PrefixCollision {
+                name: project.name.to_string(),
+                other: other.name.to_string(),
+            });
+        }
+        if let Some(app) = apps
+            .iter()
+            .find(|app| app.name.as_str().starts_with(&prefix))
+        {
+            return Err(ProjectError::PrefixCollision {
+                name: project.name.to_string(),
+                other: app.name.to_string(),
             });
         }
     }
@@ -297,14 +317,22 @@ pub fn validate_routes(
     let mut names: BTreeSet<&str> = BTreeSet::new();
     for route in routes {
         if !names.insert(route.name.as_str()) {
-            return Err(ProjectError::DuplicateRoute {
-                host: route.name.to_string(),
+            return Err(ProjectError::DuplicateRouteApp {
+                name: route.name.to_string(),
             });
         }
     }
 
     for route in routes {
-        let local = apps.iter().any(|app| app.name == route.name);
+        let local = apps.iter().find(|app| app.name == route.name);
+        if let Some(app) = local {
+            if !app.exposes_route() {
+                return Err(ProjectError::NonWebRoute {
+                    name: route.name.to_string(),
+                });
+            }
+            continue;
+        }
         let component = projects.iter().any(|project| {
             route
                 .name
@@ -312,7 +340,7 @@ pub fn validate_routes(
                 .strip_prefix(project.name.as_str())
                 .is_some_and(|rest| rest.starts_with('-'))
         });
-        if !local && !component {
+        if !component {
             return Err(ProjectError::UnknownRoute {
                 name: route.name.to_string(),
             });
@@ -349,8 +377,16 @@ fn is_valid_branch(branch: &str) -> bool {
 }
 
 fn is_valid_path(path: &str) -> bool {
+    if path.is_empty() {
+        return true;
+    }
     path.len() <= MAX_PATH_BYTES
-        && !path.starts_with('/')
-        && !path.split('/').any(|segment| segment == "..")
-        && !path.bytes().any(|byte| byte.is_ascii_control())
+        && path.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment != "."
+                && segment != ".."
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+        })
 }

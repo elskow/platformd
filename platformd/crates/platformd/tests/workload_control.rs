@@ -177,6 +177,8 @@ fn heal_reasserts_an_running_deployment() {
             deployment: Some("shop".into()),
             missing_env_file: None,
             since: 0,
+            last_active: 0,
+            last_bridge_cpu_usec: 0,
         },
     );
     heal(&node, &desired, &state);

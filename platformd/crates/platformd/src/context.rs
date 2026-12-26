@@ -38,6 +38,12 @@ pub struct Api {
     shutdown_tx: tokio::sync::watch::Sender<bool>,
 
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
+    pub spec_lock: Mutex<()>,
+    pub registry_auth_lock: Mutex<()>,
+    pub(crate) applied_routes: Arc<Mutex<Option<Vec<platform_domain::Route>>>>,
+    pub(crate) reconcile_wake: Arc<(Mutex<bool>, std::sync::Condvar)>,
+    pub(crate) reconcile_serial: Arc<Mutex<()>>,
+    pub daemon_active: Arc<AtomicBool>,
 
     fleet_cache: FleetCache,
 
@@ -58,7 +64,7 @@ impl std::fmt::Debug for Api {
             .field("interest", &self.interest)
             .field("fleet_cache", &"<cache>")
             .field("secure_cookies", &self.secure_cookies)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -82,8 +88,46 @@ impl Api {
     }
 
     pub fn signal_shutdown(&self) {
-        self.shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.shutdown
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = self.shutdown_tx.send(true);
+        let (lock, cvar) = &*self.reconcile_wake;
+        if let Ok(mut dirty) = lock.lock() {
+            *dirty = true;
+            cvar.notify_all();
+        }
+    }
+
+    pub fn request_reconcile(&self) -> bool {
+        let (lock, cvar) = &*self.reconcile_wake;
+        if let Ok(mut dirty) = lock.lock() {
+            *dirty = true;
+            cvar.notify_all();
+        }
+        self.daemon_active
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub fn wait_reconcile_or_timeout(&self, timeout: std::time::Duration) -> bool {
+        let (lock, cvar) = &*self.reconcile_wake;
+        let Ok(guard) = lock.lock() else {
+            std::thread::sleep(timeout);
+            return false;
+        };
+        if *guard {
+            let mut dirty = guard;
+            *dirty = false;
+            return true;
+        }
+        let Ok((mut dirty, _)) = cvar.wait_timeout(guard, timeout) else {
+            return false;
+        };
+        if *dirty {
+            *dirty = false;
+            true
+        } else {
+            false
+        }
     }
 
     pub fn subscribe_shutdown(&self) -> tokio::sync::watch::Receiver<bool> {
@@ -128,6 +172,12 @@ impl Api {
             events,
             shutdown_tx,
             traces: Mutex::new(std::collections::VecDeque::new()),
+            spec_lock: Mutex::new(()),
+            registry_auth_lock: Mutex::new(()),
+            applied_routes: Arc::new(Mutex::new(None)),
+            reconcile_wake: Arc::new((Mutex::new(false), std::sync::Condvar::new())),
+            reconcile_serial: Arc::new(Mutex::new(())),
+            daemon_active: Arc::new(AtomicBool::new(false)),
             fleet_cache: FleetCache::default(),
             secure_cookies,
         }

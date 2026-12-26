@@ -180,18 +180,19 @@ pub(crate) fn authenticate(
             .map_err(|_| Response::error(500, "auth state unavailable"))?;
         crate::auth::login_prepare(&mut guard, username, now, request.client_ip)
     };
-    let proof = crate::auth::login_check(&attempt, password)
-        .map_err(|_| Response::error(503, "sign-in is temporarily unavailable"))?;
+    let Ok(proof) = crate::auth::login_check(&attempt, password) else {
+        if let Ok(mut guard) = api.auth.write() {
+            crate::auth::login_refund(&mut guard, &attempt);
+        }
+        return Err(Response::error(503, "sign-in is temporarily unavailable"));
+    };
     let mut guard = api
         .auth
         .write()
         .map_err(|_| Response::error(500, "auth state unavailable"))?;
     let outcome = crate::auth::login_finish(&mut guard, attempt, proof, now);
-    let signed_in = matches!(outcome, LoginOutcome::Session(_));
     drop(guard);
-    if signed_in {
-        persist(api);
-    }
+    persist(api);
     Ok(outcome)
 }
 
@@ -246,60 +247,73 @@ impl LoginOutcome {
 /// them with no lock held, so an admin signup cannot stall every request.
 pub(crate) fn provision_and_sign_in(
     api: &Api,
-    request: &Request,
+    _request: &Request,
     username: &str,
     password: &str,
     kind: Provision,
 ) -> Result<String, ProvisionError> {
     let now = crate::unix_now();
-    with_auth_mut(api, |auth| {
+    let normalised = crate::auth::account::validate_username(username)
+        .map_err(|e| ProvisionError::Message(e.to_string()))?;
+    crate::auth::account::validate_password(password, crate::auth::accounts::MIN_PASSWORD_LEN)
+        .map_err(|e| ProvisionError::Message(e.to_string()))?;
+    {
+        let guard = api.auth.read().map_err(|_| ProvisionError::State)?;
         match kind {
+            Provision::Owner => {
+                if !guard.accounts.is_empty() {
+                    return Err(ProvisionError::Message(
+                        "setup is already complete".to_string(),
+                    ));
+                }
+            }
+            Provision::Viewer => {
+                if !guard.allow_registration {
+                    return Err(ProvisionError::Message(
+                        "registration is closed".to_string(),
+                    ));
+                }
+                if guard.accounts.get(&normalised).is_some() {
+                    return Err(ProvisionError::Message(
+                        crate::auth::AccountError::UsernameTaken(normalised).to_string(),
+                    ));
+                }
+            }
+        }
+    }
+    let hash = crate::auth::hash_password(password).map_err(|_| ProvisionError::Unavailable)?;
+
+    with_auth_mut(api, |auth| {
+        let role = match kind {
             Provision::Owner => {
                 if !auth.accounts.is_empty() {
                     return Err("setup is already complete".to_string());
                 }
-                auth.bootstrap_owner(username, password, now)?;
+                Role::Owner
             }
             Provision::Viewer => {
                 if !auth.allow_registration {
                     return Err("registration is closed".to_string());
                 }
-                let created = auth
-                    .accounts
-                    .register(username, password, Role::Viewer, now)
-                    .map_err(|e| e.to_string())?
-                    .username
-                    .clone();
-                auth.audit
-                    .record(&created, "registered", Some(&created), None, now);
+                Role::Viewer
             }
-        }
-        Ok(())
-    })
-    .map_err(ProvisionError::Message)?;
-
-    // `with_auth_mut` persisted the new account; a proof failure cannot erase it.
-
-    let attempt = with_auth_mut(api, |auth| {
-        Ok(crate::auth::login_prepare(
-            auth,
-            username,
-            now,
-            request.client_ip,
-        ))
-    })
-    .map_err(|_| ProvisionError::State)?;
-
-    let proof =
-        crate::auth::login_check(&attempt, password).map_err(|_| ProvisionError::Unavailable)?;
-
-    with_auth_mut(api, |auth| {
-        match crate::auth::login_finish(auth, attempt, proof, now) {
-            LoginOutcome::Session(id) => Ok(id),
-            LoginOutcome::Rejected | LoginOutcome::Locked { .. } => {
-                Err("account created but sign-in failed".to_string())
-            }
-        }
+        };
+        let created = auth
+            .accounts
+            .register_hashed(&normalised, hash, role, now)
+            .map_err(|e| e.to_string())?
+            .username
+            .clone();
+        let action = match kind {
+            Provision::Owner => "created the first owner",
+            Provision::Viewer => "registered",
+        };
+        auth.audit
+            .record(&created, action, Some(&created), None, now);
+        let id = auth.sessions.create(&created, now, auth.session_ttl_secs);
+        let _ = auth.issue_csrf(&id, now);
+        auth.audit.record(&created, "signed in", None, None, now);
+        Ok(id)
     })
     .map_err(ProvisionError::Message)
 }

@@ -94,7 +94,6 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
         "repo": source.repo.as_str(),
         "branch": source.branch,
         "path": source.path,
-        "installation_id": source.installation_id,
         "quota": { "mib": quota.mib, "apps": quota.apps },
         "status": {
             "state": label,

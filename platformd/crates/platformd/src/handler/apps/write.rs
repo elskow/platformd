@@ -12,6 +12,10 @@ use super::{
 };
 
 pub fn update_app(api: &Api, actor: &str, name: &str, form: &AppForm) -> Result<(), EditError> {
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let spec = api.spec_file();
     let raw = spec.read().map_err(|e| e.to_string())?;
     update_app_in(api, actor, name, form, &spec, &raw)
@@ -60,6 +64,26 @@ fn update_app_in(
 
 pub fn update(api: &Api, request: &Request, name: &str) -> Response {
     mutate(api, request, name, |api, current, form, spec, raw| {
+        if let Some(project) = super::project_owned(api, name) {
+            return Err(super::project_owned_error(name, &project));
+        }
+        platform_domain::Name::new(name).map_err(|_| {
+            EditError::Invalid(FormErrors::global(format!("invalid app name {name:?}")))
+        })?;
+        let app = form.to_app()?;
+        if app.name.as_str() != name {
+            return Err(EditError::RenameUnsupported {
+                from: name.to_string(),
+                to: app.name.to_string(),
+            });
+        }
+        let fleet = parse_fleet(raw)?;
+        let Some(existing) = fleet.apps.iter().find(|a| a.name.as_str() == name) else {
+            return Err(EditError::NotDeclared(name.to_string()));
+        };
+        if !retains_port(existing, &app.port) {
+            return Err(EditError::PortUnsupported);
+        }
         save_env(api, name, request)?;
         update_app_in(api, &current.account.username, name, &form, spec, raw)?;
         Ok(Outcome {
@@ -123,12 +147,30 @@ fn delete_app_in(
 }
 
 pub fn delete_app(api: &Api, actor: &str, name: &str) -> Result<(), String> {
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let spec = api.spec_file();
     let raw = spec.read().map_err(|e| e.to_string())?;
     delete_app_in(api, actor, name, &spec, &raw).map_err(|e| e.to_string())
 }
 
+pub fn delete_app_typed(api: &Api, actor: &str, name: &str) -> Result<(), EditError> {
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let spec = api.spec_file();
+    let raw = spec.read().map_err(|e| e.to_string())?;
+    delete_app_in(api, actor, name, &spec, &raw)
+}
+
 pub fn delete_deployment(api: &Api, actor: &str, name: &str) -> Result<usize, EditError> {
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let spec = api.spec_file();
     let raw = spec.read().map_err(|e| e.to_string())?;
     delete_deployment_in(api, actor, name, &spec, &raw)
@@ -152,15 +194,26 @@ fn delete_deployment_in(
         })
         .map(|app| app.name.clone())
         .collect();
+    let merged = api.fleet().map_err(EditError::from)?;
     if members.is_empty() {
-        if let Some((app, project)) = project_deployment(api, name)? {
+        if let Some((app, project)) = merged
+            .origins
+            .iter()
+            .find_map(|(app, origin)| match origin {
+                crate::runtime::projects::Origin::Project(project) if project == name => {
+                    Some((app.clone(), project.clone()))
+                }
+                _ => None,
+            })
+        {
             return Err(super::project_owned_error(app.as_str(), &project));
         }
         return Err(EditError::NotDeclared(format!("deployment {name}")));
     }
     for member in &members {
-        if let Some(project) = super::project_owned(api, member.as_str()) {
-            return Err(super::project_owned_error(member.as_str(), &project));
+        if let Some(crate::runtime::projects::Origin::Project(project)) = merged.origins.get(member)
+        {
+            return Err(super::project_owned_error(member.as_str(), project));
         }
     }
     let mut apps = fleet.apps.clone();
@@ -187,19 +240,6 @@ fn delete_deployment_in(
     api.notify_state();
     reconcile_in_background(api);
     Ok(members.len())
-}
-
-fn project_deployment(
-    api: &Api,
-    name: &str,
-) -> Result<Option<(platform_domain::Name, String)>, EditError> {
-    let fleet = api.fleet().map_err(EditError::from)?;
-    Ok(fleet.origins.iter().find_map(|(app, origin)| match origin {
-        crate::runtime::projects::Origin::Project(project) if project == name => {
-            Some((app.clone(), project.clone()))
-        }
-        _ => None,
-    }))
 }
 
 pub fn delete(api: &Api, request: &Request, name: &str) -> Response {
@@ -248,26 +288,38 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
     if content.trim().is_empty() {
         return Err("A secrets file cannot be empty.".to_string());
     }
-    let path = crate::runtime::envfiles::write(&api.env_root(), name, content)
-        .map_err(|e| format!("Cannot save the secrets file: {e}."))?;
-    let spec = api.spec_file();
-    if let Ok(raw) = spec.read() {
-        if let Ok(fleet) = parse_fleet(&raw) {
-            let mut apps = fleet.apps.clone();
-            if let Some(app) = apps.iter_mut().find(|a| a.name.as_str() == name) {
-                if app.env_file.is_none() {
-                    app.env_file = Some(format!("{name}.env"));
-                    let _ = write_spec(
-                        &spec,
-                        &apps,
-                        &fleet,
-                        api.config.policy.fleet,
-                        api.config.policy.projects,
-                    );
-                }
+    let parsed_name = platform_domain::Name::new(name).map_err(|e| e.to_string())?;
+    let path = {
+        let spec_guard = api
+            .spec_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let merged = api.fleet()?;
+        if !merged.apps.iter().any(|app| app.name == parsed_name) {
+            return Err(format!("no app named {name}"));
+        }
+        let path = crate::runtime::envfiles::write(&api.env_root(), name, content)
+            .map_err(|e| format!("Cannot save the secrets file: {e}."))?;
+        let spec = api.spec_file();
+        let raw = spec.read().map_err(|e| e.to_string())?;
+        let fleet = parse_fleet(&raw).map_err(|e| e.to_string())?;
+        let mut apps = fleet.apps.clone();
+        if let Some(app) = apps.iter_mut().find(|a| a.name == parsed_name) {
+            if app.env_file.is_none() {
+                app.env_file = Some(format!("{name}.env"));
+                write_spec(
+                    &spec,
+                    &apps,
+                    &fleet,
+                    api.config.policy.fleet,
+                    api.config.policy.projects,
+                )
+                .map_err(|e| e.to_string())?;
             }
         }
-    }
+        drop(spec_guard);
+        path
+    };
     audit_record(
         api,
         actor,

@@ -98,12 +98,24 @@ pub fn create_user(
     username: &str,
     password: &str,
 ) -> Result<String, String> {
-    let username = username.to_string();
-    let password = password.to_string();
+    let username = crate::auth::account::validate_username(username).map_err(|e| e.to_string())?;
+    validate_password(password, MIN_PASSWORD_LEN).map_err(|e| e.to_string())?;
+    let taken = api
+        .auth
+        .read()
+        .map_err(|_| "auth state unavailable".to_string())?
+        .accounts
+        .get(&username)
+        .is_some();
+    if taken {
+        return Err(crate::auth::AccountError::UsernameTaken(username).to_string());
+    }
+    let hash = crate::auth::hash_password(password)
+        .map_err(|_| "password hashing is temporarily unavailable".to_string())?;
     crate::handler::auth::with_auth_mut(api, |auth| {
         let created = auth
             .accounts
-            .register(&username, &password, Role::Viewer, crate::unix_now())
+            .register_hashed(&username, hash, Role::Viewer, crate::unix_now())
             .map_err(|e| e.to_string())?
             .username
             .clone();
@@ -119,10 +131,10 @@ pub fn create_user(
 }
 
 pub fn set_user_role(api: &Api, actor: &Session, target: &str, role: Role) -> Result<(), String> {
+    let target = target.trim().to_ascii_lowercase();
     if actor.account.username == target {
         return Err("You cannot change your own role.".to_string());
     }
-    let target = target.to_string();
     crate::handler::auth::with_auth_mut(api, |auth| {
         auth.accounts
             .set_role(&target, role)
@@ -139,12 +151,16 @@ pub fn set_user_role(api: &Api, actor: &Session, target: &str, role: Role) -> Re
 }
 
 pub fn toggle_user(api: &Api, actor: &Session, target: &str) -> Result<bool, String> {
+    let target = target.trim().to_ascii_lowercase();
     if actor.account.username == target {
         return Err("You cannot disable yourself.".to_string());
     }
-    let target = target.to_string();
     crate::handler::auth::with_auth_mut(api, |auth| {
-        let disabled = auth.accounts.get(&target).is_some_and(|a| a.disabled);
+        let disabled = auth
+            .accounts
+            .get(&target)
+            .ok_or_else(|| crate::auth::AccountError::NotFound(target.clone()).to_string())?
+            .disabled;
         if disabled {
             auth.accounts.enable(&target)
         } else {
@@ -152,7 +168,7 @@ pub fn toggle_user(api: &Api, actor: &Session, target: &str) -> Result<bool, Str
         }
         .map_err(|e| e.to_string())?;
         if !disabled {
-            auth.sessions.remove_user(&target);
+            auth.revoke_user_sessions(&target);
         }
         auth.audit.record(
             &actor.account.username,
@@ -170,16 +186,16 @@ pub fn toggle_user(api: &Api, actor: &Session, target: &str) -> Result<bool, Str
 }
 
 pub fn delete_user(api: &Api, actor: &Session, target: &str) -> Result<(), String> {
+    let target = target.trim().to_ascii_lowercase();
     if actor.account.username == target {
         return Err("You cannot delete yourself.".to_string());
     }
-    let target = target.to_string();
     crate::handler::auth::with_auth_mut(api, |auth| {
         auth.accounts
             .remove(&target)
             .map(|_| ())
             .map_err(|e| e.to_string())?;
-        auth.sessions.remove_user(&target);
+        auth.revoke_user_sessions(&target);
         auth.audit.record(
             &actor.account.username,
             "deleted user",
@@ -197,14 +213,25 @@ pub fn set_user_password(
     target: &str,
     password: &str,
 ) -> Result<(), String> {
+    let target = target.trim().to_ascii_lowercase();
     validate_password(password, MIN_PASSWORD_LEN).map_err(|e| e.to_string())?;
-    let target = target.to_string();
-    let password = password.to_string();
+    let exists = api
+        .auth
+        .read()
+        .map_err(|_| "auth state unavailable".to_string())?
+        .accounts
+        .get(&target)
+        .is_some();
+    if !exists {
+        return Err(crate::auth::AccountError::NotFound(target).to_string());
+    }
+    let hash = crate::auth::hash_password(password)
+        .map_err(|_| "password hashing is temporarily unavailable".to_string())?;
     crate::handler::auth::with_auth_mut(api, |auth| {
         auth.accounts
-            .set_password(&target, &password)
+            .set_password_hashed(&target, hash)
             .map_err(|e| e.to_string())?;
-        auth.sessions.remove_user(&target);
+        auth.revoke_user_sessions(&target);
         auth.audit.record(
             &actor.account.username,
             "reset password",

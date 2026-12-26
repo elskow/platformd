@@ -26,48 +26,36 @@ import { errorMessage } from "@/lib/errors";
 
 export function ProjectNewPage() {
   const session = useSession();
-  const status = useGithubStatus();
+  const canOperate = session.data?.can_operate ?? false;
+  const status = useGithubStatus(canOperate);
   const navigate = useNavigate();
   const toast = useToast();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-
   const [installationId, setInstallationId] = useState<number | null>(null);
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
   const [path, setPath] = useState("");
-
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
-
   const [quotaMib, setQuotaMib] = useState("");
   const [quotaApps, setQuotaApps] = useState("");
-
   const [repoFilter, setRepoFilter] = useState("");
   const [previewedSignature, setPreviewedSignature] = useState<string | null>(null);
 
   const settingsConfigured = status.data?.configured ?? false;
-
   const installations = useGithubInstallations(settingsConfigured);
   const installList = installations.data?.installations ?? [];
-
   const activeInstallation = installationId ?? status.data?.installation_id ?? installList[0]?.id ?? null;
-
   const repos = useGithubRepos(activeInstallation);
   const branches = useGithubBranches(activeInstallation, repo);
-
   const preview = usePreviewProject();
   const create = useCreateProject();
-
-  const canOperate = session.data?.can_operate ?? false;
-
   const repoList = repos.data?.repos ?? [];
 
   const filteredRepos = useMemo(() => {
     const needle = repoFilter.trim().toLowerCase();
-
     if (!needle) return repoList;
-
     return repoList.filter((row) => row.full_name.toLowerCase().includes(needle));
   }, [repoList, repoFilter]);
 
@@ -78,14 +66,11 @@ export function ProjectNewPage() {
           repo,
           branch,
           path: path.trim(),
-          installation_id: activeInstallation,
         }
       : null;
 
   const previewError = preview.error instanceof ApiError ? preview.error : null;
-
   const createError = create.error instanceof ApiError ? create.error : null;
-
   const serverFields = {
     ...(previewError?.fields ?? {}),
     ...(createError?.fields ?? {}),
@@ -192,8 +177,16 @@ export function ProjectNewPage() {
     if (!source || nameProblem || pathProblem) return;
 
     const parsedMib = quotaMib.trim() === "" ? undefined : Number(quotaMib);
-
     const parsedApps = quotaApps.trim() === "" ? undefined : Number(quotaApps);
+
+    if (parsedMib !== undefined && (!Number.isInteger(parsedMib) || parsedMib < 1)) {
+      toast.error("Memory quota must be a positive integer (MiB).");
+      return;
+    }
+    if (parsedApps !== undefined && (!Number.isInteger(parsedApps) || parsedApps < 1)) {
+      toast.error("App quota must be a positive integer.");
+      return;
+    }
 
     if (previewFresh) {
       submitCreate(parsedMib, parsedApps);
@@ -208,6 +201,11 @@ export function ProjectNewPage() {
 
         if (result.errors.length === 0) {
           submitCreate(parsedMib, parsedApps);
+        }
+      },
+      onError: (error) => {
+        if (!(error instanceof ApiError && Object.keys(error.fields).length > 0)) {
+          toast.error(errorMessage(error, "Could not preview this project."));
         }
       },
     });
@@ -244,6 +242,10 @@ export function ProjectNewPage() {
     setStep(next);
     dismissErrors();
   };
+
+  if (session.isPending) {
+    return <ProjectNewSkeleton />;
+  }
 
   if (!canOperate) {
     return (

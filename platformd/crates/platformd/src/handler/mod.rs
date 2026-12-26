@@ -74,9 +74,12 @@ pub(crate) fn project_error(error: &platform_domain::ProjectError) -> Response {
         ProjectError::DuplicateRoute { .. } => "host",
         ProjectError::DuplicateName { .. }
         | ProjectError::NameCollision { .. }
+        | ProjectError::PrefixCollision { .. }
         | ProjectError::DuplicateSource { .. }
         | ProjectError::TooManyProjects
-        | ProjectError::UnknownRoute { .. } => "name",
+        | ProjectError::UnknownRoute { .. }
+        | ProjectError::DuplicateRouteApp { .. }
+        | ProjectError::NonWebRoute { .. } => "name",
     };
     let fields = std::collections::BTreeMap::from([(field.to_string(), error.to_string())]);
     Response::error_with_fields(400, &error.to_string(), &fields)

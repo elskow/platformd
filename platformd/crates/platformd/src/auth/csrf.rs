@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct CsrfTokens {
     issued: BTreeMap<String, Issued>,
-    by_session: BTreeMap<u64, String>,
+    by_session: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Issued {
-    session: u64,
+    session: String,
     issued_at: u64,
 }
 
@@ -23,8 +23,7 @@ impl std::fmt::Debug for CsrfTokens {
 
 impl CsrfTokens {
     pub fn issue(&mut self, session_id: &str, now: u64, ttl_secs: u64) -> String {
-        let key = fingerprint(session_id);
-        if let Some(current) = self.by_session.get(&key).cloned() {
+        if let Some(current) = self.by_session.get(session_id).cloned() {
             if self
                 .issued
                 .get(&current)
@@ -39,30 +38,29 @@ impl CsrfTokens {
         self.issued.insert(
             token.clone(),
             Issued {
-                session: key,
+                session: session_id.to_string(),
                 issued_at: now,
             },
         );
-        self.by_session.insert(key, token.clone());
+        self.by_session
+            .insert(session_id.to_string(), token.clone());
         token
     }
 
     pub fn current(&self, session_id: &str, ttl_secs: u64, now: u64) -> Option<String> {
-        let current = self.by_session.get(&fingerprint(session_id))?;
+        let current = self.by_session.get(session_id)?;
         let issued = self.issued.get(current)?;
         (issued.issued_at.saturating_add(ttl_secs) > now).then(|| current.clone())
     }
 
     pub fn is_valid(&self, token: &str, session_id: &str, ttl_secs: u64, now: u64) -> bool {
         self.issued.get(token).is_some_and(|issued| {
-            issued.session == fingerprint(session_id)
-                && issued.issued_at.saturating_add(ttl_secs) > now
+            issued.session == session_id && issued.issued_at.saturating_add(ttl_secs) > now
         })
     }
 
     pub fn forget_session(&mut self, session_id: &str) {
-        let key = fingerprint(session_id);
-        if let Some(token) = self.by_session.remove(&key) {
+        if let Some(token) = self.by_session.remove(session_id) {
             self.issued.remove(&token);
         }
     }
@@ -91,15 +89,6 @@ fn random_token() -> String {
     let mut bytes = [0u8; 24];
     rand::rng().fill_bytes(&mut bytes);
     super::hex::encode(&bytes)
-}
-
-fn fingerprint(session_id: &str) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for byte in session_id.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
 }
 
 #[cfg(test)]

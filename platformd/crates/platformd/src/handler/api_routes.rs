@@ -6,7 +6,7 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::api_auth::with_session;
 use crate::handler::api_spec;
-use crate::handler::http::{api_bridge, named_route, route};
+use crate::handler::http::{api_bridge, api_bridge_with_limit, named_route, route};
 use crate::transport::{Request, Response};
 use axum::{
     extract::{Path, Request as HttpRequest, State},
@@ -71,7 +71,14 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         |api: &Api, request: &Request| crate::handler::auth::logout_api(api, request)
     );
     let router = route!(router, get, "/api/spec", api_spec::get);
-    let router = route!(router, put, "/api/spec", api_spec::save);
+    let router = router.route(
+        "/api/spec",
+        put(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                api_bridge_with_limit(api, request, 128 * 1024, api_spec::save).await
+            },
+        ),
+    );
     let router = route!(
         router,
         post,
@@ -218,11 +225,19 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         "/api/deployments/new",
         crate::handler::api_apps::deploy_form
     );
-    let router = route!(
-        router,
-        post,
+    let router = router.route(
         "/api/deployments/import-compose",
-        crate::handler::deploy_wizard::compose::import
+        post(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                api_bridge_with_limit(
+                    api,
+                    request,
+                    128 * 1024,
+                    crate::handler::deploy_wizard::compose::import,
+                )
+                .await
+            },
+        ),
     );
     let router = route!(
         router,
@@ -269,8 +284,13 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
                     return (StatusCode::NOT_FOUND, "not found").into_response();
                 }
                 api_bridge(api, request, move |api, request| {
-                    with_session(request, api, Role::Operator, |api, _| {
-                        crate::handler::api_apps::deployment_action_api(api, &name, &action)
+                    with_session(request, api, Role::Operator, |api, current| {
+                        crate::handler::api_apps::deployment_action_api(
+                            api,
+                            &current.account.username,
+                            &name,
+                            &action,
+                        )
                     })
                 })
                 .await
@@ -302,8 +322,12 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
 
     let restart = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
-            with_session(request, api, Role::Operator, |api, _| {
-                match crate::handler::deployments::restart_workload(api, &name) {
+            with_session(request, api, Role::Operator, |api, current| {
+                match crate::handler::deployments::restart_workload(
+                    api,
+                    &current.account.username,
+                    &name,
+                ) {
                     Ok(()) => Response::json(
                         200,
                         serde_json::json!({ "restarted": true, "name": name }).to_string(),

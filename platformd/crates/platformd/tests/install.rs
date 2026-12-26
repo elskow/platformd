@@ -57,7 +57,9 @@ fn linked_install_writes_the_provider_readiness_gate() {
     let paths = install_with_links(&app, &dirs, "c0ffee", &ports).expect("install");
     let unit = std::fs::read_to_string(paths.container).expect("container unit");
     assert!(
-        unit.contains("ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout 15 shop-db:5432"),
+        unit.contains(
+            "ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout 15 shop-db:5432"
+        ),
         "{unit}"
     );
 }
@@ -83,7 +85,7 @@ fn sync_installs_live_targets_and_sweeps_dead_ones() {
     let live = [(String::from("shop"), vec![&app])]
         .into_iter()
         .collect::<std::collections::BTreeMap<_, _>>();
-    let (errors, swept) = sync_deployments(
+    let (errors, swept, _) = sync_deployments(
         &dirs,
         "c0ffee",
         &std::collections::BTreeMap::default(),

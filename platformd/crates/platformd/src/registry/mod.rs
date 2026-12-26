@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::Read as _;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -121,37 +122,117 @@ pub(crate) fn auth_keys(host: &str) -> Vec<String> {
     }
 }
 
+pub(crate) fn parse_https_host(url: &str) -> Result<String, String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| "refusing non-https registry url".to_string())?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    if authority.is_empty() {
+        return Err("missing registry host".to_string());
+    }
+    if authority.contains('@') {
+        return Err("refusing registry url with userinfo".to_string());
+    }
+    let host = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ip, tail)) = after_open.split_once(']') else {
+            return Err("invalid IPv6 host in registry url".to_string());
+        };
+        if !tail.is_empty() {
+            let Some(port) = tail.strip_prefix(':') else {
+                return Err("invalid port in registry url".to_string());
+            };
+            if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("invalid port in registry url".to_string());
+            }
+        }
+        ip.to_string()
+    } else {
+        let host = match authority.split_once(':') {
+            Some((name, port)) => {
+                if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err("invalid port in registry url".to_string());
+                }
+                name
+            }
+            None => authority,
+        };
+        host.to_string()
+    };
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err("invalid registry host".to_string());
+    }
+    Ok(host.to_ascii_lowercase())
+}
+
+pub(crate) fn is_non_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let o = ip.octets();
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || ip.is_documentation()
+                || o[0] == 0
+                || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        }
+        IpAddr::V6(ip) => {
+            if let Some(v4) = ip.to_ipv4_mapped() {
+                return is_non_public_ip(IpAddr::V4(v4));
+            }
+            let link_local = (ip.segments()[0] & 0xffc0) == 0xfe80;
+            ip.is_loopback()
+                || ip.is_unique_local()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || link_local
+        }
+    }
+}
+
+struct PublicResolver;
+
+impl ureq::Resolver for PublicResolver {
+    fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
+        let addrs: Vec<SocketAddr> = netloc.to_socket_addrs()?.collect();
+        if addrs.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("cannot resolve {netloc}"),
+            ));
+        }
+        for addr in &addrs {
+            if is_non_public_ip(addr.ip()) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    format!("refusing non-public registry address {}", addr.ip()),
+                ));
+            }
+        }
+        Ok(addrs)
+    }
+}
+
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    ureq::AgentBuilder::new()
+        .timeout(TIMEOUT)
+        .redirects(0)
+        .resolver(PublicResolver)
+        .build()
+});
+
 pub(crate) fn real_fetch(request: FetchRequest) -> Result<FetchResponse, String> {
     let FetchRequest { url, headers } = request;
-    let host = url
-        .strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .ok_or_else(|| "refusing non-https registry url".to_string())?;
-    let bare = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    let resolved = std::net::ToSocketAddrs::to_socket_addrs(&(bare, 443))
-        .map_err(|e| format!("cannot resolve {bare}: {e}"))?;
-    for addr in resolved {
-        let ip = addr.ip();
-        let link = match ip {
-            std::net::IpAddr::V4(ip) => {
-                ip.is_loopback()
-                    || ip.is_private()
-                    || ip.is_link_local()
-                    || ip.is_unspecified()
-                    || ip.is_multicast()
-                    || ip.is_broadcast()
-                    || ip.is_documentation()
-            }
-            std::net::IpAddr::V6(ip) => {
-                ip.is_loopback() || ip.is_unique_local() || ip.is_unspecified() || ip.is_multicast()
-            }
-        };
-        if link {
+    let bare = parse_https_host(&url)?;
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        if is_non_public_ip(ip) {
             return Err(format!("refusing non-public registry host {bare}"));
         }
     }
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).build();
-    let mut call = agent.get(&url);
+    let mut call = AGENT.get(&url);
     for (name, value) in &headers {
         call = call.set(name, value);
     }
@@ -160,16 +241,8 @@ pub(crate) fn real_fetch(request: FetchRequest) -> Result<FetchResponse, String>
         Err(ureq::Error::Status(code, response)) => (code, response),
         Err(error) => return Err(error.to_string()),
     };
-    let landed = response
-        .get_url()
-        .split("://")
-        .nth(1)
-        .and_then(|rest| rest.split('/').next())
-        .map_or_default(|host| host.rsplit_once(':').map_or(host, |(name, _)| name));
-    if landed != bare {
-        return Err(format!(
-            "registry redirected unexpectedly ({landed} != {bare})"
-        ));
+    if (300..400).contains(&status) {
+        return Err(format!("registry redirected unexpectedly (HTTP {status})"));
     }
     let mut headers = Vec::new();
     for name in response.headers_names() {
@@ -190,16 +263,47 @@ pub(crate) fn real_fetch(request: FetchRequest) -> Result<FetchResponse, String>
     })
 }
 
-static CACHE: LazyLock<Mutex<HashMap<String, (String, Instant)>>> =
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CacheKey {
+    input: String,
+    cred_tag: Option<u64>,
+    cred_len: usize,
+}
+
+impl CacheKey {
+    fn new(input: &str, basic: Option<&str>) -> Self {
+        let (cred_tag, cred_len) = match basic {
+            Some(raw) => {
+                // Separate authenticated vs anonymous cache entries and isolate
+                // different credentials without retaining raw secrets in keys.
+                let mut hash = 0xcbf2_9ce4_8422_2325u64;
+                for byte in raw.as_bytes() {
+                    hash ^= u64::from(*byte);
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                (Some(hash), raw.len())
+            }
+            None => (None, 0),
+        };
+        CacheKey {
+            input: input.to_string(),
+            cred_tag,
+            cred_len,
+        }
+    }
+}
+
+static CACHE: LazyLock<Mutex<HashMap<CacheKey, (String, Instant)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(crate) fn cache_get(key: &str) -> Option<String> {
+pub(crate) fn cache_get(input: &str, basic: Option<&str>) -> Option<String> {
+    let key = CacheKey::new(input, basic);
     let guard = CACHE.lock().ok()?;
-    let (pinned, at) = guard.get(key)?;
+    let (pinned, at) = guard.get(&key)?;
     (*at + CACHE_TTL > Instant::now()).then(|| pinned.clone())
 }
 
-pub(crate) fn cache_put(key: &str, pinned: &str) {
+pub(crate) fn cache_put(input: &str, basic: Option<&str>, pinned: &str) {
     let Ok(mut guard) = CACHE.lock() else {
         return;
     };
@@ -209,7 +313,14 @@ pub(crate) fn cache_put(key: &str, pinned: &str) {
     if guard.len() >= CACHE_CAP {
         guard.clear();
     }
-    guard.insert(key.to_string(), (pinned.to_string(), Instant::now()));
+    let key = CacheKey::new(input, basic);
+    guard.insert(key, (pinned.to_string(), Instant::now()));
+}
+
+pub fn clear_cache() {
+    if let Ok(mut guard) = CACHE.lock() {
+        guard.clear();
+    }
 }
 
 #[cfg(test)]
@@ -248,5 +359,22 @@ mod tests {
     fn api_host_maps_docker_hub() {
         assert_eq!(api_host("docker.io"), "registry-1.docker.io");
         assert_eq!(api_host("ghcr.io"), "ghcr.io");
+    }
+
+    #[test]
+    fn non_public_ips_and_bad_urls_are_rejected() {
+        assert!(is_non_public_ip("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(is_non_public_ip("::ffff:169.254.169.254".parse().unwrap()));
+        assert!(is_non_public_ip("fe80::1".parse().unwrap()));
+        assert!(is_non_public_ip("100.64.0.1".parse().unwrap()));
+        assert!(is_non_public_ip("0.1.2.3".parse().unwrap()));
+        assert!(!is_non_public_ip("1.1.1.1".parse().unwrap()));
+        assert!(parse_https_host("https://public.com@127.0.0.1/").is_err());
+        assert!(parse_https_host("http://ghcr.io/v2/").is_err());
+        assert_eq!(parse_https_host("https://[::1]:443/v2/").unwrap(), "::1");
+        assert_eq!(
+            parse_https_host("https://ghcr.io?foo=bar").unwrap(),
+            "ghcr.io"
+        );
     }
 }

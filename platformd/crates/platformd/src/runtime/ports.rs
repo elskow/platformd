@@ -26,8 +26,15 @@ pub enum PortError {
 
 impl Ports {
     pub fn load(path: &Path) -> Result<Self, PortError> {
-        let Ok(file) = std::fs::File::open(path) else {
-            return Ok(Ports::default());
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Ports::default()),
+            Err(source) => {
+                return Err(PortError::Io {
+                    path1: path.to_path_buf(),
+                    source,
+                });
+            }
         };
         let mut table = BTreeMap::new();
         for line in BufReader::new(file).lines() {
@@ -122,14 +129,11 @@ impl Ports {
             use std::fmt::Write as _;
             let _ = writeln!(body, "{name} {}", port.get());
         }
-        let tmp = path.with_extension("tbl.tmp");
-        std::fs::write(&tmp, body).map_err(|source| PortError::Io {
-            path1: tmp.clone(),
-            source,
-        })?;
-        std::fs::rename(&tmp, path).map_err(|source| PortError::Io {
-            path1: path.to_path_buf(),
-            source,
+        crate::runtime::atomic::write_atomic(path, body.as_bytes()).map_err(|source| {
+            PortError::Io {
+                path1: path.to_path_buf(),
+                source,
+            }
         })?;
         Ok(removed)
     }

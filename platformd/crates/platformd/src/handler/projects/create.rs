@@ -15,6 +15,10 @@ pub(super) fn create(api: &Api, request: &Request) -> Response {
             Ok(source) => source,
             Err(response) => return response,
         };
+        let spec_guard = api
+            .spec_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let spec = api.spec_file();
         let raw = match spec.read() {
             Ok(raw) => raw,
@@ -33,6 +37,18 @@ pub(super) fn create(api: &Api, request: &Request) -> Response {
         ) {
             return crate::handler::project_error(&error);
         }
+        let reserved = platform_domain::reserve(&document.projects, api.config.policy.projects);
+        let local_limits = match platform_domain::local_limits(
+            api.config.policy.fleet,
+            reserved,
+            document.apps.len(),
+        ) {
+            Ok(limits) => limits,
+            Err(error) => return Response::error(400, &error.to_string()),
+        };
+        if let Err(error) = platform_domain::validate_with(document.apps.clone(), local_limits) {
+            return Response::error(400, &error.to_string());
+        }
         if let Err(error) = spec.write(&render_fleet(
             &document.apps,
             &document.projects,
@@ -40,6 +56,7 @@ pub(super) fn create(api: &Api, request: &Request) -> Response {
         )) {
             return Response::error(500, &error.to_string());
         }
+        drop(spec_guard);
         audit_record(
             api,
             &current.account.username,

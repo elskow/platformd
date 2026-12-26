@@ -135,7 +135,7 @@ pub(super) fn restore_app(api: &Api, request: &Request, raw_name: &str) -> Respo
 }
 
 pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
-    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
+    super::api_auth::with_session(request, api, Role::Operator, |api, current| {
         let body: CreateDeploymentBody = match request.json() {
             Ok(body) => body,
             Err(response) => return response,
@@ -169,10 +169,7 @@ pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
                 row
             })
             .collect();
-        let actor = match crate::handler::auth::session(api, request) {
-            Some(session) => session.account.username,
-            None => return Response::error(401, "sign in required"),
-        };
+        let actor = &current.account.username;
         let mut parsed_routes = Vec::with_capacity(body.routes.len());
         for route in body.routes {
             let name = match platform_domain::Name::new(route.name.trim()) {
@@ -199,7 +196,7 @@ pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
         }
         match crate::handler::deploy_wizard::create_deployment_with_routes(
             api,
-            &actor,
+            actor,
             &deployment,
             &rows,
             &parsed_routes,
@@ -239,11 +236,11 @@ struct MemberBody {
     env_text: String,
 }
 
-pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Response {
+pub(super) fn deployment_action_api(api: &Api, actor: &str, name: &str, action: &str) -> Response {
     use crate::runtime::activation::DeploymentAction;
 
     if action == "restart" {
-        return match crate::handler::deployments::restart(api, name) {
+        return match crate::handler::deployments::restart(api, actor, name) {
             Ok(()) => Response::json(
                 200,
                 serde_json::json!({ "deployment": name, "action": "restart" }).to_string(),
@@ -257,7 +254,7 @@ pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Resp
     } else {
         DeploymentAction::Stop
     };
-    match crate::handler::deployments::act(api, name, action) {
+    match crate::handler::deployments::act(api, actor, name, action) {
         Ok(()) => Response::json(
             200,
             serde_json::json!({ "deployment": name, "action": action.as_systemctl() }).to_string(),
@@ -328,13 +325,12 @@ pub(super) fn delete_app(api: &Api, current: &Session, name: &str, request: &Req
             &format!("To delete {name}, send {{\"confirm\":\"{name}\"}}."),
         );
     }
-    if let Some(project) = super::apps::project_owned(api, name) {
-        let error = super::apps::project_owned_error(name, &project);
-        return Response::error(409, &error.to_string());
-    }
-    match super::apps::delete_app(api, &current.account.username, name) {
+    match super::apps::delete_app_typed(api, &current.account.username, name) {
         Ok(()) => Response::json(200, serde_json::json!({ "deleted": name }).to_string()),
-        Err(error) => Response::error(400, &error),
+        Err(error @ crate::handler::apps::EditError::ManagedByProject { .. }) => {
+            Response::error(409, &error.to_string())
+        }
+        Err(error) => Response::error(400, &error.to_string()),
     }
 }
 

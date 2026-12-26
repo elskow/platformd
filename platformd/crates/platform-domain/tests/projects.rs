@@ -15,7 +15,6 @@ projects:
   repo: acme/prospectus
   branch: main
   path: deploy
-  installation_id: 12345678
   quota_mib: 128
   quota_apps: 3
 routes:

@@ -23,6 +23,8 @@ pub struct RetiredApp {
     pub volumes: Vec<String>,
     #[serde(default)]
     pub env_files: Vec<PathBuf>,
+    #[serde(default)]
+    pub images: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -78,8 +80,7 @@ impl InstallDirs {
     }
 
     pub fn fleet_slice_path(&self) -> PathBuf {
-        self.user_units
-            .join(crate::runtime::units::FLEET_SLICE)
+        self.user_units.join(crate::runtime::units::FLEET_SLICE)
     }
 
     pub fn deployment_target_path(&self, deployment: &str) -> PathBuf {
@@ -92,24 +93,35 @@ impl InstallDirs {
     }
 }
 
+/// Strip the generated `# rendered by platformd from apps.yaml @ ...` header line
+/// so editing an unrelated app in `apps.yaml` does not trigger drift on unchanged units.
+pub fn strip_revision_header(content: &str) -> &str {
+    if content.starts_with("# rendered by platformd from apps.yaml @ ") {
+        if let Some(pos) = content.find('\n') {
+            return &content[pos + 1..];
+        }
+    }
+    content
+}
+
+fn body_unchanged(path: &Path, desired: &str) -> bool {
+    std::fs::read_to_string(path)
+        .is_ok_and(|have| strip_revision_header(&have) == strip_revision_header(desired))
+}
+
 pub fn install_deployment(
     dirs: &InstallDirs,
     revision: &str,
     deployment: &str,
     members: &[&App],
-) -> Result<PathBuf, InstallError> {
+) -> Result<(PathBuf, bool), InstallError> {
     let path = dirs.deployment_target_path(deployment);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+    let content = crate::runtime::units::deployment_target(revision, deployment, members);
+    if body_unchanged(&path, &content) {
+        return Ok((path, false));
     }
-    write_file(
-        &path,
-        &crate::runtime::units::deployment_target(revision, deployment, members),
-    )?;
-    Ok(path)
+    write_file(&path, &content)?;
+    Ok((path, true))
 }
 
 pub fn remove_deployment(dirs: &InstallDirs, deployment: &str) -> Result<(), InstallError> {
@@ -121,16 +133,17 @@ pub fn remove_deployment(dirs: &InstallDirs, deployment: &str) -> Result<(), Ins
     }
 }
 
-pub fn install_network(dirs: &InstallDirs, revision: &str) -> Result<PathBuf, InstallError> {
+pub fn install_network(
+    dirs: &InstallDirs,
+    revision: &str,
+) -> Result<(PathBuf, bool), InstallError> {
     let path = dirs.network_unit_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+    let content = crate::runtime::units::network_unit(revision);
+    if body_unchanged(&path, &content) {
+        return Ok((path, false));
     }
-    write_file(&path, &crate::runtime::units::network_unit(revision))?;
-    Ok(path)
+    write_file(&path, &content)?;
+    Ok((path, true))
 }
 
 pub fn install_fleet_slice(
@@ -139,18 +152,12 @@ pub fn install_fleet_slice(
     revision: &str,
 ) -> Result<(PathBuf, bool), InstallError> {
     let path = dirs.fleet_slice_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| InstallError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    }
     let content = crate::runtime::units::fleet_slice_unit(budget_mib, revision);
-    let unchanged = std::fs::read_to_string(&path).is_ok_and(|existing| existing == content);
-    if !unchanged {
-        write_file(&path, &content)?;
+    if body_unchanged(&path, &content) {
+        return Ok((path, false));
     }
-    Ok((path, !unchanged))
+    write_file(&path, &content)?;
+    Ok((path, true))
 }
 
 pub fn install(app: &App, dirs: &InstallDirs, revision: &str) -> Result<UnitPaths, InstallError> {
@@ -165,41 +172,47 @@ pub fn install_with_links(
 ) -> Result<UnitPaths, InstallError> {
     let units = render_with_links(app, revision, &dirs.env_file_dir(), service_ports);
     let paths = dirs.paths_for(&app.name);
+    let lastgood = dirs.lastgood_dir(&app.name);
 
-    for dir in [&dirs.containers, &dirs.user_units, &dirs.lastgood] {
+    for dir in [&dirs.containers, &dirs.user_units, &lastgood] {
         std::fs::create_dir_all(dir).map_err(|source| InstallError::Io {
             path: dir.clone(),
             source,
         })?;
     }
 
-    let mut writes: Vec<(std::path::PathBuf, String)> = Vec::with_capacity(3);
+    let mut writes: Vec<(PathBuf, String)> = Vec::with_capacity(3);
     if let Some(socket) = &units.socket {
         writes.push((paths.socket.clone(), socket.clone()));
-    } else if paths.socket.exists() {
-        let _ = std::fs::remove_file(&paths.socket);
+    } else {
+        remove_if_exists(&paths.socket);
+        if let Some(name) = paths.socket.file_name() {
+            remove_if_exists(&lastgood.join(name));
+        }
     }
     if let Some(bridge) = &units.bridge {
         writes.push((paths.bridge.clone(), bridge.clone()));
-    } else if paths.bridge.exists() {
-        let _ = std::fs::remove_file(&paths.bridge);
+    } else {
+        remove_if_exists(&paths.bridge);
+        if let Some(name) = paths.bridge.file_name() {
+            remove_if_exists(&lastgood.join(name));
+        }
     }
     writes.push((paths.container.clone(), units.container));
     for (path, content) in &writes {
         write_file(path, content)?;
     }
 
-    let lastgood = dirs.lastgood_dir(&app.name);
-    std::fs::create_dir_all(&lastgood).map_err(|source| InstallError::Io {
-        path: lastgood.clone(),
-        source,
-    })?;
     for (path, content) in &writes {
         let target = lastgood.join(path.file_name().unwrap_or_default());
         write_file(&target, content)?;
     }
 
     Ok(paths)
+}
+
+fn remove_if_exists(path: &Path) {
+    let _ = std::fs::remove_file(path);
 }
 
 pub fn uninstall(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>, InstallError> {
@@ -224,6 +237,7 @@ pub fn uninstall(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>, Instal
 pub fn artifacts(dirs: &InstallDirs, name: &Name) -> RetiredApp {
     let mut volumes = BTreeSet::new();
     let mut env_files = BTreeSet::new();
+    let mut images = BTreeSet::new();
     if let Ok(entries) = std::fs::read_dir(dirs.lastgood_dir(name)) {
         for entry in entries.flatten() {
             let Ok(raw) = std::fs::read_to_string(entry.path()) else {
@@ -235,6 +249,12 @@ pub fn artifacts(dirs: &InstallDirs, name: &Name) -> RetiredApp {
                         if !volume.is_empty() {
                             volumes.insert(volume.to_string());
                         }
+                    }
+                }
+                if let Some(value) = line.strip_prefix("Image=") {
+                    let image = value.trim();
+                    if !image.is_empty() {
+                        images.insert(image.to_string());
                     }
                 }
                 if let Some(value) = line.strip_prefix("EnvironmentFile=") {
@@ -255,6 +275,7 @@ pub fn artifacts(dirs: &InstallDirs, name: &Name) -> RetiredApp {
     RetiredApp {
         volumes: volumes.into_iter().collect(),
         env_files: env_files.into_iter().collect(),
+        images: images.into_iter().collect(),
     }
 }
 
@@ -287,14 +308,26 @@ pub fn restore_lastgood(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>,
             continue;
         };
         let source = dir.join(file);
-        let Ok(content) = std::fs::read(&source) else {
-            continue;
-        };
-        std::fs::write(target, content).map_err(|source| InstallError::Io {
-            path: target.clone(),
-            source,
-        })?;
-        restored.push(target.clone());
+        match std::fs::read(&source) {
+            Ok(content) => {
+                crate::runtime::atomic::write_atomic(target, &content).map_err(|source| {
+                    InstallError::Io {
+                        path: target.clone(),
+                        source,
+                    }
+                })?;
+                restored.push(target.clone());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                remove_if_exists(target);
+            }
+            Err(source) => {
+                return Err(InstallError::Io {
+                    path: dir.join(file),
+                    source,
+                });
+            }
+        }
     }
 
     Ok(restored)
@@ -316,35 +349,42 @@ pub fn orphans(dirs: &InstallDirs, live: &[Name]) -> Vec<Name> {
 
 pub fn is_current(rendered: &crate::runtime::units::Units, paths: &UnitPaths) -> bool {
     if let Some(socket) = &rendered.socket {
-        if !std::fs::read_to_string(&paths.socket).is_ok_and(|have| &have == socket) {
+        if !body_unchanged(&paths.socket, socket) {
             return false;
         }
+    } else if paths.socket.exists() {
+        return false;
     }
     if let Some(bridge) = &rendered.bridge {
-        if !std::fs::read_to_string(&paths.bridge).is_ok_and(|have| &have == bridge) {
+        if !body_unchanged(&paths.bridge, bridge) {
             return false;
         }
+    } else if paths.bridge.exists() {
+        return false;
     }
-    std::fs::read_to_string(&paths.container).is_ok_and(|have| have == rendered.container)
+    body_unchanged(&paths.container, &rendered.container)
 }
 
 pub fn sync_deployments(
     dirs: &InstallDirs,
     network_revision: &str,
-    revisions: &std::collections::BTreeMap<String, String>,
-    live: &std::collections::BTreeMap<String, Vec<&App>>,
-) -> (Vec<String>, Vec<String>) {
+    revisions: &BTreeMap<String, String>,
+    live: &BTreeMap<String, Vec<&App>>,
+) -> (Vec<String>, Vec<String>, bool) {
     let mut errors = Vec::new();
     let mut swept = Vec::new();
-    if let Err(e) = install_network(dirs, network_revision) {
-        errors.push(format!("network unit: {e}"));
+    let mut changed = false;
+    match install_network(dirs, network_revision) {
+        Ok((_, did_change)) => changed |= did_change,
+        Err(e) => errors.push(format!("network unit: {e}")),
     }
     for (deployment, members) in live {
         let revision = revisions
             .get(deployment)
             .map_or(network_revision, String::as_str);
-        if let Err(e) = install_deployment(dirs, revision, deployment, members) {
-            errors.push(format!("deployment {deployment}: {e}"));
+        match install_deployment(dirs, revision, deployment, members) {
+            Ok((_, did_change)) => changed |= did_change,
+            Err(e) => errors.push(format!("deployment {deployment}: {e}")),
         }
     }
     if let Ok(entries) = std::fs::read_dir(&dirs.user_units) {
@@ -359,10 +399,11 @@ pub fn sync_deployments(
             if !live.contains_key(deployment) {
                 let _ = remove_deployment(dirs, deployment);
                 swept.push(format!("deployment-{deployment}.target"));
+                changed = true;
             }
         }
     }
-    (errors, swept)
+    (errors, swept, changed)
 }
 
 pub fn sweep_orphaned_lastgood(dirs: &InstallDirs, live: &[Name]) -> Vec<String> {
@@ -388,7 +429,7 @@ pub fn unmanaged_units(dirs: &InstallDirs, live: &[Name]) -> Vec<String> {
         .collect()
 }
 
-fn collect_unit_names(dir: &std::path::Path, out: &mut Vec<Name>) {
+fn collect_unit_names(dir: &Path, out: &mut Vec<Name>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -409,9 +450,11 @@ fn collect_unit_names(dir: &std::path::Path, out: &mut Vec<Name>) {
 }
 
 fn write_file(path: &Path, content: &str) -> Result<(), InstallError> {
-    std::fs::write(path, content).map_err(|source| InstallError::Io {
-        path: path.to_path_buf(),
-        source,
+    crate::runtime::atomic::write_atomic(path, content.as_bytes()).map_err(|source| {
+        InstallError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
     })
 }
 

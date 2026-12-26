@@ -24,8 +24,9 @@ import { errorMessage } from "@/lib/errors";
 
 export function GithubSettingsPage({ installationId }: { installationId?: string }) {
   const session = useSession();
-  const settings = useGithubSettings();
-  const installations = useGithubInstallations(settings.data?.configured ?? false);
+  const canAdminister = session.data?.role === "owner";
+  const settings = useGithubSettings(canAdminister);
+  const installations = useGithubInstallations(canAdminister && (settings.data?.configured ?? false));
 
   const save = useSaveGithubSettings();
   const attach = useAttachInstallation();
@@ -40,8 +41,14 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const [privateKey, setPrivateKey] = useState("");
   const [chosen, setChosen] = useState<number | null>(null);
   const [copiedCallback, setCopiedCallback] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
-  const canAdminister = session.data?.role === "owner";
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const configured = settings.data?.configured ?? false;
   const installUrl = settings.data?.install_url ?? null;
   const currentInstallations = installations.data?.installations ?? [];
@@ -202,7 +209,8 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     try {
       await navigator.clipboard.writeText(callbackUrl);
       setCopiedCallback(true);
-      setTimeout(() => setCopiedCallback(false), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedCallback(false), 1600);
     } catch {
       // Ignore clipboard failures in restricted contexts
     }

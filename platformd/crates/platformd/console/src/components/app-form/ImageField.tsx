@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CheckCircle2, LoaderCircle, Lock } from "lucide-react";
 
 import { ApiError } from "@/api/client";
@@ -21,15 +21,19 @@ export function ImageField({
 }) {
   const resolve = useResolveImage();
   const [resolveNote, setResolveNote] = useState<string | null>(null);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
   const pinned = isPinnedImage(value);
   const canPin = value.trim().length > 0 && !pinned;
   const resolveError = resolve.error instanceof ApiError ? resolve.error.message : null;
   const shownError = error || resolveError;
 
   const pinNow = () => {
+    const requested = value;
     setResolveNote(null);
-    resolve.mutate(value, {
+    resolve.mutate(requested, {
       onSuccess: (result) => {
+        if (latestValueRef.current !== requested) return;
         onChange(result.pinned);
         setResolveNote("Resolved and pinned sha256 digest.");
       },

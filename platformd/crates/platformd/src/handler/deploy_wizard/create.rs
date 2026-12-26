@@ -108,30 +108,36 @@ pub fn create_deployment_with_routes(
             }
         }
     }
-    let Some((spec, mut apps)) = check_existing(api, &batch, &mut problems) else {
+    let spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some((spec, mut fleet)) = check_existing(api, &batch, &mut problems) else {
         return Err(problems.into_iter().collect());
     };
     if !problems.is_empty() {
         return Err(problems.into_iter().collect());
     }
-    let mut fleet = match spec.read() {
-        Ok(raw) => match platform_domain::parse_fleet(&raw) {
-            Ok(fleet) => fleet,
-            Err(error) => {
-                return Err(vec![(
-                    "form".to_string(),
-                    format!("the stored apps.yaml does not parse: {error}"),
-                )])
-            }
-        },
-        Err(error) => {
-            return Err(vec![(
-                "form".to_string(),
-                crate::handler::apps::spec_read_error(&error),
-            )])
-        }
-    };
     for route in new_routes {
+        let Some((_, target)) = batch.iter().find(|(_, app)| app.name == route.name) else {
+            return Err(vec![(
+                "routes".to_string(),
+                format!(
+                    "route {} does not target an app in this deployment",
+                    route.name
+                ),
+            )]);
+        };
+        if !target.kind.serves_traffic() {
+            return Err(vec![(
+                "routes".to_string(),
+                format!(
+                    "{} is a {} app and cannot have a public route",
+                    target.name,
+                    target.kind.label()
+                ),
+            )]);
+        }
         if let Some(pos) = fleet.routes.iter().position(|r| r.name == route.name) {
             fleet.routes[pos] = route.clone();
         } else {
@@ -139,6 +145,7 @@ pub fn create_deployment_with_routes(
         }
     }
     let names: Vec<String> = batch.iter().map(|(_, app)| app.name.to_string()).collect();
+    let mut apps = fleet.apps.clone();
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
     if let Err(error) = write_spec(
         &spec,
@@ -149,6 +156,7 @@ pub fn create_deployment_with_routes(
     ) {
         return Err(vec![("form".to_string(), error.to_string())]);
     }
+    drop(spec_guard);
     audit_record(
         api,
         actor,

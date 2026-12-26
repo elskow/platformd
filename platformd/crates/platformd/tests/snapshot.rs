@@ -13,6 +13,8 @@ fn sample() -> State {
             deployment: None,
             missing_env_file: None,
             since: 42,
+            last_active: 42,
+            last_bridge_cpu_usec: 0,
         },
     );
     workloads.insert(
@@ -24,6 +26,8 @@ fn sample() -> State {
             deployment: None,
             missing_env_file: None,
             since: 7,
+            last_active: 7,
+            last_bridge_cpu_usec: 0,
         },
     );
     State {

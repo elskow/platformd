@@ -4,7 +4,7 @@
 use platformd::auth::{Accounts, AuthState, Sessions};
 use platformd::context::Api;
 use platformd::transport::MAX_BODY_BYTES;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -49,7 +49,7 @@ async fn start(
 }
 
 async fn stop(api: &Arc<Api>, handle: tokio::task::JoinHandle<std::io::Result<()>>) {
-    api.shutdown.store(true, Ordering::SeqCst);
+    api.signal_shutdown();
     let served = handle.await.expect("server task");
     assert!(served.is_ok(), "{served:?}");
 }

@@ -6,9 +6,8 @@ use crate::runtime::retention;
 use crate::runtime::snapshot;
 use crate::runtime::workloads::{State, StateError, StateStore};
 use platform_domain::{DesiredState, Name, Route};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::path::Path;
+use std::sync::Mutex;
 
 pub(super) struct PostApply<'a> {
     pub store: &'a StateStore,
@@ -22,6 +21,7 @@ pub(super) struct PostApply<'a> {
     pub desired: &'a DesiredState,
     pub live_names: &'a [Name],
     pub routes: &'a [Route],
+    pub applied_routes: &'a Mutex<Option<Vec<Route>>>,
     pub should_cleanup: bool,
     pub now: u64,
 }
@@ -34,10 +34,16 @@ pub(super) struct MaintenanceOutcome {
     pub snapshot_err: Option<snapshot::SnapshotError>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum StateDelta {
+    Changed,
+    Unchanged,
+}
+
 pub(super) fn run_post_apply(
     ctx: &PostApply<'_>,
     base_state: &State,
-    state_changed: bool,
+    delta: StateDelta,
 ) -> Result<MaintenanceOutcome, StateError> {
     let mut scratch = base_state.clone();
     let backups = backup::run_due(ctx.desired, &mut scratch, ctx.backups_dir, ctx.now);
@@ -48,66 +54,71 @@ pub(super) fn run_post_apply(
         .map(|(k, v)| (k.clone(), *v))
         .collect();
 
-    let (purged, retention_errors, retired_changed, new_retired, new_backups) =
-        if ctx.should_cleanup {
-            let mut retention_state = scratch.clone();
-            let cleanup = retention::cleanup(
-                ctx.retention,
-                ctx.dirs,
-                ctx.backups_dir,
-                ctx.live_names,
-                &mut retention_state,
-                if ctx.manage_systemd {
-                    retention::Runtime::Managed
-                } else {
-                    retention::Runtime::FilesOnly
-                },
-            );
-            let changed = retention_state.retired != scratch.retired
-                || retention_state.backups != scratch.backups;
-            (
-                cleanup.purged,
-                cleanup.errors,
-                changed,
-                retention_state.retired,
-                retention_state.backups,
-            )
-        } else {
-            (
-                Vec::new(),
-                Vec::new(),
-                false,
-                BTreeMap::new(),
-                BTreeMap::new(),
-            )
-        };
+    let (purged, retention_errors, removed_retired, removed_backups) = if ctx.should_cleanup {
+        let mut retention_state = scratch.clone();
+        let cleanup = retention::cleanup(
+            ctx.retention,
+            ctx.dirs,
+            ctx.backups_dir,
+            ctx.live_names,
+            &mut retention_state,
+            if ctx.manage_systemd {
+                retention::Runtime::Managed
+            } else {
+                retention::Runtime::FilesOnly
+            },
+        );
+        let removed_retired: Vec<String> = scratch
+            .retired
+            .keys()
+            .filter(|name| !retention_state.retired.contains_key(*name))
+            .cloned()
+            .collect();
+        let removed_backups: Vec<String> = scratch
+            .backups
+            .keys()
+            .filter(|name| !retention_state.backups.contains_key(*name))
+            .cloned()
+            .collect();
+        (
+            cleanup.purged,
+            cleanup.errors,
+            removed_retired,
+            removed_backups,
+        )
+    } else {
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new())
+    };
 
     let mut generation = base_state.generation;
     let mut snapshot_payload = None;
-    if !backup_updates.is_empty() || retired_changed {
-        let _ = ctx.store.update(ctx.state_path, |state| {
+    if !backup_updates.is_empty() || !removed_retired.is_empty() || !removed_backups.is_empty() {
+        ctx.store.update(ctx.state_path, |state| {
             for (name, at) in backup_updates {
                 state.backups.insert(name, at);
             }
-            if retired_changed {
-                state.retired = new_retired;
-                for name in state.backups.keys().cloned().collect::<Vec<_>>() {
-                    if !new_backups.contains_key(&name) {
-                        state.backups.remove(&name);
-                    }
-                }
+            for name in removed_retired {
+                state.retired.remove(&name);
+            }
+            for name in removed_backups {
+                state.backups.remove(&name);
             }
             generation = state.generation;
             snapshot_payload = Some(state.snapshot());
             Ok::<(), StateError>(())
-        });
-    } else if state_changed || !ctx.snapshot_path.exists() {
+        })?;
+    } else if delta == StateDelta::Changed || !ctx.snapshot_path.exists() {
         snapshot_payload = Some(base_state.snapshot());
     }
 
-    let route_outcome = apply_routes_if_changed(ctx.helper_socket, ctx.routes, generation);
-    let snapshot_err = snapshot_payload
-        .and_then(|snap| snapshot::write(ctx.snapshot_path, &snap).err());
+    let route_outcome = apply_routes_if_changed(
+        ctx.applied_routes,
+        ctx.helper_socket,
+        ctx.routes,
+        generation.max(1),
+    );
+    let snapshot_err =
+        snapshot_payload.and_then(|snap| snapshot::write(ctx.snapshot_path, &snap).err());
 
     Ok(MaintenanceOutcome {
         backups,
@@ -118,19 +129,21 @@ pub(super) fn run_post_apply(
     })
 }
 
-fn apply_routes_if_changed(socket: &Path, routes: &[Route], generation: u64) -> ApplyOutcome {
-    static APPLIED: LazyLock<Mutex<BTreeMap<PathBuf, Vec<Route>>>> =
-        LazyLock::new(|| Mutex::new(BTreeMap::new()));
-    if let Ok(guard) = APPLIED.lock() {
-        if guard.get(socket).is_some_and(|prev| prev == routes) {
-            return ApplyOutcome::Applied;
-        }
+fn apply_routes_if_changed(
+    applied_routes: &Mutex<Option<Vec<Route>>>,
+    socket: &Path,
+    routes: &[Route],
+    generation: u64,
+) -> ApplyOutcome {
+    let Ok(mut guard) = applied_routes.lock() else {
+        return HelperClient::at(socket.to_path_buf()).send(routes, generation);
+    };
+    if guard.as_deref().is_some_and(|prev| prev == routes) {
+        return ApplyOutcome::Applied;
     }
     let outcome = HelperClient::at(socket.to_path_buf()).send(routes, generation);
     if outcome == ApplyOutcome::Applied {
-        if let Ok(mut guard) = APPLIED.lock() {
-            guard.insert(socket.to_path_buf(), routes.to_vec());
-        }
+        *guard = Some(routes.to_vec());
     }
     outcome
 }

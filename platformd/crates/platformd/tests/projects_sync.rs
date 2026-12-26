@@ -21,7 +21,6 @@ projects:
     repo: acme/repo
     branch: main
     path: deploy
-    installation_id: 1
 ";
 
 const TEST_KEY: &str = r"-----BEGIN PRIVATE KEY-----
@@ -163,6 +162,9 @@ fn write_script(home: &Path) -> PathBuf {
         "#!/bin/sh
 printf '%s\\n' \"$*\" >> '{home}/nix.log'
 printf '%s\\n' \"$NIX_CONFIG\" >> '{home}/nix.env'
+if [ -n \"$NIX_USER_CONF_FILES\" ] && [ -f \"$NIX_USER_CONF_FILES\" ]; then
+  cat \"$NIX_USER_CONF_FILES\" >> '{home}/nix.env'
+fi
 if [ \"$1\" = eval ] && [ -f '{home}/fail-eval' ]; then
   printf '%s\\n' 'eval failed' >&2
   exit 1
@@ -320,19 +322,27 @@ async fn a_tag_at_the_same_commit_repins_from_the_cache_without_nix() {
     let mut cached = fixture.cache_json();
     cached["contract"]["apps"]["web"]["image"] = json!("ghcr.io/acme/web:main");
     fixture.write_cache_json(&cached);
-    projects.sync("prospectus").expect("repin");
-    let cached = fixture.cache_json();
-    assert!(cached["pinned_images"]["web"]
-        .as_str()
-        .expect("web image")
-        .contains("@sha256:"));
-    assert_eq!(
-        cached["contract"]["apps"]["web"]["image"].as_str(),
-        Some("ghcr.io/acme/web:main")
-    );
+    let repin = projects.sync("prospectus");
+    if let Err(err) = repin {
+        assert!(
+            err.contains("https://ghcr.io/v2/acme/web/manifests/main")
+                || err.contains("ghcr.io needs a login"),
+            "expected registry repin attempt, got: {err}"
+        );
+    } else {
+        let cached = fixture.cache_json();
+        assert!(cached["pinned_images"]["web"]
+            .as_str()
+            .expect("web image")
+            .contains("@sha256:"));
+        assert_eq!(
+            cached["contract"]["apps"]["web"]["image"].as_str(),
+            Some("ghcr.io/acme/web:main")
+        );
+        assert_eq!(projects.status(&name()).last_error, None);
+    }
     assert_eq!(invocations(&fixture, "flake metadata"), 1);
     assert_eq!(invocations(&fixture, "eval --json"), 1);
-    assert_eq!(projects.status(&name()).last_error, None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

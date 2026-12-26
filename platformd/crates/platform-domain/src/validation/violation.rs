@@ -9,6 +9,7 @@ pub(crate) const IDLE_TIMEOUT_SECS: std::ops::RangeInclusive<u64> = 60..=86_400;
 pub(crate) const COLD_START_SECS: std::ops::RangeInclusive<u64> = 5..=50;
 pub(crate) const MAX_HEALTH_PATH_BYTES: usize = 128;
 pub(crate) const MAX_CPU: f32 = 4.0;
+pub(crate) const MIN_CPU: f32 = 0.01;
 pub(crate) const SECRET_KEY_HINTS: [&str; 4] = ["token", "secret", "key", "pass"];
 
 pub(crate) fn has_control_chars(value: &str) -> bool {
@@ -31,7 +32,7 @@ pub enum Violation {
         profile: &'static str,
         floor: u32,
     },
-    #[error("{name}: cpu {cpu} must be > 0 and <= {MAX_CPU} (V8)")]
+    #[error("{name}: cpu {cpu} must be >= {MIN_CPU} and <= {MAX_CPU} (V8)")]
     CpuOutOfRange { name: String, cpu: f32 },
     #[error("{name}: idle_timeout {secs}s outside {min}s-{max}s (V8)")]
     IdleTimeoutOutOfRange {
@@ -53,12 +54,22 @@ pub enum Violation {
     BadTargetPort { name: String },
     #[error("{name}: command contains control characters (V11)")]
     BadCommand { name: String },
+    #[error("{name}: env key {key:?} is invalid (V10)")]
+    InvalidEnvKey { name: String, key: String },
+    #[error("{name}: env value for {key:?} contains control characters (V10)")]
+    BadEnvValue { name: String, key: String },
     #[error("{name}: env key {key:?} looks like a secret, use env_file (V10)")]
     SecretInEnv { name: String, key: String },
     #[error("{name}: volumes must be named (V11)")]
     UnnamedVolume { name: String },
+    #[error("{name}: volume name {value:?} must match [a-z0-9][a-z0-9_-]{{0,62}} (V11)")]
+    InvalidVolumeName { name: String, value: String },
     #[error("{name}: volume path {path} must be absolute (V11)")]
     RelativeVolumePath { name: String, path: String },
+    #[error("{name}: volume path {path} is invalid (V11)")]
+    BadVolumePath { name: String, path: String },
+    #[error("{name}: duplicate volume mount path {path} (V11)")]
+    DuplicateVolumePath { name: String, path: String },
     #[error("{name}: volume path {path} must not be under /run (V11)")]
     ReservedVolumePath { name: String, path: String },
     #[error("{name}: volume {what} {value:?} contains control characters (V11)")]
@@ -80,8 +91,12 @@ pub enum Violation {
         port: u16,
         hint: &'static str,
     },
-    #[error("{name}: a {kind} component cannot use an HTTP health path (V15)")]
-    HealthKindMismatch { name: String, kind: &'static str },
+    #[error("{name}: a {kind} component cannot use {health} health checks (V15)")]
+    HealthKindMismatch {
+        name: String,
+        kind: &'static str,
+        health: &'static str,
+    },
     #[error("{name} links to {target}, which is not declared (V16)")]
     UnresolvedLink { name: String, target: String },
     #[error("{name} links to itself (V16)")]

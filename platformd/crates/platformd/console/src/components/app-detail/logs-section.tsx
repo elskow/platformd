@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -42,9 +42,21 @@ export function LogsSection({
   const [lineWrapping, setLineWrapping] = useState(true);
   const [streamedLogs, setStreamedLogs] = useState<AppDetail["logs"] | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setStreamedLogs(null);
+  }, [app.name, logLines]);
+
+  useEffect(() => {
     if (paused || !app.logs_visible || typeof EventSource === "undefined") {
       setSseConnected(false);
       return;
@@ -53,7 +65,19 @@ export function LogsSection({
       `/api/apps/${encodeURIComponent(app.name)}/logs/stream?lines=${logLines}`,
     );
     const buffer: AppDetail["logs"] = [];
-    const onOpen = () => setSseConnected(true);
+    let flushTimer: number | null = null;
+    const flush = () => {
+      flushTimer = null;
+      setStreamedLogs([...buffer]);
+    };
+    const onOpen = () => {
+      buffer.length = 0;
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      setSseConnected(true);
+    };
     const onError = () => setSseConnected(false);
     const onLog = (event: MessageEvent<string>) => {
       try {
@@ -62,7 +86,9 @@ export function LogsSection({
         if (buffer.length > logLines) {
           buffer.splice(0, buffer.length - logLines);
         }
-        setStreamedLogs([...buffer]);
+        if (flushTimer === null) {
+          flushTimer = window.setTimeout(flush, 100);
+        }
       } catch {
         return;
       }
@@ -71,6 +97,9 @@ export function LogsSection({
     source.addEventListener("error", onError);
     source.addEventListener("log", onLog as EventListener);
     return () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+      }
       source.removeEventListener("open", onOpen);
       source.removeEventListener("error", onError);
       source.removeEventListener("log", onLog as EventListener);
@@ -100,7 +129,8 @@ export function LogsSection({
 
     void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
     });
   };
 
@@ -300,7 +330,6 @@ export function LogsSection({
         ) : (
           <div
             className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain bg-surface-2/35 py-2"
-            aria-live="polite"
           >
             <div className="min-w-full font-mono text-[12px] leading-[1.6]">
               {visibleLogs.map((line, index) => (

@@ -152,6 +152,8 @@ fn a_deployment_is_never_invented_from_state() {
                     deployment: Some("ghost-group".to_string()),
                     missing_env_file: None,
                     since: 1,
+                    last_active: 1,
+                    last_bridge_cpu_usec: 0,
                 },
             );
             Ok::<(), platformd::runtime::workloads::StateError>(())
@@ -360,6 +362,8 @@ fn the_snapshot_keeps_kind_and_deployment() {
                         deployment: Some("e2e".to_string()),
                         missing_env_file: None,
                         since: 1,
+                        last_active: 1,
+                        last_bridge_cpu_usec: 0,
                     },
                 );
                 Ok(())
@@ -577,6 +581,8 @@ fn retrying_a_failed_app_reports_true() {
                     deployment: Some("e2e".to_string()),
                     missing_env_file: None,
                     since: 1,
+                    last_active: 1,
+                    last_bridge_cpu_usec: 0,
                 },
             );
             Ok::<(), platformd::runtime::workloads::StateError>(())
@@ -1278,7 +1284,10 @@ fn ports_tbl_reservations_are_included_in_deploy_form_and_compose_import() {
     );
     assert_eq!(form_res.status, 200, "{}", form_res.body);
     let form_body = json(&form_res);
-    assert_eq!(form_body["used_ports"], serde_json::json!([5432, 8100, 8101, 8102]));
+    assert_eq!(
+        form_body["used_ports"],
+        serde_json::json!([5432, 8100, 8101, 8102])
+    );
 
     let compose_res = support::call(
         &api,
@@ -1365,4 +1374,56 @@ fn create_deployment_accepts_optional_routes() {
     assert_eq!(response.status, 201, "{}", response.body);
     let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
     assert!(yaml.contains("demo.example.com"), "route saved: {yaml}");
+}
+
+#[test]
+fn same_origin_rejects_missing_or_mismatched_host() {
+    let dir = home("platformd-api-test", Some("origin-check"));
+    let api = api_with_auth(owner(), dir);
+    let (id, csrf) = login(&api);
+
+    let mut missing_host = json_request("POST", "/api/reconcile", "{}", &id, &csrf);
+    missing_host.headers.remove("host");
+    let response = support::call(&api, missing_host);
+    assert_eq!(
+        response.status, 403,
+        "missing host must fail closed: {}",
+        response.body
+    );
+
+    let mut mismatch = json_request("POST", "/api/reconcile", "{}", &id, &csrf);
+    mismatch
+        .headers
+        .insert("origin".into(), "https://evil.example".into());
+    let response = support::call(&api, mismatch);
+    assert_eq!(
+        response.status, 403,
+        "mismatched origin must fail: {}",
+        response.body
+    );
+}
+
+#[test]
+fn saving_env_for_undeclared_app_is_refused() {
+    let dir = home("platformd-api-test", Some("env-undeclared"));
+    std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
+    let api = api_with_auth(owner(), dir);
+    let (id, csrf) = login(&api);
+
+    let response = support::call(
+        &api,
+        json_request(
+            "PUT",
+            "/api/apps/ghost-app/env",
+            r#"{"content":"KEY=val\n"}"#,
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(response.status, 400, "{}", response.body);
+    assert!(
+        response.body.contains("no app named ghost-app"),
+        "{}",
+        response.body
+    );
 }

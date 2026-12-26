@@ -117,7 +117,11 @@ impl Chart {
         let (min, max) = match domain {
             (low, high) if high > low => (low, high),
             _ => {
-                let max = series.iter().map(|p| p.value).fold(0.0f32, f32::max).max(1.0);
+                let max = series
+                    .iter()
+                    .map(|p| p.value)
+                    .fold(0.0f32, f32::max)
+                    .max(1.0);
                 let min = series
                     .iter()
                     .map(|p| p.value)

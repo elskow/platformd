@@ -61,8 +61,13 @@ impl FleetCache {
         limits: Limits,
         quota: QuotaDefaults,
     ) -> Result<Arc<Fleet>, String> {
-        let Ok(meta) = std::fs::metadata(spec.path()) else {
-            return empty_fleet(limits, quota);
+        use std::io::Read as _;
+        let meta = match std::fs::metadata(spec.path()) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return empty_fleet(limits, quota);
+            }
+            Err(e) => return Err(format!("{}: {e}", spec.path().display())),
         };
         let Some(spec_key) = SpecKey::of(&meta) else {
             return empty_fleet(limits, quota);
@@ -74,9 +79,21 @@ impl FleetCache {
                 }
             }
         }
-        let Ok(raw) = std::fs::read_to_string(spec.path()) else {
-            return empty_fleet(limits, quota);
+        let mut file = match std::fs::File::open(spec.path()) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return empty_fleet(limits, quota);
+            }
+            Err(e) => return Err(format!("{}: {e}", spec.path().display())),
         };
+        let file_key = file
+            .metadata()
+            .ok()
+            .and_then(|m| SpecKey::of(&m))
+            .unwrap_or(spec_key);
+        let mut raw = String::new();
+        file.read_to_string(&mut raw)
+            .map_err(|e| format!("{}: {e}", spec.path().display()))?;
         let parsed = if raw.trim().is_empty() {
             Ok(empty_spec())
         } else {
@@ -90,7 +107,7 @@ impl FleetCache {
                 .collect()
         });
         let key = FleetKey {
-            spec: spec_key,
+            spec: file_key,
             projects: projects.keys(&names),
         };
         let outcome = match parsed {

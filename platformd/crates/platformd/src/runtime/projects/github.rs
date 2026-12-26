@@ -8,6 +8,7 @@ use std::time::Duration;
 const DEFAULT_API_BASE: &str = "https://api.github.com";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_CAP: u64 = 1 << 20;
+const MAX_PAGES: usize = 20;
 const TOKEN_TTL_SECS: u64 = 3300;
 const ACCEPT: &str = "application/vnd.github+json";
 const API_VERSION: &str = "2022-11-28";
@@ -143,22 +144,39 @@ impl Github {
             .collect())
     }
 
+    pub fn clear_tokens(&self) {
+        if let Ok(mut cache) = self.tokens.lock() {
+            cache.clear();
+        }
+    }
+
     pub fn repos(
         &self,
         settings: &GithubSettings,
         installation_id: u64,
     ) -> Result<Vec<Repo>, GithubError> {
         let token = self.token(settings, installation_id)?;
-        let list: ApiRepositories =
-            self.get("/installation/repositories?per_page=100", &bearer(&token))?;
-        Ok(list
-            .repositories
-            .into_iter()
-            .map(|row| Repo {
+        let authorization = bearer(&token);
+        let mut next = Some(format!(
+            "{}/installation/repositories?per_page=100",
+            self.api_base
+        ));
+        let mut repos = Vec::new();
+        let mut pages = 0;
+        while let Some(url) = next.take() {
+            if pages >= MAX_PAGES {
+                break;
+            }
+            let (list, next_url): (ApiRepositories, Option<String>) =
+                self.get_url_paged(&url, &authorization)?;
+            repos.extend(list.repositories.into_iter().map(|row| Repo {
                 full_name: row.full_name,
                 default_branch: row.default_branch,
-            })
-            .collect())
+            }));
+            next = next_url;
+            pages += 1;
+        }
+        Ok(repos)
     }
 
     pub fn branches(
@@ -168,11 +186,24 @@ impl Github {
         repo: &str,
     ) -> Result<Vec<String>, GithubError> {
         let token = self.token(settings, installation_id)?;
-        let rows: Vec<ApiBranch> = self.get(
-            &format!("/repos/{repo}/branches?per_page=100"),
-            &bearer(&token),
-        )?;
-        Ok(rows.into_iter().map(|row| row.name).collect())
+        let authorization = bearer(&token);
+        let mut next = Some(format!(
+            "{}/repos/{repo}/branches?per_page=100",
+            self.api_base
+        ));
+        let mut branches = Vec::new();
+        let mut pages = 0;
+        while let Some(url) = next.take() {
+            if pages >= MAX_PAGES {
+                break;
+            }
+            let (rows, next_url): (Vec<ApiBranch>, Option<String>) =
+                self.get_url_paged(&url, &authorization)?;
+            branches.extend(rows.into_iter().map(|row| row.name));
+            next = next_url;
+            pages += 1;
+        }
+        Ok(branches)
     }
 
     pub fn resolve_branch(
@@ -253,6 +284,19 @@ impl Github {
         json(response)
     }
 
+    fn get_url_paged<T: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: &str,
+    ) -> Result<(T, Option<String>), GithubError> {
+        let response = send(self.agent.get(url), authorization)?;
+        let next = response
+            .header("link")
+            .and_then(|header| parse_next_link(header, &self.api_base));
+        let value = json(response)?;
+        Ok((value, next))
+    }
+
     fn post<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -299,6 +343,30 @@ fn status_error(status: u16) -> GithubError {
         404 => GithubError::NotFound,
         _ => GithubError::Http(format!("status {status}")),
     }
+}
+
+fn parse_next_link(header: &str, api_base: &str) -> Option<String> {
+    for part in header.split(',') {
+        let mut segments = part.split(';');
+        let url_part = segments.next()?.trim();
+        let is_next = segments.any(|segment| {
+            let trimmed = segment.trim();
+            trimmed == "rel=\"next\"" || trimmed == "rel=next"
+        });
+        if !is_next {
+            continue;
+        }
+        let url = url_part.strip_prefix('<')?.strip_suffix('>')?.trim();
+        if url.starts_with(api_base)
+            && url
+                .as_bytes()
+                .get(api_base.len())
+                .is_none_or(|byte| matches!(byte, b'/' | b'?'))
+        {
+            return Some(url.to_string());
+        }
+    }
+    None
 }
 
 fn bearer(token: &str) -> String {

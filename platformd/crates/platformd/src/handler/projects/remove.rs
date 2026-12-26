@@ -27,6 +27,10 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
             Ok(name) => name,
             Err(error) => return Response::error(400, &error.to_string()),
         };
+        let spec_guard = api
+            .spec_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let spec = api.spec_file();
         let raw = match spec.read() {
             Ok(raw) => raw,
@@ -43,8 +47,12 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
         else {
             return Response::error(404, &format!("no project named {name}"));
         };
+        let removed_apps = api.projects.names(&name);
         document.projects.remove(position);
         document.routes.retain(|route| {
+            if !removed_apps.is_empty() {
+                return !removed_apps.contains(&route.name);
+            }
             let matches_local = document.apps.iter().any(|app| app.name == route.name);
             let matches_other_project = document.projects.iter().any(|project| {
                 route
@@ -72,9 +80,13 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
         )) {
             return Response::error(500, &error.to_string());
         }
+        if !removed_apps.is_empty() {
+            let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), &removed_apps);
+        }
         if let Err(error) = api.projects.remove(&name) {
             return Response::error(500, &error);
         }
+        drop(spec_guard);
         audit_record(
             api,
             &current.account.username,

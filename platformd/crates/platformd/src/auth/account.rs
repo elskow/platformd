@@ -67,6 +67,10 @@ pub enum AccountError {
     PasswordTooLong,
     #[error("username {0:?} is already taken")]
     UsernameTaken(String),
+    #[error("user {0:?} was not found")]
+    NotFound(String),
+    #[error("could not hash password")]
+    HashFailed,
     #[error("the last owner cannot be removed or demoted")]
     LastOwner,
 }

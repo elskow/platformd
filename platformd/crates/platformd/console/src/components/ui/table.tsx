@@ -56,7 +56,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "overflow-[anywhere] border-b border-border px-[0.9rem] py-[0.55rem] align-middle last:border-b-0",
+        "[overflow-wrap:anywhere] border-b border-border px-[0.9rem] py-[0.55rem] align-middle",
         className,
       )}
       {...props}

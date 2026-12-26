@@ -87,7 +87,7 @@ pub(crate) fn request(method: &str, path: &str) -> Request {
         method: method.to_string(),
         path: path.to_string(),
         query: std::collections::BTreeMap::new(),
-        headers: std::collections::BTreeMap::new(),
+        headers: std::collections::BTreeMap::from([("host".into(), "127.0.0.1".into())]),
         body: String::new(),
         client_ip: None,
     }

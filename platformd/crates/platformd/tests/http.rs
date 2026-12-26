@@ -649,6 +649,8 @@ fn palette_api(tag: &str) -> std::sync::Arc<platformd::context::Api> {
                         port,
                         missing_env_file: None,
                         since: platformd::unix_now(),
+                        last_active: 0,
+                        last_bridge_cpu_usec: 0,
                     },
                 );
             }

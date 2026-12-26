@@ -42,19 +42,27 @@ pub fn move_apps(
         return Err("Select at least one app to group.".to_string());
     }
 
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let spec = api.spec_file();
     let raw = spec.read().map_err(|e| spec_read_error(&e))?;
 
     let fleet = parse_fleet(&raw).map_err(|e| e.to_string())?;
+    let merged_origins = api.fleet().ok().map(|merged| merged.origins.clone());
     let mut apps = fleet.apps.clone();
     let mut names = Vec::new();
 
     for value in selected {
-        if let Some(project) = super::project_owned(api, value) {
-            return Err(super::project_owned_error(value, &project).to_string());
-        }
         let name = platform_domain::Name::new(value.clone())
             .map_err(|_| "Select at least one app to group.".to_string())?;
+        if let Some(crate::runtime::projects::Origin::Project(project)) = merged_origins
+            .as_ref()
+            .and_then(|origins| origins.get(&name))
+        {
+            return Err(super::project_owned_error(value, project).to_string());
+        }
         if !apps.iter().any(|app| app.name == name) {
             return Err(format!("{name} is no longer declared."));
         }

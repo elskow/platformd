@@ -18,8 +18,12 @@ pub fn login_page(api: &Api, request: &Request) -> Response {
 }
 
 pub fn login_submit(api: &Api, request: &Request) -> Response {
-    let username = request.form("username").unwrap_or_default();
-    let password = request.form("password").unwrap_or_default();
+    if !request.same_origin() {
+        return Response::error(403, "bad origin");
+    }
+    let form = request.form_map();
+    let username = form.get("username").cloned().unwrap_or_default();
+    let password = form.get("password").cloned().unwrap_or_default();
     let next = crate::handler::safe_next(request, "/");
 
     let outcome = match authenticate(api, request, &username, &password) {

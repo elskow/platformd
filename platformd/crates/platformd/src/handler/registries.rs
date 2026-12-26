@@ -30,10 +30,11 @@ pub(crate) fn add(api: &Api, request: &Request) -> Response {
         Ok(actor) => actor,
         Err(response) => return response,
     };
-    let host = request.form("host").unwrap_or_default();
-    let username = request.form("username").unwrap_or_default();
-    let password = request.form("password").unwrap_or_default();
-    let verify = if request.form("verify").is_some() {
+    let form = request.form_map();
+    let host = form.get("host").cloned().unwrap_or_default();
+    let username = form.get("username").cloned().unwrap_or_default();
+    let password = form.get("password").cloned().unwrap_or_default();
+    let verify = if form.contains_key("verify") {
         Verify::Yes
     } else {
         Verify::No
@@ -64,12 +65,18 @@ pub fn add_credentials(
     if matches!(verify, Verify::Yes) {
         probe(&host, &auth, &real_fetch)?;
     }
+    let auth_guard = api
+        .registry_auth_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = auth_path(api);
     let mut file = crate::runtime::registry_auth::load(&path).map_err(|e| e.to_string())?;
     for key in auth_keys(&host) {
         file.insert(&key, auth.clone());
     }
     crate::runtime::registry_auth::store(&path, &file).map_err(|e| e.to_string())?;
+    drop(auth_guard);
+    crate::registry::clear_cache();
     audit_record(api, &actor.account.username, "added registry", &host, None);
     Ok(host)
 }
@@ -88,6 +95,10 @@ pub(crate) fn remove(api: &Api, request: &Request) -> Response {
 
 pub fn remove_credentials(api: &Api, actor: &Session, raw_host: &str) -> Result<String, String> {
     let host = raw_host.trim().to_lowercase();
+    let auth_guard = api
+        .registry_auth_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let path = auth_path(api);
     let mut file = crate::runtime::registry_auth::load(&path).map_err(|e| e.to_string())?;
     let mut removed = false;
@@ -98,6 +109,8 @@ pub fn remove_credentials(api: &Api, actor: &Session, raw_host: &str) -> Result<
         return Err(format!("No credentials stored for {host}."));
     }
     crate::runtime::registry_auth::store(&path, &file).map_err(|e| e.to_string())?;
+    drop(auth_guard);
+    crate::registry::clear_cache();
     audit_record(
         api,
         &actor.account.username,

@@ -5,32 +5,27 @@ pub mod report;
 use crate::runtime::activation::{Activation, Noop, Systemd};
 use crate::runtime::config::Config;
 use crate::runtime::install::{install_fleet_slice, install_with_links, uninstall, InstallDirs};
-use crate::runtime::projects::{merge, Fleet, Projects};
-use crate::runtime::spec_file::{self, SpecFile};
+use crate::runtime::projects::{Fleet, Projects};
+use crate::runtime::spec_file::SpecFile;
 use crate::runtime::workloads::StateStore;
 use crate::runtime::Dirs;
 use crate::runtime::Ports;
+pub use commands::spawn;
 use maintenance::revision_for;
 pub use maintenance::TickError;
+use platform_domain::{Lifecycle, Name, Route};
 use report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-struct Sources {
+pub(super) struct Sources {
     revision: String,
     fleet: Fleet,
 }
 
 const NODE: Systemd = Systemd;
 const NOOP: Noop = Noop;
-
-pub fn spawn(api: &crate::context::Api) {
-    let reconcile = Reconcile::for_api(api);
-    std::thread::spawn(move || {
-        let _ = reconcile.tick_now();
-    });
-}
 
 #[derive(Debug)]
 pub struct Reconcile {
@@ -39,6 +34,8 @@ pub struct Reconcile {
     dry_run: bool,
     store: Arc<StateStore>,
     projects: Option<Arc<Projects>>,
+    applied_routes: Arc<Mutex<Option<Vec<Route>>>>,
+    serial: Arc<Mutex<()>>,
 }
 
 impl Reconcile {
@@ -50,6 +47,8 @@ impl Reconcile {
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: None,
+            applied_routes: Arc::new(Mutex::new(None)),
+            serial: Arc::new(Mutex::new(())),
         }
     }
 
@@ -65,18 +64,15 @@ impl Reconcile {
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: Some(projects),
+            applied_routes: Arc::new(Mutex::new(None)),
+            serial: Arc::new(Mutex::new(())),
         }
     }
 
     pub fn dry_run(config: Config, home: impl Into<PathBuf>) -> Self {
-        let home = home.into();
-        Reconcile {
-            dirs: Dirs::new(&home, &config.paths),
-            config,
-            dry_run: true,
-            store: Arc::new(StateStore::new()),
-            projects: None,
-        }
+        let mut reconcile = Reconcile::new(config, home);
+        reconcile.dry_run = true;
+        reconcile
     }
 
     pub fn state_path(&self) -> PathBuf {
@@ -103,26 +99,28 @@ impl Reconcile {
         reason = "one linear reconcile pass: load, install, activate, then report"
     )]
     fn tick_inner(&self, trace: &mut crate::trace::Trace) -> Result<Report, TickError> {
+        let _serial = self
+            .serial
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let sources = trace.step("git", || self.sources())?;
         let desired = trace.step("spec", || {
             let desired = crate::runtime::load_fleet(&sources.fleet, &self.dirs.env_files);
             crate::runtime::registry_auth::ensure_secure(&self.dirs.registry_auth)?;
             Ok::<_, TickError>(desired)
         })?;
-
-        let (ports, new_ports, routes) = trace.step("plan", || {
-            let ports = Ports::load(&self.ports_path())?;
-            let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
+        let routes = trace.step("plan", || {
             let routes = platform_domain::route::build(
                 &desired,
                 &sources.fleet.routes,
                 &self.config.dns.suffix,
             )?;
-            Ok::<_, TickError>((ports, new_ports, routes))
+            Ok::<_, TickError>(routes)
         })?;
-        let _ = &ports;
 
         if self.dry_run {
+            let ports = Ports::load(&self.ports_path())?;
+            let _ = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
             return self
                 .store
                 .read(&self.state_path(), |state| {
@@ -146,7 +144,7 @@ impl Reconcile {
         }
 
         trace.step("apply", || {
-            let desired_names: BTreeSet<platform_domain::Name> = desired
+            let desired_names: BTreeSet<Name> = desired
                 .apps
                 .iter()
                 .map(|checked| checked.app.name.clone())
@@ -157,32 +155,38 @@ impl Reconcile {
                     live.extend(projects.names(&stale.project));
                 }
             }
-            let frozen: BTreeSet<platform_domain::Name> =
-                live.difference(&desired_names).cloned().collect();
-            let live_names: Vec<platform_domain::Name> = live.iter().cloned().collect();
+            let frozen: BTreeSet<Name> = live.difference(&desired_names).cloned().collect();
+            let live_names: Vec<Name> = live.iter().cloned().collect();
 
             let dirs = InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files);
             let now = crate::unix_now();
             let mut slice_changed = false;
+            let mut slice_err = None;
             if self.config.manage_systemd {
-                if let Ok((_, changed)) = install_fleet_slice(
+                match install_fleet_slice(
                     &dirs,
                     self.config.policy.fleet.budget_mib,
                     &sources.revision,
                 ) {
-                    slice_changed = changed;
+                    Ok((_, changed)) => slice_changed = changed,
+                    Err(err) => slice_err = Some(format!("app-fleet.slice: {err}")),
                 }
             }
 
             let (mut report, touched, had_retired, post_state, state_changed) =
                 self.store.update(&self.state_path(), |state| {
                     let prev_state = state.clone();
-                    let running_before: BTreeSet<platform_domain::Name> = state
+                    let running_before: BTreeSet<Name> = state
                         .workloads
                         .iter()
-                        .filter(|(_, w)| w.lifecycle == platform_domain::Lifecycle::Running)
-                        .filter_map(|(k, _)| platform_domain::Name::new(k.clone()).ok())
+                        .filter(|(_, w)| w.lifecycle == Lifecycle::Running)
+                        .filter_map(|(k, _)| Name::new(k.clone()).ok())
                         .collect();
+                    let ports = Ports::load(&self.ports_path())?;
+                    let new_ports =
+                        ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
+                    Ports::append(&self.ports_path(), &new_ports)?;
+
                     state.sync_metadata(&desired.apps);
                     let transitions = state
                         .transitions(&desired.apps)
@@ -195,6 +199,9 @@ impl Reconcile {
                         transitions,
                         routes.len(),
                     );
+                    if let Some(err) = slice_err.take() {
+                        report.activation_errors.push(err);
+                    }
                     report.project_errors.clone_from(&sources.fleet.errors);
                     report.stale_projects = sources
                         .fleet
@@ -202,8 +209,6 @@ impl Reconcile {
                         .iter()
                         .map(|stale| stale.project.to_string())
                         .collect();
-
-                    Ports::append(&self.ports_path(), &new_ports)?;
 
                     let mut touched = slice_changed;
                     let node: &dyn Activation = if self.config.manage_systemd {
@@ -214,6 +219,7 @@ impl Reconcile {
 
                     let transitions = report.transitions.clone();
                     let service_ports = crate::runtime::units::service_ports(desired.deployed());
+                    let mut just_installed = BTreeSet::new();
                     for transition in &transitions {
                         let checked = desired
                             .apps
@@ -222,6 +228,17 @@ impl Reconcile {
                         let app = checked.map(|checked| &checked.app);
 
                         match (transition.to, app) {
+                            (Some(Lifecycle::Unconfigured), _) => {
+                                if transition.from.is_some() {
+                                    if let Err(e) = node.stop_and_disable(&transition.name) {
+                                        report
+                                            .activation_errors
+                                            .push(format!("{}: {e}", transition.name));
+                                        continue;
+                                    }
+                                    touched = true;
+                                }
+                            }
                             (Some(_), Some(app)) => {
                                 install_with_links(
                                     app,
@@ -230,6 +247,7 @@ impl Reconcile {
                                     &service_ports,
                                 )?;
                                 report.installed.push(app.name.clone());
+                                just_installed.insert(app.name.clone());
                                 touched = true;
                             }
                             (None, _) => {
@@ -239,12 +257,12 @@ impl Reconcile {
                                     report
                                         .activation_errors
                                         .push(format!("{}: {e}", transition.name));
-                                } else {
-                                    let removed = uninstall(&transition.name, &dirs)?;
-                                    state.retired.insert(transition.name.to_string(), artifacts);
-                                    report.uninstalled.extend(removed);
-                                    touched = true;
+                                    continue;
                                 }
+                                let removed = uninstall(&transition.name, &dirs)?;
+                                state.retired.insert(transition.name.to_string(), artifacts);
+                                report.uninstalled.extend(removed);
+                                touched = true;
                             }
                             (Some(_), None) => {}
                         }
@@ -257,6 +275,9 @@ impl Reconcile {
                     }
 
                     for app in desired.deployed() {
+                        if just_installed.contains(&app.name) {
+                            continue;
+                        }
                         let revision = revision_for(app, &sources.fleet, &sources.revision);
                         let drifted = crate::runtime::units::render_with_links(
                             app,
@@ -272,45 +293,6 @@ impl Reconcile {
                         }
                     }
 
-                    if touched {
-                        let installed = report
-                            .changed_units()
-                            .iter()
-                            .map(|name| {
-                                (
-                                    name.clone(),
-                                    report.kinds.get(name).copied().unwrap_or_default(),
-                                    report.deployments.get(name).cloned(),
-                                )
-                            })
-                            .collect::<Vec<_>>();
-                        if slice_changed && installed.is_empty() {
-                            if let Err(error) = node.daemon_reload() {
-                                report
-                                    .activation_errors
-                                    .push(format!("daemon-reload: {error}"));
-                            }
-                        }
-                        report.activation_errors.extend(
-                            crate::runtime::workloads::activate_with_running(
-                                node,
-                                &installed,
-                                &state.stopped_deployments,
-                                &running_before,
-                            )
-                            .into_iter()
-                            .map(|error| error.to_string()),
-                        );
-                        let reinstalled = report.reinstalled.clone();
-                        for outcome in
-                            crate::runtime::workloads::refresh_bridges(node, &reinstalled)
-                        {
-                            if let crate::runtime::workloads::BridgeRefresh::Failed(error) = outcome
-                            {
-                                report.activation_errors.push(error.to_string());
-                            }
-                        }
-                    }
                     if self.config.manage_systemd {
                         let deployed: Vec<platform_domain::App> =
                             desired.deployed().cloned().collect();
@@ -327,14 +309,50 @@ impl Reconcile {
                                 })
                             })
                             .collect();
-                        let (errors, swept) = crate::runtime::install::sync_deployments(
-                            &dirs,
-                            &sources.revision,
-                            &revisions,
-                            &groups,
-                        );
+                        let (errors, swept, dep_changed) =
+                            crate::runtime::install::sync_deployments(
+                                &dirs,
+                                &sources.revision,
+                                &revisions,
+                                &groups,
+                            );
                         report.activation_errors.extend(errors);
                         report.orphans_swept.extend(swept);
+                        touched |= dep_changed;
+                    }
+
+                    if touched {
+                        let installed = report
+                            .changed_units()
+                            .iter()
+                            .map(|name| {
+                                (
+                                    name.clone(),
+                                    report.kinds.get(name).copied().unwrap_or_default(),
+                                    report.deployments.get(name).cloned(),
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        if installed.is_empty() {
+                            if let Err(error) = node.daemon_reload() {
+                                report
+                                    .activation_errors
+                                    .push(format!("daemon-reload: {error}"));
+                            }
+                        }
+                        report.activation_errors.extend(
+                            crate::runtime::workloads::activate_with_running(
+                                node,
+                                &installed,
+                                &state.stopped_deployments,
+                                &running_before,
+                            )
+                            .into_iter()
+                            .map(|error| error.to_string()),
+                        );
+                    }
+
+                    if self.config.manage_systemd {
                         let observed = crate::runtime::workloads::observe_deployed(
                             node,
                             &desired,
@@ -399,11 +417,16 @@ impl Reconcile {
                     desired: &desired,
                     live_names: &live_names,
                     routes: &routes,
+                    applied_routes: &self.applied_routes,
                     should_cleanup,
                     now,
                 },
                 &post_state,
-                state_changed,
+                if state_changed {
+                    maintenance::StateDelta::Changed
+                } else {
+                    maintenance::StateDelta::Unchanged
+                },
             )?;
             report.backups.extend(outcome.backups);
             report.purged = outcome.purged;
@@ -418,60 +441,6 @@ impl Reconcile {
 
     fn ports_path(&self) -> PathBuf {
         self.dirs.ports_tbl.clone()
-    }
-
-    pub fn for_api(api: &crate::context::Api) -> Self {
-        Reconcile {
-            config: api.config.clone(),
-            dirs: api.dirs.clone(),
-            dry_run: false,
-            store: Arc::clone(&api.store),
-            projects: Some(Arc::clone(&api.projects)),
-        }
-    }
-
-    pub fn tick_now(&self) -> Result<report::TickSummary, TickError> {
-        let report = self.tick()?;
-        Ok(report::TickSummary {
-            generation: report.generation,
-            revision: report.revision,
-            apps_seen: report.apps_seen,
-            configured: report.configured,
-            unconfigured: report
-                .unconfigured
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
-            routes: report.routes,
-            transitioned: report
-                .transitions
-                .iter()
-                .map(|transition| transition.name.to_string())
-                .collect(),
-            unmanaged: report.unmanaged,
-            project_errors: report.project_errors,
-            stale_projects: report.stale_projects,
-            routes_applied: report.route_outcome
-                == Some(crate::runtime::helper::ApplyOutcome::Applied),
-            routes_error: match &report.route_outcome {
-                Some(crate::runtime::helper::ApplyOutcome::Applied) | None => None,
-                Some(outcome) => Some(format!("{outcome:?}")),
-            },
-        })
-    }
-
-    fn sources(&self) -> Result<Sources, TickError> {
-        let yaml = self.spec_file().read()?;
-        let revision = spec_file::revision(&yaml);
-        let spec = platform_domain::parse_fleet(&yaml)?;
-        let fleet = match self.projects.as_ref() {
-            Some(projects) if !self.dry_run => {
-                projects.poll(crate::unix_now());
-                projects.merge(spec, self.config.policy.fleet, self.config.policy.projects)?
-            }
-            _ => merge::local_only(spec, self.config.policy.fleet, self.config.policy.projects)?,
-        };
-        Ok(Sources { revision, fleet })
     }
 
     fn spec_file(&self) -> SpecFile {

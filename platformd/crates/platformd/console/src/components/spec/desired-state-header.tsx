@@ -31,7 +31,7 @@ export function DesiredStateHeader({
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <FileCode2 aria-hidden="true" className="size-4 text-muted" />
-        <span className="text-[13px] font-semibold text-foreground">Desired state</span>
+        <span className="text-[13px] font-semibold text-fg">Desired state</span>
         <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
           {lineCount} {lineCount === 1 ? "line" : "lines"}
         </span>
@@ -57,7 +57,7 @@ export function DesiredStateHeader({
           onClick={onCopyPath}
           aria-label="Copy file path"
           title="Copy file path"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-foreground"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {copiedPath ? (
             <Check aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -74,7 +74,7 @@ export function DesiredStateHeader({
           onClick={onCopyYaml}
           aria-label="Copy YAML contents"
           title="Copy YAML contents"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-foreground"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {copiedYaml ? (
             <Check aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -91,8 +91,8 @@ export function DesiredStateHeader({
           title="Toggle soft line wrapping"
           className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] transition-colors ${
             lineWrapping
-              ? "border-border bg-surface-2 text-foreground"
-              : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-foreground"
+              ? "border-border bg-surface-2 text-fg"
+              : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
           }`}
         >
           <WrapText aria-hidden="true" className="size-3.5" />
@@ -104,7 +104,7 @@ export function DesiredStateHeader({
           onClick={onToggleExpanded}
           aria-pressed={isExpanded}
           title={isExpanded ? "Exit focus mode (Esc)" : "Expand editor"}
-          className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-foreground"
+          className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {isExpanded ? (
             <Minimize2 aria-hidden="true" className="size-3.5" />

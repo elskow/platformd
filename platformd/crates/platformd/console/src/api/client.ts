@@ -34,6 +34,15 @@ interface ErrorBody {
   fields?: Record<string, string>;
 }
 
+let redirectingToLogin = false;
+
+export function redirectToLogin(): void {
+  if (redirectingToLogin || typeof window === "undefined") return;
+  redirectingToLogin = true;
+  const target = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/auth/login?next=${encodeURIComponent(target)}`);
+}
+
 let csrfToken: string | null = null;
 
 export function setCsrfToken(token: string | null): void {
@@ -89,7 +98,11 @@ export async function request<T>(
 }
 
 export const api = {
-  session: () => request<Session>("/api/session"),
+  session: async () => {
+    const session = await request<Session>("/api/session");
+    setCsrfToken(session.csrf);
+    return session;
+  },
   logout: () => request<{ redirect: string }>("/api/auth/logout", { method: "POST" }),
   apps: () => request<ConsoleView>("/api/apps"),
   dashboard: () => request<DashboardData>("/api/dashboard"),

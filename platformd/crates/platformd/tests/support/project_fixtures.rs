@@ -58,7 +58,6 @@ pub(crate) fn project() -> ProjectSource {
         repo: RepoSlug::new("acme/prospectus").expect("fixture: repo"),
         branch: "main".into(),
         path: "deploy".into(),
-        installation_id: Some(7),
         quota_mib: Some(256),
         quota_apps: Some(3),
     }

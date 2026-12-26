@@ -48,9 +48,14 @@ const cargoArgs = [
 const portOpen = () =>
   new Promise((resolve) => {
     const socket = connect({ host: "127.0.0.1", port: apiPort });
+    socket.setTimeout(500);
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);
+    });
+    socket.once("timeout", () => {
+      socket.destroy();
+      resolve(false);
     });
     socket.once("error", () => {
       socket.destroy();
@@ -85,7 +90,7 @@ const startApi = () => {
 const stopApi = async () => {
   const child = api;
   api = null;
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const signal = (name) => {
     try {
       if (process.platform === "win32" || !child.pid) child.kill(name);
@@ -98,7 +103,7 @@ const stopApi = async () => {
     setTimeout(resolve, 3_000);
   });
   await exited;
-  if (child.exitCode === null) {
+  if (child.exitCode === null && child.signalCode === null) {
     signal("SIGKILL");
     await new Promise((resolve) => {
       child.once("exit", resolve);
@@ -111,7 +116,9 @@ const waitForApi = async (timeout = 60_000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (!api) throw new Error("platformd API is not running");
-    if (api.exitCode !== null) throw new Error(`platformd API exited with ${api.exitCode}`);
+    if (api.exitCode !== null || api.signalCode !== null) {
+      throw new Error(`platformd API exited with ${api.exitCode ?? api.signalCode}`);
+    }
     if (await portOpen()) return;
     await new Promise((resolve) => setTimeout(resolve, 150));
   }

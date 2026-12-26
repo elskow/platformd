@@ -104,7 +104,7 @@ fn fleet_yaml(local: Option<(&str, u16)>, routes: &[(&str, &str)]) -> String {
         None => String::from("apps: []\n"),
     };
     body.push_str(
-        "projects:\n  - name: prospectus\n    repo: acme/repo\n    branch: main\n    path: deploy\n    installation_id: 7\n    quota_mib: 512\n    quota_apps: 3\n",
+        "projects:\n  - name: prospectus\n    repo: acme/repo\n    branch: main\n    path: deploy\n    quota_mib: 512\n    quota_apps: 3\n",
     );
     if !routes.is_empty() {
         body.push_str("routes:\n");
@@ -163,6 +163,8 @@ fn seed_state(fixture: &Fixture, rows: &[(&str, u16, Kind, Option<&str>)]) {
                 deployment: deployment.map(str::to_string),
                 missing_env_file: None,
                 since: platformd::unix_now(),
+                last_active: 0,
+                last_bridge_cpu_usec: 0,
             },
         );
     }

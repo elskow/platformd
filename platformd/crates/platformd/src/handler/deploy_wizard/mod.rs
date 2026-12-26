@@ -17,7 +17,7 @@ pub(crate) fn check_existing(
     api: &Api,
     batch: &[(usize, App)],
     problems: &mut BTreeMap<String, String>,
-) -> Option<(SpecFile, Vec<App>)> {
+) -> Option<(SpecFile, platform_domain::FleetSpec)> {
     let spec = api.spec_file();
     let raw = match spec.read() {
         Ok(raw) => raw,
@@ -29,8 +29,8 @@ pub(crate) fn check_existing(
             return None;
         }
     };
-    let apps = match platform_domain::parse(&raw) {
-        Ok(apps) => apps,
+    let fleet = match platform_domain::parse_fleet(&raw) {
+        Ok(fleet) => fleet,
         Err(error) => {
             problems.insert(
                 "form".to_string(),
@@ -40,7 +40,7 @@ pub(crate) fn check_existing(
         }
     };
     let live_apps: Vec<App> = match api.fleet() {
-        Ok(fleet) => fleet.apps.clone(),
+        Ok(merged) => merged.apps.clone(),
         Err(error) => {
             problems.insert(
                 "form".to_string(),
@@ -57,7 +57,7 @@ pub(crate) fn check_existing(
             "Add at least one app to create a deployment".to_string(),
         );
     }
-    Some((spec, apps))
+    Some((spec, fleet))
 }
 
 fn reject_batch_collisions(

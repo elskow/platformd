@@ -125,7 +125,7 @@ function Spark({
       <div className="relative select-none">
         <svg
           ref={svgRef}
-          className="block h-28 w-full cursor-crosshair overflow-visible touch-none"
+          className="block h-28 w-full cursor-crosshair overflow-visible touch-pan-y"
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           preserveAspectRatio="none"
           role="img"

@@ -1,6 +1,5 @@
 use crate::runtime::config::Config;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpecFile {
@@ -31,19 +30,11 @@ impl SpecFile {
     }
 
     pub fn write(&self, yaml: &str) -> Result<(), SpecError> {
-        let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
-        std::fs::create_dir_all(parent).map_err(|source| SpecError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-        let tmp = tmp_path(&self.path);
-        std::fs::write(&tmp, yaml).map_err(|source| SpecError::Io {
-            path: tmp.clone(),
-            source,
-        })?;
-        std::fs::rename(&tmp, &self.path).map_err(|source| SpecError::Io {
-            path: self.path.clone(),
-            source,
+        crate::runtime::atomic::write_atomic(&self.path, yaml.as_bytes()).map_err(|source| {
+            SpecError::Io {
+                path: self.path.clone(),
+                source,
+            }
         })
     }
 }
@@ -55,17 +46,6 @@ pub fn revision(raw: &str) -> String {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     format!("{hash:016x}")
-}
-
-static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-
-fn tmp_path(path: &Path) -> PathBuf {
-    let name = path.file_name().map_or_else(
-        || "apps.yaml".into(),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    let serial = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-    path.with_file_name(format!(".{name}.tmp-{}-{serial}", std::process::id()))
 }
 
 #[derive(Debug, thiserror::Error)]

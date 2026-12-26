@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Container, LoaderCircle, Lock, X } from "lucide-react";
 
-import { useRegistryChange } from "../../api/hooks";
+import { useAddRegistry } from "../../api/hooks";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/errors";
 const COMMON_HOSTS = ["ghcr.io", "docker.io", "registry.gitlab.com", "gcr.io"] as const;
 
 export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string) => void; onCancel: () => void }) {
-  const change = useRegistryChange();
+  const change = useAddRegistry();
   const toast = useToast();
   const [host, setHost] = useState("");
   const [username, setUsername] = useState("");

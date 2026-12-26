@@ -39,13 +39,13 @@ pub fn pin_with(
         return Err("enter an image like redis:7".to_string());
     }
     if mode == PinMode::Cached {
-        if let Some(pinned) = cache_get(raw) {
+        if let Some(pinned) = cache_get(raw, basic) {
             return Ok(pinned);
         }
     }
     let pinned = resolve_with(raw, basic, fetch).map_err(|error| error.to_string())?;
     if mode == PinMode::Cached {
-        cache_put(raw, &pinned);
+        cache_put(raw, basic, &pinned);
     }
     Ok(pinned)
 }

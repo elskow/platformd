@@ -1,0 +1,15 @@
+export const keys = {
+  session: ["session"] as const,
+  dashboard: ["dashboard"] as const,
+  users: ["users"] as const,
+  deployForm: ["deploy-form"] as const,
+  palette: (query: string) => ["palette", query] as const,
+  env: (name: string) => ["env", name] as const,
+  spec: ["spec"] as const,
+  appForm: (name: string) => ["app-form", name] as const,
+  backups: ["backups"] as const,
+  registries: ["registries"] as const,
+  audit: ["audit"] as const,
+  apps: ["apps"] as const,
+  app: (name: string) => ["apps", name] as const,
+};

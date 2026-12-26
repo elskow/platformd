@@ -7,6 +7,7 @@ use serde_yaml::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_COMPOSE_BYTES: usize = 64 * 1024;
+const MAX_HEALTH_PATH_BYTES: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportNotice {
@@ -76,6 +77,16 @@ const UNSUPPORTED_KEYS: [&str; 12] = [
     "profiles",
 ];
 
+struct ImportContext<'a> {
+    deploy_prefix: String,
+    dns_suffix: &'a str,
+    name_map: BTreeMap<String, String>,
+    reserved_ports: BTreeSet<u16>,
+    seen_hosts: BTreeSet<String>,
+    warnings: Vec<ImportNotice>,
+    errors: Vec<ImportNotice>,
+}
+
 pub fn import_compose(
     yaml: &str,
     deployment: &str,
@@ -91,57 +102,37 @@ pub fn import_compose(
         errors.push(ImportNotice::global(format!(
             "Compose YAML exceeds {MAX_COMPOSE_BYTES} bytes"
         )));
-        return ComposeImportResult {
-            deployment_suggestion: None,
-            members: Vec::new(),
-            warnings,
-            errors,
-        };
+        return empty_result(None, warnings, errors);
     }
 
-    let doc: Value = match serde_yaml::from_str(yaml) {
+    let mut doc: Value = match serde_yaml::from_str(yaml) {
         Ok(value) => value,
         Err(error) => {
             errors.push(ImportNotice::global(format!("Invalid YAML: {error}")));
-            return ComposeImportResult {
-                deployment_suggestion: None,
-                members: Vec::new(),
-                warnings,
-                errors,
-            };
+            return empty_result(None, warnings, errors);
         }
     };
+    let _ = doc.apply_merge();
 
     let Some(root) = doc.as_mapping() else {
-        errors.push(ImportNotice::global("Compose document must be a YAML mapping"));
-        return ComposeImportResult {
-            deployment_suggestion: None,
-            members: Vec::new(),
-            warnings,
-            errors,
-        };
+        errors.push(ImportNotice::global(
+            "Compose document must be a YAML mapping",
+        ));
+        return empty_result(None, warnings, errors);
     };
 
-    let deployment_suggestion = mapping_str(root, "name").map(sanitize_slug).filter(|s| !s.is_empty());
+    let deployment_suggestion = mapping_str(root, "name")
+        .map(sanitize_slug)
+        .filter(|s| !s.is_empty());
 
     let Some(services_val) = mapping_get(root, "services").and_then(Value::as_mapping) else {
         errors.push(ImportNotice::global("Missing top-level 'services' mapping"));
-        return ComposeImportResult {
-            deployment_suggestion,
-            members: Vec::new(),
-            warnings,
-            errors,
-        };
+        return empty_result(deployment_suggestion, warnings, errors);
     };
 
     if services_val.is_empty() {
         errors.push(ImportNotice::global("No services defined under 'services'"));
-        return ComposeImportResult {
-            deployment_suggestion,
-            members: Vec::new(),
-            warnings,
-            errors,
-        };
+        return empty_result(deployment_suggestion, warnings, errors);
     }
 
     if services_val.len() > max_members {
@@ -152,9 +143,63 @@ pub fn import_compose(
     }
 
     let deploy_prefix = sanitize_slug(deployment.trim());
+    let (name_map, ordered_services) = map_service_names(
+        services_val,
+        &deploy_prefix,
+        existing_names,
+        &mut warnings,
+        &mut errors,
+    );
+
+    let mut ctx = ImportContext {
+        deploy_prefix,
+        dns_suffix,
+        name_map,
+        reserved_ports: used_ports.iter().copied().collect(),
+        seen_hosts: BTreeSet::new(),
+        warnings,
+        errors,
+    };
+
+    let members = ordered_services
+        .into_iter()
+        .map(|(svc_key, svc_map)| parse_service_member(&svc_key, svc_map, &mut ctx))
+        .collect();
+
+    ComposeImportResult {
+        deployment_suggestion,
+        members,
+        warnings: ctx.warnings,
+        errors: ctx.errors,
+    }
+}
+
+fn empty_result(
+    deployment_suggestion: Option<String>,
+    warnings: Vec<ImportNotice>,
+    errors: Vec<ImportNotice>,
+) -> ComposeImportResult {
+    ComposeImportResult {
+        deployment_suggestion,
+        members: Vec::new(),
+        warnings,
+        errors,
+    }
+}
+
+fn map_service_names<'a>(
+    services_val: &'a serde_yaml::Mapping,
+    deploy_prefix: &str,
+    existing_names: &[String],
+    warnings: &mut Vec<ImportNotice>,
+    errors: &mut Vec<ImportNotice>,
+) -> (
+    BTreeMap<String, String>,
+    Vec<(String, &'a serde_yaml::Mapping)>,
+) {
     let mut reserved_names: BTreeSet<String> = existing_names.iter().cloned().collect();
     let mut name_map: BTreeMap<String, String> = BTreeMap::new();
-    let mut ordered_services: Vec<(String, &serde_yaml::Mapping)> = Vec::new();
+    let mut ordered_services = Vec::new();
 
     for (k, v) in services_val {
         let Some(svc_key) = k.as_str() else {
@@ -167,8 +212,16 @@ pub fn import_compose(
             ));
             continue;
         };
-        let candidate = build_app_name(&deploy_prefix, svc_key);
-        let unique = make_unique_name(&candidate, &mut reserved_names);
+        let candidate = build_app_name(deploy_prefix, svc_key);
+        let unique = if let Some(name) = make_unique_name(&candidate, &mut reserved_names) {
+            name
+        } else {
+            errors.push(ImportNotice::for_service(
+                svc_key,
+                format!("Could not allocate a unique valid app name for '{svc_key}'"),
+            ));
+            candidate
+        };
         if unique != svc_key {
             warnings.push(ImportNotice::for_service(
                 svc_key,
@@ -178,207 +231,247 @@ pub fn import_compose(
         name_map.insert(svc_key.to_string(), unique);
         ordered_services.push((svc_key.to_string(), svc_map));
     }
+    (name_map, ordered_services)
+}
 
-    let mut reserved_ports: BTreeSet<u16> = used_ports.iter().copied().collect();
-    let mut seen_hosts: BTreeSet<String> = BTreeSet::new();
-    let mut members = Vec::new();
+fn parse_service_member(
+    svc_key: &str,
+    svc_map: &serde_yaml::Mapping,
+    ctx: &mut ImportContext<'_>,
+) -> ImportedMember {
+    let app_name = ctx
+        .name_map
+        .get(svc_key)
+        .cloned()
+        .unwrap_or_else(|| sanitize_slug(svc_key));
 
-    for (svc_key, svc_map) in ordered_services {
-        let app_name = name_map
-            .get(&svc_key)
-            .cloned()
-            .unwrap_or_else(|| sanitize_slug(&svc_key));
+    let unsupported: Vec<&str> = UNSUPPORTED_KEYS
+        .iter()
+        .copied()
+        .filter(|key| mapping_get(svc_map, key).is_some())
+        .collect();
+    if !unsupported.is_empty() {
+        ctx.warnings.push(ImportNotice::for_service(
+            svc_key,
+            format!("Ignored unsupported keys: {}", unsupported.join(", ")),
+        ));
+    }
 
-        let unsupported: Vec<&str> = UNSUPPORTED_KEYS
-            .iter()
-            .copied()
-            .filter(|key| mapping_get(svc_map, key).is_some())
-            .collect();
-        if !unsupported.is_empty() {
-            warnings.push(ImportNotice::for_service(
-                &svc_key,
-                format!("Ignored unsupported keys: {}", unsupported.join(", ")),
+    let image = mapping_str(svc_map, "image")
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if image.is_empty() {
+        if mapping_get(svc_map, "build").is_some() {
+            ctx.errors.push(ImportNotice::for_service(
+                svc_key,
+                "uses build: — push or specify a pre-built image instead",
+            ));
+        } else {
+            ctx.errors.push(ImportNotice::for_service(
+                svc_key,
+                "missing required image field",
             ));
         }
-
-        let image = mapping_str(svc_map, "image").unwrap_or("").trim().to_string();
-        if image.is_empty() {
-            if mapping_get(svc_map, "build").is_some() {
-                errors.push(ImportNotice::for_service(
-                    &svc_key,
-                    "uses build: — push or specify a pre-built image instead",
-                ));
-            } else {
-                errors.push(ImportNotice::for_service(
-                    &svc_key,
-                    "missing required image field",
-                ));
-            }
-        }
-
-        let restart = mapping_str(svc_map, "restart").unwrap_or("").to_lowercase();
-        let parsed_ports = parse_ports(mapping_get(svc_map, "ports"));
-        let has_ports = !parsed_ports.is_empty();
-
-        let (kind, mut health, port, target_port) = if has_ports {
-            let (first_pub, first_target) = parsed_ports[0];
-            if parsed_ports.len() > 1 {
-                warnings.push(ImportNotice::for_service(
-                    &svc_key,
-                    format!(
-                        "Declared {} ports; using first mapping ({}) and ignoring extras",
-                        parsed_ports.len(),
-                        format_port_pair(first_pub, first_target)
-                    ),
-                ));
-            }
-            let managed = match first_pub {
-                Some(p) if SOCKET_RANGE.contains(&p) && !reserved_ports.contains(&p) => p,
-                _ => match next_free_managed(&reserved_ports) {
-                    Some(free) => free,
-                    None => {
-                        errors.push(ImportNotice::for_service(
-                            &svc_key,
-                            "no free managed ports left in 8100-8199",
-                        ));
-                        8100
-                    }
-                },
-            };
-            reserved_ports.insert(managed);
-            let mapped_target = if first_target != managed + 1000 {
-                first_target.to_string()
-            } else {
-                String::new()
-            };
-            if first_pub != Some(managed) || !mapped_target.is_empty() {
-                warnings.push(ImportNotice::for_service(
-                    &svc_key,
-                    format!(
-                        "Mapped ports {} to managed port {managed} -> container port {first_target}",
-                        format_port_pair(first_pub, first_target)
-                    ),
-                ));
-            }
-            ("web".to_string(), "http".to_string(), managed, mapped_target)
-        } else {
-            let kind = if restart == "no" { "job" } else { "service" };
-            let health = if kind == "job" { "none" } else { "tcp" };
-            let expose_port = first_expose_port(mapping_get(svc_map, "expose"));
-            let inferred = expose_port
-                .or_else(|| env_port(mapping_get(svc_map, "environment")))
-                .or_else(|| infer_port_from_image(&image));
-            let base_port = match inferred {
-                Some(p) => p,
-                None => {
-                    warnings.push(ImportNotice::for_service(
-                        &svc_key,
-                        "Could not infer service port; defaulted to 8080",
-                    ));
-                    8080
-                }
-            };
-            let native = next_free_native(base_port, &reserved_ports);
-            if native != base_port {
-                warnings.push(ImportNotice::for_service(
-                    &svc_key,
-                    format!("Port {base_port} was already used; assigned {native}"),
-                ));
-            }
-            reserved_ports.insert(native);
-            (kind.to_string(), health.to_string(), native, String::new())
-        };
-
-        let mut health_path = "/healthz".to_string();
-        if let Some(hc) = mapping_get(svc_map, "healthcheck").and_then(Value::as_mapping) {
-            let disabled = mapping_get(hc, "disable").and_then(Value::as_bool).unwrap_or(false);
-            if disabled {
-                health = "none".to_string();
-            } else if kind == "web" {
-                if let Some(path) = extract_health_path(mapping_get(hc, "test")) {
-                    health_path = path;
-                } else if mapping_get(hc, "test").is_some() {
-                    warnings.push(ImportNotice::for_service(
-                        &svc_key,
-                        "Custom healthcheck command ignored; using HTTP path check",
-                    ));
-                }
-            } else if mapping_get(hc, "test").is_some() {
-                warnings.push(ImportNotice::for_service(
-                    &svc_key,
-                    "Custom healthcheck command ignored; using TCP port check",
-                ));
-            }
-        }
-
-        let command = parse_command(mapping_get(svc_map, "command"), &svc_key, &mut warnings);
-
-        let links = parse_depends_on(mapping_get(svc_map, "depends_on"), &name_map, &svc_key, &mut warnings)
-            .join(", ");
-
-        let env_text = parse_environment(
-            mapping_get(svc_map, "environment"),
-            &name_map,
-            &svc_key,
-            &mut warnings,
-        );
-
-        let volumes = parse_volumes(
-            mapping_get(svc_map, "volumes"),
-            &deploy_prefix,
-            &svc_key,
-            &mut warnings,
-        );
-
-        let (profile, default_mem) = infer_profile_and_mem(&image);
-        let (mem, cpu) = parse_limits(
-            mapping_get(svc_map, "deploy"),
-            default_mem,
-            &svc_key,
-            &mut warnings,
-        );
-
-        let (expose_route, route_host) = if kind == "web" {
-            parse_route_hints(
-                svc_map,
-                &app_name,
-                dns_suffix,
-                &mut seen_hosts,
-                &svc_key,
-                &mut warnings,
-            )
-        } else {
-            (false, String::new())
-        };
-
-        members.push(ImportedMember {
-            name: app_name,
-            kind,
-            health,
-            links,
-            profile: profile.to_string(),
-            image,
-            port: port.to_string(),
-            target_port,
-            command,
-            mem,
-            cpu,
-            idle_timeout: "10m".to_string(),
-            cold_start_budget: "15s".to_string(),
-            health_path,
-            volumes,
-            env_text,
-            expose_route,
-            route_host,
-        });
     }
 
-    ComposeImportResult {
-        deployment_suggestion,
-        members,
-        warnings,
-        errors,
+    let restart = mapping_str(svc_map, "restart").unwrap_or("").to_lowercase();
+    let parsed_ports = parse_ports(mapping_get(svc_map, "ports"), svc_key, &mut ctx.warnings);
+    let (kind, mut health, port, target_port) =
+        allocate_member_port(svc_key, svc_map, &image, &restart, &parsed_ports, ctx);
+
+    let health_path = resolve_health(svc_key, svc_map, &kind, &mut health, &mut ctx.warnings);
+    let command = parse_command(mapping_get(svc_map, "command"), svc_key, &mut ctx.warnings);
+    let links = parse_depends_on(
+        mapping_get(svc_map, "depends_on"),
+        &ctx.name_map,
+        svc_key,
+        &mut ctx.warnings,
+    )
+    .join(", ");
+    let env_text = parse_environment(
+        mapping_get(svc_map, "environment"),
+        &ctx.name_map,
+        svc_key,
+        &mut ctx.warnings,
+    );
+    let volumes = parse_volumes(
+        mapping_get(svc_map, "volumes"),
+        &ctx.deploy_prefix,
+        svc_key,
+        &mut ctx.warnings,
+    );
+    let (profile, default_mem) = infer_profile_and_mem(&image);
+    let (mem, cpu) = parse_limits(
+        mapping_get(svc_map, "deploy"),
+        default_mem,
+        svc_key,
+        &mut ctx.warnings,
+    );
+    let (expose_route, route_host) = if kind == "web" {
+        parse_route_hints(
+            svc_map,
+            &app_name,
+            ctx.dns_suffix,
+            &mut ctx.seen_hosts,
+            svc_key,
+            &mut ctx.warnings,
+        )
+    } else {
+        (false, String::new())
+    };
+
+    ImportedMember {
+        name: app_name,
+        kind,
+        health,
+        links,
+        profile: profile.to_string(),
+        image,
+        port: port.to_string(),
+        target_port,
+        command,
+        mem,
+        cpu,
+        idle_timeout: "10m".to_string(),
+        cold_start_budget: "15s".to_string(),
+        health_path,
+        volumes,
+        env_text,
+        expose_route,
+        route_host,
     }
+}
+
+fn allocate_member_port(
+    svc_key: &str,
+    svc_map: &serde_yaml::Mapping,
+    image: &str,
+    restart: &str,
+    parsed_ports: &[(Option<u16>, u16)],
+    ctx: &mut ImportContext<'_>,
+) -> (String, String, u16, String) {
+    if !parsed_ports.is_empty() {
+        let (first_pub, first_target) = parsed_ports[0];
+        if parsed_ports.len() > 1 {
+            ctx.warnings.push(ImportNotice::for_service(
+                svc_key,
+                format!(
+                    "Declared {} ports; using first mapping ({}) and ignoring extras",
+                    parsed_ports.len(),
+                    format_port_pair(first_pub, first_target)
+                ),
+            ));
+        }
+        let managed = match first_pub {
+            Some(p) if SOCKET_RANGE.contains(&p) && !ctx.reserved_ports.contains(&p) => p,
+            _ => {
+                if let Some(free) = next_free_managed(&ctx.reserved_ports) {
+                    free
+                } else {
+                    ctx.errors.push(ImportNotice::for_service(
+                        svc_key,
+                        "no free managed ports left in 8100-8199",
+                    ));
+                    8100
+                }
+            }
+        };
+        ctx.reserved_ports.insert(managed);
+        let mapped_target = if first_target == managed + 1000 {
+            String::new()
+        } else {
+            first_target.to_string()
+        };
+        if first_pub != Some(managed) || !mapped_target.is_empty() {
+            ctx.warnings.push(ImportNotice::for_service(
+                svc_key,
+                format!(
+                    "Mapped ports {} to managed port {managed} -> container port {first_target}",
+                    format_port_pair(first_pub, first_target)
+                ),
+            ));
+        }
+        return (
+            "web".to_string(),
+            "http".to_string(),
+            managed,
+            mapped_target,
+        );
+    }
+
+    let kind = if restart == "no" { "job" } else { "service" };
+    let health = if kind == "job" { "none" } else { "tcp" };
+    let inferred = first_expose_port(mapping_get(svc_map, "expose"))
+        .or_else(|| env_port(mapping_get(svc_map, "environment")))
+        .or_else(|| infer_port_from_image(image));
+    let base_port = if let Some(p) = inferred {
+        p
+    } else {
+        ctx.warnings.push(ImportNotice::for_service(
+            svc_key,
+            "Could not infer service port; defaulted to 8080",
+        ));
+        8080
+    };
+    let native = if let Some(free) = next_free_native(base_port, &ctx.reserved_ports) {
+        if free != base_port {
+            ctx.warnings.push(ImportNotice::for_service(
+                svc_key,
+                format!("Port {base_port} was already used; assigned {free}"),
+            ));
+        }
+        free
+    } else {
+        ctx.errors.push(ImportNotice::for_service(
+            svc_key,
+            "no free native ports available",
+        ));
+        base_port
+    };
+    ctx.reserved_ports.insert(native);
+    (kind.to_string(), health.to_string(), native, String::new())
+}
+
+fn resolve_health(
+    svc_key: &str,
+    svc_map: &serde_yaml::Mapping,
+    kind: &str,
+    health: &mut String,
+    warnings: &mut Vec<ImportNotice>,
+) -> String {
+    let mut health_path = "/healthz".to_string();
+    let Some(hc) = mapping_get(svc_map, "healthcheck").and_then(Value::as_mapping) else {
+        return health_path;
+    };
+    let disabled = mapping_get(hc, "disable")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if disabled {
+        if kind == "web" {
+            warnings.push(ImportNotice::for_service(
+                svc_key,
+                "Web workloads require HTTP health checks; ignoring healthcheck.disable",
+            ));
+        } else {
+            *health = "none".to_string();
+        }
+    } else if kind == "web" {
+        if let Some(path) = extract_health_path(mapping_get(hc, "test")) {
+            health_path = path;
+        } else if mapping_get(hc, "test").is_some() {
+            warnings.push(ImportNotice::for_service(
+                svc_key,
+                "Custom healthcheck command ignored; using HTTP path check",
+            ));
+        }
+    } else if mapping_get(hc, "test").is_some() {
+        warnings.push(ImportNotice::for_service(
+            svc_key,
+            "Custom healthcheck command ignored; using TCP port check",
+        ));
+    }
+    health_path
 }
 
 fn mapping_get<'a>(map: &'a serde_yaml::Mapping, key: &str) -> Option<&'a Value> {
@@ -410,14 +503,13 @@ fn sanitize_slug(raw: &str) -> String {
 
 fn build_app_name(deploy_prefix: &str, svc_key: &str) -> String {
     let svc = sanitize_slug(svc_key);
-    let combined = if deploy_prefix.is_empty() || svc.starts_with(&format!("{deploy_prefix}-")) {
+    let mut trimmed = if deploy_prefix.is_empty() || svc.starts_with(&format!("{deploy_prefix}-")) {
         svc
     } else if svc.is_empty() {
         deploy_prefix.to_string()
     } else {
         format!("{deploy_prefix}-{svc}")
     };
-    let mut trimmed = combined;
     if trimmed.len() > 32 {
         trimmed.truncate(32);
     }
@@ -425,8 +517,13 @@ fn build_app_name(deploy_prefix: &str, svc_key: &str) -> String {
         trimmed.pop();
     }
     if trimmed.is_empty() {
-        "app".to_string()
-    } else if !trimmed.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
+        return "app".to_string();
+    }
+    if !trimmed
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase())
+    {
         let mut prefixed = format!("a-{trimmed}");
         if prefixed.len() > 32 {
             prefixed.truncate(32);
@@ -434,15 +531,17 @@ fn build_app_name(deploy_prefix: &str, svc_key: &str) -> String {
                 prefixed.pop();
             }
         }
-        prefixed
-    } else {
-        trimmed
+        trimmed = prefixed;
     }
+    if trimmed.len() < 3 {
+        trimmed = format!("{trimmed}-app");
+    }
+    trimmed
 }
 
-fn make_unique_name(candidate: &str, reserved: &mut BTreeSet<String>) -> String {
+fn make_unique_name(candidate: &str, reserved: &mut BTreeSet<String>) -> Option<String> {
     if Name::new(candidate).is_ok() && reserved.insert(candidate.to_string()) {
-        return candidate.to_string();
+        return Some(candidate.to_string());
     }
     for n in 2..=99 {
         let suffix = format!("-{n}");
@@ -455,14 +554,18 @@ fn make_unique_name(candidate: &str, reserved: &mut BTreeSet<String>) -> String 
             base.pop();
         }
         let next = format!("{base}{suffix}");
-        if reserved.insert(next.clone()) {
-            return next;
+        if Name::new(&next).is_ok() && reserved.insert(next.clone()) {
+            return Some(next);
         }
     }
-    candidate.to_string()
+    None
 }
 
-fn parse_ports(value: Option<&Value>) -> Vec<(Option<u16>, u16)> {
+fn parse_ports(
+    value: Option<&Value>,
+    svc_key: &str,
+    warnings: &mut Vec<ImportNotice>,
+) -> Vec<(Option<u16>, u16)> {
     let Some(seq) = value.and_then(Value::as_sequence) else {
         return Vec::new();
     };
@@ -470,37 +573,80 @@ fn parse_ports(value: Option<&Value>) -> Vec<(Option<u16>, u16)> {
     for entry in seq {
         match entry {
             Value::Number(num) => {
-                if let Some(p) = num.as_u64().and_then(|v| u16::try_from(v).ok()).filter(|p| *p > 0) {
+                if let Some(p) = num
+                    .as_u64()
+                    .and_then(|v| u16::try_from(v).ok())
+                    .filter(|p| *p > 0)
+                {
                     out.push((None, p));
                 }
             }
             Value::String(raw) => {
-                let cleaned = raw.trim().split('/').next().unwrap_or("");
-                let parts: Vec<&str> = cleaned.split(':').collect();
-                match parts.as_slice() {
-                    [target] => {
-                        if let Some(t) = target.trim().parse::<u16>().ok().filter(|p| *p > 0) {
-                            out.push((None, t));
-                        }
-                    }
-                    [published, target] => {
-                        let p = published.trim().parse::<u16>().ok().filter(|v| *v > 0);
-                        if let Some(t) = target.trim().parse::<u16>().ok().filter(|v| *v > 0) {
-                            out.push((p, t));
-                        }
-                    }
+                let expanded = expand_env_defaults(raw.trim(), "ports", svc_key, warnings);
+                let (spec, proto) = match expanded.split_once('/') {
+                    Some((s, p)) => (s, p.trim().to_ascii_lowercase()),
+                    None => (expanded.as_str(), "tcp".to_string()),
+                };
+                if proto != "tcp" {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!("Skipped non-TCP port mapping '{raw}'"),
+                    ));
+                    continue;
+                }
+                if spec.contains('-') {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!("Skipped port range '{raw}' (only single ports are supported)"),
+                    ));
+                    continue;
+                }
+                let parts: Vec<&str> = spec.split(':').collect();
+                let parsed = match parts.as_slice() {
+                    [target] => target
+                        .trim()
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|p| *p > 0)
+                        .map(|t| (None, t)),
                     [.., published, target] => {
                         let p = published.trim().parse::<u16>().ok().filter(|v| *v > 0);
-                        if let Some(t) = target.trim().parse::<u16>().ok().filter(|v| *v > 0) {
-                            out.push((p, t));
-                        }
+                        target
+                            .trim()
+                            .parse::<u16>()
+                            .ok()
+                            .filter(|v| *v > 0)
+                            .map(|t| (p, t))
                     }
-                    [] => {}
+                    [] => None,
+                };
+                if let Some(pair) = parsed {
+                    out.push(pair);
+                } else {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!("Could not parse port mapping '{raw}'"),
+                    ));
                 }
             }
             Value::Mapping(map) => {
-                let target = mapping_get(map, "target").and_then(value_to_u16).filter(|p| *p > 0);
-                let published = mapping_get(map, "published").and_then(value_to_u16).filter(|p| *p > 0);
+                let proto = mapping_str(map, "protocol")
+                    .unwrap_or("tcp")
+                    .trim()
+                    .to_ascii_lowercase();
+                if proto != "tcp" {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!("Skipped non-TCP port mapping (protocol={proto})"),
+                    ));
+                    continue;
+                }
+                let target = mapping_get(map, "target")
+                    .and_then(value_to_u16)
+                    .filter(|p| *p > 0);
+                let published = mapping_get(map, "published")
+                    .and_then(value_to_u16)
+                    .filter(|p| *p > 0);
                 if let Some(t) = target {
                     out.push((published, t));
                 }
@@ -530,28 +676,33 @@ fn next_free_managed(reserved: &BTreeSet<u16>) -> Option<u16> {
     SOCKET_RANGE.clone().find(|p| !reserved.contains(p))
 }
 
-fn next_free_native(preferred: u16, reserved: &BTreeSet<u16>) -> u16 {
-    let start = if SOCKET_RANGE.contains(&preferred) {
+fn next_free_native(preferred: u16, reserved: &BTreeSet<u16>) -> Option<u16> {
+    let start = if preferred == 0 || SOCKET_RANGE.contains(&preferred) {
         9000
     } else {
         preferred
     };
     if !reserved.contains(&start) && !SOCKET_RANGE.contains(&start) {
-        return start;
+        return Some(start);
     }
-    for offset in 1u16..5000 {
-        let candidate = start.saturating_add(offset);
+    for offset in 1u16..=u16::MAX {
+        let candidate = start.wrapping_add(offset);
         if candidate > 0 && !SOCKET_RANGE.contains(&candidate) && !reserved.contains(&candidate) {
-            return candidate;
+            return Some(candidate);
         }
     }
-    start
+    None
 }
 
 fn first_expose_port(value: Option<&Value>) -> Option<u16> {
-    value.and_then(Value::as_sequence)?.iter().find_map(|item| {
-        match item {
-            Value::Number(n) => n.as_u64().and_then(|v| u16::try_from(v).ok()).filter(|p| *p > 0),
+    value
+        .and_then(Value::as_sequence)?
+        .iter()
+        .find_map(|item| match item {
+            Value::Number(n) => n
+                .as_u64()
+                .and_then(|v| u16::try_from(v).ok())
+                .filter(|p| *p > 0),
             Value::String(s) => s
                 .trim()
                 .split('/')
@@ -559,8 +710,7 @@ fn first_expose_port(value: Option<&Value>) -> Option<u16> {
                 .and_then(|p| p.parse::<u16>().ok())
                 .filter(|p| *p > 0),
             _ => None,
-        }
-    })
+        })
 }
 
 fn env_port(value: Option<&Value>) -> Option<u16> {
@@ -614,7 +764,6 @@ fn infer_profile_and_mem(image: &str) -> (&'static str, u32) {
 
 fn parse_command(value: Option<&Value>, svc_key: &str, warnings: &mut Vec<ImportNotice>) -> String {
     match value {
-        None | Some(Value::Null) => String::new(),
         Some(Value::String(raw)) => match split_command(raw.trim()) {
             Ok(args) => join_command(&args),
             Err(err) => {
@@ -659,7 +808,7 @@ fn parse_depends_on(
         } else {
             warnings.push(ImportNotice::for_service(
                 svc_key,
-                format!("Ignored depends_on target '{dep}' (not defined in services)"),
+                format!("Skipped depends_on target '{dep}' (not in this Compose file)"),
             ));
         }
     }
@@ -692,6 +841,14 @@ fn parse_environment(
                 let Some(line) = item.as_str() else { continue };
                 if let Some((k, v)) = line.split_once('=') {
                     pairs.push((k.trim().to_string(), v.to_string()));
+                } else if !line.trim().is_empty() {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!(
+                            "Skipped pass-through env var '{}' — set its value in Secrets",
+                            line.trim()
+                        ),
+                    ));
                 }
             }
         }
@@ -702,7 +859,16 @@ fn parse_environment(
     for (key, raw_val) in pairs {
         let expanded = expand_env_defaults(&raw_val, &key, svc_key, warnings);
         let rewritten = rewrite_service_hosts(&expanded, name_map, &key, svc_key, warnings);
-        lines.push(format!("{key}={rewritten}"));
+        if rewritten.contains('\n') || rewritten.contains('\r') {
+            let escaped = rewritten
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\r', "\\r")
+                .replace('\n', "\\n");
+            lines.push(format!("{key}=\"{escaped}\""));
+        } else {
+            lines.push(format!("{key}={rewritten}"));
+        }
     }
     lines.join("\n")
 }
@@ -714,30 +880,60 @@ fn expand_env_defaults(
     warnings: &mut Vec<ImportNotice>,
 ) -> String {
     let mut out = String::new();
-    let mut rest = raw;
-    while let Some(start) = rest.find("${") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('}') else {
-            out.push_str(&rest[start..]);
-            return out;
-        };
-        let expr = &after[..end];
-        if let Some((_var, default)) = expr.split_once(":-") {
-            out.push_str(default);
-        } else if let Some((_var, default)) = expr.split_once('-') {
-            out.push_str(default);
-        } else {
-            warnings.push(ImportNotice::for_service(
-                svc_key,
-                format!("Env var '{env_key}' uses unresolved placeholder '${{{expr}}}' — fill it in Secrets"),
-            ));
-            out.push_str(&rest[start..start + 2 + end + 1]);
+    let mut chars = raw.char_indices().peekable();
+    while let Some((idx, ch)) = chars.next() {
+        if ch != '$' {
+            out.push(ch);
+            continue;
         }
-        rest = &after[end + 1..];
+        match chars.peek().copied() {
+            Some((_, '$')) => {
+                let _ = chars.next();
+                out.push('$');
+            }
+            Some((_, '{')) => {
+                let _ = chars.next();
+                let after_brace = &raw[idx + 2..];
+                let Some(end) = after_brace.find('}') else {
+                    out.push_str(&raw[idx..]);
+                    return out;
+                };
+                let expr = &after_brace[..end];
+                let advance_to = idx + 2 + end + 1;
+                while chars.peek().is_some_and(|(i, _)| *i < advance_to) {
+                    let _ = chars.next();
+                }
+                if let Some(default) = parse_default_expr(expr) {
+                    out.push_str(default);
+                } else {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!(
+                            "Env var '{env_key}' uses unresolved placeholder '${{{expr}}}' — fill it in Secrets"
+                        ),
+                    ));
+                    out.push_str(&raw[idx..advance_to]);
+                }
+            }
+            _ => out.push('$'),
+        }
     }
-    out.push_str(rest);
     out
+}
+
+fn parse_default_expr(expr: &str) -> Option<&str> {
+    let name_end = expr
+        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .unwrap_or(expr.len());
+    if name_end == 0 {
+        return None;
+    }
+    let rest = &expr[name_end..];
+    if let Some(default) = rest.strip_prefix(":-") {
+        Some(default)
+    } else {
+        rest.strip_prefix('-')
+    }
 }
 
 fn rewrite_service_hosts(
@@ -747,53 +943,58 @@ fn rewrite_service_hosts(
     svc_key: &str,
     warnings: &mut Vec<ImportNotice>,
 ) -> String {
-    let mut current = value.to_string();
-    for (raw_name, mapped_name) in name_map {
-        if raw_name == mapped_name {
-            continue;
-        }
-        if current == *raw_name {
-            current = mapped_name.clone();
+    if let Some(mapped) = lookup_mapped(value, name_map) {
+        warnings.push(ImportNotice::for_service(
+            svc_key,
+            format!("Rewrote {env_key} host '{value}' -> '{mapped}'"),
+        ));
+        return mapped.to_string();
+    }
+
+    if let Some(scheme_pos) = value.find("://") {
+        let scheme = &value[..scheme_pos + 3];
+        let rest = &value[scheme_pos + 3..];
+        let auth_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..auth_end];
+        let suffix = &rest[auth_end..];
+        let (userinfo, hostport) = match authority.rfind('@') {
+            Some(at) => (&authority[..=at], &authority[at + 1..]),
+            None => ("", authority),
+        };
+        let (host, port_part) = match hostport.rfind(':') {
+            Some(colon) if hostport[colon + 1..].chars().all(|c| c.is_ascii_digit()) => {
+                (&hostport[..colon], &hostport[colon..])
+            }
+            _ => (hostport, ""),
+        };
+        if let Some(mapped) = lookup_mapped(host, name_map) {
             warnings.push(ImportNotice::for_service(
                 svc_key,
-                format!("Rewrote {env_key} host '{raw_name}' -> '{mapped_name}'"),
+                format!("Rewrote {env_key} reference '{host}' -> '{mapped}'"),
             ));
-            continue;
+            return format!("{scheme}{userinfo}{mapped}{port_part}{suffix}");
         }
-        let mut changed = false;
-        let bare_prefix = format!("{raw_name}:");
-        if current.starts_with(&bare_prefix) {
-            current = format!("{mapped_name}:{}", &current[bare_prefix.len()..]);
-            changed = true;
-        }
-        for (prefix, suffix) in [
-            ("://", ":"),
-            ("://", "/"),
-            ("@", ":"),
-            ("@", "/"),
-        ] {
-            let needle = format!("{prefix}{raw_name}{suffix}");
-            if current.contains(&needle) {
-                let replacement = format!("{prefix}{mapped_name}{suffix}");
-                current = current.replace(&needle, &replacement);
-                changed = true;
+        return value.to_string();
+    }
+
+    if let Some((host, port_str)) = value.split_once(':') {
+        if !port_str.is_empty() && port_str.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(mapped) = lookup_mapped(host, name_map) {
+                warnings.push(ImportNotice::for_service(
+                    svc_key,
+                    format!("Rewrote {env_key} reference '{host}' -> '{mapped}'"),
+                ));
+                return format!("{mapped}:{port_str}");
             }
         }
-        let url_end = format!("://{raw_name}");
-        if current.ends_with(&url_end) {
-            let prefix_len = current.len() - url_end.len();
-            current.truncate(prefix_len);
-            current.push_str(&format!("://{mapped_name}"));
-            changed = true;
-        }
-        if changed {
-            warnings.push(ImportNotice::for_service(
-                svc_key,
-                format!("Rewrote {env_key} reference '{raw_name}' -> '{mapped_name}'"),
-            ));
-        }
     }
-    current
+
+    value.to_string()
+}
+
+fn lookup_mapped<'a>(host: &str, name_map: &'a BTreeMap<String, String>) -> Option<&'a str> {
+    let mapped = name_map.get(host)?;
+    (mapped != host).then_some(mapped.as_str())
 }
 
 fn parse_volumes(
@@ -808,21 +1009,36 @@ fn parse_volumes(
     let mut out = Vec::new();
     for entry in seq {
         let (source, target, is_bind) = match entry {
-            Value::String(spec) => {
-                let parts: Vec<&str> = spec.split(':').collect();
+            Value::String(raw) => {
+                let expanded = expand_env_defaults(raw, "volumes", svc_key, warnings);
+                let parts: Vec<&str> = expanded.split(':').collect();
                 match parts.as_slice() {
+                    [_anon] => {
+                        warnings.push(ImportNotice::for_service(
+                            svc_key,
+                            format!("Skipped anonymous volume '{raw}'"),
+                        ));
+                        continue;
+                    }
                     [src, dst, ..] => {
                         let s = src.trim();
                         let bind = s.starts_with('.') || s.starts_with('/') || s.starts_with('~');
                         (s.to_string(), dst.trim().to_string(), bind)
                     }
-                    _ => continue,
+                    [] => continue,
                 }
             }
             Value::Mapping(map) => {
                 let kind = mapping_str(map, "type").unwrap_or("volume");
                 let src = mapping_str(map, "source").unwrap_or("").trim().to_string();
                 let dst = mapping_str(map, "target").unwrap_or("").trim().to_string();
+                if src.is_empty() && !dst.is_empty() {
+                    warnings.push(ImportNotice::for_service(
+                        svc_key,
+                        format!("Skipped anonymous volume targeting '{dst}'"),
+                    ));
+                    continue;
+                }
                 let bind = kind == "bind"
                     || src.starts_with('.')
                     || src.starts_with('/')
@@ -837,16 +1053,26 @@ fn parse_volumes(
         if is_bind {
             warnings.push(ImportNotice::for_service(
                 svc_key,
-                format!("Skipped host bind mount '{source}:{target}' (only named volumes are supported)"),
+                format!(
+                    "Skipped host bind mount '{source}:{target}' (only named volumes are supported)"
+                ),
             ));
             continue;
         }
         let clean = sanitize_slug(&source);
-        let vol_name = if deploy_prefix.is_empty() || clean.starts_with(&format!("{deploy_prefix}-")) {
-            clean
-        } else {
-            format!("{deploy_prefix}-{clean}")
-        };
+        if clean.is_empty() {
+            warnings.push(ImportNotice::for_service(
+                svc_key,
+                format!("Skipped volume with invalid name '{source}'"),
+            ));
+            continue;
+        }
+        let vol_name =
+            if deploy_prefix.is_empty() || clean.starts_with(&format!("{deploy_prefix}-")) {
+                clean
+            } else {
+                format!("{deploy_prefix}-{clean}")
+            };
         out.push(Volume {
             name: vol_name,
             path: target,
@@ -872,16 +1098,30 @@ fn parse_limits(
     let mut cpu = "0.25".to_string();
 
     if let Some(limits) = limits {
-        if let Some(raw_mem) = mapping_str(limits, "memory") {
-            if let Some(parsed) = parse_compose_mem(raw_mem) {
-                let clamped = parsed.max(128);
-                if clamped != parsed {
+        if let Some(raw_mem) = mapping_get(limits, "memory") {
+            let mem_text = match raw_mem {
+                Value::String(s) => Some(s.clone()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            };
+            if let Some(raw) = mem_text {
+                if let Some(parsed) = parse_compose_mem(&raw) {
+                    let clamped = parsed.max(128);
+                    if clamped != parsed {
+                        warnings.push(ImportNotice::for_service(
+                            svc_key,
+                            format!(
+                                "Raised memory limit from {parsed}MiB to generic profile floor 128MiB"
+                            ),
+                        ));
+                    }
+                    mem_mib = clamped;
+                } else {
                     warnings.push(ImportNotice::for_service(
                         svc_key,
-                        format!("Raised memory limit from {parsed}MiB to generic profile floor 128MiB"),
+                        format!("Ignored invalid memory limit '{raw}'"),
                     ));
                 }
-                mem_mib = clamped;
             }
         }
         if let Some(raw_cpu) = mapping_get(limits, "cpus") {
@@ -890,7 +1130,10 @@ fn parse_limits(
                 Value::Number(n) => Some(n.to_string()),
                 _ => None,
             };
-            if let Some(c) = cpu_str.and_then(|s| s.parse::<f32>().ok()).filter(|v| *v > 0.0 && *v <= 4.0) {
+            if let Some(c) = cpu_str
+                .and_then(|s| s.parse::<f32>().ok())
+                .filter(|v| v.is_finite() && *v >= 0.01 && *v <= 4.0)
+            {
                 cpu = c.to_string();
             }
         }
@@ -899,17 +1142,59 @@ fn parse_limits(
     (format!("{mem_mib}MiB"), cpu)
 }
 
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "guarded finite positive f64 checked against 1.0..=u32::MAX before conversion"
+)]
+fn finite_to_u32(val: f64) -> Option<u32> {
+    if !val.is_finite() || val <= 0.0 {
+        return None;
+    }
+    let rounded = val.ceil().max(1.0);
+    if rounded > f64::from(u32::MAX) {
+        return None;
+    }
+    Some(rounded as u32)
+}
+
 fn parse_compose_mem(raw: &str) -> Option<u32> {
     let trimmed = raw.trim().to_ascii_lowercase();
-    if let Some(v) = trimmed.strip_suffix("gib").or_else(|| trimmed.strip_suffix('g')) {
-        v.trim().parse::<f32>().ok().map(|n| (n * 1024.0).round() as u32)
-    } else if let Some(v) = trimmed.strip_suffix("mib").or_else(|| trimmed.strip_suffix('m')) {
-        v.trim().parse::<f32>().ok().map(|n| n.round() as u32)
-    } else if let Some(v) = trimmed.strip_suffix("kib").or_else(|| trimmed.strip_suffix('k')) {
-        v.trim().parse::<f32>().ok().map(|n| (n / 1024.0).ceil().max(1.0) as u32)
-    } else {
-        trimmed.parse::<u32>().ok()
+    if trimmed.is_empty() {
+        return None;
     }
+    if let Some(v) = trimmed
+        .strip_suffix("gib")
+        .or_else(|| trimmed.strip_suffix("gb"))
+        .or_else(|| trimmed.strip_suffix('g'))
+    {
+        let n = v.trim().parse::<f64>().ok()?;
+        return finite_to_u32(n * 1024.0);
+    }
+    if let Some(v) = trimmed
+        .strip_suffix("mib")
+        .or_else(|| trimmed.strip_suffix("mb"))
+        .or_else(|| trimmed.strip_suffix('m'))
+    {
+        let n = v.trim().parse::<f64>().ok()?;
+        return finite_to_u32(n);
+    }
+    if let Some(v) = trimmed
+        .strip_suffix("kib")
+        .or_else(|| trimmed.strip_suffix("kb"))
+        .or_else(|| trimmed.strip_suffix('k'))
+    {
+        let n = v.trim().parse::<f64>().ok()?;
+        return finite_to_u32(n / 1024.0);
+    }
+    let bytes_str = trimmed.strip_suffix('b').unwrap_or(&trimmed).trim();
+    let bytes = bytes_str.parse::<u64>().ok()?;
+    if bytes == 0 {
+        return None;
+    }
+    let mib = bytes.div_ceil(1_048_576);
+    u32::try_from(mib).ok()
 }
 
 fn extract_health_path(test: Option<&Value>) -> Option<String> {
@@ -923,15 +1208,23 @@ fn extract_health_path(test: Option<&Value>) -> Option<String> {
         _ => return None,
     };
     for token in joined.split_whitespace() {
-        let cleaned = token.trim_matches(|c| matches!(c, '"' | '\'' | ',' | ')'));
-        if let Some(pos) = cleaned.find("://") {
-            let after = &cleaned[pos + 3..];
-            if let Some(slash) = after.find('/') {
-                let path = &after[slash..];
-                if path.starts_with('/') {
-                    return Some(path.to_string());
-                }
-            }
+        let cleaned = token.trim_matches(['"', '\'', ',', ')', ';', '&', '|', ']']);
+        let Some(after) = cleaned
+            .strip_prefix("http://")
+            .or_else(|| cleaned.strip_prefix("https://"))
+        else {
+            continue;
+        };
+        let raw_path = after.find('/').map_or("/", |slash| &after[slash..]);
+        let without_fragment = raw_path.split('#').next().unwrap_or("/");
+        let path = without_fragment.trim_end_matches(['"', '\'', ',', ')', ';', '&', '|', ']']);
+        if path.starts_with('/')
+            && path.len() <= MAX_HEALTH_PATH_BYTES
+            && !path
+                .bytes()
+                .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        {
+            return Some(path.to_string());
         }
     }
     None
@@ -971,10 +1264,8 @@ fn parse_route_hints(
                                 expose = b;
                             }
                         }
-                        "platformd.host" => {
-                            if !v.trim().is_empty() {
-                                custom_host = Some(v.trim().to_string());
-                            }
+                        "platformd.host" if !v.trim().is_empty() => {
+                            custom_host = Some(v.trim().to_string());
                         }
                         _ => {}
                     }
@@ -1018,7 +1309,10 @@ fn parse_route_hints(
     let effective_host = if !final_host.is_empty() {
         final_host.clone()
     } else if !dns_suffix.is_empty() {
-        format!("{app_name}.{dns_suffix}")
+        Name::new(app_name)
+            .ok()
+            .and_then(|n| Host::with_suffix(&n, dns_suffix).ok())
+            .map_or_else(|| app_name.to_string(), |h| h.to_string())
     } else {
         app_name.to_string()
     };

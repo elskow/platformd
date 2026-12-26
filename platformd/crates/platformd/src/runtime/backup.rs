@@ -1,5 +1,6 @@
 use crate::runtime::workloads::State;
 use platform_domain::App;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -71,8 +72,8 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64) -> RunOutcome {
     let archive = dir.join(format!("{stamp}.tar.gz"));
 
     match export_volumes(&plan.volumes, &archive) {
-        Ok(()) => RunOutcome {
-            archive: Some(archive),
+        Ok(reported) => RunOutcome {
+            archive: Some(reported),
             pruned: prune(&dir, plan.keep),
             error: None,
         },
@@ -114,14 +115,31 @@ pub fn run_due(
     lines
 }
 
-fn export_volumes(volumes: &[String], archive: &Path) -> Result<(), String> {
+fn safe_volume_name(volume: &str) -> Result<(), String> {
+    if volume.is_empty()
+        || volume.starts_with('-')
+        || volume.contains('/')
+        || volume.contains('\\')
+        || volume.contains("..")
+        || volume.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    {
+        return Err(format!("invalid volume name {volume:?}"));
+    }
+    Ok(())
+}
+
+fn export_volumes(volumes: &[String], archive: &Path) -> Result<PathBuf, String> {
+    for volume in volumes {
+        safe_volume_name(volume)?;
+    }
     let podman = crate::runtime::preflight::resolve("podman")
         .ok_or_else(|| "podman is not installed; backups need it to export volumes".to_string())?;
     let gzip = crate::runtime::preflight::resolve("gzip")
         .ok_or_else(|| "gzip is not installed; backups are stored compressed".to_string())?;
 
     if volumes.len() == 1 {
-        return stream_volume(&podman, &gzip, &volumes[0], archive);
+        stream_volume(&podman, &gzip, &volumes[0], archive)?;
+        return Ok(archive.to_path_buf());
     }
 
     let parent = archive.parent().unwrap_or_else(|| Path::new("."));
@@ -130,30 +148,53 @@ fn export_volumes(volumes: &[String], archive: &Path) -> Result<(), String> {
         .and_then(|n| n.to_str())
         .unwrap_or("backup.tar.gz")
         .trim_end_matches(".tar.gz");
+    let mut created = Vec::with_capacity(volumes.len());
     for volume in volumes {
         let target = parent.join(format!("{stem}-{volume}.tar.gz"));
-        stream_volume(&podman, &gzip, volume, &target)?;
+        if let Err(err) = stream_volume(&podman, &gzip, volume, &target) {
+            for partial in created {
+                let _ = std::fs::remove_file(partial);
+            }
+            return Err(err);
+        }
+        created.push(target);
     }
-    Ok(())
+    Ok(created
+        .first()
+        .cloned()
+        .unwrap_or_else(|| parent.to_path_buf()))
 }
 
 fn stream_volume(podman: &Path, gzip: &Path, volume: &str, archive: &Path) -> Result<(), String> {
     use std::process::{Command, Stdio};
 
-    let tmp = archive.with_extension("tar.gz.tmp");
+    safe_volume_name(volume)?;
+    let tmp = archive.with_file_name(format!(
+        ".{}.tmp-{}",
+        archive
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("backup.tar.gz"),
+        std::process::id()
+    ));
     let file = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
 
     let mut exporter = Command::new(podman)
-        .args(["volume", "export", volume])
+        .args(["volume", "export", "--", volume])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("cannot run podman: {e}"))?;
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("cannot run podman: {e}")
+        })?;
 
-    let export_stdout = exporter
-        .stdout
-        .take()
-        .ok_or_else(|| "podman volume export stdout unavailable".to_string())?;
+    let Some(export_stdout) = exporter.stdout.take() else {
+        let _ = exporter.kill();
+        let _ = exporter.wait();
+        let _ = std::fs::remove_file(&tmp);
+        return Err("podman volume export stdout unavailable".to_string());
+    };
 
     let compressor = Command::new(gzip)
         .arg("-c")
@@ -168,12 +209,18 @@ fn stream_volume(podman: &Path, gzip: &Path, volume: &str, archive: &Path) -> Re
             format!("cannot run gzip: {e}")
         })?;
 
-    let export_out = exporter
-        .wait_with_output()
-        .map_err(|e| format!("cannot wait for podman: {e}"))?;
-    let gzip_out = compressor
-        .wait_with_output()
-        .map_err(|e| format!("cannot wait for gzip: {e}"))?;
+    // Always reap both children even if one wait returns an error.
+    let export_res = exporter.wait_with_output();
+    let gzip_res = compressor.wait_with_output();
+
+    let export_out = export_res.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot wait for podman: {e}")
+    })?;
+    let gzip_out = gzip_res.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot wait for gzip: {e}")
+    })?;
 
     if !export_out.status.success() {
         let _ = std::fs::remove_file(&tmp);
@@ -183,30 +230,50 @@ fn stream_volume(podman: &Path, gzip: &Path, volume: &str, archive: &Path) -> Re
     }
     if !gzip_out.status.success() {
         let _ = std::fs::remove_file(&tmp);
-        return Err(String::from_utf8_lossy(&gzip_out.stderr)
-            .trim()
-            .to_string());
+        return Err(String::from_utf8_lossy(&gzip_out.stderr).trim().to_string());
     }
-    std::fs::rename(&tmp, archive).map_err(|e| format!("{}: {e}", archive.display()))
+    if let Err(e) = std::fs::rename(&tmp, archive) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", archive.display()));
+    }
+    Ok(())
+}
+
+fn snapshot_group(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let stem = name.trim_end_matches(".tar.gz");
+    // Timestamp prefix format is `DDDDD-HHMMSS` (12 ASCII chars).
+    if stem.len() >= 12 && stem.as_bytes()[5] == b'-' {
+        stem[..12].to_string()
+    } else {
+        stem.to_string()
+    }
 }
 
 pub fn prune(dir: &Path, keep: u32) -> usize {
-    let mut archives: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(entries) => entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "gz"))
-            .collect(),
-        Err(_) => return 0,
+    let mut groups: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
     };
-    archives.sort();
-    let excess = archives
+    for path in entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "gz"))
+    {
+        groups.entry(snapshot_group(&path)).or_default().push(path);
+    }
+    let excess = groups
         .len()
         .saturating_sub(usize::try_from(keep).unwrap_or(usize::MAX));
     let mut removed = 0;
-    for archive in archives.into_iter().take(excess) {
-        if std::fs::remove_file(&archive).is_ok() {
-            removed += 1;
+    for (_, files) in groups.into_iter().take(excess) {
+        for archive in files {
+            if std::fs::remove_file(&archive).is_ok() {
+                removed += 1;
+            }
         }
     }
     removed

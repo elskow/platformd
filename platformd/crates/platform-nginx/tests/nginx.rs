@@ -114,6 +114,20 @@ fn publish_promotes_and_keeps_the_previous_generation() {
         "go-hello 8101\n",
         "previous generation is retained for rollback"
     );
+    assert!(
+        std::fs::symlink_metadata(layout.live())
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "active must be an atomic symlink"
+    );
+    assert!(
+        std::fs::symlink_metadata(layout.previous())
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "previous must be a symlink"
+    );
 }
 
 #[test]
@@ -181,9 +195,14 @@ fn publish_installs_the_waking_page() {
 
     let page = std::fs::read_to_string(waking.join("index.html")).expect("waking page written");
     assert!(page.contains("Waking up"));
+    let leftovers: Vec<_> = std::fs::read_dir(&waking)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+        .collect();
     assert!(
-        !waking.join(".index.html.new").exists(),
-        "the staged copy must be renamed into place"
+        leftovers.is_empty(),
+        "temp files must be cleaned up: {leftovers:?}"
     );
 }
 
@@ -249,8 +268,43 @@ fn the_waking_page_is_not_cacheable() {
 #[test]
 fn client_ip_from_the_edge_is_forwarded() {
     let config = nginx::render(&[route("go-hello", 8101)], default_root());
+    assert!(config.contains("geo $trusted_tunnel {"), "{config}");
+    assert!(config.contains("127.0.0.1 1;"), "{config}");
+    assert!(config.contains("::1 1;"), "{config}");
+    assert!(config.contains("$platform_client_ip"), "{config}");
+    assert!(config.contains("$platform_forwarded_proto"), "{config}");
     assert!(config.contains("$http_cf_connecting_ip"), "{config}");
-    assert!(config.contains("X-Forwarded-Proto"), "{config}");
+    assert!(
+        config.contains("X-Forwarded-Proto $platform_forwarded_proto;"),
+        "{config}"
+    );
+    assert!(
+        config.contains("X-Real-IP $platform_client_ip;"),
+        "{config}"
+    );
+}
+
+#[test]
+fn duplicate_upstreams_are_deduplicated_and_unsafe_paths_rejected() {
+    let config = nginx::render(
+        &[
+            route("go-hello", 8101),
+            Route {
+                name: Name::new("go-hello").expect("valid"),
+                host: platform_domain::Host::new("alt.example.test").expect("valid"),
+                port: Port::new(8101).expect("valid"),
+            },
+        ],
+        default_root(),
+    );
+    assert_eq!(
+        config.matches("upstream app_go_hello {").count(),
+        1,
+        "{config}"
+    );
+    assert!(nginx::validate_directive_path(std::path::Path::new("/tmp/bad;path")).is_err());
+    assert!(nginx::validate_directive_path(std::path::Path::new("/tmp/has space")).is_err());
+    assert!(nginx::validate_directive_path(std::path::Path::new("/var/www/waking")).is_ok());
 }
 
 #[test]
@@ -306,9 +360,14 @@ fn publish_installs_the_not_found_page() {
 
     let page = std::fs::read_to_string(waking.join("404.html")).expect("404 page written");
     assert!(page.contains("Nothing here"));
+    let leftovers: Vec<_> = std::fs::read_dir(&waking)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+        .collect();
     assert!(
-        !waking.join(".404.html.new").exists(),
-        "the staged copy must be renamed into place"
+        leftovers.is_empty(),
+        "temp files must be cleaned up: {leftovers:?}"
     );
 }
 
@@ -361,8 +420,13 @@ fn publish_installs_the_server_error_page() {
     let page = std::fs::read_to_string(waking.join("500.html")).expect("500 page written");
     assert!(page.contains("Something broke"));
     assert!(page.contains("internal error"));
+    let leftovers: Vec<_> = std::fs::read_dir(&waking)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
+        .collect();
     assert!(
-        !waking.join(".500.html.new").exists(),
-        "the staged copy must be renamed into place"
+        leftovers.is_empty(),
+        "temp files must be cleaned up: {leftovers:?}"
     );
 }

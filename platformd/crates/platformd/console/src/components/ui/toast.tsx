@@ -163,7 +163,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastRecord; onDismiss: (id: s
         type="button"
         aria-label="Dismiss notification"
         onClick={() => onDismiss(toast.id)}
-        className="-m-1 grid size-8 shrink-0 place-items-center rounded-control text-faint transition-colors duration-120 ease-quiet hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-6"
+        className="-m-1 grid size-8 shrink-0 place-items-center rounded-control text-faint transition-colors duration-120 ease-quiet hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg sm:size-6"
       >
         <X aria-hidden="true" className="size-3.5" />
       </button>

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const SESSION_ID_BYTES: usize = 32;
+const MAX_SESSIONS_PER_USER: usize = 16;
+const MAX_SESSIONS_GLOBAL: usize = 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Session {
@@ -25,6 +27,7 @@ impl Sessions {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+
     pub fn load(path: &Path) -> Result<Self, SessionError> {
         let raw = match std::fs::read_to_string(path) {
             Ok(raw) => raw,
@@ -54,12 +57,41 @@ impl Sessions {
     }
 
     pub fn create(&mut self, username: &str, now: u64, ttl_secs: u64) -> String {
+        let normalised = username.trim().to_ascii_lowercase();
+        self.prune(now);
+        // Cap per-user sessions, evicting the oldest first.
+        let mut user_sessions: Vec<(u64, String)> = self
+            .entries
+            .iter()
+            .filter(|(_, s)| s.username == normalised)
+            .map(|(id, s)| (s.created_at, id.clone()))
+            .collect();
+        if user_sessions.len() >= MAX_SESSIONS_PER_USER {
+            user_sessions.sort_by_key(|(at, _)| *at);
+            let drop_count = user_sessions.len() - MAX_SESSIONS_PER_USER + 1;
+            for (_, old_id) in user_sessions.into_iter().take(drop_count) {
+                self.entries.remove(&old_id);
+            }
+        }
+        // Cap global sessions, evicting the oldest first.
+        if self.entries.len() >= MAX_SESSIONS_GLOBAL {
+            let mut all: Vec<(u64, String)> = self
+                .entries
+                .iter()
+                .map(|(id, s)| (s.created_at, id.clone()))
+                .collect();
+            all.sort_by_key(|(at, _)| *at);
+            let drop_count = all.len() - MAX_SESSIONS_GLOBAL + 1;
+            for (_, old_id) in all.into_iter().take(drop_count) {
+                self.entries.remove(&old_id);
+            }
+        }
         self.revision = self.revision.wrapping_add(1);
         let id = new_session_id();
         self.entries.insert(
             id.clone(),
             Session {
-                username: username.to_string(),
+                username: normalised,
                 created_at: now,
                 expires_at: now.saturating_add(ttl_secs),
             },
@@ -81,13 +113,21 @@ impl Sessions {
         removed
     }
 
-    pub fn remove_user(&mut self, username: &str) {
-        let before = self.entries.len();
-        self.entries
-            .retain(|_, session| session.username != username);
-        if self.entries.len() != before {
+    pub fn remove_user(&mut self, username: &str) -> Vec<String> {
+        let normalised = username.trim().to_ascii_lowercase();
+        let removed: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, session)| session.username == normalised)
+            .map(|(id, _)| id.clone())
+            .collect();
+        if !removed.is_empty() {
+            for id in &removed {
+                self.entries.remove(id);
+            }
             self.revision = self.revision.wrapping_add(1);
         }
+        removed
     }
 
     pub fn prune(&mut self, now: u64) -> usize {

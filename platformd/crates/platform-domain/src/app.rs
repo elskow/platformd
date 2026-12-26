@@ -229,11 +229,11 @@ pub fn join_command(args: &[String]) -> String {
                 || arg
                     .chars()
                     .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'));
-            if !needs_quote {
-                arg.clone()
-            } else {
+            if needs_quote {
                 let escaped = arg.replace('\\', "\\\\").replace('"', "\\\"");
                 format!("\"{escaped}\"")
+            } else {
+                arg.clone()
             }
         })
         .collect::<Vec<_>>()

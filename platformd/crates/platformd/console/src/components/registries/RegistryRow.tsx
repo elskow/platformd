@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Container, LoaderCircle, ShieldCheck, Trash2 } from "lucide-react";
 
-import { useRegistryChange } from "../../api/hooks";
+import { useRemoveRegistry } from "../../api/hooks";
 import { Button } from "../ui/button";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "./row-grid";
 import { useToast } from "../ui/toast";
@@ -16,7 +16,7 @@ export function RegistryRow({
   canAct: boolean;
   onRemoved: (host: string) => void;
 }) {
-  const change = useRegistryChange();
+  const change = useRemoveRegistry();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;

@@ -97,14 +97,21 @@ pub fn evict_lru_over_budget(
         .iter()
         .copied()
         .filter(|app| app.kind == Kind::Web && !is_stopped(app, state) && running(app, state))
-        .filter_map(|app| state.workloads.get(app.name.as_str()).map(|w| (app, w.since)))
+        .filter_map(|app| {
+            state
+                .workloads
+                .get(app.name.as_str())
+                .map(|w| (app, w.last_active.max(w.since)))
+        })
         .collect();
-    evictable.sort_by_key(|(_, since)| *since);
+    evictable.sort_by_key(|(_, active_at)| *active_at);
     for (app, _) in evictable {
         if running_mib <= budget_mib {
             break;
         }
-        match node.stop_unit(&app.name) {
+        // Stop the bridge so `BindsTo=` stops the container while returning the
+        // listening socket to systemd for wake-on-request.
+        match node.stop_bridge(&app.name) {
             Ok(()) => {
                 if let Some(transition) = state.mark_asleep(&app.name, now) {
                     outcome.transitions.push(transition);
@@ -308,6 +315,8 @@ mod tests {
             deployment: None,
             missing_env_file: None,
             since,
+            last_active: since,
+            last_bridge_cpu_usec: 0,
         }
     }
 

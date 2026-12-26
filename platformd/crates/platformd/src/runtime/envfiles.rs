@@ -1,4 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 pub const ENV_MODE: u32 = 0o600;
@@ -48,15 +47,11 @@ pub fn write(root: &Path, name: &str, content: &str) -> Result<PathBuf, EnvFileE
             source,
         })?;
     }
-    std::fs::write(&path, content.as_bytes()).map_err(|source| EnvFileError::Io {
-        path: path.clone(),
-        source,
-    })?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(ENV_MODE)).map_err(
-        |source| EnvFileError::Io {
+    crate::runtime::atomic::write_atomic_private(&path, content.as_bytes()).map_err(|source| {
+        EnvFileError::Io {
             path: path.clone(),
             source,
-        },
-    )?;
+        }
+    })?;
     Ok(path)
 }

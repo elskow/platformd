@@ -56,7 +56,7 @@ export function EmptyState({
           {hint}
         </p>
       ) : null}
-      {action ? <p className="mt-[0.9rem] flex justify-center gap-2">{action}</p> : null}
+      {action ? <div className="mt-[0.9rem] flex justify-center gap-2">{action}</div> : null}
     </div>
   );
 }

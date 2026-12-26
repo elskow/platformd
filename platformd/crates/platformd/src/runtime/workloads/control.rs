@@ -21,11 +21,16 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
         match app.kind {
             Kind::Job => {}
             Kind::Service => {
-                let already_running = state
-                    .workloads
-                    .get(app.name.as_str())
-                    .is_some_and(|w| w.lifecycle == platform_domain::Lifecycle::Running);
-                if needed.contains(app.name.as_str()) && !already_running {
+                let lifecycle = state.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
+                let skip = matches!(
+                    lifecycle,
+                    Some(
+                        platform_domain::Lifecycle::Running
+                            | platform_domain::Lifecycle::Failed
+                            | platform_domain::Lifecycle::Waking
+                    )
+                );
+                if needed.contains(app.name.as_str()) && !skip {
                     services.push(app.name.clone());
                 }
             }
@@ -188,11 +193,17 @@ pub fn activate_with_running(
         let outcome = if kind.socket_activated() {
             node.enable_socket(name).and_then(|()| {
                 if running_before.contains(name) {
-                    node.restart_unit(name)
+                    if node.bridge_is_active(name).unwrap_or(false) {
+                        node.restart_bridge(name)
+                    } else {
+                        node.restart_unit(name)
+                    }
                 } else {
                     Ok(())
                 }
             })
+        } else if *kind == Kind::Job && !running_before.contains(name) {
+            Ok(())
         } else {
             node.restart_unit(name)
         };

@@ -67,6 +67,9 @@ pub trait Activation {
             .collect()
     }
     fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError>;
+    fn stop_bridge(&self, name: &Name) -> Result<(), ActivationError> {
+        self.stop_unit(name)
+    }
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError>;
     fn control_deployment(
         &self,
@@ -144,6 +147,10 @@ impl Activation for Noop {
     }
 
     fn restart_bridge(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
+    }
+
+    fn stop_bridge(&self, _name: &Name) -> Result<(), ActivationError> {
         Ok(())
     }
 

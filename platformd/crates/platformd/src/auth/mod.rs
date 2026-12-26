@@ -8,6 +8,7 @@ mod hex;
 pub mod limiter;
 pub mod password;
 mod policy;
+mod pool;
 pub mod private_file;
 pub mod session;
 
@@ -17,6 +18,7 @@ pub use audit::AuditLog;
 pub use csrf::CsrfTokens;
 pub use limiter::{LoginLimiter, Verdict};
 pub use policy::AuthPolicy;
+pub use pool::{hash_password, init_proof_pool};
 pub use session::Sessions;
 
 pub const CSRF_TTL_SECS: u64 = 24 * 3600;
@@ -139,7 +141,13 @@ impl AuthState {
         client: Option<std::net::IpAddr>,
     ) -> Result<LoginOutcome, ProofUnavailable> {
         let attempt = login_prepare(self, username, now, client);
-        let proof = login_check(&attempt, provided)?;
+        let proof = match login_check(&attempt, provided) {
+            Ok(proof) => proof,
+            Err(err) => {
+                login_refund(self, &attempt);
+                return Err(err);
+            }
+        };
         Ok(login_finish(self, attempt, proof, now))
     }
 
@@ -157,6 +165,12 @@ impl AuthState {
         self.audit
             .record(&session.username, "signed out", None, None, now);
         true
+    }
+
+    pub fn revoke_user_sessions(&mut self, username: &str) {
+        for id in self.sessions.remove_user(username) {
+            self.csrf.forget_session(&id);
+        }
     }
 
     pub fn csrf_for(&self, session_id: &str, now: u64) -> Option<String> {
@@ -204,7 +218,9 @@ pub enum LoginAttempt {
         retry_after_secs: u64,
     },
     Check {
-        key: String,
+        pair_key: String,
+        ip_key: Option<String>,
+        user_key: String,
         user: String,
         hash: Option<String>,
     },
@@ -217,9 +233,14 @@ impl std::fmt::Debug for LoginAttempt {
                 .debug_struct("Locked")
                 .field("retry_after_secs", retry_after_secs)
                 .finish(),
-            LoginAttempt::Check { key, user, hash } => f
+            LoginAttempt::Check {
+                pair_key,
+                user,
+                hash,
+                ..
+            } => f
                 .debug_struct("Check")
-                .field("key", key)
+                .field("pair_key", pair_key)
                 .field("user", user)
                 .field("hash", &hash.as_ref().map(|_| "<redacted>"))
                 .finish(),
@@ -241,8 +262,8 @@ impl Proof {
     }
 }
 
-/// The proof workers could not run (spawn failed, or a worker died). Login
-/// handlers answer 503 and must not charge the attempt to the limiter.
+/// The proof workers could not run (spawn failed, queue full, or worker died).
+/// Login handlers answer 503 and refund any tentative limiter reservation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the password proof workers are unavailable")]
 pub struct ProofUnavailable;
@@ -254,12 +275,17 @@ pub fn login_prepare(
     ip: Option<std::net::IpAddr>,
 ) -> LoginAttempt {
     let user = username.trim().to_ascii_lowercase();
-
-    let key = match ip {
-        Some(ip) => format!("{ip}|{user}"),
-        None => user.clone(),
+    let pair_key = match ip {
+        Some(ip) => format!("pair|{ip}|{user}"),
+        None => format!("pair||{user}"),
     };
-    if let Verdict::Locked { retry_after_secs } = auth.limiter.check(&key, now) {
+    let ip_key = ip.map(|ip| format!("ip|{ip}"));
+    let user_key = format!("user|{user}");
+
+    if let Verdict::Locked { retry_after_secs } =
+        auth.limiter
+            .check_and_reserve(&pair_key, ip_key.as_deref(), &user_key, now)
+    {
         return LoginAttempt::Locked { retry_after_secs };
     }
     let hash = auth
@@ -267,88 +293,32 @@ pub fn login_prepare(
         .get(&user)
         .filter(|account| account.can_view())
         .map(|account| account.password_hash.clone());
-    LoginAttempt::Check { key, user, hash }
-}
-
-/// Password proofs run on a fixed pool of threads.
-///
-/// One Argon2id run holds ~19 MiB, and glibc keeps a freed arena per thread
-/// that touched it: verifying on the request threads would retain a buffer
-/// per connection, not per core. The pool bounds compute and memory together.
-struct ProofJob {
-    hash: Option<String>,
-    provided: String,
-    reply: std::sync::mpsc::SyncSender<bool>,
-}
-
-struct ProofPool {
-    workers: Vec<std::sync::mpsc::SyncSender<ProofJob>>,
-    next: std::sync::atomic::AtomicUsize,
-}
-
-static PROOF_POOL: std::sync::OnceLock<Option<ProofPool>> = std::sync::OnceLock::new();
-
-/// Build the proof workers once, from the composition root's policy.
-pub fn init_proof_pool(policy: AuthPolicy) {
-    PROOF_POOL.get_or_init(|| ProofPool::new(policy));
-}
-
-impl ProofPool {
-    fn new(policy: AuthPolicy) -> Option<Self> {
-        let mut workers = Vec::with_capacity(policy.workers());
-        for index in 0..policy.workers() {
-            let (tx, rx) = std::sync::mpsc::sync_channel::<ProofJob>(policy.proof_queue.get());
-            let spawned = std::thread::Builder::new()
-                .name(format!("proof-{index}"))
-                .spawn(move || {
-                    while let Ok(job) = rx.recv() {
-                        let ok = if let Some(hash) = job.hash {
-                            password::verify(&job.provided, &hash)
-                        } else {
-                            password::dummy_verify(&job.provided);
-                            false
-                        };
-                        let _ = job.reply.send(ok);
-                    }
-                });
-            if spawned.is_err() {
-                // Dropping the senders closes the started workers' queues.
-                return None;
-            }
-            workers.push(tx);
-        }
-        Some(ProofPool {
-            workers,
-            next: std::sync::atomic::AtomicUsize::new(0),
-        })
+    LoginAttempt::Check {
+        pair_key,
+        ip_key,
+        user_key,
+        user,
+        hash,
     }
 }
 
-fn prove(hash: Option<&str>, provided: &str) -> Result<bool, ProofUnavailable> {
-    let Some(pool) = PROOF_POOL.get() else {
-        return Err(ProofUnavailable);
-    };
-    let Some(pool) = pool.as_ref() else {
-        return Err(ProofUnavailable);
-    };
-    let index = pool.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % pool.workers.len();
-    let (reply, wait) = std::sync::mpsc::sync_channel(0);
-    let job = ProofJob {
-        hash: hash.map(str::to_owned),
-        provided: provided.to_owned(),
-        reply,
-    };
-    pool.workers[index]
-        .send(job)
-        .map_err(|_| ProofUnavailable)?;
-    wait.recv().map_err(|_| ProofUnavailable)
+pub fn login_refund(auth: &mut AuthState, attempt: &LoginAttempt) {
+    if let LoginAttempt::Check {
+        pair_key,
+        ip_key,
+        user_key,
+        ..
+    } = attempt
+    {
+        auth.limiter.refund(pair_key, ip_key.as_deref(), user_key);
+    }
 }
 
 pub fn login_check(attempt: &LoginAttempt, provided: &str) -> Result<Proof, ProofUnavailable> {
     match attempt {
         LoginAttempt::Locked { .. } => Ok(Proof::Rejected),
         LoginAttempt::Check { hash, .. } => {
-            if prove(hash.as_deref(), provided)? {
+            if pool::prove(hash.as_deref(), provided)? {
                 Ok(Proof::Verified)
             } else {
                 Ok(Proof::Rejected)
@@ -363,11 +333,17 @@ pub fn login_finish(
     proof: Proof,
     now: u64,
 ) -> LoginOutcome {
-    let (key, user) = match attempt {
+    let (pair_key, ip_key, user_key, user) = match attempt {
         LoginAttempt::Locked { retry_after_secs } => {
             return LoginOutcome::Locked { retry_after_secs }
         }
-        LoginAttempt::Check { key, user, .. } => (key, user),
+        LoginAttempt::Check {
+            pair_key,
+            ip_key,
+            user_key,
+            user,
+            ..
+        } => (pair_key, ip_key, user_key, user),
     };
 
     let account = auth
@@ -377,13 +353,14 @@ pub fn login_finish(
     if proof.is_verified() {
         if let Some(account) = account {
             let username = account.username.clone();
-            auth.limiter.record_success(&key);
+            auth.limiter
+                .clear_pair_on_success(&pair_key, ip_key.as_deref(), &user_key);
             let id = auth.sessions.create(&username, now, auth.session_ttl_secs);
             auth.audit.record(&username, "signed in", None, None, now);
             return LoginOutcome::Session(id);
         }
     }
-    auth.limiter.record_failure(&key, now);
+    // Attempt was already tentatively charged during `login_prepare`.
     auth.audit.record(&user, "failed sign-in", None, None, now);
     LoginOutcome::Rejected
 }

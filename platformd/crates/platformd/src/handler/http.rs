@@ -29,12 +29,21 @@ pub(crate) async fn api_bridge(
     request: HttpRequest,
     handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
 ) -> HttpResponse {
+    api_bridge_with_limit(api, request, MAX_BODY_BYTES, handler).await
+}
+
+pub(crate) async fn api_bridge_with_limit(
+    api: Arc<Api>,
+    request: HttpRequest,
+    limit: usize,
+    handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
+) -> HttpResponse {
     let client_ip = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
     let (parts, body) = request.into_parts();
-    let body = match Limited::new(body, MAX_BODY_BYTES).collect().await {
+    let body = match Limited::new(body, limit).collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"),
     };
@@ -83,21 +92,33 @@ macro_rules! named_route {
 
 pub(crate) use named_route;
 
+pub(crate) fn collect_headers(
+    header_map: &axum::http::HeaderMap,
+) -> std::collections::BTreeMap<String, String> {
+    let mut headers = std::collections::BTreeMap::new();
+    for (name, value) in header_map {
+        let Ok(val) = value.to_str() else {
+            continue;
+        };
+        let key = name.as_str().to_ascii_lowercase();
+        let sep = if key == "cookie" { "; " } else { ", " };
+        headers
+            .entry(key)
+            .and_modify(|existing: &mut String| {
+                existing.push_str(sep);
+                existing.push_str(val);
+            })
+            .or_insert_with(|| val.to_string());
+    }
+    headers
+}
+
 fn to_dto(parts: &axum::http::request::Parts, body: &[u8], client_ip: Option<IpAddr>) -> Request {
     let query = parts
         .uri
         .query()
         .map_or_else(std::collections::BTreeMap::new, parse_pairs);
-    let headers = parts
-        .headers
-        .iter()
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|value| (name.as_str().to_string(), value.to_string()))
-        })
-        .collect();
+    let headers = collect_headers(&parts.headers);
     Request {
         method: parts.method.as_str().to_string(),
         path: parts.uri.path().to_string(),

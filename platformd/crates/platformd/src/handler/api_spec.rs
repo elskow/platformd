@@ -38,11 +38,6 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
                 return Response::error(400, &format!("apps.yaml does not parse: {error}"))
             }
         };
-        if let Err(error) =
-            platform_domain::validate_with(fleet.apps.clone(), api.config.policy.fleet)
-        {
-            return Response::error(400, &error.to_string());
-        }
         if let Err(error) = platform_domain::validate_fleet(
             &fleet,
             api.config.policy.fleet,
@@ -50,9 +45,42 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
         ) {
             return Response::error(400, &error.to_string());
         }
+        let reserved = platform_domain::reserve(&fleet.projects, api.config.policy.projects);
+        let local_limits = match platform_domain::local_limits(
+            api.config.policy.fleet,
+            reserved,
+            fleet.apps.len(),
+        ) {
+            Ok(limits) => limits,
+            Err(error) => return Response::error(400, &error.to_string()),
+        };
+        if let Err(error) = platform_domain::validate_with(fleet.apps.clone(), local_limits) {
+            return Response::error(400, &error.to_string());
+        }
         let spec = api.spec_file();
+        let spec_guard = api
+            .spec_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let old_projects: std::collections::BTreeSet<_> = spec
+            .read()
+            .ok()
+            .and_then(|raw| platform_domain::parse_fleet(&raw).ok())
+            .map_or_default(|existing| {
+                existing
+                    .projects
+                    .into_iter()
+                    .map(|project| project.name)
+                    .collect()
+            });
         if let Err(error) = spec.write(&body.yaml) {
             return Response::error(500, &error.to_string());
+        }
+        drop(spec_guard);
+        for project in &fleet.projects {
+            if !old_projects.contains(&project.name) {
+                api.projects.request(project.name.as_str());
+            }
         }
         audit_record(
             api,

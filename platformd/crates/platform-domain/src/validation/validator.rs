@@ -67,7 +67,7 @@ impl SpecValidator {
             return Err(Violation::DuplicatePort(app.port.get()));
         }
         check(app)?;
-        let app_cost = app.mem.mib_value() + app.kind.overhead_mib();
+        let app_cost = app.mem.mib_value().saturating_add(app.kind.overhead_mib());
         if app_cost > self.limit_mib {
             return Err(Violation::BudgetExceeded {
                 used: app_cost,
@@ -113,20 +113,21 @@ pub fn validate_with(apps: Vec<App>, limits: Limits) -> Result<Vec<App>, Violati
         validator.add(app)?;
     }
     validator.check_budget()?;
-    links_resolve(&apps)?;
-    deployment_links(&apps)?;
-    crate::validation::link_cycles(&apps)?;
+    let index: std::collections::BTreeMap<&str, &App> =
+        apps.iter().map(|app| (app.name.as_str(), app)).collect();
+    links_resolve(&apps, &index)?;
+    deployment_links(&apps, &index)?;
+    crate::validation::link_cycles(&apps, &index)?;
     Ok(apps)
 }
 
-fn links_resolve(apps: &[App]) -> Result<(), Violation> {
-    let names = apps
-        .iter()
-        .map(|app| app.name.to_string())
-        .collect::<BTreeSet<_>>();
+fn links_resolve(
+    apps: &[App],
+    index: &std::collections::BTreeMap<&str, &App>,
+) -> Result<(), Violation> {
     for app in apps {
         for link in &app.links {
-            if !names.contains(link.as_str()) {
+            if !index.contains_key(link.as_str()) {
                 return Err(Violation::UnresolvedLink {
                     name: app.name.to_string(),
                     target: link.to_string(),
@@ -219,7 +220,9 @@ mod tests {
             "720 MiB declared exceeds the 3x (600 MiB) overcommit ceiling"
         );
         assert!(
-            validator.add(&app("too-big", Kind::Web, 200, 8106)).is_err(),
+            validator
+                .add(&app("too-big", Kind::Web, 200, 8106))
+                .is_err(),
             "a single app exceeding 200 MiB with overhead must be rejected"
         );
     }

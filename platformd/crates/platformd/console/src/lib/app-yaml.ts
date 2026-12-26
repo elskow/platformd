@@ -19,8 +19,10 @@ export const CPU_PRESETS = ["0.1", "0.25", "0.5", "1.0", "2.0"];
  */
 function normalizeLinks(value: unknown): string[] {
   if (typeof value === "string") {
-    const link = value.trim();
-    return link ? [link] : [];
+    return value
+      .split(",")
+      .map((link) => link.trim())
+      .filter(Boolean);
   }
 
   if (!Array.isArray(value)) {
@@ -50,6 +52,18 @@ export function buildAppYamlLines(
     `  image: ${form.image ? yamlString(form.image) : '""'}`,
     `  port: ${form.port}`,
   ];
+
+  if (form.kind && form.kind !== "web") {
+    lines.push(`  kind: ${yamlString(form.kind)}`);
+  }
+
+  if (form.target_port?.trim()) {
+    lines.push(`  target_port: ${form.target_port.trim()}`);
+  }
+
+  if (form.command?.trim()) {
+    lines.push(`  command: ${yamlString(form.command.trim())}`);
+  }
 
   if (form.deployment.trim()) {
     lines.push(`  deployment: ${yamlString(form.deployment.trim())}`);

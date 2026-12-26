@@ -1,9 +1,78 @@
-use super::{Reconcile, TickError, NODE};
+use super::{report, Reconcile, Sources, TickError, NODE};
 use crate::runtime::activation::Activation;
 use crate::runtime::install::InstallDirs;
+use crate::runtime::projects::merge;
+use crate::runtime::spec_file;
 use std::path::PathBuf;
+use std::sync::Arc;
+
+pub fn spawn(api: &crate::context::Api) {
+    if api.request_reconcile() {
+        return;
+    }
+    let reconcile = Reconcile::for_api(api);
+    std::thread::spawn(move || {
+        let _ = reconcile.tick_now();
+    });
+}
 
 impl Reconcile {
+    pub fn for_api(api: &crate::context::Api) -> Self {
+        Reconcile {
+            config: api.config.clone(),
+            dirs: api.dirs.clone(),
+            dry_run: false,
+            store: Arc::clone(&api.store),
+            projects: Some(Arc::clone(&api.projects)),
+            applied_routes: Arc::clone(&api.applied_routes),
+            serial: Arc::clone(&api.reconcile_serial),
+        }
+    }
+
+    pub fn tick_now(&self) -> Result<report::TickSummary, TickError> {
+        let report = self.tick()?;
+        Ok(report::TickSummary {
+            generation: report.generation,
+            revision: report.revision,
+            apps_seen: report.apps_seen,
+            configured: report.configured,
+            unconfigured: report
+                .unconfigured
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            routes: report.routes,
+            transitioned: report
+                .transitions
+                .iter()
+                .map(|transition| transition.name.to_string())
+                .collect(),
+            unmanaged: report.unmanaged,
+            project_errors: report.project_errors,
+            stale_projects: report.stale_projects,
+            routes_applied: report.route_outcome
+                == Some(crate::runtime::helper::ApplyOutcome::Applied),
+            routes_error: match &report.route_outcome {
+                Some(crate::runtime::helper::ApplyOutcome::Applied) | None => None,
+                Some(outcome) => Some(format!("{outcome:?}")),
+            },
+        })
+    }
+
+    pub(super) fn sources(&self) -> Result<Sources, TickError> {
+        let yaml = self.spec_file().read()?;
+        let revision = spec_file::revision(&yaml);
+        let spec = platform_domain::parse_fleet(&yaml)?;
+        let fleet = match self.projects.as_ref() {
+            Some(projects) if !self.dry_run => {
+                projects.poll(crate::unix_now());
+                projects.merge(spec, self.config.policy.fleet, self.config.policy.projects)?
+            }
+            _ => merge::local_only(spec, self.config.policy.fleet, self.config.policy.projects)?,
+        };
+        Ok(Sources { revision, fleet })
+    }
+
     pub fn retry(&self, name: &platform_domain::Name) -> Result<bool, TickError> {
         if self.config.manage_systemd {
             let _ = NODE.reset_failed(name);
@@ -17,7 +86,7 @@ impl Reconcile {
     }
 
     pub fn restore_units(&self, name: &platform_domain::Name) -> Result<Vec<PathBuf>, String> {
-        let dirs = InstallDirs::under_home(&self.dirs.home);
+        let dirs = InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files);
         if !crate::runtime::install::has_lastgood(&dirs, name) {
             return Err(format!("no last-good units recorded for {name}"));
         }

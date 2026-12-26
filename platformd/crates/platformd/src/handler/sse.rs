@@ -17,12 +17,14 @@ use tokio::sync::mpsc;
 
 use crate::auth::Role;
 use crate::context::Api;
+use crate::handler::http::collect_headers;
 use crate::runtime::logs::LogLine;
 use crate::transport::Request;
 
 const DEFAULT_LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
 const KEEP_ALIVE_SECS: u64 = 20;
+const REVALIDATE_SECS: u64 = 15;
 
 struct ChannelStream<T>(mpsc::Receiver<T>);
 
@@ -39,34 +41,56 @@ pub(crate) struct LogsQuery {
     lines: Option<usize>,
 }
 
-fn check_session(api: &Api, headers: &HeaderMap, needed: Role) -> Result<(), HttpResponse> {
-    let map: BTreeMap<String, String> = headers
-        .iter()
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|val| (name.as_str().to_string(), val.to_string()))
-        })
-        .collect();
+fn check_session_sync(
+    api: &Api,
+    headers: &BTreeMap<String, String>,
+    needed: Role,
+) -> Result<String, u16> {
     let dto = Request {
         method: "GET".to_string(),
         path: "/api/events".to_string(),
         query: BTreeMap::new(),
-        headers: map,
+        headers: headers.clone(),
         body: String::new(),
         client_ip: None,
     };
     match crate::handler::auth::session(api, &dto) {
-        Some(current) if current.account.role >= needed => Ok(()),
-        Some(_) => Err((
+        Some(current) if current.account.role >= needed => Ok(current.id),
+        Some(_) => Err(403),
+        None => Err(401),
+    }
+}
+
+fn session_still_valid(api: &Api, session_id: &str, needed: Role) -> bool {
+    let now = crate::unix_now();
+    api.auth.read().is_ok_and(|auth| {
+        auth.account_for(session_id, now)
+            .is_some_and(|account| !account.disabled && account.role >= needed)
+    })
+}
+
+async fn check_session(
+    api: Arc<Api>,
+    headers: &HeaderMap,
+    needed: Role,
+) -> Result<String, HttpResponse> {
+    let map = collect_headers(headers);
+    let outcome = tokio::task::spawn_blocking(move || check_session_sync(&api, &map, needed)).await;
+    match outcome {
+        Ok(Ok(id)) => Ok(id),
+        Ok(Err(403)) => Err((
             StatusCode::FORBIDDEN,
             axum::Json(serde_json::json!({ "error": "forbidden" })),
         )
             .into_response()),
-        None => Err((
+        Ok(Err(_)) => Err((
             StatusCode::UNAUTHORIZED,
             axum::Json(serde_json::json!({ "error": "authentication required" })),
+        )
+            .into_response()),
+        Err(_) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({ "error": "session check failed" })),
         )
             .into_response()),
     }
@@ -86,9 +110,10 @@ fn into_sse_response(rx: mpsc::Receiver<Event>) -> HttpResponse {
 }
 
 pub(crate) async fn events(State(api): State<Arc<Api>>, headers: HeaderMap) -> HttpResponse {
-    if let Err(response) = check_session(&api, &headers, Role::Viewer) {
-        return response;
-    }
+    let session_id = match check_session(Arc::clone(&api), &headers, Role::Viewer).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
     let mut broadcast = api.subscribe_events();
     let mut shutdown = api.subscribe_shutdown();
     let (tx, rx) = mpsc::channel(16);
@@ -96,12 +121,22 @@ pub(crate) async fn events(State(api): State<Arc<Api>>, headers: HeaderMap) -> H
         if *shutdown.borrow() {
             return;
         }
+        let mut revalidate = tokio::time::interval(Duration::from_secs(REVALIDATE_SECS));
+        revalidate.tick().await;
         loop {
             tokio::select! {
                 () = tx.closed() => break,
                 _ = shutdown.changed() => break,
+                _ = revalidate.tick() => {
+                    if !session_still_valid(&api, &session_id, Role::Viewer) {
+                        break;
+                    }
+                }
                 received = broadcast.recv() => match received {
                     Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        if !session_still_valid(&api, &session_id, Role::Viewer) {
+                            break;
+                        }
                         if tx.send(Event::default().event("state").data("1")).await.is_err() {
                             break;
                         }
@@ -120,9 +155,10 @@ pub(crate) async fn logs_stream(
     Query(query): Query<LogsQuery>,
     headers: HeaderMap,
 ) -> HttpResponse {
-    if let Err(response) = check_session(&api, &headers, Role::Operator) {
-        return response;
-    }
+    let session_id = match check_session(Arc::clone(&api), &headers, Role::Operator).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
     let Ok(name) = platform_domain::Name::new(&raw_name) else {
         return (
             StatusCode::BAD_REQUEST,
@@ -159,14 +195,24 @@ pub(crate) async fn logs_stream(
             return;
         }
         let mut reader = BufReader::new(stdout).lines();
+        let mut revalidate = tokio::time::interval(Duration::from_secs(REVALIDATE_SECS));
+        revalidate.tick().await;
         loop {
             tokio::select! {
                 () = tx.closed() => break,
                 _ = shutdown.changed() => break,
+                _ = revalidate.tick() => {
+                    if !session_still_valid(&api, &session_id, Role::Operator) {
+                        break;
+                    }
+                }
                 next = reader.next_line() => match next {
                     Ok(Some(line)) => {
                         if line.trim().is_empty() {
                             continue;
+                        }
+                        if !session_still_valid(&api, &session_id, Role::Operator) {
+                            break;
                         }
                         let Some((timestamp, message)) = line.split_once(' ') else {
                             continue;

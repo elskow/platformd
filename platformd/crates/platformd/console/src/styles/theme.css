@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(html:not([data-theme="light"]), html:not([data-theme="light"]) *));
 
 @font-face {
     font-family: "Inter";

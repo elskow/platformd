@@ -15,15 +15,6 @@ impl Systemd {
         Systemd
     }
 
-    fn start_all(units: Vec<String>) -> Result<(), ActivationError> {
-        let mut command = Command::new("systemctl");
-        command.args(["--user", "start"]);
-        for unit in units {
-            command.arg(unit);
-        }
-        run(&mut command)
-    }
-
     fn start_all_nonblocking(units: Vec<String>) -> Result<(), ActivationError> {
         let mut command = Command::new("systemctl");
         command.args(["--user", "start", "--no-block"]);
@@ -130,7 +121,27 @@ impl Activation for Systemd {
     }
 
     fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
-        let pending: Vec<&Name> = names.iter().filter(|name| !wake_path_ready(name)).collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let mut query = vec![
+            "--user".to_string(),
+            "show".to_string(),
+            "--property=Id".to_string(),
+            "--property=ActiveState".to_string(),
+        ];
+        for name in names {
+            query.push(format!("app-{name}.socket"));
+            query.push(format!("app-{name}-bridge.service"));
+        }
+        let active_units = super::probe::active_unit_set(&query);
+        let pending: Vec<&Name> = names
+            .iter()
+            .filter(|name| {
+                !active_units.contains(&format!("app-{name}.socket"))
+                    && !active_units.contains(&format!("app-{name}-bridge.service"))
+            })
+            .collect();
         if pending.is_empty() {
             return Vec::new();
         }
@@ -138,7 +149,7 @@ impl Activation for Systemd {
             .iter()
             .map(|name| format!("app-{name}.socket"))
             .collect();
-        match Self::start_all(units) {
+        match Self::start_all_nonblocking(units) {
             Ok(()) => Vec::new(),
             Err(_) => pending
                 .iter()
@@ -155,6 +166,15 @@ impl Activation for Systemd {
         run(Command::new("systemctl").args([
             "--user",
             "restart",
+            "--no-block",
+            &format!("app-{name}-bridge.service"),
+        ]))
+    }
+
+    fn stop_bridge(&self, name: &Name) -> Result<(), ActivationError> {
+        run(Command::new("systemctl").args([
+            "--user",
+            "stop",
             &format!("app-{name}-bridge.service"),
         ]))
     }
@@ -188,16 +208,33 @@ impl Activation for Systemd {
         if deployments.is_empty() {
             return Vec::new();
         }
-        let units = deployments
+        let mut query = vec![
+            "--user".to_string(),
+            "show".to_string(),
+            "--property=Id".to_string(),
+            "--property=ActiveState".to_string(),
+        ];
+        for deployment in deployments {
+            query.push(format!("deployment-{deployment}.target"));
+        }
+        let active_units = super::probe::active_unit_set(&query);
+        let units: Vec<String> = deployments
             .iter()
             .map(|deployment| format!("deployment-{deployment}.target"))
+            .filter(|unit| !active_units.contains(unit))
             .collect();
-        match Self::start_all(units) {
+        if units.is_empty() {
+            return Vec::new();
+        }
+        match Self::start_all_nonblocking(units) {
             Ok(()) => Vec::new(),
             Err(_) => deployments
                 .iter()
                 .filter_map(|deployment| {
                     let unit = format!("deployment-{deployment}.target");
+                    if active_units.contains(&unit) {
+                        return None;
+                    }
                     self.control_deployment(&unit, DeploymentAction::Start)
                         .err()
                         .map(|source| (deployment.clone(), source))
@@ -256,7 +293,7 @@ impl Activation for Systemd {
         path: &str,
         budget: Duration,
     ) -> Result<Duration, ActivationError> {
-        probe_health(container_port, path, budget.as_secs())
+        super::probe::probe_health(container_port, path, budget.as_secs())
     }
 }
 
@@ -264,52 +301,8 @@ fn wake_path_ready(name: &Name) -> bool {
     is_active(&format!("app-{name}.socket")) || is_active(&format!("app-{name}-bridge.service"))
 }
 
-fn probe_health(
-    container_port: u16,
-    path: &str,
-    budget_secs: u64,
-) -> Result<std::time::Duration, ActivationError> {
-    let started = std::time::Instant::now();
-    let deadline = std::time::Duration::from_secs(budget_secs);
-    let target = format!("127.0.0.1:{container_port}");
-    let mut last_error = String::from("cold start budget elapsed");
-
-    while started.elapsed() < deadline {
-        match std::net::TcpStream::connect(&target) {
-            Ok(mut stream) => {
-                use std::io::{Read, Write};
-                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-                let request =
-                    format!("GET {path} HTTP/1.1\r\nHost: {target}\r\nConnection: close\r\n\r\n");
-                if stream.write_all(request.as_bytes()).is_ok() {
-                    let mut response = String::new();
-                    if stream.read_to_string(&mut response).is_ok() {
-                        if let Some(status) = parse_status(&response) {
-                            if (200..300).contains(&status) {
-                                return Ok(started.elapsed());
-                            }
-                            last_error = format!("status {status}");
-                        }
-                    }
-                }
-            }
-            Err(e) => last_error = e.to_string(),
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    }
-    Err(ActivationError::Failed {
-        stderr: format!("health probe failed: {last_error}"),
-    })
-}
-
-fn parse_status(response: &str) -> Option<u16> {
-    response
-        .lines()
-        .next()?
-        .split_whitespace()
-        .nth(1)?
-        .parse()
-        .ok()
+pub(super) fn run_output_owned_pub(args: &[String]) -> Result<String, ActivationError> {
+    run_output_owned(args)
 }
 
 fn is_active(unit: &str) -> bool {
@@ -325,13 +318,7 @@ fn run_output(args: &[&str]) -> Result<String, ActivationError> {
 }
 
 fn run(command: &mut Command) -> Result<(), ActivationError> {
-    let output = command.output().map_err(ActivationError::Spawn)?;
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(ActivationError::Failed {
-        stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
-    })
+    super::probe::run_with_timeout(command)
 }
 
 #[cfg(test)]

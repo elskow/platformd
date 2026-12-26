@@ -62,7 +62,7 @@ const appDetailRoute = createRoute({
   path: "/apps/$name",
   component: function AppDetailRouteComponent() {
     const { name } = appDetailRoute.useParams();
-    return <AppDetailPage name={name} />;
+    return <AppDetailPage key={name} name={name} />;
   },
 });
 
@@ -73,7 +73,7 @@ const appEditRoute = createRoute({
     const { name } = appEditRoute.useParams();
     return (
       <Lazy>
-        <EditAppPage name={name} />
+        <EditAppPage key={name} name={name} />
       </Lazy>
     );
   },
@@ -86,7 +86,7 @@ const appEnvRoute = createRoute({
     const { name } = appEnvRoute.useParams();
     return (
       <Lazy>
-        <EnvPage name={name} />
+        <EnvPage key={name} name={name} />
       </Lazy>
     );
   },
@@ -171,7 +171,12 @@ const githubSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/github",
   validateSearch: (search: Record<string, unknown>): { installation_id?: string } => ({
-    installation_id: typeof search.installation_id === "string" ? search.installation_id : undefined,
+    installation_id:
+      typeof search.installation_id === "string"
+        ? search.installation_id
+        : typeof search.installation_id === "number"
+          ? String(search.installation_id)
+          : undefined,
   }),
   component: function GithubSettingsRouteComponent() {
     const { installation_id } = githubSettingsRoute.useSearch();

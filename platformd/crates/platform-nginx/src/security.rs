@@ -24,8 +24,16 @@ pub fn authorize(stream: &UnixStream, expected: u32) -> Result<(), String> {
 pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
     use std::os::fd::AsRawFd;
 
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "x86",
+        target_arch = "arm",
+        target_arch = "riscv64"
+    )))]
+    compile_error!("SO_PEERCRED/SOL_SOCKET constants are not verified for this Linux target arch");
+
     #[repr(C)]
-    #[derive(Default)]
     struct PeerCredentials {
         pid: i32,
         uid: u32,
@@ -45,8 +53,13 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
         ) -> i32;
     }
 
-    let mut credentials = PeerCredentials::default();
-    let mut length = u32::try_from(std::mem::size_of::<PeerCredentials>()).unwrap_or(u32::MAX);
+    let mut credentials = PeerCredentials {
+        pid: -1,
+        uid: u32::MAX,
+        gid: u32::MAX,
+    };
+    let expected_len = std::mem::size_of::<PeerCredentials>();
+    let mut length = u32::try_from(expected_len).unwrap_or(u32::MAX);
     // SAFETY: `getsockopt(SO_PEERCRED)` writes one `struct ucred` (three i32/u32
     // fields, matching `PeerCredentials`) through the pointer. `length` starts at
     // that struct's own size, so the kernel cannot write past it, and
@@ -65,6 +78,9 @@ pub fn caller_uid(stream: &UnixStream) -> Result<u32, String> {
             "cannot read peer credentials: {}",
             std::io::Error::last_os_error()
         ));
+    }
+    if usize::try_from(length).ok() != Some(expected_len) || credentials.uid == u32::MAX {
+        return Err("kernel returned incomplete peer credentials".to_string());
     }
     Ok(credentials.uid)
 }

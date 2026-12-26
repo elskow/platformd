@@ -18,7 +18,8 @@ pub fn build(
     suffix: &str,
 ) -> Result<Vec<Route>, RouteError> {
     let mut table = Vec::new();
-    let mut seen: BTreeSet<Host> = BTreeSet::new();
+    let mut seen_hosts: BTreeSet<Host> = BTreeSet::new();
+    let mut seen_names: BTreeSet<Name> = BTreeSet::new();
 
     for source in routes {
         let Some(checked) = desired
@@ -47,9 +48,14 @@ pub fn build(
                 reason: e.to_string(),
             })?,
         };
-        if !seen.insert(host.clone()) {
+        if !seen_hosts.insert(host.clone()) {
             return Err(RouteError::DuplicateHost {
                 host: host.to_string(),
+            });
+        }
+        if !seen_names.insert(source.name.clone()) {
+            return Err(RouteError::DuplicateApp {
+                name: source.name.to_string(),
             });
         }
         table.push(Route {
@@ -70,6 +76,8 @@ pub enum RouteError {
     NotRoutable { name: String },
     #[error("two workloads would answer on {host}")]
     DuplicateHost { host: String },
+    #[error("{name}: app already has a route")]
+    DuplicateApp { name: String },
     #[error("{name}: route names no app")]
     UnknownApp { name: String },
     #[error("{name}: route names an app that is not deployed")]

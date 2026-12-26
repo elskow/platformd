@@ -30,6 +30,8 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
             deployment: None,
             missing_env_file: None,
             since: 0,
+            last_active: 0,
+            last_bridge_cpu_usec: 0,
         },
     );
     state

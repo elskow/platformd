@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Archive,
@@ -84,8 +84,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEventStream(Boolean(session.data));
   const { light, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const canOperate = session.data?.can_operate ?? false;
   const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;

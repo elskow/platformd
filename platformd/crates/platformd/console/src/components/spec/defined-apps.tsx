@@ -26,8 +26,8 @@ export function DefinedApps({ entries, activeAppName, onJump }: DefinedAppsProps
               onClick={() => onJump(entry.line)}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
                 isActive
-                  ? "border-foreground/30 bg-surface text-foreground shadow-2xs"
-                  : "border-border/80 bg-surface/60 text-muted hover:border-foreground/20 hover:bg-surface hover:text-foreground"
+                  ? "border-fg/30 bg-surface text-fg shadow-2xs"
+                  : "border-border/80 bg-surface/60 text-muted hover:border-fg/20 hover:bg-surface hover:text-fg"
               }`}
               title={`Jump to ${entry.name} (line ${entry.line})`}
             >

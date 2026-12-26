@@ -33,8 +33,8 @@ export function DeleteAppDialog({
   const matches = typed === name;
 
   const confirm = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
     if (!matches || busy) {
-      event.preventDefault();
       return;
     }
     setError(null);
@@ -50,7 +50,7 @@ export function DeleteAppDialog({
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !busy) onClose();
       }}
     >
       <AlertDialogContent>

@@ -56,7 +56,6 @@ projects:
   repo: acme/prospectus
   branch: main
   path: deploy
-  installation_id: 424242
   quota_mib: 256
   quota_apps: 4
 - name: atlas

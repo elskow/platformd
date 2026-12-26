@@ -92,16 +92,12 @@ pub fn store(path: &Path, file: &File) -> Result<(), AuthError> {
         path: path.to_path_buf(),
         source,
     })?;
-    std::fs::write(path, raw.as_bytes()).map_err(|source| AuthError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(AUTH_MODE)).map_err(
-        |source| AuthError::Io {
+    crate::runtime::atomic::write_atomic_private(path, raw.as_bytes()).map_err(|source| {
+        AuthError::Io {
             path: path.to_path_buf(),
             source,
-        },
-    )?;
+        }
+    })?;
     Ok(())
 }
 

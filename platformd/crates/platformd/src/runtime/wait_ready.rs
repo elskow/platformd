@@ -96,7 +96,7 @@ pub fn run(args: &[String]) -> i32 {
         .arg(remaining_secs.to_string());
     for target in &targets {
         if let Some(ip) = resolved.get(&target.name) {
-            command.arg(format!("{ip}:{}", target.port));
+            command.arg(SocketAddr::new(*ip, target.port).to_string());
         }
     }
     match command.status() {
@@ -105,12 +105,18 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-fn resolve_ips(targets: &[Target], deadline: Instant) -> Option<BTreeMap<String, String>> {
+fn resolve_ips(
+    targets: &[Target],
+    deadline: Instant,
+) -> Option<BTreeMap<String, std::net::IpAddr>> {
+    let unique_names: std::collections::BTreeSet<&str> =
+        targets.iter().map(|t| t.name.as_str()).collect();
     let mut resolved = BTreeMap::new();
     while Instant::now() < deadline {
-        let missing: Vec<&Target> = targets
+        let missing: Vec<&str> = unique_names
             .iter()
-            .filter(|target| !resolved.contains_key(&target.name))
+            .copied()
+            .filter(|name| !resolved.contains_key(*name))
             .collect();
         if missing.is_empty() {
             return Some(resolved);
@@ -121,8 +127,8 @@ fn resolve_ips(targets: &[Target], deadline: Instant) -> Option<BTreeMap<String,
             "--format",
             "{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}",
         ]);
-        for target in &missing {
-            command.arg(format!("systemd-app-{}", target.name));
+        for name in &missing {
+            command.arg(format!("systemd-app-{name}"));
         }
         if let Ok(output) = command.output() {
             let text = String::from_utf8_lossy(&output.stdout);
@@ -131,14 +137,16 @@ fn resolve_ips(targets: &[Target], deadline: Instant) -> Option<BTreeMap<String,
                 let Some(container) = parts.next() else {
                     continue;
                 };
-                let Some(ip) = parts.find(|part| part.parse::<std::net::IpAddr>().is_ok()) else {
+                let Some(ip) = parts.find_map(|part| part.parse::<std::net::IpAddr>().ok()) else {
                     continue;
                 };
-                let name = container.trim_start_matches('/').trim_start_matches("systemd-app-");
-                resolved.insert(name.to_string(), ip.to_string());
+                let name = container
+                    .trim_start_matches('/')
+                    .trim_start_matches("systemd-app-");
+                resolved.insert(name.to_string(), ip);
             }
         }
-        if resolved.len() == targets.len() {
+        if resolved.len() == unique_names.len() {
             return Some(resolved);
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -149,25 +157,20 @@ fn resolve_ips(targets: &[Target], deadline: Instant) -> Option<BTreeMap<String,
 fn probe_all(addrs: &[SocketAddr], deadline: Instant) -> bool {
     let mut pending: Vec<SocketAddr> = addrs.to_vec();
     while Instant::now() < deadline {
-        let mut handles = Vec::with_capacity(pending.len());
-        for addr in &pending {
-            let addr = *addr;
-            handles.push(std::thread::spawn(move || {
-                TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).is_ok()
-            }));
-        }
-        let mut still_pending = Vec::new();
-        for (addr, handle) in pending.into_iter().zip(handles) {
-            let ready = handle.join().unwrap_or(false);
-            if !ready {
-                still_pending.push(addr);
-            }
-        }
-        if still_pending.is_empty() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let timeout = remaining
+            .min(CONNECT_TIMEOUT)
+            .max(Duration::from_millis(20));
+        pending.retain(|addr| TcpStream::connect_timeout(addr, timeout).is_err());
+        if pending.is_empty() {
             return true;
         }
-        pending = still_pending;
-        std::thread::sleep(POLL_INTERVAL);
+        let sleep = deadline
+            .saturating_duration_since(Instant::now())
+            .min(POLL_INTERVAL);
+        if !sleep.is_zero() {
+            std::thread::sleep(sleep);
+        }
     }
     false
 }

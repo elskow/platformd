@@ -185,6 +185,8 @@ fn corrupt_state_names_are_skipped_not_panicked_on() {
             deployment: None,
             missing_env_file: None,
             since: 0,
+            last_active: 0,
+            last_bridge_cpu_usec: 0,
         },
     );
     let transitions = state.transitions(&[]);

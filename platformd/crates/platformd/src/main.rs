@@ -19,13 +19,58 @@ extern "C" {
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
 
+struct CliFlags {
+    dry_run: bool,
+    daemon: bool,
+    check: bool,
+    config_path: Option<PathBuf>,
+}
+
+fn parse_flags(args: &[String]) -> Result<CliFlags, String> {
+    let mut flags = CliFlags {
+        dry_run: false,
+        daemon: false,
+        check: false,
+        config_path: None,
+    };
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if arg == "--dry-run" {
+            flags.dry_run = true;
+        } else if arg == "--daemon" {
+            flags.daemon = true;
+        } else if arg == "--check" {
+            flags.check = true;
+        } else if arg == "--config" {
+            let Some(next) = args.get(index + 1) else {
+                return Err("--config requires a path".to_string());
+            };
+            if next.starts_with('-') {
+                return Err(format!("--config requires a path, got {next:?}"));
+            }
+            flags.config_path = Some(PathBuf::from(next));
+            index += 1;
+        } else if let Some(value) = arg.strip_prefix("--config=") {
+            if value.is_empty() {
+                return Err("--config= requires a non-empty path".to_string());
+            }
+            flags.config_path = Some(PathBuf::from(value));
+        } else {
+            return Err(format!("unknown flag {arg:?} (run with --help)"));
+        }
+        index += 1;
+    }
+    Ok(flags)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "wait-ready") {
         std::process::exit(platformd::runtime::wait_ready::run(&args[1..]));
     }
     if args.first().is_some_and(|arg| arg == "routes") {
-        let config = load_config(&args);
+        let config = load_config_from(extract_config_path(&args));
         let code = platformd::cli::run(&args, &config, &home()).unwrap_or_else(|| {
             eprintln!("platformd: usage: platformd routes adopt [--check]");
             1
@@ -40,52 +85,24 @@ fn main() {
         println!("platformd {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    let dry_run = args.iter().any(|arg| arg == "--dry-run");
-    let daemon = args.iter().any(|arg| arg == "--daemon");
+    let flags = match parse_flags(&args) {
+        Ok(flags) => flags,
+        Err(message) => {
+            eprintln!("platformd: {message}");
+            std::process::exit(2);
+        }
+    };
 
-    if args.iter().any(|arg| arg == "--check") {
-        let report = platformd::runtime::preflight::check_all();
-        for check in &report.checks {
-            let mark = if check.present {
-                "ok"
-            } else if check.need == platformd::runtime::preflight::Need::Optional {
-                "missing (optional)"
-            } else {
-                "MISSING"
-            };
-            match &check.version {
-                Some(version) => println!("{:<12} {mark:<19} {version}", check.name),
-                None => println!("{:<12} {mark}", check.name),
-            }
-            if !check.present {
-                println!("{:<12} → {}", "", check.remedy);
-            }
-        }
-        match platformd::runtime::preflight::systemd_user_ready() {
-            Ok(()) => println!(
-                "{:<12} ok                 user manager reachable",
-                "systemd-user"
-            ),
-            Err(e) => println!("{:<12} MISSING            {e}", "systemd-user"),
-        }
-        if let Ok(user) = std::env::var("USER") {
-            if platformd::runtime::preflight::linger_enabled(&user) == Some(false) {
-                println!(
-                    "linger       WARN               services stop when you log out; run: loginctl enable-linger {user}"
-                );
-            }
-        }
-        println!();
-        println!("{}", report.summary());
-        std::process::exit(i32::from(!report.is_healthy()));
+    if flags.check {
+        std::process::exit(run_check());
     }
 
-    let config = load_config(&args);
+    let config = load_config_from(flags.config_path);
 
-    if daemon {
+    if flags.daemon {
         run_daemon(&config);
     } else {
-        let reconcile = if dry_run {
+        let reconcile = if flags.dry_run {
             Reconcile::dry_run(config, home())
         } else {
             Reconcile::new(config, home())
@@ -95,6 +112,62 @@ fn main() {
             Err(e) => fail(&e.to_string()),
         }
     }
+}
+
+fn run_check() -> i32 {
+    let report = platformd::runtime::preflight::check_all();
+    for check in &report.checks {
+        let mark = if check.present {
+            "ok"
+        } else if check.need == platformd::runtime::preflight::Need::Optional {
+            "missing (optional)"
+        } else {
+            "MISSING"
+        };
+        match &check.version {
+            Some(version) => println!("{:<12} {mark:<19} {version}", check.name),
+            None => println!("{:<12} {mark}", check.name),
+        }
+        if !check.present {
+            println!("{:<12} → {}", "", check.remedy);
+        }
+    }
+    let systemd_ok = match platformd::runtime::preflight::systemd_user_ready() {
+        Ok(()) => {
+            println!(
+                "{:<12} ok                 user manager reachable",
+                "systemd-user"
+            );
+            true
+        }
+        Err(e) => {
+            println!("{:<12} MISSING            {e}", "systemd-user");
+            false
+        }
+    };
+    let podman_ok = match platformd::runtime::preflight::podman_can_run() {
+        Ok(()) => {
+            println!(
+                "{:<12} ok                 rootless runtime ready",
+                "podman-run"
+            );
+            true
+        }
+        Err(e) => {
+            println!("{:<12} MISSING            {e}", "podman-run");
+            false
+        }
+    };
+    if let Ok(user) = std::env::var("USER") {
+        if platformd::runtime::preflight::linger_enabled(&user) == Some(false) {
+            println!(
+                "linger       WARN               services stop when you log out; run: loginctl enable-linger {user}"
+            );
+        }
+    }
+    println!();
+    println!("{}", report.summary());
+    i32::from(!(report.is_healthy() && systemd_ok && podman_ok))
 }
 
 #[expect(
@@ -145,6 +218,7 @@ fn run_daemon(config: &Config) {
     }
 
     let shutdown = Arc::new(AtomicBool::new(false));
+    let api_failed = Arc::new(AtomicBool::new(false));
 
     let state_dir = dirs.accounts.parent().unwrap_or(Path::new("."));
     if let Err(e) = ensure_dir(state_dir) {
@@ -172,9 +246,10 @@ fn run_daemon(config: &Config) {
         Arc::clone(&shutdown),
         auth,
     );
-    let api_handle = std::sync::Arc::new(api);
+    let api_handle = Arc::new(api);
     let api_thread = {
         let api = Arc::clone(&api_handle);
+        let failed = Arc::clone(&api_failed);
         std::thread::Builder::new()
             .name("platformd-http".into())
             .spawn(move || {
@@ -187,17 +262,26 @@ fn run_daemon(config: &Config) {
                     Ok(runtime) => runtime,
                     Err(e) => {
                         eprintln!("platformd api: cannot start tokio: {e}");
+                        failed.store(true, Ordering::SeqCst);
+                        SHUTDOWN.store(true, Ordering::SeqCst);
+                        api.signal_shutdown();
                         return;
                     }
                 };
-                if let Err(e) = runtime.block_on(platformd::server::serve(api)) {
+                if let Err(e) = runtime.block_on(platformd::server::serve(Arc::clone(&api))) {
                     eprintln!("platformd api stopped: {e}");
+                    if !SHUTDOWN.load(Ordering::SeqCst) {
+                        failed.store(true, Ordering::SeqCst);
+                        SHUTDOWN.store(true, Ordering::SeqCst);
+                        api.signal_shutdown();
+                    }
                 }
             })
             .expect("spawn the http thread")
     };
 
     let reconcile = Reconcile::for_api(api_handle.as_ref());
+    api_handle.daemon_active.store(true, Ordering::Release);
     let interval = std::time::Duration::from_secs(config.spec.poll_interval_secs.max(10));
     let history_path = dirs.history.clone();
     let mut last_requests = api_handle
@@ -206,8 +290,6 @@ fn run_daemon(config: &Config) {
         .ok()
         .and_then(|h| h.latest())
         .map_or(0, |point| point.nginx_requests);
-    // These live across ticks: a tick's own observation must not look like a
-    // burst of client requests, and the idle heartbeat must actually elapse.
     let mut since_refresh = std::time::Duration::ZERO;
     let mut last_requests_seen = api_handle.reads();
     let mut tick_count: u64 = 0;
@@ -226,7 +308,11 @@ fn run_daemon(config: &Config) {
             api_handle.as_ref(),
             &history_path,
             &mut last_requests,
-            tick_count.is_multiple_of(5),
+            if tick_count.is_multiple_of(5) {
+                HistoryMode::Persist
+            } else {
+                HistoryMode::MemoryOnly
+            },
         );
         sweep(api_handle.as_ref());
         let refresh = config.policy.refresh;
@@ -235,7 +321,13 @@ fn run_daemon(config: &Config) {
         let mut slept = std::time::Duration::ZERO;
         let mut since_status = std::time::Duration::ZERO;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
-            std::thread::sleep(quantum);
+            if api_handle.wait_reconcile_or_timeout(quantum) {
+                break;
+            }
+            if SHUTDOWN.load(Ordering::SeqCst) {
+                api_handle.signal_shutdown();
+                break;
+            }
             slept += quantum;
             since_status += quantum;
             since_refresh += quantum;
@@ -280,6 +372,7 @@ fn run_daemon(config: &Config) {
             }
         }
     }
+    api_handle.daemon_active.store(false, Ordering::Release);
     if let Ok(history) = api_handle.history.read() {
         if let Err(e) = history.store(&history_path) {
             eprintln!("platformd: cannot store metrics history: {e}");
@@ -287,14 +380,23 @@ fn run_daemon(config: &Config) {
     }
     api_handle.signal_shutdown();
     let _ = api_thread.join();
+    if api_failed.load(Ordering::SeqCst) {
+        std::process::exit(1);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HistoryMode {
+    Persist,
+    MemoryOnly,
 }
 
 fn sample(
     config: &Config,
     api: &Api,
-    history_path: &std::path::Path,
+    history_path: &Path,
     last_requests: &mut u64,
-    flush: bool,
+    mode: HistoryMode,
 ) {
     let mut sample = platformd::runtime::metrics::read();
     sample.nginx = platformd::runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
@@ -305,7 +407,7 @@ fn sample(
     }
     let snapshot = if let Ok(mut history) = api.history.write() {
         history.record(point);
-        flush.then(|| history.clone())
+        (mode == HistoryMode::Persist).then(|| history.clone())
     } else {
         None
     };
@@ -334,7 +436,7 @@ fn sweep(api: &Api) {
     }
 }
 
-fn ensure_dir(path: &std::path::Path) -> std::io::Result<()> {
+fn ensure_dir(path: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
@@ -344,22 +446,26 @@ fn ensure_dir(path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn load_config(args: &[String]) -> Config {
-    let path = arg_value(args, "--config").map_or_else(
-        || home().join(".config/platformd/config.toml"),
-        PathBuf::from,
-    );
+fn extract_config_path(args: &[String]) -> Option<PathBuf> {
+    let mut index = 0;
+    while index < args.len() {
+        if args[index] == "--config" {
+            return args.get(index + 1).map(PathBuf::from);
+        }
+        if let Some(value) = args[index].strip_prefix("--config=") {
+            return (!value.is_empty()).then(|| PathBuf::from(value));
+        }
+        index += 1;
+    }
+    None
+}
+
+fn load_config_from(configured: Option<PathBuf>) -> Config {
+    let path = configured.unwrap_or_else(|| home().join(".config/platformd/config.toml"));
     match Config::load(&path) {
         Ok(config) => config,
         Err(e) => fail(&e.to_string()),
     }
-}
-
-fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
-    args.iter()
-        .position(|arg| arg == flag)
-        .and_then(|index| args.get(index + 1))
-        .map(String::as_str)
 }
 
 fn home() -> PathBuf {

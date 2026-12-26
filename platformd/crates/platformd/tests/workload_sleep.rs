@@ -153,6 +153,8 @@ fn workload(lifecycle: Lifecycle, kind: Kind, since: u64) -> WorkloadState {
         deployment: None,
         missing_env_file: None,
         since,
+        last_active: since,
+        last_bridge_cpu_usec: 0,
     }
 }
 

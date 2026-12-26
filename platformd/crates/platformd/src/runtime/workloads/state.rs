@@ -15,6 +15,10 @@ pub struct WorkloadState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing_env_file: Option<String>,
     pub since: u64,
+    #[serde(default)]
+    pub last_active: u64,
+    #[serde(default)]
+    pub last_bridge_cpu_usec: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -52,10 +56,10 @@ impl State {
             path: path.into(),
             source,
         })?;
-        crate::runtime::snapshot::write_atomic(path, raw.as_bytes()).map_err(|error| {
+        crate::runtime::atomic::write_atomic(path, raw.as_bytes()).map_err(|source| {
             StateError::Io {
-                path: error.path,
-                source: error.source,
+                path: path.to_path_buf(),
+                source,
             }
         })
     }

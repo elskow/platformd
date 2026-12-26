@@ -50,10 +50,26 @@ fn rejects_zero_generation_and_malformed_routes() {
     }
     .encode()
     .is_err());
-    assert!(Request::decode("HPL/1 APPLY 3\nGo-hello 8101\n").is_err());
-    assert!(Request::decode("HPL/1 APPLY 3\ngo-hello 80\n").is_err());
-    assert!(Request::decode("HPL/1 APPLY 3\ngo-hello 8101 extra\n").is_err());
-    assert!(Request::decode("HPL/1 APPLY x\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY 0\n\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY 3\nGo-hello 8101\n\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY 3\ngo-hello 80\n\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY 3\ngo-hello 8101 extra\n\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY x\n\n").is_err());
+    assert!(Request::decode("HPL/1 PING\n").is_err());
+    assert!(Request::decode("HPL/1 PING extra\n\n").is_err());
+    assert!(Request::decode("HPL/1 PING\ngo-hello a.test 8101\n\n").is_err());
+    assert!(Request::decode("HPL/1 APPLY 1 extra\n\n").is_err());
+    assert!(
+        Request::decode("HPL/1 APPLY 1\napp-a a.test 8101\napp-a b.test 8102\n\n").is_err(),
+        "duplicate route names must be rejected"
+    );
+    assert!(
+        Request::decode("HPL/1 APPLY 1\napp-a same.test 8101\napp-b same.test 8102\n\n").is_err(),
+        "duplicate route hosts must be rejected"
+    );
+    assert!(Response::decode("HPL/1 OK\n").is_err());
+    assert!(Response::decode("HPL/1 OK extra\n\n").is_err());
+    assert!(Response::decode("HPL/1 PONG extra\n\n").is_err());
 }
 
 #[test]

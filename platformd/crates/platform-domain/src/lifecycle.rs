@@ -58,7 +58,11 @@ pub fn next_from_status(status: &UnitStatus, current: Lifecycle, kind: Kind) -> 
         };
     }
     match current {
-        Lifecycle::Asleep if status.activating => Some(Lifecycle::Waking),
+        Lifecycle::Asleep | Lifecycle::Stopped | Lifecycle::Running
+            if status.activating && !status.serving(kind) =>
+        {
+            Some(Lifecycle::Waking)
+        }
         Lifecycle::Asleep | Lifecycle::Waking | Lifecycle::Stopped | Lifecycle::Failed
             if status.serving(kind) =>
         {

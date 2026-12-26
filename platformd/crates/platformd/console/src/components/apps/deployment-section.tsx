@@ -41,8 +41,8 @@ export function DeploymentSection({
   const toast = useToast();
 
   useEffect(() => {
-    if (targeted) setExpanded(true);
-  }, [targeted]);
+    if (targeted || defaultExpanded) setExpanded(true);
+  }, [targeted, defaultExpanded]);
 
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
@@ -64,7 +64,7 @@ export function DeploymentSection({
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-fg"
         >
           <ChevronDown
             aria-hidden="true"
@@ -267,7 +267,7 @@ export function DeploymentSection({
         ) : (
           <RemoveDeploymentDialog
             name={card.name}
-            apps={card.members.length}
+            apps={card.total}
             onClose={() => setRemoving(false)}
             onDeleted={() => setRemoving(false)}
           />

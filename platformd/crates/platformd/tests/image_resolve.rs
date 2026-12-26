@@ -71,7 +71,7 @@ fn bearer_challenge_fetches_a_token_and_retries() {
             status: 401,
             headers: vec![(
                 "WWW-Authenticate".to_string(),
-                "Bearer realm=\"https://auth.example/token\",service=\"registry\",scope=\"repository:library/redis:pull\"".to_string(),
+                "Bearer realm=\"https://auth.docker.io/token\",service=\"registry\",scope=\"repository:library/redis:pull\"".to_string(),
             )],
             body: "{}".to_string(),
         })
@@ -107,7 +107,7 @@ fn stored_credentials_ride_the_token_request() {
             status: 401,
             headers: vec![(
                 "WWW-Authenticate".to_string(),
-                "Bearer realm=\"https://auth.example/token\",service=\"registry\",scope=\"repository:library/redis:pull\"".to_string(),
+                "Bearer realm=\"https://auth.docker.io/token\",service=\"registry\",scope=\"repository:library/redis:pull\"".to_string(),
             )],
             body: "{}".to_string(),
         })

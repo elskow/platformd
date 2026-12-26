@@ -119,10 +119,13 @@ const SBIN_DIRS: [&str; 2] = ["/usr/sbin", "/sbin"];
 pub fn resolve(name: &str) -> Option<std::path::PathBuf> {
     let direct = std::path::PathBuf::from(name);
     if direct.is_absolute() || name.contains('/') {
-        return direct.is_file().then_some(direct);
+        return is_executable(&direct).then_some(direct);
     }
     if let Ok(path) = std::env::var("PATH") {
         for dir in path.split(':') {
+            if dir.is_empty() {
+                continue;
+            }
             let candidate = std::path::Path::new(dir).join(name);
             if is_executable(&candidate) {
                 return Some(candidate);
@@ -151,6 +154,9 @@ fn version_of(name: &str) -> Option<String> {
     };
     let binary = resolve(name)?;
     let output = Command::new(binary).arg(flag).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
     let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if text.is_empty() {
         text = String::from_utf8_lossy(&output.stderr).trim().to_string();

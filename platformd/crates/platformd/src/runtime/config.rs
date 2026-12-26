@@ -163,12 +163,20 @@ impl Config {
         if let Some(hint) = moved_key(raw) {
             return Err(ConfigError::Moved(hint));
         }
+        let table: toml::Value =
+            toml::from_str(raw).map_err(|source| ConfigError::Toml(source.to_string()))?;
+        let has_policy_projects = table
+            .get("policy")
+            .and_then(|policy| policy.get("projects"))
+            .is_some();
         let mut config: Config =
             toml::from_str(raw).map_err(|source| ConfigError::Toml(source.to_string()))?;
-        config.policy.projects = platform_domain::QuotaDefaults {
-            mib: config.projects.default_quota_mib,
-            apps: config.projects.default_quota_apps,
-        };
+        if !has_policy_projects {
+            config.policy.projects = platform_domain::QuotaDefaults {
+                mib: config.projects.default_quota_mib,
+                apps: config.projects.default_quota_apps,
+            };
+        }
         Ok(config)
     }
 }

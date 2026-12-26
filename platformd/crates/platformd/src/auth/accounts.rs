@@ -75,44 +75,57 @@ impl Accounts {
         role: Role,
         now: u64,
     ) -> Result<&Account, AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         let username = validate_username(username)?;
         validate_password(password, MIN_PASSWORD_LEN)?;
         if self.users.contains_key(&username) {
             return Err(AccountError::UsernameTaken(username));
         }
-        let hash = password::hash(password).map_err(|_| AccountError::BadUsername)?;
+        let hash = password::hash(password).map_err(|_| AccountError::HashFailed)?;
+        self.register_hashed(&username, hash, role, now)
+    }
+
+    pub fn register_hashed(
+        &mut self,
+        username: &str,
+        password_hash: String,
+        role: Role,
+        now: u64,
+    ) -> Result<&Account, AccountError> {
+        let username = validate_username(username)?;
+        if self.users.contains_key(&username) {
+            return Err(AccountError::UsernameTaken(username));
+        }
         self.users.insert(
             username.clone(),
             Account {
                 username: username.clone(),
                 role,
-                password_hash: hash,
+                password_hash,
                 created_at: now,
                 disabled: false,
             },
         );
+        self.revision = self.revision.wrapping_add(1);
         Ok(self.users.get(&username).expect("just inserted"))
     }
 
     pub fn remove(&mut self, username: &str) -> Result<bool, AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();
         let Some(account) = self.users.get(&normalised) else {
-            return Ok(false);
+            return Err(AccountError::NotFound(normalised));
         };
         if account.can_administer_users() && self.active_owner_count() <= 1 {
             return Err(AccountError::LastOwner);
         }
         self.users.remove(&normalised);
+        self.revision = self.revision.wrapping_add(1);
         Ok(true)
     }
 
     pub fn set_role(&mut self, username: &str, role: Role) -> Result<(), AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();
         let Some(account) = self.users.get(&normalised) else {
-            return Ok(());
+            return Err(AccountError::NotFound(normalised));
         };
         if account.can_administer_users() && role != Role::Owner && self.active_owner_count() <= 1 {
             return Err(AccountError::LastOwner);
@@ -120,14 +133,14 @@ impl Accounts {
         if let Some(account) = self.users.get_mut(&normalised) {
             account.role = role;
         }
+        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 
     pub fn disable(&mut self, username: &str) -> Result<(), AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();
         let Some(account) = self.users.get(&normalised) else {
-            return Ok(());
+            return Err(AccountError::NotFound(normalised));
         };
         if account.can_administer_users() && self.active_owner_count() <= 1 {
             return Err(AccountError::LastOwner);
@@ -135,27 +148,41 @@ impl Accounts {
         if let Some(account) = self.users.get_mut(&normalised) {
             account.disabled = true;
         }
+        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 
     pub fn enable(&mut self, username: &str) -> Result<(), AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         let normalised = username.trim().to_ascii_lowercase();
         let Some(account) = self.users.get_mut(&normalised) else {
-            return Ok(());
+            return Err(AccountError::NotFound(normalised));
         };
         account.disabled = false;
+        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 
     pub fn set_password(&mut self, username: &str, password: &str) -> Result<(), AccountError> {
-        self.revision = self.revision.wrapping_add(1);
         validate_password(password, MIN_PASSWORD_LEN)?;
         let normalised = username.trim().to_ascii_lowercase();
-        let hash = password::hash(password).map_err(|_| AccountError::BadUsername)?;
-        if let Some(account) = self.users.get_mut(&normalised) {
-            account.password_hash = hash;
+        if !self.users.contains_key(&normalised) {
+            return Err(AccountError::NotFound(normalised));
         }
+        let hash = password::hash(password).map_err(|_| AccountError::HashFailed)?;
+        self.set_password_hashed(&normalised, hash)
+    }
+
+    pub fn set_password_hashed(
+        &mut self,
+        username: &str,
+        password_hash: String,
+    ) -> Result<(), AccountError> {
+        let normalised = username.trim().to_ascii_lowercase();
+        let Some(account) = self.users.get_mut(&normalised) else {
+            return Err(AccountError::NotFound(normalised));
+        };
+        account.password_hash = password_hash;
+        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 

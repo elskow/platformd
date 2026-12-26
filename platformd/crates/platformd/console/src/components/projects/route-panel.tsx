@@ -21,14 +21,14 @@ export function RoutePanel({
   className?: string;
 }) {
   const routes = useRoutes();
-  const deployForm = useDeployForm();
   const session = useSession();
+  const canOperate = session.data?.can_operate ?? false;
+  const deployForm = useDeployForm(canOperate);
   const save = useSetRoute();
   const remove = useDeleteRoute();
   const toast = useToast();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
-  const canOperate = session.data?.can_operate ?? false;
   const effectiveSuffix = dnsSuffix || deployForm.data?.dns_suffix || "";
 
   const routeByName = new Map((routes.data?.routes ?? []).map((row) => [row.name, row]));

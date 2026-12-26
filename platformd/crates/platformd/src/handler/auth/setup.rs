@@ -48,9 +48,13 @@ fn provision_form(
     kind: Provision,
     preclaim: Option<Response>,
 ) -> Response {
-    let username = request.form("username").unwrap_or_default();
-    let password = request.form("password").unwrap_or_default();
-    let confirm = request.form("confirm").unwrap_or_default();
+    if !request.same_origin() {
+        return Response::error(403, "bad origin");
+    }
+    let form = request.form_map();
+    let username = form.get("username").cloned().unwrap_or_default();
+    let password = form.get("password").cloned().unwrap_or_default();
+    let confirm = form.get("confirm").cloned().unwrap_or_default();
     let next = crate::handler::safe_next(request, "/");
 
     if password != confirm {

@@ -49,7 +49,6 @@ fn project() -> ProjectSource {
         repo: RepoSlug::new("acme/prospectus").expect("test value"),
         branch: "main".to_string(),
         path: String::new(),
-        installation_id: None,
         quota_mib: None,
         quota_apps: None,
     }

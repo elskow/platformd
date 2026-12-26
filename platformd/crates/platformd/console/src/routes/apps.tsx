@@ -93,12 +93,20 @@ export function AppsPage() {
     return { filteredDeployments, filteredUngrouped };
   }, [apps.data, query, filter, sourceFilter]);
 
-  const targetHashId = location.hash ? decodeURIComponent(location.hash.slice(1)) : null;
+  const targetHashId = useMemo(() => {
+    if (!location.hash) return null;
+    const raw = location.hash.replace(/^#/, "");
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }, [location.hash]);
 
   useEffect(() => {
-    if (!targetHashId) return;
+    if (!targetHashId || !apps.data) return;
     document.getElementById(targetHashId)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [targetHashId]);
+  }, [targetHashId, apps.data]);
 
   if (apps.isPending) return <AppsSkeleton />;
 

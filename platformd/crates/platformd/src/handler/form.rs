@@ -110,9 +110,14 @@ pub fn violation_field(violation: &Violation) -> &'static str {
         Violation::BadHealthPath { .. } => "health_path",
         Violation::BadTargetPort { .. } => "target_port",
         Violation::BadCommand { .. } => "command",
-        Violation::SecretInEnv { .. } => "env",
+        Violation::SecretInEnv { .. }
+        | Violation::InvalidEnvKey { .. }
+        | Violation::BadEnvValue { .. } => "env",
         Violation::UnnamedVolume { .. }
+        | Violation::InvalidVolumeName { .. }
         | Violation::RelativeVolumePath { .. }
+        | Violation::BadVolumePath { .. }
+        | Violation::DuplicateVolumePath { .. }
         | Violation::ReservedVolumePath { .. }
         | Violation::BadVolumeChars { .. } => "volumes",
         Violation::BackupHourOutOfRange { .. } => "backup_hour",
@@ -132,7 +137,9 @@ pub fn violation_field(violation: &Violation) -> &'static str {
 
 pub fn violation_code(violation: &Violation) -> &'static str {
     match violation {
-        Violation::DuplicateName { .. } | Violation::DuplicatePort { .. } => "duplicate",
+        Violation::DuplicateName { .. }
+        | Violation::DuplicatePort { .. }
+        | Violation::DuplicateVolumePath { .. } => "duplicate",
         Violation::BudgetExceeded { .. } => "budget",
         Violation::UnresolvedLink { .. }
         | Violation::SelfLink { .. }
@@ -150,7 +157,11 @@ pub fn violation_code(violation: &Violation) -> &'static str {
         Violation::BadHealthPath { .. }
         | Violation::BadTargetPort { .. }
         | Violation::BadCommand { .. }
+        | Violation::InvalidEnvKey { .. }
+        | Violation::BadEnvValue { .. }
+        | Violation::InvalidVolumeName { .. }
         | Violation::RelativeVolumePath { .. }
+        | Violation::BadVolumePath { .. }
         | Violation::ReservedVolumePath { .. }
         | Violation::BadVolumeChars { .. } => "format",
         Violation::UnnamedVolume { .. } => "required",

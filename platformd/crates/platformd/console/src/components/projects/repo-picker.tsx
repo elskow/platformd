@@ -50,7 +50,7 @@ export function RepoPicker({
   const listboxId = useId();
   const labelId = useId();
 
-  const popupPos = useAnchoredPopup(open, triggerRef);
+  const popupPos = useAnchoredPopup(open, triggerRef, popupRef);
   const selectedRepo = repos.find((r) => r.full_name === value) ?? null;
 
   useEffect(() => {
@@ -146,68 +146,69 @@ export function RepoPicker({
       </div>
 
       {/* Trigger anchored directly to the portaled dropdown */}
-      <button
-        ref={triggerRef}
-        type="button"
-        role="combobox"
-        aria-labelledby={labelId}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-controls={listboxId}
-        aria-owns={open ? listboxId : undefined}
-        aria-activedescendant={activeOptionId}
-        aria-invalid={fieldError ? true : undefined}
-        onClick={() => setOpen((prev) => !prev)}
-        onKeyDown={handleKeyDown}
-        className={`flex h-9.5 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-[13px] transition-colors focus:outline-none ${
-          fieldError
-            ? "border-red"
-            : open
-              ? "border-border-strong ring-2 ring-fg/10"
-              : "border-border-strong/70 hover:border-border-strong"
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-2.5">
-          <FolderGit2 aria-hidden="true" className="size-4 shrink-0 text-muted" />
-          {parsedSelected ? (
-            <span className="truncate font-mono text-[12.5px]">
-              <span className="text-muted">{parsedSelected.owner}</span>
-              <span className="font-semibold text-fg">{parsedSelected.name}</span>
-            </span>
-          ) : (
-            <span className="truncate text-muted">
-              {loaded && repos.length === 0 ? "No repositories found for this installation" : "Select a repository…"}
-            </span>
-          )}
-        </span>
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          ref={triggerRef}
+          type="button"
+          role="combobox"
+          aria-labelledby={labelId}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls={listboxId}
+          aria-owns={open ? listboxId : undefined}
+          aria-activedescendant={activeOptionId}
+          aria-invalid={fieldError ? true : undefined}
+          onClick={() => setOpen((prev) => !prev)}
+          onKeyDown={handleKeyDown}
+          className={`flex h-9.5 min-w-0 flex-1 items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-[13px] transition-colors focus:outline-none ${
+            fieldError
+              ? "border-red"
+              : open
+                ? "border-border-strong ring-2 ring-fg/10"
+                : "border-border-strong/70 hover:border-border-strong"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <FolderGit2 aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            {parsedSelected ? (
+              <span className="truncate font-mono text-[12.5px]">
+                <span className="text-muted">{parsedSelected.owner}</span>
+                <span className="font-semibold text-fg">{parsedSelected.name}</span>
+              </span>
+            ) : (
+              <span className="truncate text-muted">
+                {loaded && repos.length === 0 ? "No repositories found for this installation" : "Select a repository…"}
+              </span>
+            )}
+          </span>
 
-        <span className="flex shrink-0 items-center gap-2">
-          {selectedRepo?.default_branch ? (
-            <span className="hidden items-center gap-1 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-fg-2 sm:inline-flex">
-              <GitBranch aria-hidden="true" className="size-2.5 text-muted" />
-              {selectedRepo.default_branch}
-            </span>
-          ) : null}
+          <span className="flex shrink-0 items-center gap-2">
+            {selectedRepo?.default_branch ? (
+              <span className="hidden items-center gap-1 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-fg-2 sm:inline-flex">
+                <GitBranch aria-hidden="true" className="size-2.5 text-muted" />
+                {selectedRepo.default_branch}
+              </span>
+            ) : null}
 
-          {value ? (
-            <span
-              role="button"
-              tabIndex={-1}
-              aria-label="Clear selected repository"
-              onClick={(event) => {
-                event.stopPropagation();
-                onChange("");
-                onFilterChange("");
-              }}
-              className="grid size-5 place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-            >
-              <X aria-hidden="true" className="size-3.5" />
-            </span>
-          ) : null}
+            <ChevronsUpDown aria-hidden="true" className="size-4 text-muted" />
+          </span>
+        </button>
 
-          <ChevronsUpDown aria-hidden="true" className="size-4 text-muted" />
-        </span>
-      </button>
+        {value ? (
+          <button
+            type="button"
+            aria-label="Clear selected repository"
+            onClick={() => {
+              onChange("");
+              onFilterChange("");
+              triggerRef.current?.focus();
+            }}
+            className="grid size-9.5 shrink-0 place-items-center rounded-control border border-border-strong/70 bg-bg text-muted transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg"
+          >
+            <X aria-hidden="true" className="size-3.5" />
+          </button>
+        ) : null}
+      </div>
 
       {/* 1-Click Quick Picks when installation has <= 6 repositories */}
       {showQuickPicks ? (

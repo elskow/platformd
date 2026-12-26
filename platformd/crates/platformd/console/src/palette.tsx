@@ -8,9 +8,20 @@ import type { PaletteRow } from "./api/client";
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const results = usePalette(open ? query : "");
+
+  useEffect(() => {
+    if (!open) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 120);
+    return () => window.clearTimeout(timer);
+  }, [open, query]);
+
+  const results = usePalette(debouncedQuery, open);
   const rows: PaletteRow[] = useMemo(() => (open ? (results.data?.rows ?? []) : []), [open, results.data]);
   const isMac =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
@@ -89,6 +100,10 @@ export function CommandPalette() {
           >
             <input
               ref={input}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={open}
+              aria-haspopup="listbox"
               className="w-full border-0 border-b border-border bg-transparent px-[0.85rem] py-[0.7rem] text-[13px] text-fg focus:outline-none"
               placeholder="Search pages and apps…"
               value={query}

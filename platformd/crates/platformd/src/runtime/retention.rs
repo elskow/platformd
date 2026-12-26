@@ -33,6 +33,11 @@ pub fn cleanup(
         .retired
         .retain(|name, _| !live_names.contains(name.as_str()));
 
+    let retired_images: Vec<String> = state
+        .retired
+        .values()
+        .flat_map(|retired| retired.images.iter().cloned())
+        .collect();
     if settings.data {
         purge_retired(dirs, backups, state, runtime, &mut cleanup);
         sweep_orphans(dirs, backups, &live_names, state, &mut cleanup);
@@ -41,7 +46,7 @@ pub fn cleanup(
         });
     }
     if settings.images && runtime == Runtime::Managed {
-        match prune_images(dirs) {
+        match prune_images(dirs, &retired_images) {
             Ok(0) => {}
             Ok(removed) => {
                 cleanup.images_removed = removed;
@@ -239,7 +244,7 @@ fn remove_container(name: &str) -> Result<bool, String> {
 
 fn remove_volume(name: &str) -> Result<bool, String> {
     let podman = podman()?;
-    let output = run(&podman, &["volume", "rm", name])?;
+    let output = run(&podman, &["volume", "rm", "--", name])?;
     if output.status.success() {
         return Ok(true);
     }
@@ -250,17 +255,15 @@ fn remove_volume(name: &str) -> Result<bool, String> {
     Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
-fn prune_images(dirs: &InstallDirs) -> Result<usize, String> {
+fn prune_images(dirs: &InstallDirs, retired_images: &[String]) -> Result<usize, String> {
     let podman = podman()?;
     let mut references = unit_images(dirs);
     references.extend(container_images(&podman)?);
-    let managed: BTreeSet<String> = references.iter().map(|image| repository(image)).collect();
-    let mut keep = BTreeSet::new();
-    for reference in references {
-        if let Some(id) = image_id(&podman, &reference)? {
-            keep.insert(id);
-        }
+    let mut managed: BTreeSet<String> = references.iter().map(|image| repository(image)).collect();
+    for image in retired_images {
+        managed.insert(repository(image));
     }
+    let keep = image_ids(&podman, &references)?;
     let listing = run(
         &podman,
         &["images", "--format", "{{.Id}}|{{.Tag}}|{{.Repository}}"],
@@ -271,14 +274,23 @@ fn prune_images(dirs: &InstallDirs) -> Result<usize, String> {
             String::from_utf8_lossy(&listing.stderr).trim()
         ));
     }
-    let candidates = prunable(&String::from_utf8_lossy(&listing.stdout), &keep, &managed);
+    let candidates: Vec<String> =
+        prunable(&String::from_utf8_lossy(&listing.stdout), &keep, &managed)
+            .into_iter()
+            .filter(|id| !keep.contains(id))
+            .collect();
+    if candidates.is_empty() {
+        return Ok(0);
+    }
+    let mut args = vec!["rmi".to_string()];
+    args.extend(candidates.iter().cloned());
+    let output = run_owned(&podman, &args)?;
+    if output.status.success() {
+        return Ok(candidates.len());
+    }
     let mut removed = 0;
     for id in candidates {
-        if keep.contains(&id) {
-            continue;
-        }
-        let output = run(&podman, &["rmi", &id])?;
-        if output.status.success() {
+        if run(&podman, &["rmi", &id])?.status.success() {
             removed += 1;
         }
     }
@@ -303,9 +315,10 @@ fn prunable(
         .map(|(id, _, _)| *id)
         .collect();
     rows.iter()
-        .map(|(id, _, _)| *id)
-        .filter(|id| !outside.contains(id) && !keep.contains(*id))
-        .map(str::to_string)
+        .filter(|(id, _, repo)| {
+            managed.contains(*repo) && !outside.contains(id) && !keep.contains(*id)
+        })
+        .map(|(id, _, _)| (*id).to_string())
         .collect()
 }
 
@@ -360,16 +373,33 @@ fn container_images(podman: &Path) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-fn image_id(podman: &Path, reference: &str) -> Result<Option<String>, String> {
-    let output = run(
-        podman,
-        &["image", "inspect", "--format", "{{.Id}}", reference],
-    )?;
-    if !output.status.success() {
-        return Ok(None);
+fn image_ids(podman: &Path, references: &BTreeSet<String>) -> Result<BTreeSet<String>, String> {
+    if references.is_empty() {
+        return Ok(BTreeSet::new());
     }
-    let id = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    Ok((!id.is_empty()).then_some(id))
+    let mut args = vec![
+        "image".to_string(),
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{.Id}}".to_string(),
+    ];
+    args.extend(references.iter().cloned());
+    let output = run_owned(podman, &args)?;
+    let mut ids = BTreeSet::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let id = line.trim();
+        if !id.is_empty() {
+            ids.insert(id.to_string());
+        }
+    }
+    Ok(ids)
+}
+
+fn run_owned(podman: &Path, args: &[String]) -> Result<Output, String> {
+    Command::new(podman)
+        .args(args)
+        .output()
+        .map_err(|error| format!("cannot run podman: {error}"))
 }
 
 fn run(podman: &Path, args: &[&str]) -> Result<Output, String> {

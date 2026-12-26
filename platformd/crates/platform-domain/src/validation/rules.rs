@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::validation::violation::{
-    Violation, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_CPU, MAX_HEALTH_PATH_BYTES, SECRET_KEY_HINTS,
+    Violation, COLD_START_SECS, IDLE_TIMEOUT_SECS, MAX_CPU, MAX_HEALTH_PATH_BYTES, MIN_CPU,
+    SECRET_KEY_HINTS,
 };
 
 pub(crate) fn mem_floor(app: &App) -> Result<(), Violation> {
@@ -12,7 +13,7 @@ pub(crate) fn mem_floor(app: &App) -> Result<(), Violation> {
 }
 
 pub(crate) fn cpu_limits(app: &App) -> Result<(), Violation> {
-    if app.cpu > 0.0 && app.cpu <= MAX_CPU {
+    if app.cpu.is_finite() && app.cpu >= MIN_CPU && app.cpu <= MAX_CPU {
         Ok(())
     } else {
         Err(Violation::CpuOutOfRange {
@@ -70,13 +71,14 @@ pub(crate) fn health_matches_kind(app: &App) -> Result<(), Violation> {
         Err(Violation::HealthKindMismatch {
             name: app.name.to_string(),
             kind: app.kind.label(),
+            health: app.health.label(),
         })
     }
 }
 
 pub(crate) fn health_path(app: &App) -> Result<(), Violation> {
     let path = &app.health_path;
-    if super::violation::has_control_chars(path) {
+    if super::violation::has_control_chars(path) || path.bytes().any(|b| b.is_ascii_whitespace()) {
         return Err(Violation::BadHealthPath {
             name: app.name.to_string(),
         });
@@ -88,6 +90,41 @@ pub(crate) fn health_path(app: &App) -> Result<(), Violation> {
             name: app.name.to_string(),
         })
     }
+}
+
+pub(crate) fn env_vars(app: &App) -> Result<(), Violation> {
+    for (key, value) in &app.env {
+        if !is_valid_env_key(key) {
+            return Err(Violation::InvalidEnvKey {
+                name: app.name.to_string(),
+                key: key.clone(),
+            });
+        }
+        if value.bytes().any(|b| matches!(b, b'\0' | b'\r' | b'\n')) {
+            return Err(Violation::BadEnvValue {
+                name: app.name.to_string(),
+                key: key.clone(),
+            });
+        }
+    }
+    for key in &app.required_env {
+        if !is_valid_env_key(key) {
+            return Err(Violation::InvalidEnvKey {
+                name: app.name.to_string(),
+                key: key.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn is_valid_env_key(key: &str) -> bool {
+    let mut bytes = key.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 pub(crate) fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
@@ -105,6 +142,7 @@ pub(crate) fn no_secrets_in_env(app: &App) -> Result<(), Violation> {
 }
 
 pub(crate) fn volumes(app: &App) -> Result<(), Violation> {
+    let mut seen_paths = std::collections::BTreeSet::new();
     for volume in &app.volumes {
         if super::violation::has_control_chars(&volume.name) {
             return Err(Violation::BadVolumeChars {
@@ -125,8 +163,20 @@ pub(crate) fn volumes(app: &App) -> Result<(), Violation> {
                 name: app.name.to_string(),
             });
         }
+        if !is_valid_volume_name(&volume.name) {
+            return Err(Violation::InvalidVolumeName {
+                name: app.name.to_string(),
+                value: volume.name.clone(),
+            });
+        }
         if !volume.path.starts_with('/') {
             return Err(Violation::RelativeVolumePath {
+                name: app.name.to_string(),
+                path: volume.path.clone(),
+            });
+        }
+        if !is_valid_volume_path(&volume.path) {
+            return Err(Violation::BadVolumePath {
                 name: app.name.to_string(),
                 path: volume.path.clone(),
             });
@@ -137,8 +187,45 @@ pub(crate) fn volumes(app: &App) -> Result<(), Violation> {
                 path: volume.path.clone(),
             });
         }
+        if !seen_paths.insert(volume.path.as_str()) {
+            return Err(Violation::DuplicateVolumePath {
+                name: app.name.to_string(),
+                path: volume.path.clone(),
+            });
+        }
     }
     Ok(())
+}
+
+fn is_valid_volume_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 63 {
+        return false;
+    }
+    let first = bytes[0];
+    (first.is_ascii_lowercase() || first.is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+
+fn is_valid_volume_path(path: &str) -> bool {
+    if !path.starts_with('/')
+        || path.contains(':')
+        || path.contains('\\')
+        || path.contains("//")
+        || path.bytes().any(|b| b.is_ascii_whitespace())
+    {
+        return false;
+    }
+    let trimmed = path.strip_prefix('/').unwrap_or(path);
+    if trimmed.is_empty() {
+        return true;
+    }
+    trimmed
+        .trim_end_matches('/')
+        .split('/')
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 pub(crate) fn target_port(app: &App) -> Result<(), Violation> {

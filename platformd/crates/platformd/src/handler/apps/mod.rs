@@ -19,7 +19,8 @@ pub use group::move_apps;
 
 mod write;
 pub use write::{
-    delete, delete_app, delete_deployment, env_save, update, update_app, write_secrets,
+    delete, delete_app, delete_app_typed, delete_deployment, env_save, update, update_app,
+    write_secrets,
 };
 pub(crate) mod validate;
 pub use validate::validate;
@@ -67,6 +68,10 @@ fn mutate(
     };
     let form = form_from_request(request);
     let target = crate::handler::urls::app_detail(name);
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let spec = api.spec_file();
     let raw = match spec.read() {
         Ok(raw) => raw,

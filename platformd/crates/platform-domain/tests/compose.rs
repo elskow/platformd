@@ -63,7 +63,11 @@ services:
     assert_eq!(redis.port, "6379");
     assert_eq!(redis.command, "redis-server --appendonly yes");
 
-    let api = result.members.iter().find(|m| m.name == "shop-api").unwrap();
+    let api = result
+        .members
+        .iter()
+        .find(|m| m.name == "shop-api")
+        .unwrap();
     assert_eq!(api.kind, "web");
     assert_eq!(api.port, "8101");
     assert_eq!(api.target_port, "3000");
@@ -116,7 +120,7 @@ services:
       expose: false
 "#;
     let result = import_compose(yaml, "app", &[], &[], "helmyl.com", 10);
-    assert!(result.errors.is_empty());
+    assert_eq!(result.errors, []);
     let web = &result.members[0];
     assert!(!web.expose_route);
     assert!(result
@@ -127,12 +131,12 @@ services:
 
 #[test]
 fn enforces_max_members_cap() {
-    let yaml = r#"
+    let yaml = r"
 services:
   a: { image: nginx:alpine }
   b: { image: nginx:alpine }
   c: { image: nginx:alpine }
-"#;
+";
     let result = import_compose(yaml, "app", &[], &[], "helmyl.com", 2);
     assert!(result
         .errors

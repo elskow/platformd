@@ -186,13 +186,12 @@ pub fn parse_nginx_status(raw: &str) -> Option<Nginx> {
 
 pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     use std::io::{Read, Write};
-    let mut stream = std::net::TcpStream::connect(address).ok()?;
-    stream
-        .set_read_timeout(Some(std::time::Duration::from_millis(500)))
-        .ok()?;
-    stream
-        .set_write_timeout(Some(std::time::Duration::from_millis(500)))
-        .ok()?;
+    use std::net::{TcpStream, ToSocketAddrs};
+    let timeout = std::time::Duration::from_millis(500);
+    let addr = address.to_socket_addrs().ok()?.next()?;
+    let mut stream = TcpStream::connect_timeout(&addr, timeout).ok()?;
+    stream.set_read_timeout(Some(timeout)).ok()?;
+    stream.set_write_timeout(Some(timeout)).ok()?;
     stream
         .write_all(b"GET /nginx_status HTTP/1.0\r\nHost: localhost\r\n\r\n")
         .ok()?;
@@ -200,6 +199,26 @@ pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     stream.take(8192).read_to_string(&mut raw).ok()?;
     let body = raw.split("\r\n\r\n").nth(1).unwrap_or(&raw);
     parse_nginx_status(body)
+}
+
+pub fn bridge_cpu_usec(name: &platform_domain::Name) -> Option<u64> {
+    let uid = current_uid()?;
+    for slice in ["app.slice/app-fleet.slice", "app.slice"] {
+        let path = format!(
+            "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{slice}/app-{name}-bridge.service/cpu.stat"
+        );
+        let Ok(raw) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        for line in raw.lines() {
+            if let Some(rest) = line.strip_prefix("usage_usec ") {
+                if let Ok(val) = rest.trim().parse::<u64>() {
+                    return Some(val);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {

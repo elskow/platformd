@@ -83,11 +83,17 @@ impl Ports {
         apps: impl IntoIterator<Item = &'a App>,
     ) -> Result<Vec<(Name, Port)>, PortConflict> {
         let mut new_entries = Vec::new();
+        let mut claimed_names: BTreeMap<Name, Port> = BTreeMap::new();
+        let mut claimed_ports: BTreeMap<u16, Name> = BTreeMap::new();
         for app in apps {
             let Some(managed) = app.port.managed() else {
                 continue;
             };
-            if let Some(recorded) = self.0.get(&app.name) {
+            if let Some(recorded) = self
+                .0
+                .get(&app.name)
+                .or_else(|| claimed_names.get(&app.name))
+            {
                 if recorded.get() != app.port.get() {
                     return Err(PortConflict::PortChanged {
                         name: app.name.clone(),
@@ -103,6 +109,14 @@ impl Ports {
                     owner: owner.clone(),
                 });
             }
+            if let Some(owner) = claimed_ports.get(&app.port.get()) {
+                return Err(PortConflict::PortTaken {
+                    port: app.port.get(),
+                    owner: owner.clone(),
+                });
+            }
+            claimed_names.insert(app.name.clone(), managed);
+            claimed_ports.insert(managed.get(), app.name.clone());
             new_entries.push((app.name.clone(), managed));
         }
         Ok(new_entries)

@@ -24,8 +24,6 @@ pub(super) struct ProjectBody {
     #[serde(default)]
     pub path: String,
     #[serde(default)]
-    pub installation_id: Option<u64>,
-    #[serde(default)]
     pub quota_mib: Option<u32>,
     #[serde(default)]
     pub quota_apps: Option<usize>,
@@ -46,7 +44,6 @@ impl ProjectBody {
             repo,
             branch: self.branch.trim().to_string(),
             path: self.path.trim().to_string(),
-            installation_id: self.installation_id,
             quota_mib: self.quota_mib,
             quota_apps: self.quota_apps,
         };
@@ -70,7 +67,18 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
     let sync = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
             with_session(request, api, Role::Operator, |api, _| {
-                api.projects.request(&name);
+                let parsed = match Name::new(&name) {
+                    Ok(parsed) => parsed,
+                    Err(error) => return Response::error(400, &error.to_string()),
+                };
+                let fleet = match api.fleet() {
+                    Ok(fleet) => fleet,
+                    Err(message) => return Response::error(500, &message),
+                };
+                if !fleet.projects.iter().any(|project| project.name == parsed) {
+                    return Response::error(404, &format!("no project named {parsed}"));
+                }
+                api.projects.request(parsed.as_str());
                 Response::json(202, serde_json::json!({ "accepted": true }).to_string())
             })
         })

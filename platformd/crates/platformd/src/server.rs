@@ -38,18 +38,12 @@ pub async fn serve_on(listener: tokio::net::TcpListener, api: Arc<Api>) -> std::
     };
     let app = app.layer(middleware::from_fn_with_state(state, admit));
     let mut shutdown_rx = api.subscribe_shutdown();
-    let shutdown = Arc::clone(&api.shutdown);
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
-        while !shutdown.load(Ordering::Relaxed) && !*shutdown_rx.borrow() {
-            tokio::select! {
-                _ = shutdown_rx.changed() => break,
-                () = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
-            }
-        }
+        let _ = shutdown_rx.wait_for(|&stopped| stopped).await;
     })
     .await
 }
@@ -204,16 +198,46 @@ impl Drop for Slot {
 async fn admit(State(state): State<AppState>, request: HttpRequest, next: Next) -> HttpResponse {
     let path = request.uri().path();
     let is_sse = path == "/api/events" || path.ends_with("/logs/stream");
-    let slot = if is_sse {
-        admit_slot(&state.sse_live, MAX_SSE_CONNECTIONS)
-    } else {
-        let cap = state.api.config.policy.api.max_connections.get();
-        admit_slot(&state.live, cap)
-    };
-    let Some(slot) = slot else {
+    if is_sse {
+        let Some(slot) = admit_slot(&state.sse_live, MAX_SSE_CONNECTIONS) else {
+            return error(StatusCode::SERVICE_UNAVAILABLE, "too many connections");
+        };
+        let response = next.run(request).await;
+        let (parts, body) = response.into_parts();
+        let stream = SlotStream {
+            inner: body.into_data_stream(),
+            _slot: slot,
+        };
+        return HttpResponse::from_parts(parts, Body::from_stream(stream));
+    }
+    let cap = state.api.config.policy.api.max_connections.get();
+    let Some(slot) = admit_slot(&state.live, cap) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "too many connections");
     };
     let response = next.run(request).await;
     drop(slot);
     response
+}
+
+struct SlotStream<S> {
+    inner: S,
+    _slot: Slot,
+}
+
+impl<S> futures_core::Stream for SlotStream<S>
+where
+    S: futures_core::Stream + Unpin,
+{
+    type Item = S::Item;
+
+    fn poll_next(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        std::pin::Pin::new(&mut self.inner).poll_next(cx)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
 }

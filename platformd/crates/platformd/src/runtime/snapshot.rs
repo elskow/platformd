@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -28,41 +27,11 @@ impl Snapshot {
 
 pub fn write(path: &Path, snapshot: &Snapshot) -> Result<(), SnapshotError> {
     let body = format!("{}\n", snapshot.to_json());
-    write_atomic(path, body.as_bytes()).map_err(|error| SnapshotError::Io {
-        path: error.path,
-        source: error.source,
-    })
-}
-
-pub(crate) struct WriteError {
-    pub path: PathBuf,
-    pub source: std::io::Error,
-}
-
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), WriteError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| WriteError {
-            path: parent.to_path_buf(),
+    crate::runtime::atomic::write_atomic(path, body.as_bytes()).map_err(|source| {
+        SnapshotError::Io {
+            path: path.to_path_buf(),
             source,
-        })?;
-    }
-    let tmp = path.with_extension("tmp");
-    let mut file = std::fs::File::create(&tmp).map_err(|source| WriteError {
-        path: tmp.clone(),
-        source,
-    })?;
-    file.write_all(bytes).map_err(|source| WriteError {
-        path: tmp.clone(),
-        source,
-    })?;
-    file.sync_all().map_err(|source| WriteError {
-        path: tmp.clone(),
-        source,
-    })?;
-    drop(file);
-    std::fs::rename(&tmp, path).map_err(|source| WriteError {
-        path: path.to_path_buf(),
-        source,
+        }
     })
 }
 

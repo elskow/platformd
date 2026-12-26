@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::io::Read as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::contract::ProjectContract;
@@ -11,6 +12,7 @@ use super::contract::ProjectContract;
 const CHILD_PATH: &str =
     "/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin";
 const STDERR_CAP: u64 = 65_536;
+static CONF_SERIAL: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedContract {
@@ -40,6 +42,33 @@ pub enum NixError {
     BadMetadata,
     #[error("{0}")]
     InvalidContract(String),
+}
+
+struct TempNixConf(PathBuf);
+
+impl TempNixConf {
+    fn create(token: Option<&str>) -> Result<Self, NixError> {
+        let dir = std::env::temp_dir();
+        let serial = CONF_SERIAL.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!(
+            ".platformd-nix-conf-{}-{serial}",
+            std::process::id()
+        ));
+        let config = nix_config(token);
+        crate::runtime::atomic::write_atomic_private(&path, config.as_bytes()).map_err(|e| {
+            NixError::Failed {
+                code: -1,
+                stderr: format!("cannot create nix config file: {e}"),
+            }
+        })?;
+        Ok(TempNixConf(path))
+    }
+}
+
+impl Drop for TempNixConf {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 impl Nix {
@@ -79,18 +108,25 @@ impl Nix {
     fn run(&self, args: &[String], token: Option<&str>) -> Result<String, NixError> {
         let binary = self.locate_nix()?;
         let timeout = locate_timeout()?;
+        let conf = TempNixConf::create(token)?;
         let mut command = Command::new(timeout);
         command
             .arg("--signal=TERM")
+            .arg("--kill-after=5")
             .arg(self.timeout.as_secs().to_string())
             .arg(binary)
             .args(args)
             .env_clear()
             .env("PATH", CHILD_PATH)
-            .env("NIX_CONFIG", nix_config(token))
+            .env("NIX_USER_CONF_FILES", &conf.0)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            command.process_group(0);
+        }
         for name in ["HOME", "USER"] {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
@@ -116,13 +152,13 @@ impl Nix {
         let cap = u64::try_from(self.max_contract_bytes.saturating_add(1)).unwrap_or(u64::MAX);
         let read = stdout_pipe.take(cap).read_to_end(&mut stdout);
         if read.is_err() || stdout.len() > self.max_contract_bytes {
-            let _ = child.kill();
+            kill_process_group(&mut child);
             let _ = child.wait();
             let _ = stderr_reader.join();
             if let Err(error) = read {
                 return Err(NixError::Failed {
                     code: -1,
-                    stderr: format!("cannot read nix output: {error}"),
+                    stderr: redact(&format!("cannot read nix output: {error}"), token),
                 });
             }
             return Err(NixError::OutputTooLarge);
@@ -130,9 +166,9 @@ impl Nix {
         let stderr_bytes = stderr_reader.join().unwrap_or_default();
         let status = child.wait().map_err(|error| NixError::Failed {
             code: -1,
-            stderr: error.to_string(),
+            stderr: redact(&error.to_string(), token),
         })?;
-        let stderr = String::from_utf8_lossy(&stderr_bytes).into_owned();
+        let stderr = redact(&String::from_utf8_lossy(&stderr_bytes), token);
         let code = status.code().unwrap_or(-1);
         if !status.success() {
             if code == 124 || code == 137 {
@@ -140,7 +176,8 @@ impl Nix {
             }
             return Err(NixError::Failed { code, stderr });
         }
-        String::from_utf8(stdout).map_err(|_| NixError::OutputTooLarge)
+        String::from_utf8(stdout)
+            .map_err(|_| NixError::InvalidContract("nix output was not valid UTF-8".to_string()))
     }
 
     fn locate_nix(&self) -> Result<PathBuf, NixError> {
@@ -160,11 +197,37 @@ impl Nix {
     }
 }
 
+#[cfg(unix)]
+fn kill_process_group(child: &mut std::process::Child) {
+    if let Ok(pid) = i32::try_from(child.id()) {
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        // SAFETY: `pid` is the positive process group ID created via `process_group(0)`.
+        unsafe {
+            let _ = kill(-pid, 9);
+        }
+    }
+    let _ = child.kill();
+}
+
+#[cfg(not(unix))]
+fn kill_process_group(child: &mut std::process::Child) {
+    let _ = child.kill();
+}
+
+fn redact(text: &str, token: Option<&str>) -> String {
+    match token {
+        Some(secret) if !secret.is_empty() => text.replace(secret, "<redacted>"),
+        _ => text.to_string(),
+    }
+}
+
 fn reference(repo: &RepoSlug, path: &str, commit: &str) -> String {
     let mut reference = format!("github:{}/{commit}", repo.as_str());
     if !path.is_empty() {
         reference.push_str("?dir=");
-        reference.push_str(path);
+        reference.push_str(&crate::registry::resolve::percent_encode(path));
     }
     reference
 }
@@ -207,10 +270,11 @@ fn eval_args(reference: &str) -> Vec<String> {
 }
 
 fn nix_config(token: Option<&str>) -> String {
-    let mut config = String::from("experimental-features = nix-command flakes");
+    let mut config = String::from("experimental-features = nix-command flakes\n");
     if let Some(token) = token {
-        config.push_str("\naccess-tokens = github.com=");
+        config.push_str("access-tokens = github.com=");
         config.push_str(token);
+        config.push('\n');
     }
     config
 }

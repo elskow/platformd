@@ -52,6 +52,7 @@ function invalidateRoutes(queryClient: QueryClient) {
 function invalidateGithub(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: projectKeys.githubSettings }),
+    queryClient.invalidateQueries({ queryKey: projectKeys.githubStatus }),
     queryClient.invalidateQueries({ queryKey: projectKeys.githubInstallations }),
     queryClient.invalidateQueries({ queryKey: keys.audit }),
   ]);
@@ -73,19 +74,21 @@ export function useRoutes() {
   return useQuery({ queryKey: projectKeys.routes, queryFn: routes, retry: false });
 }
 
-export function useGithubSettings() {
+export function useGithubSettings(enabled = true) {
   return useQuery({
     queryKey: projectKeys.githubSettings,
     queryFn: githubSettings,
+    enabled,
     staleTime: 60_000,
     retry: false,
   });
 }
 
-export function useGithubStatus() {
+export function useGithubStatus(enabled = true) {
   return useQuery({
     queryKey: projectKeys.githubStatus,
     queryFn: githubStatus,
+    enabled,
     staleTime: 30_000,
     retry: false,
   });

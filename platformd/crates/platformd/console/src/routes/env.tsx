@@ -190,7 +190,7 @@ export function EnvPage({ name }: { name: string }) {
             <div
               aria-hidden="true"
               onClick={() => setIsExpanded(false)}
-              className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs"
+              className="fixed inset-0 z-40 bg-bg/80 backdrop-blur-xs"
             />
           ) : null}
 

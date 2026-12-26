@@ -137,6 +137,7 @@ fn every_violation_maps_to_a_field() {
             Violation::HealthKindMismatch {
                 name: "a".into(),
                 kind: "job",
+                health: "http",
             },
             "health",
         ),

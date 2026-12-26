@@ -13,10 +13,16 @@ pub(super) fn group_api(api: &Api, request: &Request, actor: &str) -> Response {
         Ok(body) => body,
         Err(response) => return response,
     };
-    for value in &body.apps {
-        if let Some(project) = super::apps::project_owned(api, value) {
-            let error = super::apps::project_owned_error(value, &project);
-            return Response::error(409, &error.to_string());
+    if let Ok(fleet) = api.fleet() {
+        for value in &body.apps {
+            if let Ok(name) = Name::new(value.as_str()) {
+                if let Some(crate::runtime::projects::Origin::Project(project)) =
+                    fleet.origins.get(&name)
+                {
+                    let error = super::apps::project_owned_error(value, project);
+                    return Response::error(409, &error.to_string());
+                }
+            }
         }
     }
     match super::apps::move_apps(api, actor, &body.deployment, &body.apps) {
@@ -58,10 +64,10 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
         Err(e) => return Response::server_error(e),
     };
     let mine = crate::views::Dashboard::build(&state);
-    let history = api
-        .history
-        .read()
-        .map_or_else(|_| crate::history::History::default(), |guard| guard.clone());
+    let history = api.history.read().map_or_else(
+        |_| crate::history::History::default(),
+        |guard| guard.clone(),
+    );
     let mut metrics = crate::runtime::metrics::read();
     metrics.nginx = crate::runtime::metrics::fetch_nginx_status(api.nginx_status());
     let summary = crate::views::summarise(

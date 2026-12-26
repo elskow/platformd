@@ -139,11 +139,16 @@ fn settings_put(api: &Api, request: &Request) -> Response {
             }
             body.private_key
         };
+        let installation_id = existing.and_then(|settings| {
+            (settings.app_id == body.app_id)
+                .then_some(settings.installation_id)
+                .flatten()
+        });
         let settings = GithubSettings {
             app_id: body.app_id,
             slug,
             private_key_pem: key_pem,
-            installation_id: existing.and_then(|settings| settings.installation_id),
+            installation_id,
         };
         if let Err(message) = api.projects.save_settings(&settings) {
             return Response::error(500, &message);
@@ -160,7 +165,7 @@ fn settings_put(api: &Api, request: &Request) -> Response {
 }
 
 fn installations_get(api: &Api, request: &Request) -> Response {
-    with_session(request, api, Role::Operator, |api, _| {
+    with_session(request, api, Role::Owner, |api, _| {
         let settings = match load(api) {
             Ok(settings) => settings,
             Err(response) => return response,
@@ -223,13 +228,13 @@ fn installation_put(api: &Api, request: &Request) -> Response {
 }
 
 fn repos_get(api: &Api, request: &Request) -> Response {
-    with_session(request, api, Role::Operator, |api, _| {
-        let installation = match installation_param(request) {
-            Ok(installation) => installation,
-            Err(response) => return response,
-        };
+    with_session(request, api, Role::Operator, |api, current| {
         let settings = match load(api) {
             Ok(settings) => settings,
+            Err(response) => return response,
+        };
+        let installation = match authorized_installation(request, current, &settings) {
+            Ok(installation) => installation,
             Err(response) => return response,
         };
         match api.projects.github().repos(&settings, installation) {
@@ -251,8 +256,12 @@ fn repos_get(api: &Api, request: &Request) -> Response {
 }
 
 fn branches_get(api: &Api, request: &Request) -> Response {
-    with_session(request, api, Role::Operator, |api, _| {
-        let installation = match installation_param(request) {
+    with_session(request, api, Role::Operator, |api, current| {
+        let settings = match load(api) {
+            Ok(settings) => settings,
+            Err(response) => return response,
+        };
+        let installation = match authorized_installation(request, current, &settings) {
             Ok(installation) => installation,
             Err(response) => return response,
         };
@@ -262,10 +271,6 @@ fn branches_get(api: &Api, request: &Request) -> Response {
                 Err(error) => return Response::error(400, &error.to_string()),
             },
             None => return Response::error(400, "repo is required"),
-        };
-        let settings = match load(api) {
-            Ok(settings) => settings,
-            Err(response) => return response,
         };
         match api
             .projects
@@ -286,14 +291,28 @@ fn load(api: &Api) -> Result<GithubSettings, Response> {
     }
 }
 
-fn installation_param(request: &Request) -> Result<u64, Response> {
-    match request
-        .query_value("installation_id")
-        .and_then(|raw| raw.parse::<u64>().ok())
-    {
-        Some(id) => Ok(id),
-        None => Err(Response::error(400, "installation_id must be a number")),
+fn authorized_installation(
+    request: &Request,
+    actor: &crate::context::Session,
+    settings: &GithubSettings,
+) -> Result<u64, Response> {
+    let requested = match request.query_value("installation_id") {
+        Some(raw) => raw
+            .parse::<u64>()
+            .map_err(|_| Response::error(400, "installation_id must be a number"))?,
+        None => {
+            return settings
+                .installation_id
+                .ok_or_else(|| Response::error(400, "no GitHub installation is connected yet"));
+        }
+    };
+    if actor.account.role < Role::Owner && settings.installation_id != Some(requested) {
+        return Err(Response::error(
+            403,
+            "installation_id does not match the configured GitHub installation",
+        ));
     }
+    Ok(requested)
 }
 
 fn github_error(error: &GithubError) -> Response {

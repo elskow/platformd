@@ -26,7 +26,6 @@ export interface ProjectRow {
   repo: string;
   branch: string;
   path: string;
-  installation_id: number | null;
   quota: ProjectQuota;
   status: ProjectStatus;
   apps: ProjectApp[];
@@ -44,7 +43,6 @@ export interface ProjectSource {
   repo: string;
   branch: string;
   path: string;
-  installation_id: number;
 }
 
 export interface ProjectPreview {

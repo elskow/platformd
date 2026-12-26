@@ -110,10 +110,7 @@ impl AppForm {
             profile: app.profile.label().into(),
             image: app.image.as_str().into(),
             port: app.port.get().to_string(),
-            target_port: app
-                .target_port
-                .map(|p| p.to_string())
-                .unwrap_or_default(),
+            target_port: app.target_port.map_or_default(|p| p.to_string()),
             command: platform_domain::join_command(&app.command),
             mem: app.mem.to_string(),
             cpu: app.cpu.to_string(),

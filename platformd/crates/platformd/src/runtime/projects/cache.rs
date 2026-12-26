@@ -2,7 +2,6 @@ use platform_domain::{App, Name};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::contract::ProjectContract;
 
@@ -138,26 +137,10 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, S
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let Some(parent) = path.parent() else {
-        return Err(format!("{}: no parent directory", path.display()));
-    };
-    std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     let raw =
         serde_json::to_vec_pretty(value).map_err(|error| format!("{}: {error}", path.display()))?;
-    let tmp = temp_path(path);
-    std::fs::write(&tmp, raw).map_err(|error| format!("{}: {error}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|error| format!("{}: {error}", path.display()))
-}
-
-static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
-
-fn temp_path(path: &Path) -> PathBuf {
-    let name = path.file_name().map_or_else(
-        || "project.json".into(),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    let serial = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-    path.with_file_name(format!(".{name}.tmp-{}-{serial}", std::process::id()))
+    crate::runtime::atomic::write_atomic(path, &raw)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn fingerprint(path: &Path) -> (u64, u64) {

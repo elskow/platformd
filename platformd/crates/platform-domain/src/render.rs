@@ -54,8 +54,6 @@ struct RenderedProject<'a> {
     #[serde(skip_serializing_if = "str_is_empty")]
     path: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    installation_id: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     quota_mib: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quota_apps: Option<usize>,
@@ -115,7 +113,6 @@ fn render_project(project: &ProjectSource) -> RenderedProject<'_> {
         repo: project.repo.as_str(),
         branch: &project.branch,
         path: &project.path,
-        installation_id: project.installation_id,
         quota_mib: project.quota_mib,
         quota_apps: project.quota_apps,
     }

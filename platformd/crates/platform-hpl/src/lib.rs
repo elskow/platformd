@@ -1,4 +1,5 @@
 use platform_domain::{Host, Name, Port, Route};
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 pub const PROTOCOL: &str = "HPL/1";
@@ -41,7 +42,14 @@ impl Request {
     }
 
     pub fn decode(raw: &str) -> Result<Self, DecodeError> {
-        let mut lines = raw.lines();
+        if raw.is_empty() {
+            return Err(DecodeError::Empty);
+        }
+        let body = raw.strip_suffix("\n\n").ok_or(DecodeError::Unterminated)?;
+        if body.contains("\n\n") {
+            return Err(DecodeError::Unterminated);
+        }
+        let mut lines = body.lines();
         let head = lines.next().ok_or(DecodeError::Empty)?;
         let mut head = head.split_whitespace();
         let protocol = head.next().unwrap_or_default();
@@ -49,19 +57,45 @@ impl Request {
             return Err(DecodeError::Protocol(protocol.to_string()));
         }
         match head.next().unwrap_or_default() {
-            "PING" => Ok(Request::Ping),
+            "PING" => {
+                if head.next().is_some() {
+                    return Err(DecodeError::ExtraToken("PING".to_string()));
+                }
+                if lines.any(|line| !line.trim().is_empty()) {
+                    return Err(DecodeError::UnexpectedBody("PING".to_string()));
+                }
+                Ok(Request::Ping)
+            }
             "APPLY" => {
-                let generation = head
+                let generation: u64 = head
                     .next()
                     .ok_or(DecodeError::MissingGeneration)?
                     .parse()
                     .map_err(|_| DecodeError::BadGeneration)?;
-                let routes: Vec<Route> = lines
-                    .filter(|line| !line.trim().is_empty())
-                    .map(parse_route)
-                    .collect::<Result<Vec<_>, _>>()?;
-                if routes.len() > MAX_ROUTES {
-                    return Err(DecodeError::TooManyRoutes(routes.len()));
+                if generation == 0 {
+                    return Err(DecodeError::ZeroGeneration);
+                }
+                if head.next().is_some() {
+                    return Err(DecodeError::ExtraToken("APPLY".to_string()));
+                }
+                let mut routes = Vec::new();
+                let mut seen_names = BTreeSet::new();
+                let mut seen_hosts = BTreeSet::new();
+                for line in lines {
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    if routes.len() >= MAX_ROUTES {
+                        return Err(DecodeError::TooManyRoutes(MAX_ROUTES + 1));
+                    }
+                    let route = parse_route(line)?;
+                    if !seen_names.insert(route.name.as_str().to_string()) {
+                        return Err(DecodeError::DuplicateRouteName(route.name.to_string()));
+                    }
+                    if !seen_hosts.insert(route.host.to_string()) {
+                        return Err(DecodeError::DuplicateRouteHost(route.host.to_string()));
+                    }
+                    routes.push(route);
                 }
                 Ok(Request::Apply { generation, routes })
             }
@@ -111,15 +145,31 @@ impl Response {
     }
 
     pub fn decode(raw: &str) -> Result<Self, DecodeError> {
-        let head = raw.lines().next().ok_or(DecodeError::Empty)?;
-        let mut head = head.split_whitespace();
+        if raw.is_empty() {
+            return Err(DecodeError::Empty);
+        }
+        let body = raw.strip_suffix("\n\n").ok_or(DecodeError::Unterminated)?;
+        if body.contains('\n') {
+            return Err(DecodeError::UnexpectedBody("response".to_string()));
+        }
+        let mut head = body.split_whitespace();
         let protocol = head.next().unwrap_or_default();
         if protocol != PROTOCOL {
             return Err(DecodeError::Protocol(protocol.to_string()));
         }
         match head.next().unwrap_or_default() {
-            "OK" => Ok(Response::Applied),
-            "PONG" => Ok(Response::Pong),
+            "OK" => {
+                if head.next().is_some() {
+                    return Err(DecodeError::ExtraToken("OK".to_string()));
+                }
+                Ok(Response::Applied)
+            }
+            "PONG" => {
+                if head.next().is_some() {
+                    return Err(DecodeError::ExtraToken("PONG".to_string()));
+                }
+                Ok(Response::Pong)
+            }
             "ERR" => Ok(Response::Error {
                 message: head.collect::<Vec<_>>().join(" "),
             }),
@@ -140,18 +190,30 @@ pub enum EncodeError {
 pub enum DecodeError {
     #[error("empty message")]
     Empty,
+    #[error("message is missing trailing blank line")]
+    Unterminated,
     #[error("unknown protocol {0:?}")]
     Protocol(String),
     #[error("unknown verb {0:?}")]
     Verb(String),
     #[error("unknown status {0:?}")]
     Status(String),
+    #[error("unexpected extra token after {0}")]
+    ExtraToken(String),
+    #[error("unexpected body lines for {0}")]
+    UnexpectedBody(String),
     #[error("APPLY without generation")]
     MissingGeneration,
     #[error("generation is not a number")]
     BadGeneration,
+    #[error("generation must be >= 1")]
+    ZeroGeneration,
     #[error("malformed route line {0:?}")]
     Route(String),
+    #[error("duplicate route name {0:?}")]
+    DuplicateRouteName(String),
+    #[error("duplicate route host {0:?}")]
+    DuplicateRouteHost(String),
     #[error("{0} routes exceed the {MAX_ROUTES} limit")]
     TooManyRoutes(usize),
 }

@@ -31,6 +31,16 @@ function parseAppEntries(yaml: string): ParsedAppEntry[] {
 
     const indent = rawLine.search(/\S/);
     if (indent === 0) {
+      if (inApps && trimmed.startsWith("-")) {
+        const name = rawLine.match(/^-\s*name:\s*["']?([a-zA-Z0-9._-]+)["']?\s*(?:#.*)?$/)?.[1];
+        if (name !== undefined) {
+          if (appIndent === null) appIndent = 0;
+          if (appIndent === 0) {
+            entries.push({ name, line: index + 1 });
+          }
+        }
+        continue;
+      }
       inApps = /^apps:\s*(#.*)?$/.test(trimmed);
       appIndent = null;
       continue;
@@ -122,12 +132,23 @@ export function SpecPage() {
     editorRef.current?.revealLine(line);
   };
 
+  const copyPathTimerRef = useRef<number | null>(null);
+  const copyYamlTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyPathTimerRef.current !== null) window.clearTimeout(copyPathTimerRef.current);
+      if (copyYamlTimerRef.current !== null) window.clearTimeout(copyYamlTimerRef.current);
+    };
+  }, []);
+
   const handleCopyPath = async () => {
     if (!spec.data?.path) return;
     try {
       await navigator.clipboard.writeText(spec.data.path);
       setCopiedPath(true);
-      setTimeout(() => setCopiedPath(false), 1600);
+      if (copyPathTimerRef.current !== null) window.clearTimeout(copyPathTimerRef.current);
+      copyPathTimerRef.current = window.setTimeout(() => setCopiedPath(false), 1600);
     } catch {
       // Ignore clipboard failures in restricted contexts
     }
@@ -137,7 +158,8 @@ export function SpecPage() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedYaml(true);
-      setTimeout(() => setCopiedYaml(false), 1600);
+      if (copyYamlTimerRef.current !== null) window.clearTimeout(copyYamlTimerRef.current);
+      copyYamlTimerRef.current = window.setTimeout(() => setCopiedYaml(false), 1600);
     } catch {
       // Ignore clipboard failures in restricted contexts
     }
@@ -217,7 +239,7 @@ export function SpecPage() {
             <div
               aria-hidden="true"
               onClick={() => setIsExpanded(false)}
-              className="fixed inset-0 z-40 bg-background/80 backdrop-blur-xs"
+              className="fixed inset-0 z-40 bg-bg/80 backdrop-blur-xs"
             />
           ) : null}
 
@@ -282,7 +304,7 @@ export function SpecPage() {
                         type="button"
                         onClick={() => setDraft(null)}
                         disabled={save.isPending}
-                        className="font-medium text-muted underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+                        className="font-medium text-muted underline decoration-border underline-offset-4 transition-colors hover:text-fg"
                       >
                         Revert
                       </button>

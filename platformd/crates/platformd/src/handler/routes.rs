@@ -81,7 +81,10 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
         if !app.kind.serves_traffic() {
             return Response::error(
                 400,
-                &format!("{name} is a {} app and cannot have a public route", app.kind.label()),
+                &format!(
+                    "{name} is a {} app and cannot have a public route",
+                    app.kind.label()
+                ),
             );
         }
         let change = match body.host {
@@ -92,65 +95,10 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
                 Err(error) => return Response::error(400, &error.to_string()),
             },
         };
-        let spec = api.spec_file();
-        let raw = match spec.read() {
-            Ok(raw) => raw,
-            Err(error) => return Response::error(500, &error.to_string()),
+        let (action, detail) = match apply_route_change(api, &name, change) {
+            Ok(outcome) => outcome,
+            Err(response) => return response,
         };
-        let mut document = match platform_domain::parse_fleet(&raw) {
-            Ok(document) => document,
-            Err(error) => return Response::error(400, &error.to_string()),
-        };
-        let position = document.routes.iter().position(|route| route.name == name);
-        let action = match &change {
-            Change::Remove => "removed route",
-            Change::Default | Change::Host(_) => "set route",
-        };
-        let detail = match change {
-            Change::Remove => {
-                if let Some(index) = position {
-                    document.routes.remove(index);
-                }
-                None
-            }
-            Change::Default => {
-                upsert(
-                    &mut document.routes,
-                    position,
-                    RouteSource {
-                        name: name.clone(),
-                        host: None,
-                    },
-                );
-                None
-            }
-            Change::Host(host) => {
-                let detail = host.to_string();
-                upsert(
-                    &mut document.routes,
-                    position,
-                    RouteSource {
-                        name: name.clone(),
-                        host: Some(host),
-                    },
-                );
-                Some(detail)
-            }
-        };
-        if let Err(error) = validate_fleet(
-            &document,
-            api.config.policy.fleet,
-            api.config.policy.projects,
-        ) {
-            return crate::handler::project_error(&error);
-        }
-        if let Err(error) = spec.write(&render_fleet(
-            &document.apps,
-            &document.projects,
-            &document.routes,
-        )) {
-            return Response::error(500, &error.to_string());
-        }
         audit_record(
             api,
             &current.account.username,
@@ -164,12 +112,82 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
     })
 }
 
+fn apply_route_change(
+    api: &Api,
+    name: &Name,
+    change: Change,
+) -> Result<(&'static str, Option<String>), Response> {
+    let _spec_guard = api
+        .spec_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let spec = api.spec_file();
+    let raw = spec
+        .read()
+        .map_err(|error| Response::error(500, &error.to_string()))?;
+    let mut document = platform_domain::parse_fleet(&raw)
+        .map_err(|error| Response::error(400, &error.to_string()))?;
+    let position = document.routes.iter().position(|route| route.name == *name);
+    let action = match &change {
+        Change::Remove => "removed route",
+        Change::Default | Change::Host(_) => "set route",
+    };
+    let detail = match change {
+        Change::Remove => {
+            if let Some(index) = position {
+                document.routes.remove(index);
+            }
+            None
+        }
+        Change::Default => {
+            upsert(
+                &mut document.routes,
+                position,
+                RouteSource {
+                    name: name.clone(),
+                    host: None,
+                },
+            );
+            None
+        }
+        Change::Host(host) => {
+            let detail = host.to_string();
+            upsert(
+                &mut document.routes,
+                position,
+                RouteSource {
+                    name: name.clone(),
+                    host: Some(host),
+                },
+            );
+            Some(detail)
+        }
+    };
+    validate_fleet(
+        &document,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    )
+    .map_err(|error| crate::handler::project_error(&error))?;
+    spec.write(&render_fleet(
+        &document.apps,
+        &document.projects,
+        &document.routes,
+    ))
+    .map_err(|error| Response::error(500, &error.to_string()))?;
+    Ok((action, detail))
+}
+
 fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
     with_session(request, api, Role::Operator, |api, current| {
         let name = match Name::new(raw_name) {
             Ok(name) => name,
             Err(error) => return Response::error(400, &error.to_string()),
         };
+        let _spec_guard = api
+            .spec_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let spec = api.spec_file();
         let raw = match spec.read() {
             Ok(raw) => raw,

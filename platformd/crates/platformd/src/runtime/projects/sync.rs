@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use super::cache::{Cache, CachedProject, ProjectStatus};
@@ -37,7 +37,7 @@ pub struct Projects {
     queue: Mutex<BTreeSet<String>>,
     idle: Condvar,
     shutdown: Arc<AtomicBool>,
-    worker: Once,
+    worker_running: AtomicBool,
     weak: OnceLock<Weak<Projects>>,
 }
 
@@ -70,7 +70,7 @@ impl Projects {
             queue: Mutex::new(BTreeSet::new()),
             idle: Condvar::new(),
             shutdown,
-            worker: Once::new(),
+            worker_running: AtomicBool::new(false),
             weak: OnceLock::new(),
         });
         let _ = projects.weak.set(Arc::downgrade(&projects));
@@ -156,7 +156,9 @@ impl Projects {
     }
 
     pub fn save_settings(&self, settings: &GithubSettings) -> Result<(), String> {
-        Github::save(&self.github_path, settings)
+        Github::save(&self.github_path, settings)?;
+        self.github.clear_tokens();
+        Ok(())
     }
 
     fn sync_inner(&self, name: &str, now: u64) -> Result<(), String> {
@@ -210,7 +212,7 @@ impl Projects {
             return self.write_success(&source.name, now, &old.commit, Some(old.evaluated_at));
         }
         let auth = registry_auth::load(&self.registry_auth).map_err(|error| error.to_string())?;
-        let mut contract = old.contract()?;
+        let mut contract = raw;
         pin_contract(&mut contract, &auth, PinMode::Fresh).map_err(|error| error.to_string())?;
         let (_, apps_yaml) = self.build_apps(source, &contract)?;
         let cached = CachedProject {
@@ -291,8 +293,16 @@ impl Projects {
         let raw = self.spec.read().map_err(|error| error.to_string())?;
         let fleet = parse_fleet(&raw).map_err(|error| error.to_string())?;
         let ports = Ports::load(&self.ports_tbl).map_err(|error| error.to_string())?;
-        let local_ports: Vec<u16> = fleet.apps.iter().map(|app| app.port.get()).collect();
-        let mut allocator = PortAllocator::new(&ports, local_ports);
+        let mut reserved_ports: Vec<u16> = fleet.apps.iter().map(|app| app.port.get()).collect();
+        for other in &fleet.projects {
+            if other.name == source.name {
+                continue;
+            }
+            if let Ok(Some(cached)) = self.cache.apps(&other.name) {
+                reserved_ports.extend(cached.apps.iter().map(|app| app.port.get()));
+            }
+        }
+        let mut allocator = PortAllocator::new(&ports, reserved_ports);
         let apps = convert(source, contract, &mut allocator).map_err(|error| error.to_string())?;
         let quota = source.quota(self.defaults);
         let max_apps = NonZeroUsize::new(quota.apps)
@@ -342,19 +352,41 @@ impl Projects {
     }
 
     fn ensure_worker(&self) {
+        if self.shutdown.load(Ordering::Relaxed) {
+            return;
+        }
         let Some(weak) = self.weak.get() else {
             return;
         };
+        if self
+            .worker_running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
         let weak = Weak::clone(weak);
-        self.worker.call_once(|| {
-            let _ = std::thread::Builder::new()
-                .name("platformd-projects".to_string())
-                .spawn(move || worker_loop(weak));
-        });
+        if std::thread::Builder::new()
+            .name("platformd-projects".to_string())
+            .spawn(move || worker_loop(weak))
+            .is_err()
+        {
+            self.worker_running.store(false, Ordering::Release);
+        }
     }
 
     fn lock_queue(&self) -> MutexGuard<'_, BTreeSet<String>> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+struct WorkerGuard(Weak<Projects>);
+
+impl Drop for WorkerGuard {
+    fn drop(&mut self) {
+        if let Some(projects) = self.0.upgrade() {
+            projects.worker_running.store(false, Ordering::Release);
+        }
     }
 }
 
@@ -363,6 +395,7 @@ impl Projects {
     reason = "the worker owns the weak handle so the thread can outlive the caller"
 )]
 fn worker_loop(weak: Weak<Projects>) {
+    let _guard = WorkerGuard(Weak::clone(&weak));
     loop {
         let Some(projects) = weak.upgrade() else {
             return;
@@ -385,9 +418,7 @@ fn worker_loop(weak: Weak<Projects>) {
             queue.pop_first()
         };
         if let Some(name) = name {
-            if let Err(message) = projects.sync(&name) {
-                projects.record_error(&name, crate::unix_now(), &message);
-            }
+            let _ = projects.sync(&name);
         }
     }
 }

@@ -44,12 +44,28 @@ impl History {
             if fields.len() < 5 {
                 continue;
             }
+            let (
+                Ok(at),
+                Ok(cpu_load),
+                Ok(memory_used_kib),
+                Ok(memory_total_kib),
+                Ok(requests_delta),
+            ) = (
+                fields[0].parse(),
+                fields[1].parse(),
+                fields[2].parse(),
+                fields[3].parse(),
+                fields[4].parse(),
+            )
+            else {
+                continue;
+            };
             let point = Point {
-                at: fields[0].parse().unwrap_or(0),
-                cpu_load: fields[1].parse().unwrap_or(0.0),
-                memory_used_kib: fields[2].parse().unwrap_or(0),
-                memory_total_kib: fields[3].parse().unwrap_or(0),
-                requests_delta: fields[4].parse().unwrap_or(0),
+                at,
+                cpu_load,
+                memory_used_kib,
+                memory_total_kib,
+                requests_delta,
                 nginx_requests: fields.get(5).and_then(|v| v.parse().ok()).unwrap_or(0),
             };
             points.push_back(point);
@@ -84,9 +100,7 @@ impl History {
             );
             body
         });
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, body)?;
-        std::fs::rename(tmp, path)
+        crate::runtime::atomic::write_atomic(path, body.as_bytes())
     }
 
     pub fn points(&self) -> &VecDeque<Point> {

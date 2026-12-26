@@ -1,6 +1,6 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::auth::require_page_csrf;
+use crate::handler::auth::require_page;
 use crate::transport::{Request, Response};
 const LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
@@ -147,7 +147,7 @@ fn absent_env(content: &str, declared: &[String]) -> Vec<String> {
 }
 
 pub fn logs(api: &Api, request: &Request, name: &str) -> Response {
-    let _current = match require_page_csrf(api, request, Role::Operator) {
+    let _current = match require_page(api, request, Role::Operator) {
         Ok(current) => current,
         Err(response) => return response,
     };

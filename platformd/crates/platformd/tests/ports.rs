@@ -113,5 +113,8 @@ fn remove_releases_deleted_app_ports() {
     assert_eq!(Ports::remove(&path, &[gone]).unwrap(), 1);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "py-worker 8102\n");
     let reloaded = Ports::load(&path).unwrap();
-    assert_eq!(reloaded.enforce(&[app("replacement", 8101)]).unwrap().len(), 1);
+    assert_eq!(
+        reloaded.enforce(&[app("replacement", 8101)]).unwrap().len(),
+        1
+    );
 }

@@ -42,3 +42,33 @@ fn a_request_within_the_limit_is_returned_whole() {
     let raw = platform_nginx::protocol::read_request(&server, 4096).expect("within the limit");
     assert_eq!(raw, payload);
 }
+
+#[test]
+fn an_unterminated_request_is_refused() {
+    let error = read_refusing(b"HPL/1 PING\n", 4096);
+    assert!(error.contains("unterminated"), "{error}");
+}
+
+#[test]
+fn options_reject_unknown_flags_and_missing_values() {
+    assert!(platform_nginx::protocol::Options::from_args(&["--bogus".into()]).is_err());
+    assert!(platform_nginx::protocol::Options::from_args(&["--socket".into()]).is_err());
+    let opts = platform_nginx::protocol::Options::from_args(&[
+        "--socket=/tmp/test.sock".into(),
+        "--no-reload".into(),
+    ])
+    .expect("valid options");
+    assert_eq!(opts.socket, "/tmp/test.sock");
+    assert!(!opts.reload);
+}
+
+#[test]
+fn invalid_platform_gid_fails_loudly() {
+    std::env::set_var(platform_nginx::security::APPS_GID_ENV, "not-a-gid");
+    let result = platform_nginx::protocol::platform_gid();
+    std::env::remove_var(platform_nginx::security::APPS_GID_ENV);
+    assert!(
+        result.is_err(),
+        "expected invalid gid error, got {result:?}"
+    );
+}

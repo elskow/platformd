@@ -3,7 +3,7 @@ pub(crate) mod validator;
 pub(crate) mod violation;
 
 use rules::{
-    backup, cold_start_budget, command, cpu_limits, health_matches_kind, health_path,
+    backup, cold_start_budget, command, cpu_limits, env_vars, health_matches_kind, health_path,
     idle_timeout, mem_floor, no_secrets_in_env, port_matches_kind, target_port, volumes,
 };
 pub(crate) use violation::Violation;
@@ -12,10 +12,11 @@ pub(crate) use validator::check_document_size;
 pub use validator::{validate_with, Limits};
 
 use crate::app::App;
+use std::collections::BTreeMap;
 
 type AppRule = fn(&App) -> Result<(), Violation>;
 
-const APP_RULES: [AppRule; 12] = [
+const APP_RULES: [AppRule; 13] = [
     port_matches_kind,
     target_port,
     command,
@@ -25,6 +26,7 @@ const APP_RULES: [AppRule; 12] = [
     idle_timeout,
     cold_start_budget,
     health_path,
+    env_vars,
     no_secrets_in_env,
     volumes,
     backup,
@@ -45,11 +47,11 @@ pub fn check_all(app: &App) -> Vec<Violation> {
         .collect()
 }
 
-pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
+pub(crate) fn link_cycles(apps: &[App], index: &BTreeMap<&str, &App>) -> Result<(), Violation> {
     fn visit<'a>(
         app: &'a App,
-        apps: &'a [App],
-        state: &mut std::collections::BTreeMap<&'a str, u8>,
+        index: &BTreeMap<&'a str, &'a App>,
+        state: &mut BTreeMap<&'a str, u8>,
         path: &mut Vec<&'a str>,
     ) -> Option<Vec<String>> {
         match state.get(app.name.as_str()).copied().unwrap_or(0) {
@@ -69,8 +71,8 @@ pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
         state.insert(app.name.as_str(), 1);
         path.push(app.name.as_str());
         for link in &app.links {
-            if let Some(target) = apps.iter().find(|other| &other.name == link) {
-                if let Some(cycle) = visit(target, apps, state, path) {
+            if let Some(target) = index.get(link.as_str()) {
+                if let Some(cycle) = visit(target, index, state, path) {
                     return Some(cycle);
                 }
             }
@@ -80,10 +82,10 @@ pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
         None
     }
 
-    let mut state = std::collections::BTreeMap::new();
+    let mut state = BTreeMap::new();
     for app in apps {
         let mut path = Vec::new();
-        if let Some(cycle) = visit(app, apps, &mut state, &mut path) {
+        if let Some(cycle) = visit(app, index, &mut state, &mut path) {
             return Err(Violation::LinkCycle {
                 path: cycle.join(" -> "),
             });
@@ -92,11 +94,14 @@ pub(crate) fn link_cycles(apps: &[App]) -> Result<(), Violation> {
     Ok(())
 }
 
-pub(crate) fn deployment_links(apps: &[App]) -> Result<(), Violation> {
+pub(crate) fn deployment_links(
+    apps: &[App],
+    index: &BTreeMap<&str, &App>,
+) -> Result<(), Violation> {
     for app in apps {
         let group = app.deployment_name();
         for link in &app.links {
-            let Some(target) = apps.iter().find(|other| &other.name == link) else {
+            let Some(target) = index.get(link.as_str()) else {
                 continue;
             };
             let target_group = target.deployment_name();

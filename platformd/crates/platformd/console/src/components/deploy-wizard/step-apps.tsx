@@ -215,7 +215,7 @@ export function StepApps({
         <div className="bg-bg">
           {rows.map((member, index) => (
             <MemberCard
-              key={index}
+              key={member._id ?? index}
               member={member}
               index={index}
               active={index === active}

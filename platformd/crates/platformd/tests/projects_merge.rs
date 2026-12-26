@@ -39,7 +39,6 @@ fn project(name: &str, quota_mib: u32, quota_apps: usize) -> ProjectSource {
         repo: RepoSlug::new("acme/repo").expect("repo"),
         branch: "main".into(),
         path: "deploy".into(),
-        installation_id: Some(7),
         quota_mib: Some(quota_mib),
         quota_apps: Some(quota_apps),
     }
@@ -286,7 +285,7 @@ fn local_pool_excludes_reserved_quota() {
     );
     assert!(matches!(
         over,
-        Err(MergeError::Project { ref message, .. }) if message.contains("exceed the fleet budget")
+        Err(MergeError::Project { ref message, .. }) if message.contains("local app slots")
     ));
 }
 

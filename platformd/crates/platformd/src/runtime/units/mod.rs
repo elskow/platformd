@@ -46,7 +46,9 @@ pub fn network_unit(revision: &str) -> String {
 
 pub fn fleet_slice_unit(budget_mib: u32, revision: &str) -> String {
     let header = header(revision);
-    let high = (u64::from(budget_mib) * 90 / 100).max(64);
+    let high = (u64::from(budget_mib) * 90 / 100)
+        .max(64)
+        .min(u64::from(budget_mib));
     format!(
         "{header}[Unit]\nDescription=platformd workload fleet memory slice\n\n[Slice]\nMemoryHigh={high}M\nMemoryMax={budget_mib}M\n"
     )
@@ -150,7 +152,7 @@ fn restart_policy(kind: Kind) -> &'static str {
 
 fn memory_high(mem: Mem) -> String {
     let limit = u64::from(mem.mib_value());
-    let high = (limit * 85 / 100).max(16);
+    let high = (limit * 85 / 100).max(16).min(limit);
     format!("{high}M")
 }
 
@@ -174,9 +176,9 @@ fn container_unit(
     unit.push(header.trim_end());
 
     unit.section("[Unit]");
-    match app.kind {
-        Kind::Web => unit.field("BindsTo", &format!("app-{}-bridge.service", app.name)),
-        Kind::Service | Kind::Job => unit.field("Requires", &format!("{NETWORK}-network.service")),
+    unit.field("Requires", &format!("{NETWORK}-network.service"));
+    if app.kind == Kind::Web {
+        unit.field("BindsTo", &format!("app-{}-bridge.service", app.name));
     }
     unit.field("After", &format!("{NETWORK}-network.service"));
     if let Some(deployment) = app.deployment_name() {
@@ -206,7 +208,10 @@ fn container_unit(
     unit.field("Image", app.image.as_str());
     unit.field("Network", NETWORK);
     unit.field("NetworkAlias", app.name.as_str());
-    unit.field("PodmanArgs", "--sysctl=net.ipv4.ip_unprivileged_port_start=0");
+    unit.field(
+        "PodmanArgs",
+        "--sysctl=net.ipv4.ip_unprivileged_port_start=0",
+    );
     let host_port = app.port.container();
     let container_port = if app.exposes_route() {
         app.target_port.unwrap_or(host_port)
@@ -220,7 +225,10 @@ fn container_unit(
         );
     }
     if !app.command.is_empty() {
-        unit.field("Exec", &platform_domain::join_command(&app.command));
+        unit.field(
+            "Exec",
+            &platform_domain::join_command(&app.command).replace('%', "%%"),
+        );
     }
     unit.environment("PORT", &container_port.to_string());
     if app.kind.socket_activated() {
@@ -253,7 +261,7 @@ fn container_unit(
     unit.field("MemoryHigh", &memory_high(app.mem));
     unit.field("MemoryMax", &memory_max(app.mem));
     unit.field("MemorySwapMax", &memory_swap_max(app.mem));
-    unit.field("CPUQuota", &format!("{:.0}%", app.cpu * 100.0));
+    unit.field("CPUQuota", &format!("{:.0}%", (app.cpu * 100.0).max(1.0)));
     unit.field("Restart", restart_policy(app.kind));
     unit.field("RestartSec", "2");
     unit.field("TimeoutStopSec", &STOP_GRACE_SECS.to_string());
@@ -293,7 +301,10 @@ impl UnitWriter {
         if tainted(key) || tainted(value) {
             return;
         }
-        let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+        let escaped = value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('%', "%%");
         let _ = writeln!(self.0, "Environment=\"{key}={escaped}\"");
     }
 
