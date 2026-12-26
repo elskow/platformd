@@ -51,6 +51,14 @@ pub struct Summary {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct ChartPoint {
+    pub at: u64,
+    pub value: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Chart {
     pub path: String,
     pub area: String,
@@ -59,6 +67,7 @@ pub struct Chart {
     pub has_data: bool,
     pub y_max: f32,
     pub y_min: f32,
+    pub points: Vec<ChartPoint>,
 }
 
 impl Chart {
@@ -68,7 +77,7 @@ impl Chart {
         width: f32,
         height: f32,
     ) -> Self {
-        Chart::build_with_domain(history, value, width, height, (0.0, 0.0))
+        Chart::build_detailed(history, value, |_| None, width, height, (0.0, 0.0))
     }
 
     pub fn build_with_domain(
@@ -78,32 +87,51 @@ impl Chart {
         height: f32,
         domain: (f32, f32),
     ) -> Self {
-        let points = history
+        Chart::build_detailed(history, value, |_| None, width, height, domain)
+    }
+
+    pub fn build_detailed(
+        history: &crate::history::History,
+        value: impl Fn(crate::history::Point) -> f32,
+        detail: impl Fn(crate::history::Point) -> Option<String>,
+        width: f32,
+        height: f32,
+        domain: (f32, f32),
+    ) -> Self {
+        let series = history
             .points()
             .iter()
-            .map(|point| value(*point))
+            .map(|point| ChartPoint {
+                at: point.at,
+                value: value(*point),
+                detail: detail(*point),
+            })
             .collect::<Vec<_>>();
-        if points.len() < 2 {
+        if series.len() < 2 {
             return Chart::default();
         }
         let (min, max) = match domain {
             (low, high) if high > low => (low, high),
             _ => {
-                let max = points.iter().copied().fold(0.0f32, f32::max).max(1.0);
-                let min = points.iter().copied().fold(f32::MAX, f32::min).min(max);
+                let max = series.iter().map(|p| p.value).fold(0.0f32, f32::max).max(1.0);
+                let min = series
+                    .iter()
+                    .map(|p| p.value)
+                    .fold(f32::MAX, f32::min)
+                    .min(max);
                 (min, max)
             }
         };
         let span = (max - min).max(0.0001);
         let step = width
             / crate::runtime::metrics::count_as_f32(
-                u64::try_from(points.len() - 1).unwrap_or(u64::MAX),
+                u64::try_from(series.len() - 1).unwrap_or(u64::MAX),
             );
         let mut path = String::new();
-        for (index, value) in points.iter().enumerate() {
+        for (index, point) in series.iter().enumerate() {
             let x = crate::runtime::metrics::count_as_f32(u64::try_from(index).unwrap_or(u64::MAX))
                 * step;
-            let y = height - ((value - min) / span) * height;
+            let y = height - ((point.value - min) / span) * height;
             if index == 0 {
                 let _ = write!(path, "M{x:.1},{y:.1}");
             } else {
@@ -119,6 +147,7 @@ impl Chart {
             has_data: true,
             y_max: max,
             y_min: min,
+            points: series,
         }
     }
 }
@@ -195,9 +224,10 @@ pub fn summarise(
         samples: history.points().len().to_string(),
         has_history: !history.is_empty(),
         has_nginx: nginx.is_some(),
-        memory_chart: Chart::build_with_domain(
+        memory_chart: Chart::build_detailed(
             history,
             super::super::history::Point::memory_percent,
+            |point| Some(format_mib(point.memory_used_kib)),
             600.0,
             90.0,
             memory_band(history),
