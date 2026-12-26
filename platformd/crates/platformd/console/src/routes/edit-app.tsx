@@ -143,7 +143,13 @@ export function EditAppPage({ name }: { name: string }) {
         setLocalErrors({});
         toast.success(`Saved ${name}. Reconciling changes now.`);
       },
-      onError: (error) => toast.error(errorMessage(error, `Could not save ${name}.`)),
+      onError: (error) => {
+        const detail =
+          error instanceof ApiError && error.fields
+            ? error.fields.form ?? error.fields.spec ?? error.message
+            : errorMessage(error, `Could not save ${name}.`);
+        toast.error(detail);
+      },
     });
   }, [current, resolving, save, canOperate, profiles, name, form.data?.project]);
 
@@ -290,6 +296,12 @@ export function EditAppPage({ name }: { name: string }) {
       </PageHead>
 
       {form.data?.project ? <ManagedByProjectBanner project={form.data.project} /> : null}
+
+      {fieldErrors.form || fieldErrors.spec ? (
+        <div className="mb-4 rounded-lg border border-red/40 bg-red-soft/60 px-4 py-3 text-[13px] text-red">
+          {fieldErrors.form ?? fieldErrors.spec}
+        </div>
+      ) : null}
 
       {/* Loading state */}
       {form.isPending ? (

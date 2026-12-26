@@ -411,12 +411,18 @@ pub(super) fn save_form(api: &Api, request: &Request, name: &str) -> Response {
             }
             Err(error) => match error {
                 crate::handler::apps::EditError::Invalid(problems) => {
+                    let detail = problems.to_string();
+                    let message = if detail.is_empty() {
+                        "The app was not saved."
+                    } else {
+                        detail.as_str()
+                    };
                     let fields = problems
                         .0
                         .iter()
                         .map(|problem| (problem.field.clone(), problem.message.clone()))
                         .collect::<std::collections::BTreeMap<_, _>>();
-                    Response::error_with_fields(400, "The app was not saved.", &fields)
+                    Response::error_with_fields(400, message, &fields)
                 }
                 other => Response::error(400, &other.to_string()),
             },
