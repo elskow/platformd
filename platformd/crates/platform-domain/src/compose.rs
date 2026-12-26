@@ -265,7 +265,9 @@ pub fn import_compose(
             let kind = if restart == "no" { "job" } else { "service" };
             let health = if kind == "job" { "none" } else { "tcp" };
             let expose_port = first_expose_port(mapping_get(svc_map, "expose"));
-            let inferred = expose_port.or_else(|| infer_port_from_image(&image));
+            let inferred = expose_port
+                .or_else(|| env_port(mapping_get(svc_map, "environment")))
+                .or_else(|| infer_port_from_image(&image));
             let base_port = match inferred {
                 Some(p) => p,
                 None => {
@@ -561,6 +563,25 @@ fn first_expose_port(value: Option<&Value>) -> Option<u16> {
     })
 }
 
+fn env_port(value: Option<&Value>) -> Option<u16> {
+    let raw = match value {
+        Some(Value::Mapping(map)) => mapping_get(map, "PORT").and_then(|v| match v {
+            Value::Number(n) => n.as_u64().map(|p| p.to_string()),
+            Value::String(s) => Some(s.clone()),
+            _ => None,
+        }),
+        Some(Value::Sequence(seq)) => seq.iter().find_map(|item| {
+            let line = item.as_str()?;
+            let (k, v) = line.split_once('=')?;
+            (k.trim() == "PORT").then(|| v.trim().to_string())
+        }),
+        _ => None,
+    }?;
+    let mut dummy = Vec::new();
+    let expanded = expand_env_defaults(&raw, "PORT", "", &mut dummy);
+    expanded.trim().parse::<u16>().ok().filter(|p| *p > 0)
+}
+
 fn infer_port_from_image(image: &str) -> Option<u16> {
     let lower = image.to_ascii_lowercase();
     if lower.contains("postgres") {
@@ -740,6 +761,11 @@ fn rewrite_service_hosts(
             continue;
         }
         let mut changed = false;
+        let bare_prefix = format!("{raw_name}:");
+        if current.starts_with(&bare_prefix) {
+            current = format!("{mapped_name}:{}", &current[bare_prefix.len()..]);
+            changed = true;
+        }
         for (prefix, suffix) in [
             ("://", ":"),
             ("://", "/"),

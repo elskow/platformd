@@ -139,3 +139,38 @@ services:
         .iter()
         .any(|e| e.message.contains("batch limit")));
 }
+
+#[test]
+fn infers_service_port_from_port_env_and_rewrites_bare_host_port() {
+    let yaml = r#"
+services:
+  backend:
+    image: zimengxiong/excalidash-backend:latest
+    environment:
+      PORT: "${BACKEND_PORT:-8000}"
+  frontend:
+    image: zimengxiong/excalidash-frontend:latest
+    ports:
+      - "8101:8080"
+    depends_on:
+      - backend
+    environment:
+      - BACKEND_URL=backend:8000
+"#;
+    let result = import_compose(yaml, "excalidash", &[], &[], "helmyl.com", 10);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+
+    let backend = result
+        .members
+        .iter()
+        .find(|m| m.name == "excalidash-backend")
+        .unwrap();
+    assert_eq!(backend.port, "8000");
+
+    let frontend = result
+        .members
+        .iter()
+        .find(|m| m.name == "excalidash-frontend")
+        .unwrap();
+    assert_eq!(frontend.env_text, "BACKEND_URL=excalidash-backend:8000");
+}
