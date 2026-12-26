@@ -397,6 +397,9 @@ fn target_port_remaps_container_port_and_port_env() {
     let units = render(&parse("    target_port: 3000\n"), "abc");
     assert!(units.container.contains("PublishPort=127.0.0.1:9101:3000"));
     assert!(units.container.contains(r#"Environment="PORT=3000""#));
+    assert!(units
+        .container
+        .contains("PodmanArgs=--sysctl=net.ipv4.ip_unprivileged_port_start=0"));
 }
 
 #[test]
