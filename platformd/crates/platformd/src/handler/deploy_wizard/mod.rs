@@ -49,7 +49,8 @@ pub(crate) fn check_existing(
             return None;
         }
     };
-    reject_batch_collisions(batch, &live_apps, problems);
+    let ports_table = crate::runtime::Ports::load(&api.ports_tbl_path()).unwrap_or_default();
+    reject_batch_collisions(batch, &live_apps, &ports_table, problems);
     if batch.is_empty() && problems.is_empty() {
         problems.insert(
             "form".to_string(),
@@ -62,6 +63,7 @@ pub(crate) fn check_existing(
 fn reject_batch_collisions(
     batch: &[(usize, App)],
     existing: &[App],
+    ports_table: &crate::runtime::Ports,
     problems: &mut BTreeMap<String, String>,
 ) {
     let mut seen_names = BTreeSet::new();
@@ -88,6 +90,10 @@ fn reject_batch_collisions(
             problems
                 .entry(format!("members[{index}].port"))
                 .or_insert(format!("port {port} already belongs to {}", owner.name));
+        } else if let Err(conflict) = ports_table.enforce(std::iter::once(app)) {
+            problems
+                .entry(format!("members[{index}].port"))
+                .or_insert_with(|| conflict.to_string());
         }
     }
 }

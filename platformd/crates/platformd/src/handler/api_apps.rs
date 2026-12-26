@@ -18,7 +18,11 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
     let fleet = api.fleet();
     let apps: &[platform_domain::App] = fleet.as_ref().map_or(&[], |fleet| fleet.apps.as_slice());
     let mut used_ports: Vec<u16> = apps.iter().map(|app| app.port.get()).collect();
+    if let Ok(table) = crate::runtime::Ports::load(&api.ports_tbl_path()) {
+        used_ports.extend(table.values());
+    }
     used_ports.sort_unstable();
+    used_ports.dedup();
 
     let mut existing_deployments: Vec<String> = apps
         .iter()

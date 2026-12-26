@@ -1263,6 +1263,43 @@ fn deploy_form_exposes_used_ports_apps_and_deployments() {
 }
 
 #[test]
+fn ports_tbl_reservations_are_included_in_deploy_form_and_compose_import() {
+    let dir = home("platformd-api-test", Some("ports-tbl-reserved"));
+    std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
+    let api = api_with_auth(owner(), dir);
+    let ports_path = api.ports_tbl_path();
+    std::fs::create_dir_all(ports_path.parent().unwrap()).unwrap();
+    std::fs::write(&ports_path, "legacy-app 8100\n").unwrap();
+    let (id, csrf) = login(&api);
+
+    let form_res = support::call(
+        &api,
+        with_cookie(request("GET", "/api/deployments/new"), &id),
+    );
+    assert_eq!(form_res.status, 200, "{}", form_res.body);
+    let form_body = json(&form_res);
+    assert_eq!(form_body["used_ports"], serde_json::json!([5432, 8100, 8101, 8102]));
+
+    let compose_res = support::call(
+        &api,
+        json_request(
+            "POST",
+            "/api/deployments/import-compose",
+            &serde_json::json!({
+                "deployment": "demo",
+                "yaml": "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - \"8080:80\"\n"
+            })
+            .to_string(),
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(compose_res.status, 200, "{}", compose_res.body);
+    let compose_body = json(&compose_res);
+    assert_eq!(compose_body["members"][0]["port"], "8103");
+}
+
+#[test]
 fn resolve_image_endpoint_passes_through_pinned_digest() {
     let dir = home("platformd-api-test", Some("resolve-image-pinned"));
     let api = api_with_auth(owner(), dir);
