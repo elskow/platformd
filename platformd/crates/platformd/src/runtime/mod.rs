@@ -19,6 +19,7 @@ pub mod spec;
 pub mod spec_cache;
 pub mod spec_file;
 pub mod units;
+pub mod wait_ready;
 pub mod workloads;
 
 pub use dirs::Dirs;

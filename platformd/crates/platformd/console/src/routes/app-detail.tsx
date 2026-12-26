@@ -116,6 +116,11 @@ export function AppDetailPage({ name }: { name: string }) {
                 {" "}· <span className="font-mono">{data.memory_mib}/{data.mem_limit_mib} MiB</span>
               </>
             ) : null}
+            {(data.oom_kills ?? 0) > 0 ? (
+              <span className="ml-2 inline-flex h-5 items-center rounded-full border border-amber/40 bg-amber-soft px-2 font-mono text-[11px] font-medium text-amber">
+                OOM kills: {data.oom_kills}
+              </span>
+            ) : null}
           </PageSub>
         </div>
 

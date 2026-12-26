@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useLogout, useSession } from "./api/hooks";
+import { useEventStream, useLogout, useSession } from "./api/hooks";
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "./palette";
 import { ThemeToggle, useTheme } from "./theme-toggle";
@@ -81,6 +81,7 @@ function BrandLink({ onClick }: { onClick?: () => void }) {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const session = useSession();
+  useEventStream(Boolean(session.data));
   const { light, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const canOperate = session.data?.can_operate ?? false;

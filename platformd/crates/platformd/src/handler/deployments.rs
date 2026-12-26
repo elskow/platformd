@@ -58,6 +58,7 @@ pub(crate) fn act(api: &Api, name: &str, action: DeploymentAction) -> Result<(),
     } else {
         trace.finish_failed()
     });
+    api.notify_state();
     outcome
 }
 
@@ -102,6 +103,7 @@ pub(crate) fn restart(api: &Api, name: &str) -> Result<(), String> {
     } else {
         trace.finish_failed()
     });
+    api.notify_state();
     outcome
 }
 
@@ -116,5 +118,6 @@ pub(crate) fn restart_workload(api: &Api, raw_name: &str) -> Result<(), String> 
     let _ = node.reset_failed(&name);
     node.restart_unit(&name).map_err(|e| e.to_string())?;
     let _ = crate::reconcile::Reconcile::for_api(api).refresh_status();
+    api.notify_state();
     Ok(())
 }

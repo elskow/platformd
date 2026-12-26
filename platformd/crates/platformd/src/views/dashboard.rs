@@ -33,6 +33,10 @@ pub struct Summary {
     pub memory_percent: String,
     pub memory_bar_percent: f32,
     pub memory_spark: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub swap_used: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub swap_total: Option<String>,
     pub load_one: String,
     pub load_five: String,
     pub load_fifteen: String,
@@ -208,6 +212,14 @@ pub fn summarise(
         memory_percent: format!("{:.0}%", memory.used_percent()),
         memory_bar_percent: memory.used_percent().clamp(0.0, 100.0),
         memory_spark: history.spark(super::super::history::Point::memory_percent, 40),
+        swap_used: (memory.swap_total_kib > 0).then(|| {
+            if memory.swap_used_kib() == 0 {
+                "0 MiB".to_string()
+            } else {
+                format_mib(memory.swap_used_kib())
+            }
+        }),
+        swap_total: (memory.swap_total_kib > 0).then(|| format_mib(memory.swap_total_kib)),
         load_one: format!("{:.2}", load.one),
         load_five: format!("{:.2}", load.five),
         load_fifteen: format!("{:.2}", load.fifteen),

@@ -19,6 +19,7 @@ pub mod palette;
 pub(crate) mod projects;
 pub mod registries;
 pub(crate) mod routes;
+pub(crate) mod sse;
 pub mod urls;
 pub mod users;
 pub(crate) mod web_routes;

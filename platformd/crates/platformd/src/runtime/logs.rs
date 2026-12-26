@@ -48,3 +48,24 @@ pub fn recent(name: &Name, lines: usize) -> Result<Vec<LogLine>, LogsError> {
         })
         .collect())
 }
+
+pub fn spawn_follow(name: &Name, lines: usize) -> Result<tokio::process::Child, LogsError> {
+    let unit = format!("app-{name}.service");
+    tokio::process::Command::new("journalctl")
+        .args([
+            "--user",
+            "-u",
+            &unit,
+            "-n",
+            &lines.to_string(),
+            "-f",
+            "--no-pager",
+            "-o",
+            "short-iso",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(LogsError::Spawn)
+}

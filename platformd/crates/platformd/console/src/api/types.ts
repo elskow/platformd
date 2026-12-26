@@ -17,6 +17,7 @@ export interface AppRow {
   port: number;
   mem_limit_mib?: number;
   memory_mib?: number | null;
+  oom_kills?: number | null;
   url?: string;
   routed?: boolean;
   route_host?: string | null;
@@ -84,6 +85,8 @@ export interface Summary {
   memory_total: string;
   memory_percent: string;
   memory_bar_percent: number;
+  swap_used?: string | null;
+  swap_total?: string | null;
   load_one: string;
   load_five: string;
   load_fifteen: string;
@@ -225,6 +228,7 @@ export interface AppDetail {
   port: number;
   mem_limit_mib?: number;
   memory_mib?: number | null;
+  oom_kills?: number | null;
   url?: string | null;
   routed?: boolean;
   route_host?: string | null;

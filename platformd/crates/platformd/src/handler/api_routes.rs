@@ -405,6 +405,11 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         ),
     );
 
+    let router = router.route("/api/events", get(crate::handler::sse::events));
+    let router = router.route(
+        "/api/apps/{name}/logs/stream",
+        get(crate::handler::sse::logs_stream),
+    );
     let router = crate::handler::projects::router(router);
     let router = crate::handler::routes::router(router);
     crate::handler::github::router(router)

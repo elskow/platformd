@@ -57,8 +57,18 @@ fn container_unit_carries_resources_and_restart_policy() {
     assert!(units.container.contains("Restart=on-failure"));
     assert!(units.container.contains("PublishPort=127.0.0.1:9101:9101"));
     assert!(
+        units.container.contains("MemoryHigh=108M"),
+        "soft cgroup cushion must sit at 85% of MemoryMax; got: {}",
+        units.container
+    );
+    assert!(
         units.container.contains("MemoryMax=128M"),
         "systemd rejects MiB suffixes; got: {}",
+        units.container
+    );
+    assert!(
+        units.container.contains("MemorySwapMax=64M"),
+        "swap cap must sit at 50% of MemoryMax (clamped 32..=256); got: {}",
         units.container
     );
     assert!(
@@ -337,19 +347,10 @@ fn a_linked_service_gets_a_tcp_readiness_gate() {
         .nth(1)
         .expect("container unit has a [Service] section");
     assert!(
-        service.contains("ExecStartPre=/bin/bash -c"),
-        "the dependent must wait for its provider: {service}"
+        service.contains("ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout"),
+        "the dependent must wait for its provider via native wait-ready: {service}"
     );
-    assert!(service.contains("systemd-app-shop-db"), "{service}");
-    assert!(service.contains("5432"), "{service}");
-    assert!(
-        service.contains("$$ip"),
-        "systemd would expand the probe's shell variables: {service}"
-    );
-    assert!(
-        service.contains("podman unshare --rootless-netns"),
-        "{service}"
-    );
+    assert!(service.contains("shop-db:5432"), "{service}");
     assert!(
         !units
             .container

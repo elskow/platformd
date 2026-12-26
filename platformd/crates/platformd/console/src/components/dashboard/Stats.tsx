@@ -314,7 +314,11 @@ export function DashboardStats({ summary }: { summary: Summary }) {
         label="Memory usage"
         icon={Activity}
         value={summary.memory_percent}
-        detail={`${summary.memory_used} of ${summary.memory_total}`}
+        detail={
+          summary.swap_total
+            ? `${summary.memory_used} of ${summary.memory_total} · zram ${summary.swap_used ?? "0 MiB"} / ${summary.swap_total}`
+            : `${summary.memory_used} of ${summary.memory_total}`
+        }
         meter={{
           percent: summary.memory_bar_percent,
           label: `Memory usage: ${summary.memory_percent}`,

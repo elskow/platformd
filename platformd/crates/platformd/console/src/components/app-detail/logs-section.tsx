@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
@@ -40,16 +40,56 @@ export function LogsSection({
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState(false);
   const [lineWrapping, setLineWrapping] = useState(true);
+  const [streamedLogs, setStreamedLogs] = useState<AppDetail["logs"] | null>(null);
+  const [sseConnected, setSseConnected] = useState(false);
+
+  useEffect(() => {
+    setStreamedLogs(null);
+    if (paused || !app.logs_visible || typeof EventSource === "undefined") {
+      setSseConnected(false);
+      return;
+    }
+    const source = new EventSource(
+      `/api/apps/${encodeURIComponent(app.name)}/logs/stream?lines=${logLines}`,
+    );
+    const buffer: AppDetail["logs"] = [];
+    const onOpen = () => setSseConnected(true);
+    const onError = () => setSseConnected(false);
+    const onLog = (event: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(event.data) as AppDetail["logs"][number];
+        buffer.push(parsed);
+        if (buffer.length > logLines) {
+          buffer.splice(0, buffer.length - logLines);
+        }
+        setStreamedLogs([...buffer]);
+      } catch {
+        return;
+      }
+    };
+    source.addEventListener("open", onOpen);
+    source.addEventListener("error", onError);
+    source.addEventListener("log", onLog as EventListener);
+    return () => {
+      source.removeEventListener("open", onOpen);
+      source.removeEventListener("error", onError);
+      source.removeEventListener("log", onLog as EventListener);
+      source.close();
+      setSseConnected(false);
+    };
+  }, [app.name, app.logs_visible, logLines, paused]);
+
+  const activeLogs = streamedLogs ?? app.logs;
 
   const visibleLogs = useMemo(() => {
     const q = filter.trim().toLowerCase();
 
-    if (!q) return app.logs;
+    if (!q) return activeLogs;
 
-    return app.logs.filter(
+    return activeLogs.filter(
       (line) => line.message.toLowerCase().includes(q) || line.timestamp.toLowerCase().includes(q),
     );
-  }, [app.logs, filter]);
+  }, [activeLogs, filter]);
 
   const copyLogs = () => {
     if (typeof navigator === "undefined" || !navigator.clipboard || visibleLogs.length === 0) {
@@ -64,7 +104,7 @@ export function LogsSection({
     });
   };
 
-  const hasLogs = app.logs_visible && app.logs.length > 0;
+  const hasLogs = app.logs_visible && activeLogs.length > 0;
 
   return (
     <Card className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden !p-0" id="logs">
@@ -77,7 +117,7 @@ export function LogsSection({
             <span className="text-[13px] font-semibold text-fg">Recent logs</span>
 
             <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
-              {app.logs.length} {app.logs.length === 1 ? "line" : "lines"}
+              {activeLogs.length} {activeLogs.length === 1 ? "line" : "lines"}
             </span>
 
             {app.logs_visible ? (
@@ -89,7 +129,7 @@ export function LogsSection({
               ) : (
                 <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
                   <span className="size-1.5 rounded-full bg-green" />
-                  Live · 2s
+                  {sseConnected ? "Live · SSE" : "Live"}
                 </span>
               )
             ) : null}
@@ -131,7 +171,7 @@ export function LogsSection({
                   type="search"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  disabled={app.logs.length === 0}
+                  disabled={activeLogs.length === 0}
                   placeholder="Filter logs…"
                   aria-label="Filter log lines"
                   className="h-7 w-full rounded-control border border-border bg-bg pl-8 pr-2.5 text-[12px] text-fg placeholder:text-faint focus:border-fg-2/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
@@ -203,7 +243,7 @@ export function LogsSection({
               Sign in with an operator account to stream container stdout and stderr.
             </p>
           </div>
-        ) : app.logs.length === 0 ? (
+        ) : activeLogs.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-surface-2/30 px-6 py-10 text-center">
             <div className="mb-2.5 flex size-9 items-center justify-center rounded-full border border-border bg-surface text-muted">
               <Terminal aria-hidden="true" className="size-4" />
@@ -249,7 +289,7 @@ export function LogsSection({
             <p className="m-0 text-[13px] font-medium text-fg">No matching log lines</p>
 
             <p className="m-0 mt-1 text-[12px] text-muted">
-              Nothing in the last {app.logs.length} lines matched &ldquo;
+              Nothing in the last {activeLogs.length} lines matched &ldquo;
               {filter}&rdquo;.
             </p>
 
@@ -292,8 +332,8 @@ export function LogsSection({
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
             <span>
               {filter.trim()
-                ? `Showing ${visibleLogs.length} of ${app.logs.length} buffered lines`
-                : `Showing ${app.logs.length} buffered ${app.logs.length === 1 ? "line" : "lines"}`}
+                ? `Showing ${visibleLogs.length} of ${activeLogs.length} buffered lines`
+                : `Showing ${activeLogs.length} buffered ${activeLogs.length === 1 ? "line" : "lines"}`}
             </span>
 
             <span className="font-mono text-[11px] text-muted/85">stdout / stderr</span>

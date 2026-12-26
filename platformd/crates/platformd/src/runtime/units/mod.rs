@@ -139,8 +139,20 @@ fn restart_policy(kind: Kind) -> &'static str {
     }
 }
 
+fn memory_high(mem: Mem) -> String {
+    let limit = u64::from(mem.mib_value());
+    let high = (limit * 85 / 100).max(16);
+    format!("{high}M")
+}
+
 fn memory_max(mem: Mem) -> String {
     format!("{}M", mem.mib_value())
+}
+
+fn memory_swap_max(mem: Mem) -> String {
+    let half = u64::from(mem.mib_value()) / 2;
+    let swap = half.clamp(32, 256);
+    format!("{swap}M")
 }
 
 fn container_unit(
@@ -164,16 +176,12 @@ fn container_unit(
         }
     }
 
-    let mut readiness = Vec::new();
+    let mut ready_targets = Vec::new();
     for link in &app.links {
         unit.field("After", &format!("app-{link}.service"));
         unit.field("Wants", &format!("app-{link}.service"));
         if let Some(port) = service_ports.get(link.as_str()) {
-            readiness.push(readiness_gate(
-                link.as_str(),
-                *port,
-                app.cold_start_budget.secs_value(),
-            ));
+            ready_targets.push(format!("{link}:{port}"));
         }
     }
     unit.field(
@@ -226,10 +234,15 @@ fn container_unit(
     }
 
     unit.section("[Service]");
-    for gate in readiness {
-        unit.field("ExecStartPre", &gate);
+    if !ready_targets.is_empty() {
+        unit.field(
+            "ExecStartPre",
+            &readiness_gate(&ready_targets, app.cold_start_budget.secs_value()),
+        );
     }
+    unit.field("MemoryHigh", &memory_high(app.mem));
     unit.field("MemoryMax", &memory_max(app.mem));
+    unit.field("MemorySwapMax", &memory_swap_max(app.mem));
     unit.field("CPUQuota", &format!("{:.0}%", app.cpu * 100.0));
     unit.field("Restart", restart_policy(app.kind));
     unit.field("RestartSec", "2");
@@ -242,12 +255,10 @@ fn container_unit(
 
 const STOP_GRACE_SECS: u64 = 20;
 
-fn readiness_gate(link: &str, port: u16, budget: u64) -> String {
+fn readiness_gate(targets: &[String], budget: u64) -> String {
     format!(
-        "/bin/bash -c \"deadline=$$((SECONDS + {budget})); while (( SECONDS < deadline )); do \
-         ip=$$(podman inspect systemd-app-{link} --format '{{{{(index .NetworkSettings.Networks `{NETWORK}`).IPAddress}}}}' 2>/dev/null); \
-         if [ -n \\\"$$ip\\\" ] && podman unshare --rootless-netns /bin/bash -c \\\"exec 3<>/dev/tcp/$$ip/{port}\\\" 2>/dev/null; then \
-         exit 0; fi; sleep 1; done; exit 1\""
+        "/opt/platform/bin/platformd wait-ready --timeout {budget} {}",
+        targets.join(" ")
     )
 }
 

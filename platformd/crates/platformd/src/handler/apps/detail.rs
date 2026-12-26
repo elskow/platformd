@@ -80,6 +80,7 @@ impl DetailView {
         if row.lifecycle == crate::runtime::workloads::Lifecycle::Running {
             row.memory_mib = crate::runtime::metrics::workload_memory_mib(name);
         }
+        row.oom_kills = crate::runtime::metrics::workload_oom_kills(name);
         Some(DetailView {
             row,
             backup_label: app
@@ -105,6 +106,7 @@ impl DetailView {
             "port": row.port,
             "mem_limit_mib": row.mem_limit_mib,
             "memory_mib": row.memory_mib,
+            "oom_kills": row.oom_kills,
             "url": row.url,
             "routed": row.routed,
             "route_host": row.route_host,

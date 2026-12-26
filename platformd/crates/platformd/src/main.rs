@@ -21,6 +21,9 @@ const SIGTERM: i32 = 15;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "wait-ready") {
+        std::process::exit(platformd::runtime::wait_ready::run(&args[1..]));
+    }
     if args.first().is_some_and(|arg| arg == "routes") {
         let config = load_config(&args);
         let code = platformd::cli::run(&args, &config, &home()).unwrap_or_else(|| {
@@ -176,8 +179,9 @@ fn run_daemon(config: &Config) {
             .name("platformd-http".into())
             .spawn(move || {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
                     .enable_all()
-                    .max_blocking_threads(128)
+                    .max_blocking_threads(16)
                     .build()
                 {
                     Ok(runtime) => runtime,
@@ -202,6 +206,7 @@ fn run_daemon(config: &Config) {
     // burst of client requests, and the idle heartbeat must actually elapse.
     let mut since_refresh = std::time::Duration::ZERO;
     let mut last_requests_seen = api_handle.reads();
+    let mut tick_count: u64 = 0;
 
     while !SHUTDOWN.load(Ordering::SeqCst) {
         let (outcome, trace) = reconcile.tick_traced();
@@ -210,7 +215,15 @@ fn run_daemon(config: &Config) {
             Ok(report) => println!("{report}"),
             Err(e) => eprintln!("platformd tick failed: {e}"),
         }
-        sample(config, &history_path, &mut history, &mut last_requests);
+        api_handle.notify_state();
+        tick_count += 1;
+        sample(
+            config,
+            &history_path,
+            &mut history,
+            &mut last_requests,
+            tick_count.is_multiple_of(5),
+        );
         sweep(api_handle.as_ref());
         let refresh = config.policy.refresh;
         let quantum = refresh.quantum.get();
@@ -238,6 +251,7 @@ fn run_daemon(config: &Config) {
                 since_refresh = std::time::Duration::ZERO;
                 match reconcile.refresh_status() {
                     Ok(transitions) => {
+                        let changed = !transitions.is_empty();
                         for transition in transitions {
                             println!(
                                 "status: {} {} -> {} ({})",
@@ -253,11 +267,17 @@ fn run_daemon(config: &Config) {
                                 transition.reason
                             );
                         }
+                        if changed {
+                            api_handle.notify_state();
+                        }
                     }
                     Err(e) => eprintln!("platformd status refresh failed: {e}"),
                 }
             }
         }
+    }
+    if let Err(e) = history.store(&history_path) {
+        eprintln!("platformd: cannot store metrics history: {e}");
     }
     shutdown.store(true, Ordering::SeqCst);
     let _ = api_thread.join();
@@ -268,6 +288,7 @@ fn sample(
     history_path: &std::path::Path,
     history: &mut platformd::history::History,
     last_requests: &mut u64,
+    flush: bool,
 ) {
     let mut sample = platformd::runtime::metrics::read();
     sample.nginx = platformd::runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
@@ -277,8 +298,10 @@ fn sample(
         *last_requests = nginx.requests;
     }
     history.record(point);
-    if let Err(e) = history.store(history_path) {
-        eprintln!("platformd: cannot store metrics history: {e}");
+    if flush {
+        if let Err(e) = history.store(history_path) {
+            eprintln!("platformd: cannot store metrics history: {e}");
+        }
     }
 }
 

@@ -33,6 +33,7 @@ pub struct Api {
     pub auth: RwLock<AuthState>,
     pub store: Arc<StateStore>,
     pub projects: Arc<Projects>,
+    events: tokio::sync::broadcast::Sender<()>,
 
     pub(crate) traces: Mutex<std::collections::VecDeque<crate::trace::Trace>>,
 
@@ -70,6 +71,14 @@ impl Api {
         self.interest.seen()
     }
 
+    pub fn notify_state(&self) {
+        let _ = self.events.send(());
+    }
+
+    pub fn subscribe_events(&self) -> tokio::sync::broadcast::Receiver<()> {
+        self.events.subscribe()
+    }
+
     pub fn session_ttl_secs(&self) -> u64 {
         self.auth
             .read()
@@ -92,6 +101,7 @@ impl Api {
             audit: dirs.audit.clone(),
         });
         let projects = Projects::start(&config, &dirs, Arc::clone(&shutdown));
+        let (events, _) = tokio::sync::broadcast::channel(16);
         Api {
             config,
             home,
@@ -101,6 +111,7 @@ impl Api {
             auth: RwLock::new(auth),
             store: Arc::new(StateStore::new()),
             projects,
+            events,
             traces: Mutex::new(std::collections::VecDeque::new()),
             fleet_cache: FleetCache::default(),
             secure_cookies,

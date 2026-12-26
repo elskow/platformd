@@ -12,6 +12,7 @@ platform-domain = { path = "../platform-domain" }
 platform-hpl = { path = "../platform-hpl" }
 axum = { workspace = true }
 bytes = { workspace = true }
+futures-core = { workspace = true }
 http-body-util = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }

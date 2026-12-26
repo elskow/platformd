@@ -5,11 +5,17 @@ use std::path::Path;
 pub struct Memory {
     pub total_kib: u64,
     pub available_kib: u64,
+    pub swap_total_kib: u64,
+    pub swap_free_kib: u64,
 }
 
 impl Memory {
     pub fn used_kib(self) -> u64 {
         self.total_kib.saturating_sub(self.available_kib)
+    }
+
+    pub fn swap_used_kib(self) -> u64 {
+        self.swap_total_kib.saturating_sub(self.swap_free_kib)
     }
 
     pub fn used_percent(self) -> f32 {
@@ -104,6 +110,8 @@ pub fn read_memory(path: &Path) -> Memory {
         match key {
             "MemTotal" => memory.total_kib = value,
             "MemAvailable" => memory.available_kib = value,
+            "SwapTotal" => memory.swap_total_kib = value,
+            "SwapFree" => memory.swap_free_kib = value,
             _ => {}
         }
     }
@@ -202,6 +210,20 @@ pub fn workload_memory_mib(name: &str) -> Option<u64> {
     let raw = std::fs::read_to_string(path).ok()?;
     let bytes = raw.trim().parse::<u64>().ok()?;
     Some(bytes / (1024 * 1024))
+}
+
+pub fn workload_oom_kills(name: &str) -> Option<u64> {
+    let uid = current_uid()?;
+    let path = format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-{name}.service/memory.events"
+    );
+    let raw = std::fs::read_to_string(path).ok()?;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("oom_kill ") {
+            return rest.trim().parse::<u64>().ok();
+        }
+    }
+    None
 }
 
 fn current_uid() -> Option<u32> {

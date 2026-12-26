@@ -18,6 +18,8 @@ pub struct AppRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mib: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub oom_kills: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     pub routed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,6 +88,7 @@ pub fn app_row(
         port: workload.map_or(app.port.get(), |workload| workload.port),
         mem_limit_mib: app.mem.mib_value(),
         memory_mib: None,
+        oom_kills: None,
         url,
         routed: configured_route.is_some(),
         route_host,

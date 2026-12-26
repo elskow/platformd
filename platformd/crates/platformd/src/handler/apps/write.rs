@@ -119,6 +119,7 @@ fn delete_app_in(
     )?;
     let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), std::slice::from_ref(&target));
     audit_record(api, actor, "deleted app", name, None);
+    api.notify_state();
     reconcile_in_background(api);
     Ok(())
 }
@@ -188,6 +189,7 @@ fn delete_deployment_in(
         name,
         Some(&format!("{} apps", members.len())),
     );
+    api.notify_state();
     reconcile_in_background(api);
     Ok(members.len())
 }
@@ -275,5 +277,6 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
         }
     }
     reconcile_in_background(api);
+    api.notify_state();
     Ok(restarted)
 }

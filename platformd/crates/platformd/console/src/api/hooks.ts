@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, setCsrfToken, type AppForm, type ConsoleView, type Session } from "./client";
@@ -27,18 +28,35 @@ export function useSession() {
   });
 }
 
+export function useEventStream(enabled = true) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled || typeof EventSource === "undefined") return;
+    const source = new EventSource("/api/events");
+    const onState = () => {
+      void queryClient.invalidateQueries({ queryKey: keys.apps });
+      void queryClient.invalidateQueries({ queryKey: keys.dashboard });
+    };
+    source.addEventListener("state", onState);
+    return () => {
+      source.removeEventListener("state", onState);
+      source.close();
+    };
+  }, [enabled, queryClient]);
+}
+
 export function useApps() {
   return useQuery({
     queryKey: keys.apps,
     queryFn: api.apps,
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (!data) return 5_000;
+      if (!data) return 30_000;
       const busy =
         data.deployments.some((d) =>
           d.members.some((m) => m.pending || m.lifecycle === "waking"),
         ) || data.ungrouped.some((m) => m.pending || m.lifecycle === "waking");
-      return busy ? 2_000 : 5_000;
+      return busy ? 5_000 : 30_000;
     },
   });
 }
@@ -50,7 +68,7 @@ export function useDashboard() {
     refetchInterval: (query) => {
       const data = query.state.data;
       const busy = data?.attention.some((row) => row.lifecycle === "waking") ?? false;
-      return busy ? 2_000 : 5_000;
+      return busy ? 5_000 : 30_000;
     },
   });
 }
@@ -274,7 +292,7 @@ export function useApp(name: string, live = true, lines?: number) {
   return useQuery({
     queryKey: lines ? ([...keys.app(name), lines] as const) : keys.app(name),
     queryFn: () => api.app(name, lines),
-    refetchInterval: live ? 2_000 : false,
+    refetchInterval: live ? 30_000 : false,
   });
 }
 

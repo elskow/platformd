@@ -56,9 +56,10 @@ fn linked_install_writes_the_provider_readiness_gate() {
     let ports = BTreeMap::from([("shop-db", 5432)]);
     let paths = install_with_links(&app, &dirs, "c0ffee", &ports).expect("install");
     let unit = std::fs::read_to_string(paths.container).expect("container unit");
-    assert!(unit.contains("ExecStartPre=/bin/bash -c"), "{unit}");
-    assert!(unit.contains("systemd-app-shop-db"), "{unit}");
-    assert!(unit.contains("5432"), "{unit}");
+    assert!(
+        unit.contains("ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout 15 shop-db:5432"),
+        "{unit}"
+    );
 }
 
 #[test]

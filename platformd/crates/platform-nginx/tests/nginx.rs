@@ -29,7 +29,11 @@ fn renders_one_server_block_per_route() {
     );
     assert_eq!(config.matches("server {").count(), 2);
     assert!(config.contains("server_name go-hello.example.test;"));
-    assert!(config.contains("proxy_pass http://127.0.0.1:8102;"));
+    assert!(config.contains("upstream app_py_worker {"));
+    assert!(config.contains("server 127.0.0.1:8102;"));
+    assert!(config.contains("keepalive 16;"));
+    assert!(config.contains("proxy_pass http://app_py_worker;"));
+    assert!(config.contains("''      '';"));
 }
 
 #[test]

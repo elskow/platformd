@@ -48,6 +48,7 @@ fn summary_with(history: &History, nginx: Option<Nginx>) -> Summary {
         Memory {
             total_kib: 4_096_000,
             available_kib: 3_000_000,
+            ..Memory::default()
         },
         Load {
             one: 0.42,
