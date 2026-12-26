@@ -202,22 +202,27 @@ pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     parse_nginx_status(body)
 }
 
-pub fn workload_memory_mib(name: &str) -> Option<u64> {
+fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {
     let uid = current_uid()?;
-    let path = format!(
-        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-{name}.service/memory.current"
-    );
-    let raw = std::fs::read_to_string(path).ok()?;
+    for slice in ["app.slice/app-fleet.slice", "app.slice"] {
+        let path = format!(
+            "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{slice}/app-{name}.service/{file}"
+        );
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            return Some(raw);
+        }
+    }
+    None
+}
+
+pub fn workload_memory_mib(name: &str) -> Option<u64> {
+    let raw = workload_cgroup_file(name, "memory.current")?;
     let bytes = raw.trim().parse::<u64>().ok()?;
     Some(bytes / (1024 * 1024))
 }
 
 pub fn workload_oom_kills(name: &str) -> Option<u64> {
-    let uid = current_uid()?;
-    let path = format!(
-        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-{name}.service/memory.events"
-    );
-    let raw = std::fs::read_to_string(path).ok()?;
+    let raw = workload_cgroup_file(name, "memory.events")?;
     for line in raw.lines() {
         if let Some(rest) = line.strip_prefix("oom_kill ") {
             return rest.trim().parse::<u64>().ok();
