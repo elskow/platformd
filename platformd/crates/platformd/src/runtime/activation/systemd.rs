@@ -23,6 +23,15 @@ impl Systemd {
         }
         run(&mut command)
     }
+
+    fn start_all_nonblocking(units: Vec<String>) -> Result<(), ActivationError> {
+        let mut command = Command::new("systemctl");
+        command.args(["--user", "start", "--no-block"]);
+        for unit in units {
+            command.arg(unit);
+        }
+        run(&mut command)
+    }
 }
 
 impl Activation for Systemd {
@@ -39,11 +48,21 @@ impl Activation for Systemd {
     }
 
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.service")]))
+        run(Command::new("systemctl").args([
+            "--user",
+            "start",
+            "--no-block",
+            &format!("app-{name}.service"),
+        ]))
     }
 
     fn restart_unit(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", "restart", &format!("app-{name}.service")]))
+        run(Command::new("systemctl").args([
+            "--user",
+            "restart",
+            "--no-block",
+            &format!("app-{name}.service"),
+        ]))
     }
 
     fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
@@ -54,7 +73,7 @@ impl Activation for Systemd {
             .iter()
             .map(|name| format!("app-{name}.service"))
             .collect();
-        match Self::start_all(units) {
+        match Self::start_all_nonblocking(units) {
             Ok(()) => Vec::new(),
             Err(_) => names
                 .iter()

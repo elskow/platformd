@@ -205,6 +205,47 @@ fn concurrent_updates_do_not_lose_writes() {
 }
 
 #[test]
+fn reads_do_not_block_while_an_update_is_in_flight() {
+    use std::sync::{mpsc, Arc};
+    let store = Arc::new(StateStore::new());
+    let p = Arc::new(path("nonblocking-read"));
+    store
+        .update(&p, |state| {
+            state
+                .workloads
+                .insert("seed".into(), workload(Lifecycle::Running));
+            Ok::<(), StateError>(())
+        })
+        .unwrap();
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let store_writer = Arc::clone(&store);
+    let p_writer = Arc::clone(&p);
+    let writer = std::thread::spawn(move || {
+        store_writer
+            .update(&p_writer, |state| {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                state
+                    .workloads
+                    .insert("new".into(), workload(Lifecycle::Asleep));
+                Ok::<(), StateError>(())
+            })
+            .unwrap();
+    });
+
+    entered_rx.recv().unwrap();
+    let snapshot = store.load(&p).unwrap();
+    assert_eq!(snapshot.workloads.len(), 1);
+    release_tx.send(()).unwrap();
+    writer.join().unwrap();
+
+    let updated = store.load(&p).unwrap();
+    assert_eq!(updated.workloads.len(), 2);
+}
+
+#[test]
 fn a_failed_update_leaves_the_file_alone() {
     let store = StateStore::new();
     let p = path("rollback");

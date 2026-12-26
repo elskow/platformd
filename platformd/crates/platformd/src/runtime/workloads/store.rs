@@ -1,24 +1,29 @@
 use super::state::{State, StateError};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 
 #[derive(Debug)]
 pub struct StateStore {
-    cache: Mutex<Option<(PathBuf, State)>>,
+    write_lock: Mutex<()>,
+    cache: RwLock<Option<(PathBuf, State)>>,
 }
 
 impl StateStore {
     pub const fn new() -> Self {
         StateStore {
-            cache: Mutex::new(None),
+            write_lock: Mutex::new(()),
+            cache: RwLock::new(None),
         }
     }
 
-    fn borrow(
-        &self,
-        path: &Path,
-    ) -> Result<std::sync::MutexGuard<'_, Option<(PathBuf, State)>>, StateError> {
-        let mut guard = self.cache.lock().expect("state cache poisoned");
+    fn ensure_loaded(&self, path: &Path) -> Result<(), StateError> {
+        {
+            let guard = self.cache.read().expect("state cache poisoned");
+            if matches!(guard.as_ref(), Some((cached, _)) if cached == path) {
+                return Ok(());
+            }
+        }
+        let mut guard = self.cache.write().expect("state cache poisoned");
         let stale = !matches!(guard.as_ref(), Some((cached, _)) if cached == path);
         if stale {
             match State::load(path) {
@@ -29,7 +34,7 @@ impl StateStore {
                 }
             }
         }
-        Ok(guard)
+        Ok(())
     }
 
     pub fn update<T, E>(
@@ -40,31 +45,33 @@ impl StateStore {
     where
         E: From<StateError>,
     {
-        let mut guard = self.borrow(path)?;
-        let (_, cached) = guard.as_mut().expect("borrow just populated the cache");
-
-        let mut next = cached.clone();
+        let _write = self.write_lock.lock().expect("state write lock poisoned");
+        let mut next = self.load(path)?;
         let out = f(&mut next)?;
         next.store(path)?;
-        *cached = next;
+        let mut guard = self.cache.write().expect("state cache poisoned");
+        *guard = Some((path.to_path_buf(), next));
         Ok(out)
     }
 
     pub fn load(&self, path: &Path) -> Result<State, StateError> {
-        let guard = self.borrow(path)?;
-        Ok(guard
-            .as_ref()
-            .expect("borrow just populated the cache")
-            .1
-            .clone())
+        self.read(path, Clone::clone)
     }
 
     pub fn read<T>(&self, path: &Path, f: impl FnOnce(&State) -> T) -> Result<T, StateError> {
-        let guard = self.borrow(path)?;
-        Ok(f(&guard
-            .as_ref()
-            .expect("borrow just populated the cache")
-            .1))
+        self.ensure_loaded(path)?;
+        let guard = self.cache.read().expect("state cache poisoned");
+        if let Some((cached, state)) = guard.as_ref() {
+            if cached == path {
+                return Ok(f(state));
+            }
+        }
+        drop(guard);
+        let loaded = State::load(path)?;
+        let out = f(&loaded);
+        let mut write = self.cache.write().expect("state cache poisoned");
+        *write = Some((path.to_path_buf(), loaded));
+        Ok(out)
     }
 }
 
