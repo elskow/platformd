@@ -21,7 +21,11 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
         match app.kind {
             Kind::Job => {}
             Kind::Service => {
-                if needed.contains(app.name.as_str()) {
+                let already_running = state
+                    .workloads
+                    .get(app.name.as_str())
+                    .is_some_and(|w| w.lifecycle == platform_domain::Lifecycle::Running);
+                if needed.contains(app.name.as_str()) && !already_running {
                     services.push(app.name.clone());
                 }
             }
@@ -55,6 +59,25 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
         });
     }
     errors
+}
+
+pub fn restart_deployment(
+    node: &dyn Activation,
+    members: &[&App],
+    trace: &mut Trace,
+) -> Result<(), OperationError> {
+    let failed = |target: String| move |source| OperationError { target, source };
+    for app in platform_domain::deployment::start_order(members) {
+        if app.kind == Kind::Job {
+            continue;
+        }
+        trace
+            .step(format!("restart {}", app.name), || {
+                node.restart_unit(&app.name)
+            })
+            .map_err(failed(app.name.to_string()))?;
+    }
+    Ok(())
 }
 
 pub fn control_deployment(

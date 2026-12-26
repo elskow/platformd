@@ -193,3 +193,23 @@ pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     let body = raw.split("\r\n\r\n").nth(1).unwrap_or(&raw);
     parse_nginx_status(body)
 }
+
+pub fn workload_memory_mib(name: &str) -> Option<u64> {
+    let uid = current_uid()?;
+    let path = format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-{name}.service/memory.current"
+    );
+    let raw = std::fs::read_to_string(path).ok()?;
+    let bytes = raw.trim().parse::<u64>().ok()?;
+    Some(bytes / (1024 * 1024))
+}
+
+fn current_uid() -> Option<u32> {
+    use std::sync::OnceLock;
+    static UID: OnceLock<Option<u32>> = OnceLock::new();
+    *UID.get_or_init(|| {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let line = status.lines().find(|line| line.starts_with("Uid:"))?;
+        line.split_whitespace().nth(1)?.parse().ok()
+    })
+}

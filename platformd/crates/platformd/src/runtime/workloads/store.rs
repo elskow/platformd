@@ -46,9 +46,12 @@ impl StateStore {
         E: From<StateError>,
     {
         let _write = self.write_lock.lock().expect("state write lock poisoned");
-        let mut next = self.load(path)?;
+        let prev = self.load(path)?;
+        let mut next = prev.clone();
         let out = f(&mut next)?;
-        next.store(path)?;
+        if next != prev || !path.exists() {
+            next.store(path)?;
+        }
         let mut guard = self.cache.write().expect("state cache poisoned");
         *guard = Some((path.to_path_buf(), next));
         Ok(out)

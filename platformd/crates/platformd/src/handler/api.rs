@@ -37,11 +37,16 @@ pub(super) fn detail_api(
     raw_name: &str,
     api: &Api,
     can_operate: super::apps::CanOperate,
+    lines: Option<usize>,
 ) -> Response {
     if let Err(e) = Name::new(raw_name) {
         return Response::error(400, &e.to_string());
     }
-    match super::apps::DetailView::load(api, raw_name, can_operate) {
+    let loaded = match lines {
+        Some(count) => super::apps::DetailView::load_with_lines(api, raw_name, can_operate, count),
+        None => super::apps::DetailView::load(api, raw_name, can_operate),
+    };
+    match loaded {
         Some(view) => Response::json(200, view.to_json()),
         None => Response::error(404, &format!("unknown app {raw_name}")),
     }
@@ -259,18 +264,28 @@ pub(super) fn console_apps(api: &Api) -> Response {
         Ok(fleet) => fleet,
         Err(message) => return Response::error(500, &message),
     };
-    Response::json(
-        200,
-        crate::views::api::view_apps(
-            &fleet,
-            &api.projects,
-            &state,
-            &api.config.dns.suffix,
-            api.config.policy.fleet,
-            api.config.policy.projects,
-        )
-        .to_json(),
-    )
+    let mut view = crate::views::api::view_apps(
+        &fleet,
+        &api.projects,
+        &state,
+        &api.config.dns.suffix,
+        api.config.policy.fleet,
+        api.config.policy.projects,
+    );
+    let attach = |row: &mut crate::views::apps::AppRow| {
+        if row.lifecycle == crate::runtime::workloads::Lifecycle::Running {
+            row.memory_mib = crate::runtime::metrics::workload_memory_mib(&row.name);
+        }
+    };
+    for card in &mut view.deployments {
+        for member in &mut card.members {
+            attach(member);
+        }
+    }
+    for row in &mut view.ungrouped {
+        attach(row);
+    }
+    Response::json(200, view.to_json())
 }
 
 pub(super) fn retry_api(raw_name: &str, api: &Api) -> Response {

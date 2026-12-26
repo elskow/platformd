@@ -270,10 +270,10 @@ export function useAudit(enabled = true) {
   return useQuery({ queryKey: keys.audit, queryFn: api.audit, retry: false, enabled });
 }
 
-export function useApp(name: string, live = true) {
+export function useApp(name: string, live = true, lines?: number) {
   return useQuery({
-    queryKey: keys.app(name),
-    queryFn: () => api.app(name),
+    queryKey: lines ? ([...keys.app(name), lines] as const) : keys.app(name),
+    queryFn: () => api.app(name, lines),
     refetchInterval: live ? 2_000 : false,
   });
 }
@@ -291,9 +291,10 @@ export function useGroupApps() {
 export function useDeploymentAction() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, action }: { name: string; action: "start" | "stop" }) =>
+    mutationFn: ({ name, action }: { name: string; action: "start" | "stop" | "restart" }) =>
       api.deploymentAction(name, action),
     onMutate: async ({ name, action }): Promise<{ previous?: ConsoleView }> => {
+      if (action === "restart") return { previous: undefined };
       await queryClient.cancelQueries({ queryKey: keys.apps });
       const previous = queryClient.getQueryData<ConsoleView>(keys.apps);
       if (!previous) return { previous };
@@ -316,6 +317,19 @@ export function useDeploymentAction() {
       if (context?.previous) queryClient.setQueryData(keys.apps, context.previous);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.apps }),
+  });
+}
+
+export function useRestartWorkload() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.restartWorkload(name),
+    onSettled: (_data, _error, name) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.apps }),
+        queryClient.invalidateQueries({ queryKey: keys.app(name) }),
+        queryClient.invalidateQueries({ queryKey: keys.dashboard }),
+      ]),
   });
 }
 

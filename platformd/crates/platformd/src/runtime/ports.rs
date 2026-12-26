@@ -103,4 +103,34 @@ impl Ports {
         }
         Ok(())
     }
+
+    pub fn remove(path: &Path, names: &[Name]) -> Result<usize, PortError> {
+        if names.is_empty() || !path.exists() {
+            return Ok(0);
+        }
+        let mut table = Self::load(path)?.0.into_map();
+        let before = table.len();
+        for name in names {
+            table.remove(name);
+        }
+        let removed = before - table.len();
+        if removed == 0 {
+            return Ok(0);
+        }
+        let mut body = String::new();
+        for (name, port) in &table {
+            use std::fmt::Write as _;
+            let _ = writeln!(body, "{name} {}", port.get());
+        }
+        let tmp = path.with_extension("tbl.tmp");
+        std::fs::write(&tmp, body).map_err(|source| PortError::Io {
+            path1: tmp.clone(),
+            source,
+        })?;
+        std::fs::rename(&tmp, path).map_err(|source| PortError::Io {
+            path1: path.to_path_buf(),
+            source,
+        })?;
+        Ok(removed)
+    }
 }

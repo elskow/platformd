@@ -1,20 +1,34 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Outlet, RouterProvider, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 
 import { AppDetailPage } from "@/routes/app-detail";
 import { AppsPage } from "@/routes/apps";
-import { AuditPage } from "@/routes/audit";
-import { BackupsPage } from "@/routes/backups";
 import { DashboardPage } from "@/routes/dashboard";
-import { DeployWizardPage } from "@/routes/deploy-wizard";
-import { EditAppPage } from "@/routes/edit-app";
-import { EnvPage } from "@/routes/env";
-import { GithubSettingsPage } from "@/routes/github-settings";
-import { ProjectNewPage } from "@/routes/project-new";
-import { RegistriesPage } from "@/routes/registries";
-import { UsersPage } from "@/routes/users";
-import { SpecPage } from "@/routes/spec";
 import { Shell } from "@/shell";
 import { NotFound } from "./routes/not-found";
+
+const AuditPage = lazy(() => import("@/routes/audit").then((m) => ({ default: m.AuditPage })));
+const BackupsPage = lazy(() => import("@/routes/backups").then((m) => ({ default: m.BackupsPage })));
+const DeployWizardPage = lazy(() =>
+  import("@/routes/deploy-wizard").then((m) => ({ default: m.DeployWizardPage })),
+);
+const EditAppPage = lazy(() => import("@/routes/edit-app").then((m) => ({ default: m.EditAppPage })));
+const EnvPage = lazy(() => import("@/routes/env").then((m) => ({ default: m.EnvPage })));
+const GithubSettingsPage = lazy(() =>
+  import("@/routes/github-settings").then((m) => ({ default: m.GithubSettingsPage })),
+);
+const ProjectNewPage = lazy(() =>
+  import("@/routes/project-new").then((m) => ({ default: m.ProjectNewPage })),
+);
+const RegistriesPage = lazy(() =>
+  import("@/routes/registries").then((m) => ({ default: m.RegistriesPage })),
+);
+const UsersPage = lazy(() => import("@/routes/users").then((m) => ({ default: m.UsersPage })));
+const SpecPage = lazy(() => import("@/routes/spec").then((m) => ({ default: m.SpecPage })));
+
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<div className="min-h-[16rem]" />}>{children}</Suspense>;
+}
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -57,7 +71,11 @@ const appEditRoute = createRoute({
   path: "/apps/$name/edit",
   component: function AppEditRouteComponent() {
     const { name } = appEditRoute.useParams();
-    return <EditAppPage name={name} />;
+    return (
+      <Lazy>
+        <EditAppPage name={name} />
+      </Lazy>
+    );
   },
 });
 
@@ -66,38 +84,62 @@ const appEnvRoute = createRoute({
   path: "/apps/$name/env",
   component: function AppEnvRouteComponent() {
     const { name } = appEnvRoute.useParams();
-    return <EnvPage name={name} />;
+    return (
+      <Lazy>
+        <EnvPage name={name} />
+      </Lazy>
+    );
   },
 });
 
 const specRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/spec",
-  component: SpecPage,
+  component: () => (
+    <Lazy>
+      <SpecPage />
+    </Lazy>
+  ),
 });
 
 const backupsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/backups",
-  component: BackupsPage,
+  component: () => (
+    <Lazy>
+      <BackupsPage />
+    </Lazy>
+  ),
 });
 
 const deployWizardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/deployments/new",
-  component: DeployWizardPage,
+  component: () => (
+    <Lazy>
+      <DeployWizardPage />
+    </Lazy>
+  ),
 });
 
 const usersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/users",
-  component: UsersPage,
+  component: () => (
+    <Lazy>
+      <UsersPage />
+    </Lazy>
+  ),
 });
 
 const registriesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/registries",
-  component: RegistriesPage,
+  component: () => (
+    <Lazy>
+      <RegistriesPage />
+    </Lazy>
+  ),
 });
 
 const projectsRoute = createRoute({
@@ -109,7 +151,11 @@ const projectsRoute = createRoute({
 const projectNewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects/new",
-  component: ProjectNewPage,
+  component: () => (
+    <Lazy>
+      <ProjectNewPage />
+    </Lazy>
+  ),
 });
 
 const projectDetailRoute = createRoute({
@@ -129,14 +175,22 @@ const githubSettingsRoute = createRoute({
   }),
   component: function GithubSettingsRouteComponent() {
     const { installation_id } = githubSettingsRoute.useSearch();
-    return <GithubSettingsPage installationId={installation_id} />;
+    return (
+      <Lazy>
+        <GithubSettingsPage installationId={installation_id} />
+      </Lazy>
+    );
   },
 });
 
 const auditRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/audit",
-  component: AuditPage,
+  component: () => (
+    <Lazy>
+      <AuditPage />
+    </Lazy>
+  ),
 });
 
 const routeTree = rootRoute.addChildren([

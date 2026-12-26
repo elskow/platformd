@@ -161,6 +161,7 @@ impl Reconcile {
             let live_names: Vec<platform_domain::Name> = live.iter().cloned().collect();
 
             self.store.update(&self.state_path(), |state| {
+                let prev_state = state.clone();
                 state.sync_metadata(&desired.apps);
                 let transitions = state
                     .transitions(&desired.apps)
@@ -211,11 +212,6 @@ impl Reconcile {
                             )?;
                             report.installed.push(app.name.clone());
                             touched = true;
-                            if self.config.manage_systemd {
-                                report
-                                    .warm_ups
-                                    .push(crate::runtime::workloads::warm_up(node, app));
-                            }
                         }
                         (None, _) => {
                             let artifacts =
@@ -366,10 +362,16 @@ impl Reconcile {
                     report.retention_errors = cleanup.errors;
                 }
 
-                let client = HelperClient::at(self.dirs.helper_socket.clone());
-                report.route_outcome = Some(client.send(&routes, state.generation));
+                let route_outcome = apply_routes_if_changed(
+                    &self.dirs.helper_socket,
+                    &routes,
+                    state.generation,
+                );
+                report.route_outcome = Some(route_outcome);
 
-                crate::runtime::snapshot::write(&self.dirs.snapshot, &state.snapshot())?;
+                if *state != prev_state || !self.dirs.snapshot.exists() {
+                    crate::runtime::snapshot::write(&self.dirs.snapshot, &state.snapshot())?;
+                }
                 report.generation = state.generation;
                 Ok(report)
             })
@@ -437,6 +439,28 @@ impl Reconcile {
     fn spec_file(&self) -> SpecFile {
         SpecFile::open(&self.config, &self.dirs.home)
     }
+}
+
+fn apply_routes_if_changed(
+    socket: &std::path::Path,
+    routes: &[platform_domain::Route],
+    generation: u64,
+) -> crate::runtime::helper::ApplyOutcome {
+    use std::sync::{LazyLock, Mutex};
+    static APPLIED: LazyLock<Mutex<BTreeMap<PathBuf, Vec<platform_domain::Route>>>> =
+        LazyLock::new(|| Mutex::new(BTreeMap::new()));
+    if let Ok(guard) = APPLIED.lock() {
+        if guard.get(socket).is_some_and(|prev| prev == routes) {
+            return crate::runtime::helper::ApplyOutcome::Applied;
+        }
+    }
+    let outcome = HelperClient::at(socket.to_path_buf()).send(routes, generation);
+    if outcome == crate::runtime::helper::ApplyOutcome::Applied {
+        if let Ok(mut guard) = APPLIED.lock() {
+            guard.insert(socket.to_path_buf(), routes.to_vec());
+        }
+    }
+    outcome
 }
 
 fn revision_for<'a>(app: &platform_domain::App, fleet: &'a Fleet, fallback: &'a str) -> &'a str {

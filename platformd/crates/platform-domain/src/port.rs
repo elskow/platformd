@@ -74,6 +74,10 @@ impl Ports {
         self.0.values().map(|port| port.get())
     }
 
+    pub fn into_map(self) -> BTreeMap<Name, Port> {
+        self.0
+    }
+
     pub fn enforce<'a>(
         &self,
         apps: impl IntoIterator<Item = &'a App>,

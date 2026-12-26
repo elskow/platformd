@@ -117,6 +117,7 @@ fn delete_app_in(
         api.config.policy.fleet,
         api.config.policy.projects,
     )?;
+    let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), std::slice::from_ref(&target));
     audit_record(api, actor, "deleted app", name, None);
     reconcile_in_background(api);
     Ok(())
@@ -179,6 +180,7 @@ fn delete_deployment_in(
         api.config.policy.fleet,
         api.config.policy.projects,
     )?;
+    let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), &members);
     audit_record(
         api,
         actor,
@@ -228,9 +230,13 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
     }
     let content = request.form("content").unwrap_or_default();
     match write_secrets(api, &current.account.username, name, &content) {
-        Ok(()) => Response::redirect(&crate::handler::urls::with_flash(
+        Ok(restarted) => Response::redirect(&crate::handler::urls::with_flash(
             &crate::handler::urls::app_detail(name),
-            Some(&format!("Secrets saved for {name}.")),
+            Some(&if restarted {
+                format!("Secrets saved and {name} restarted.")
+            } else {
+                format!("Secrets saved for {name}.")
+            }),
             None,
         )),
         Err(error) => Response::redirect(&crate::handler::urls::with_flash(
@@ -241,7 +247,7 @@ pub fn env_save(api: &Api, request: &Request, name: &str) -> Response {
     }
 }
 
-pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Result<(), String> {
+pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Result<bool, String> {
     if content.trim().is_empty() {
         return Err("A secrets file cannot be empty.".to_string());
     }
@@ -254,6 +260,20 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
         name,
         Some(&format!("{}", path.display())),
     );
+    let mut restarted = false;
+    if api.config.manage_systemd {
+        if let Ok(app_name) = platform_domain::Name::new(name) {
+            use crate::runtime::activation::Activation;
+            let node = crate::runtime::activation::Systemd;
+            if node
+                .inspect(&app_name)
+                .is_ok_and(|status| status.active || status.activating)
+            {
+                let _ = node.reset_failed(&app_name);
+                restarted = node.restart_unit(&app_name).is_ok();
+            }
+        }
+    }
     reconcile_in_background(api);
-    Ok(())
+    Ok(restarted)
 }

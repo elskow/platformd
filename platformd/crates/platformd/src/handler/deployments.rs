@@ -83,3 +83,38 @@ fn record_stop(api: &Api, name: &str, action: DeploymentAction) -> Result<(), St
         })
         .map_err(|e| e.to_string())
 }
+
+pub(crate) fn restart(api: &Api, name: &str) -> Result<(), String> {
+    let declared = deployment_members(api, name);
+    if declared.is_empty() {
+        return Err(format!("unknown deployment {name}"));
+    }
+    let members: Vec<&platform_domain::App> = declared.iter().collect();
+    let node = crate::runtime::activation::Systemd;
+    let mut trace = crate::trace::Trace::begin(format!("deployment restart {name}"), crate::unix_now());
+    let outcome = crate::runtime::workloads::restart_deployment(&node, &members, &mut trace)
+        .map_err(|e| e.to_string());
+    let _ = trace.step("refresh", || {
+        crate::reconcile::Reconcile::for_api(api).refresh_status()
+    });
+    api.record_trace(if outcome.is_ok() {
+        trace.finish()
+    } else {
+        trace.finish_failed()
+    });
+    outcome
+}
+
+pub(crate) fn restart_workload(api: &Api, raw_name: &str) -> Result<(), String> {
+    use crate::runtime::activation::Activation;
+    let name = platform_domain::Name::new(raw_name).map_err(|e| e.to_string())?;
+    let declared = crate::handler::declared_apps(api).unwrap_or_default();
+    if !declared.iter().any(|app| app.name == name) {
+        return Err(format!("unknown app {raw_name}"));
+    }
+    let node = crate::runtime::activation::Systemd;
+    let _ = node.reset_failed(&name);
+    node.restart_unit(&name).map_err(|e| e.to_string())?;
+    let _ = crate::reconcile::Reconcile::for_api(api).refresh_status();
+    Ok(())
+}

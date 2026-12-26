@@ -40,7 +40,7 @@ pub async fn serve_on(listener: tokio::net::TcpListener, api: Arc<Api>) -> std::
     )
     .with_graceful_shutdown(async move {
         while !shutdown.load(Ordering::Relaxed) {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
     })
     .await

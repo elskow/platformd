@@ -103,3 +103,15 @@ fn table_keeps_name_to_port_mapping() {
         "port for life: py-worker was assigned 8102, spec says 8103"
     );
 }
+
+#[test]
+fn remove_releases_deleted_app_ports() {
+    let dir = tmpdir("remove");
+    let path = dir.join("ports.tbl");
+    std::fs::write(&path, "go-hello 8101\npy-worker 8102\n").unwrap();
+    let gone = platform_domain::Name::new("go-hello").unwrap();
+    assert_eq!(Ports::remove(&path, &[gone]).unwrap(), 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "py-worker 8102\n");
+    let reloaded = Ports::load(&path).unwrap();
+    assert_eq!(reloaded.enforce(&[app("replacement", 8101)]).unwrap().len(), 1);
+}

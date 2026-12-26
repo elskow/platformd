@@ -242,6 +242,16 @@ struct MemberBody {
 pub(super) fn deployment_action_api(api: &Api, name: &str, action: &str) -> Response {
     use crate::runtime::activation::DeploymentAction;
 
+    if action == "restart" {
+        return match crate::handler::deployments::restart(api, name) {
+            Ok(()) => Response::json(
+                200,
+                serde_json::json!({ "deployment": name, "action": "restart" }).to_string(),
+            ),
+            Err(e) => Response::error(500, &format!("{name}: {e}")),
+        };
+    }
+
     let action = if action == "start" {
         DeploymentAction::Start
     } else {
@@ -290,7 +300,10 @@ pub(super) fn env_route(api: &Api, request: &Request, name: &str) -> Response {
                     name,
                     &body.content,
                 ) {
-                    Ok(()) => Response::json(200, serde_json::json!({ "saved": true }).to_string()),
+                    Ok(restarted) => Response::json(
+                        200,
+                        serde_json::json!({ "saved": true, "restarted": restarted }).to_string(),
+                    ),
                     Err(error) => Response::error(400, &error),
                 }
             })

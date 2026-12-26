@@ -2,7 +2,8 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
-const LOG_LINES: usize = 25;
+const LOG_LINES: usize = 100;
+const MAX_LOG_LINES: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanOperate {
@@ -36,6 +37,16 @@ impl std::fmt::Debug for DetailView {
 
 impl DetailView {
     pub fn load(api: &Api, name: &str, can_operate: CanOperate) -> Option<Self> {
+        Self::load_with_lines(api, name, can_operate, LOG_LINES)
+    }
+
+    pub fn load_with_lines(
+        api: &Api,
+        name: &str,
+        can_operate: CanOperate,
+        lines: usize,
+    ) -> Option<Self> {
+        let clamped_lines = lines.clamp(1, MAX_LOG_LINES);
         let show_logs = matches!(can_operate, CanOperate::Yes);
         let fleet = api.fleet().ok()?;
         let app = fleet.apps.iter().find(|app| app.name.as_str() == name)?;
@@ -43,7 +54,7 @@ impl DetailView {
         let dirs = api.install_dirs();
         let has_lastgood = crate::runtime::install::has_lastgood(&dirs, &app.name);
         let logs = if show_logs {
-            crate::runtime::logs::recent(&app.name, LOG_LINES).unwrap_or_default()
+            crate::runtime::logs::recent(&app.name, clamped_lines).unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -58,15 +69,19 @@ impl DetailView {
             crate::runtime::projects::Origin::Project(project) => Some(project.clone()),
             crate::runtime::projects::Origin::Local => None,
         };
+        let mut row = crate::views::apps::app_row(
+            app,
+            state.workloads.get(name),
+            has_lastgood,
+            &api.config.dns.suffix,
+            &origin,
+            &fleet.routes,
+        );
+        if row.lifecycle == crate::runtime::workloads::Lifecycle::Running {
+            row.memory_mib = crate::runtime::metrics::workload_memory_mib(name);
+        }
         Some(DetailView {
-            row: crate::views::apps::app_row(
-                app,
-                state.workloads.get(name),
-                has_lastgood,
-                &api.config.dns.suffix,
-                &origin,
-                &fleet.routes,
-            ),
+            row,
             backup_label: app
                 .backup
                 .as_ref()
@@ -88,6 +103,8 @@ impl DetailView {
             "detail": row.detail,
             "remedy": row.remedy,
             "port": row.port,
+            "mem_limit_mib": row.mem_limit_mib,
+            "memory_mib": row.memory_mib,
             "url": row.url,
             "routed": row.routed,
             "route_host": row.route_host,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, GitBranch, Layers, LoaderCircle, Play, RefreshCw, Square, Trash2 } from "lucide-react";
+import { ChevronDown, GitBranch, Layers, LoaderCircle, Play, RefreshCw, RotateCw, Square, Trash2 } from "lucide-react";
 
 import type { DeploymentCard } from "@/api/client";
 import { useDeploymentAction } from "@/api/hooks";
@@ -142,6 +142,31 @@ export function DeploymentSection({
                 <Play className="size-3" />
               )}
               <span>Start</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
+              disabled={!anythingUp || action.isPending}
+              title={anythingUp ? "Restart active apps in this deployment." : "Nothing in this deployment is running."}
+              onClick={() =>
+                action.mutate(
+                  { name: card.name, action: "restart" },
+                  {
+                    onSuccess: () => toast.success(`Restarted ${card.name}.`),
+                    onError: (error) => toast.error(errorMessage(error, `Could not restart ${card.name}.`)),
+                  },
+                )
+              }
+            >
+              {pendingAction === "restart" ? (
+                <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
+              ) : (
+                <RotateCw className="size-3" />
+              )}
+              <span>Restart</span>
             </Button>
 
             <Button

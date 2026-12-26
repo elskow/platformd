@@ -64,9 +64,13 @@ export function EnvPage({ name }: { name: string }) {
     save.mutate(
       { name, content: text },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
           setDraft(null);
-          toast.success(`Saved ${name}.env. Changes take effect on the next reconcile.`);
+          toast.success(
+            res.restarted
+              ? `Saved ${name}.env and restarted ${name}.`
+              : `Saved ${name}.env. Changes take effect on the next start.`,
+          );
         },
         onError: (error) => toast.error(errorMessage(error, `Could not save ${name}.env.`)),
       },

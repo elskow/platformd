@@ -139,7 +139,7 @@ export const api = {
       { method: "POST", body: "{}" },
     ),
   saveEnv: (name: string, content: string) =>
-    request<{ saved: boolean }>(`/api/apps/${encodeURIComponent(name)}/env`, {
+    request<{ saved: boolean; restarted?: boolean }>(`/api/apps/${encodeURIComponent(name)}/env`, {
       method: "PUT",
       body: JSON.stringify({ content }),
     }),
@@ -188,16 +188,23 @@ export const api = {
       body: JSON.stringify({ host }),
     }),
   audit: () => request<{ entries: AuditRow[] }>("/api/audit"),
-  app: (name: string) =>
-    request<AppDetail>(`/api/apps/${encodeURIComponent(name)}`),
+  app: (name: string, lines?: number) =>
+    request<AppDetail>(
+      `/api/apps/${encodeURIComponent(name)}${lines ? `?lines=${lines}` : ""}`,
+    ),
   group: (deployment: string, apps: string[]) =>
     request<{ deployment: string; moved: number }>("/api/apps/group", {
       method: "POST",
       body: JSON.stringify({ deployment, apps }),
     }),
-  deploymentAction: (name: string, action: "start" | "stop") =>
+  deploymentAction: (name: string, action: "start" | "stop" | "restart") =>
     request<{ deployment: string; action: string }>(
       `/api/deployments/${encodeURIComponent(name)}/${action}`,
+      { method: "POST" },
+    ),
+  restartWorkload: (name: string) =>
+    request<{ restarted: boolean; name: string }>(
+      `/api/workloads/${encodeURIComponent(name)}/restart`,
       { method: "POST" },
     ),
   retry: (name: string) =>

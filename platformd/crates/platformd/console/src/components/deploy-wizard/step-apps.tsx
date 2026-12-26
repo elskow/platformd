@@ -1,11 +1,16 @@
+import { lazy, Suspense } from "react";
 import { ArrowLeft, ArrowRight, FileCode2, LayoutList, LoaderCircle, Plus, X } from "lucide-react";
 
 import type { ImportNotice } from "@/api/client";
-import { ComposeEditor } from "@/components/deploy-wizard/compose-editor";
 import { ImportSummary } from "@/components/deploy-wizard/import-summary";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MemberCard } from "@/routes/member-card";
 import type { MemberForm, MemberPatch } from "@/routes/member-form";
 import { Button } from "@/components/ui/button";
+
+const ComposeEditor = lazy(() =>
+  import("@/components/deploy-wizard/compose-editor").then((m) => ({ default: m.ComposeEditor })),
+);
 
 export function StepApps({
   mode,
@@ -189,14 +194,23 @@ export function StepApps({
       ) : null}
 
       {mode === "compose" ? (
-        <ComposeEditor
-          value={composeYaml}
-          deployment={deployment}
-          dnsSuffix={dnsSuffix}
-          usedPorts={fleetUsedPorts}
-          errors={composeErrors}
-          onChange={onComposeChange}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[20rem] flex-col gap-3 p-4">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          }
+        >
+          <ComposeEditor
+            value={composeYaml}
+            deployment={deployment}
+            dnsSuffix={dnsSuffix}
+            usedPorts={fleetUsedPorts}
+            errors={composeErrors}
+            onChange={onComposeChange}
+          />
+        </Suspense>
       ) : (
         <div className="bg-bg">
           {rows.map((member, index) => (

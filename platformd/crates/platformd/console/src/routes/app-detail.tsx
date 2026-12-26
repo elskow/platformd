@@ -12,7 +12,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { useApp, useDeploymentAction, useRestoreApp, useRetry, useSession } from "../api/hooks";
+import { useApp, useDeploymentAction, useRestartWorkload, useRestoreApp, useRetry, useSession } from "../api/hooks";
 import { DeleteAppDialog } from "@/components/env/delete-app-dialog";
 import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
@@ -40,9 +40,11 @@ export function AppDetailPage({ name }: { name: string }) {
   const session = useSession();
   const [paused, setPaused] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [logLines, setLogLines] = useState<50 | 200 | 500>(200);
   const toast = useToast();
-  const app = useApp(name, !paused);
+  const app = useApp(name, !paused, logLines);
   const retry = useRetry();
+  const restart = useRestartWorkload();
   const restore = useRestoreApp();
   const deployAction = useDeploymentAction();
   const navigate = useNavigate();
@@ -109,6 +111,11 @@ export function AppDetailPage({ name }: { name: string }) {
               </>
             ) : null}
             {data.kind} app · <span className="font-mono">:{data.port}</span>
+            {data.memory_mib != null && data.mem_limit_mib ? (
+              <>
+                {" "}· <span className="font-mono">{data.memory_mib}/{data.mem_limit_mib} MiB</span>
+              </>
+            ) : null}
           </PageSub>
         </div>
 
@@ -197,6 +204,26 @@ export function AppDetailPage({ name }: { name: string }) {
                     Restore last good
                   </Button>
                 ) : null}
+                {data.lifecycle === "running" || data.lifecycle === "waking" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={restart.isPending}
+                    onClick={() =>
+                      restart.mutate(data.name, {
+                        onSuccess: () => toast.success(`Restarted ${data.name}.`),
+                        onError: (error) => toast.error(errorMessage(error, `Could not restart ${data.name}.`)),
+                      })
+                    }
+                  >
+                    {restart.isPending ? (
+                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                    ) : (
+                      <RotateCw aria-hidden="true" />
+                    )}
+                    Restart
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   size="sm"
@@ -231,6 +258,8 @@ export function AppDetailPage({ name }: { name: string }) {
       <LogsSection
         app={data}
         paused={paused}
+        logLines={logLines}
+        onLogLinesChange={setLogLines}
         onToggle={() => setPaused((on) => !on)}
         canOperate={canOperate}
         onRetry={() =>

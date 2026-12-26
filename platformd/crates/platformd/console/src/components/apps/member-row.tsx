@@ -35,6 +35,18 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
             </span>
 
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
+            {app.memory_mib != null && app.mem_limit_mib ? (
+              <span
+                title="Live container memory usage / limit"
+                className={`shrink-0 rounded border px-1.5 py-px font-mono text-[10.5px] tabular-nums ${
+                  app.memory_mib / app.mem_limit_mib >= 0.8
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                    : "border-border bg-surface-2/50 text-muted"
+                }`}
+              >
+                {app.memory_mib}/{app.mem_limit_mib} MiB
+              </span>
+            ) : null}
           </div>
 
           {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}

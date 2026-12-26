@@ -6,7 +6,9 @@ pub mod sleep;
 pub mod state;
 pub mod store;
 
-pub use control::{activate, control_deployment, heal, refresh_bridges, warm_up, BridgeRefresh};
+pub use control::{
+    activate, control_deployment, heal, refresh_bridges, restart_deployment, warm_up, BridgeRefresh,
+};
 pub use health::{count_lifecycles, DeploymentState, DeploymentStatus, LifecycleCounts};
 pub use observe::{observe_deployed, observe_recorded};
 pub use platform_domain::{Lifecycle, Transition};

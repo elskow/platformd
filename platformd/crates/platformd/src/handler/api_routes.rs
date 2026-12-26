@@ -265,7 +265,7 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             |State(api): State<Arc<Api>>,
              Path((name, action)): Path<(String, String)>,
              request: HttpRequest| async move {
-                if !matches!(action.as_str(), "start" | "stop") {
+                if !matches!(action.as_str(), "start" | "stop" | "restart") {
                     return (StatusCode::NOT_FOUND, "not found").into_response();
                 }
                 api_bridge(api, request, move |api, request| {
@@ -299,6 +299,24 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
     let router = router
         .route("/api/workloads/{name}/retry", post(retry))
         .route("/api/apps/{name}/retry", post(retry));
+
+    let restart = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+        api_bridge(api, request, move |api, request| {
+            with_session(request, api, Role::Operator, |api, _| {
+                match crate::handler::deployments::restart_workload(api, &name) {
+                    Ok(()) => Response::json(
+                        200,
+                        serde_json::json!({ "restarted": true, "name": name }).to_string(),
+                    ),
+                    Err(e) => Response::error(400, &e),
+                }
+            })
+        })
+        .await
+    };
+    let router = router
+        .route("/api/workloads/{name}/restart", post(restart))
+        .route("/api/apps/{name}/restart", post(restart));
 
     let restore = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
@@ -361,7 +379,11 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
                         } else {
                             crate::handler::apps::CanOperate::No
                         };
-                        detail_api(&name, api, can_operate)
+                        let lines = request
+                            .query
+                            .get("lines")
+                            .and_then(|v| v.parse::<usize>().ok());
+                        detail_api(&name, api, can_operate, lines)
                     })
                 })
                 .await

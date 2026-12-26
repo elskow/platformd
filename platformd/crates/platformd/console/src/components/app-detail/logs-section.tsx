@@ -21,6 +21,8 @@ import { Card, CardContent } from "@/components/ui/card";
 export function LogsSection({
   app,
   paused,
+  logLines = 200,
+  onLogLinesChange,
   onToggle,
   canOperate,
   onRetry,
@@ -28,6 +30,8 @@ export function LogsSection({
 }: {
   app: AppDetail;
   paused: boolean;
+  logLines?: 50 | 200 | 500;
+  onLogLinesChange?: (lines: 50 | 200 | 500) => void;
   onToggle: () => void;
   canOperate: boolean;
   onRetry: () => void;
@@ -93,6 +97,30 @@ export function LogsSection({
 
           {app.logs_visible ? (
             <div className="flex flex-wrap items-center gap-1.5">
+              {onLogLinesChange ? (
+                <div
+                  role="group"
+                  aria-label="Log lines count"
+                  className="inline-flex items-center rounded-control border border-border bg-bg p-0.5 font-mono text-[11px]"
+                >
+                  {([50, 200, 500] as const).map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      aria-pressed={logLines === count}
+                      onClick={() => onLogLinesChange(count)}
+                      className={`cursor-pointer rounded-[3px] px-1.5 py-0.5 transition-colors ${
+                        logLines === count
+                          ? "bg-surface-2 font-medium text-fg"
+                          : "bg-transparent text-muted hover:text-fg"
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="relative w-44 sm:w-56">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"

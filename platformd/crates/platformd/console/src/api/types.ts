@@ -15,6 +15,8 @@ export interface AppRow {
   kind: Kind;
   lifecycle: Lifecycle;
   port: number;
+  mem_limit_mib?: number;
+  memory_mib?: number | null;
   url?: string;
   routed?: boolean;
   route_host?: string | null;
@@ -221,6 +223,8 @@ export interface AppDetail {
   detail: string;
   remedy: string;
   port: number;
+  mem_limit_mib?: number;
+  memory_mib?: number | null;
   url?: string | null;
   routed?: boolean;
   route_host?: string | null;
