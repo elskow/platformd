@@ -173,14 +173,17 @@ fn oci_code(body: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-struct Challenge {
-    realm: String,
-    service: String,
-    scope: String,
+pub(crate) struct Challenge {
+    pub(crate) realm: String,
+    pub(crate) service: String,
+    pub(crate) scope: String,
 }
 
-fn parse_challenge(header: &str) -> Option<Challenge> {
-    let params = header.strip_prefix("Bearer ")?;
+pub(crate) fn parse_challenge(header: &str) -> Option<Challenge> {
+    let params = header
+        .split_once(' ')
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, rest)| rest)?;
     let mut realm = None;
     let mut service = String::new();
     let mut scope = String::new();
@@ -236,7 +239,7 @@ fn bearer_token(
         .ok_or_else(|| ResolveError::Network("registry token reply was unreadable".to_string()))
 }
 
-fn token_from_body(body: &str) -> Option<String> {
+pub(crate) fn token_from_body(body: &str) -> Option<String> {
     let parsed: serde_json::Value = serde_json::from_str(body).ok()?;
     parsed
         .get("token")

@@ -115,18 +115,77 @@ fn valid_host(host: &str) -> bool {
         && !host.chars().any(char::is_whitespace)
 }
 
-fn probe(
+pub fn probe(
     host: &str,
     auth: &str,
     fetch: &dyn Fn(FetchRequest) -> Result<FetchResponse, String>,
 ) -> Result<(), String> {
+    let api = api_host(host);
+    let url = format!("https://{api}/v2/");
     let response = fetch(FetchRequest {
-        url: format!("https://{}/v2/", api_host(host)),
+        url: url.clone(),
         headers: vec![("Authorization".to_string(), format!("Basic {auth}"))],
     })?;
     match response.status {
         200 => Ok(()),
-        401 => Err("the registry rejected that username or password".to_string()),
+        401 => {
+            let challenge = response.header("www-authenticate").unwrap_or_default();
+            if let Some(params) = crate::registry::resolve::parse_challenge(challenge) {
+                return probe_bearer(&url, &params, auth, fetch);
+            }
+            Err("the registry rejected that username or password".to_string())
+        }
+        status => Err(format!(
+            "the registry answered HTTP {status}; uncheck verify to store anyway"
+        )),
+    }
+}
+
+fn probe_bearer(
+    url: &str,
+    params: &crate::registry::resolve::Challenge,
+    auth: &str,
+    fetch: &dyn Fn(FetchRequest) -> Result<FetchResponse, String>,
+) -> Result<(), String> {
+    use std::fmt::Write as _;
+    if !params.realm.starts_with("https://") {
+        return Err("the registry returned an insecure auth realm".to_string());
+    }
+    let mut token_url = params.realm.clone();
+    if !params.service.is_empty() || !params.scope.is_empty() {
+        token_url.push(if token_url.contains('?') { '&' } else { '?' });
+        if !params.service.is_empty() {
+            let _ = write!(token_url, "service={}", params.service);
+            if !params.scope.is_empty() {
+                token_url.push('&');
+            }
+        }
+        if !params.scope.is_empty() {
+            let _ = write!(token_url, "scope={}", params.scope);
+        }
+    }
+    let token_response = fetch(FetchRequest {
+        url: token_url,
+        headers: vec![("Authorization".to_string(), format!("Basic {auth}"))],
+    })?;
+    if token_response.status == 401 || token_response.status == 403 {
+        return Err("the registry rejected that username or password".to_string());
+    }
+    if token_response.status != 200 {
+        return Err(format!(
+            "the registry auth endpoint answered HTTP {}; uncheck verify to store anyway",
+            token_response.status
+        ));
+    }
+    let token = crate::registry::resolve::token_from_body(&token_response.body)
+        .ok_or_else(|| "the registry token reply was unreadable".to_string())?;
+    let authed = fetch(FetchRequest {
+        url: url.to_string(),
+        headers: vec![("Authorization".to_string(), format!("Bearer {token}"))],
+    })?;
+    match authed.status {
+        200 => Ok(()),
+        401 | 403 => Err("the registry rejected that username or password".to_string()),
         status => Err(format!(
             "the registry answered HTTP {status}; uncheck verify to store anyway"
         )),
