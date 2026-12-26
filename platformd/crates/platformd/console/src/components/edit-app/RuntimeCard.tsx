@@ -204,6 +204,39 @@ export function RuntimeCard({
           </div>
           {fieldErrors.cpu ? <FieldError>{fieldErrors.cpu}</FieldError> : null}
         </div>
+
+        {current.kind === "web" ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="edit-target-port">Container port</Label>
+            <Input
+              id="edit-target-port"
+              value={current.target_port ?? ""}
+              inputMode="numeric"
+              placeholder="Same as managed + 1000"
+              aria-invalid={fieldErrors.target_port ? true : undefined}
+              onChange={(event) => patch({ target_port: event.target.value })}
+              className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+            />
+            <Hint>Set if the image listens on a fixed port like 80 or 3000.</Hint>
+            {fieldErrors.target_port ? <FieldError>{fieldErrors.target_port}</FieldError> : null}
+          </div>
+        ) : null}
+
+        <div className={`flex flex-col gap-1.5 ${current.kind === "web" ? "" : "md:col-span-2"}`}>
+          <Label htmlFor="edit-command">Command override</Label>
+          <Input
+            id="edit-command"
+            value={current.command ?? ""}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Image default entrypoint"
+            aria-invalid={fieldErrors.command ? true : undefined}
+            onChange={(event) => patch({ command: event.target.value })}
+            className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+          />
+          <Hint>Optional command passed to Podman (e.g. redis-server --appendonly yes).</Hint>
+          {fieldErrors.command ? <FieldError>{fieldErrors.command}</FieldError> : null}
+        </div>
       </CardContent>
     </Card>
   );

@@ -49,6 +49,10 @@ pub enum Violation {
     },
     #[error("{name}: health_path must start with / and be <= {MAX_HEALTH_PATH_BYTES} bytes (V9)")]
     BadHealthPath { name: String },
+    #[error("{name}: target_port must be 1-65535 (V15)")]
+    BadTargetPort { name: String },
+    #[error("{name}: command contains control characters (V11)")]
+    BadCommand { name: String },
     #[error("{name}: env key {key:?} looks like a secret, use env_file (V10)")]
     SecretInEnv { name: String, key: String },
     #[error("{name}: volumes must be named (V11)")]

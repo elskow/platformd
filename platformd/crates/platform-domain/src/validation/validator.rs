@@ -157,6 +157,8 @@ mod tests {
             profile: Profile::Generic,
             image: Image::new(format!("r/a@sha256:{}", "a".repeat(64))).unwrap(),
             port: crate::DeclaredPort::new(port).unwrap(),
+            target_port: None,
+            command: Vec::new(),
             links: Vec::new(),
             health: match kind {
                 Kind::Web => crate::Health::Http,

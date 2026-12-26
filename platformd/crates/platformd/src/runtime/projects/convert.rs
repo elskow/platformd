@@ -102,6 +102,8 @@ fn convert_one(
         profile: declared.profile,
         image,
         port,
+        target_port: None,
+        command: Vec::new(),
         deployment: Some(project.name.clone()),
         links,
         health: declared.health.unwrap_or_else(|| default_health(kind)),

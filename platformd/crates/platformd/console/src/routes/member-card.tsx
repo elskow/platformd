@@ -134,6 +134,51 @@ export function MemberCard({
         onChange={(image) => onChange({ image })}
       />
 
+      <div className={`grid gap-4 [@media(max-width:820px)]:grid-cols-1 ${member.kind === "web" ? "grid-cols-[12rem_minmax(0,1fr)]" : "grid-cols-1"}`}>
+        {member.kind === "web" ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`member-${index}-target-port`} className="text-[12px] font-medium text-fg-2">
+              Container port
+            </Label>
+            <Input
+              id={`member-${index}-target-port`}
+              value={member.target_port}
+              inputMode="numeric"
+              placeholder={
+                Number(member.port) >= 8100 && Number(member.port) <= 8199
+                  ? `${Number(member.port) + 1000} (default)`
+                  : "e.g. 3000"
+              }
+              aria-invalid={errors.target_port ? true : undefined}
+              onChange={(event) => onChange({ target_port: event.target.value })}
+              className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+            />
+            {errors.target_port ? (
+              <p className="m-0 text-[12px] text-red">{errors.target_port}</p>
+            ) : (
+              <p className="m-0 text-[11.5px] text-muted">Optional fixed port inside container</p>
+            )}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`member-${index}-command`} className="text-[12px] font-medium text-fg-2">
+            Command
+          </Label>
+          <Input
+            id={`member-${index}-command`}
+            value={member.command}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Optional override, e.g. redis-server --appendonly yes"
+            aria-invalid={errors.command ? true : undefined}
+            onChange={(event) => onChange({ command: event.target.value })}
+            className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+          />
+          {errors.command ? <p className="m-0 text-[12px] text-red">{errors.command}</p> : null}
+        </div>
+      </div>
+
       {member.kind === "web" ? (
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control border border-border bg-surface-2/30 px-3 py-2 [@media(max-width:720px)]:grid-cols-1">
           <label

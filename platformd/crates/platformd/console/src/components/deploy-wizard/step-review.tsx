@@ -5,10 +5,11 @@ import { Button } from "@/components/ui/button";
 import type { MemberForm } from "@/routes/member-form";
 
 const REVIEW_GRID =
-  "grid grid-cols-[minmax(0,1.25fr)_7rem_6rem_minmax(0,1.5fr)_5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch";
+  "grid grid-cols-[minmax(0,1.1fr)_5.5rem_6.5rem_minmax(0,1.2fr)_minmax(0,1.1fr)_4.5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch";
 
 export function StepReview({
   deployment,
+  dnsSuffix = "",
   filledCount,
   entries,
   serverError,
@@ -21,6 +22,7 @@ export function StepReview({
   onDeploy,
 }: {
   deployment: string;
+  dnsSuffix?: string;
   filledCount: number;
   entries: { member: MemberForm; index: number }[];
   serverError: ApiError | null;
@@ -52,6 +54,7 @@ export function StepReview({
         <span>App</span>
         <span>Kind</span>
         <span>Port</span>
+        <span>Domain</span>
         <span>Image</span>
         <span className="text-right">Edit</span>
       </div>
@@ -59,19 +62,39 @@ export function StepReview({
       <ul className="m-0 list-none divide-y divide-border p-0">
         {entries.map(({ member, index }) => {
           const displayImage = member.image.replace(/@sha256:[0-9a-f]+$/i, "");
+          const domain =
+            member.kind === "web" && member.expose_route
+              ? member.route_host.trim() || (dnsSuffix ? `${member.name}.${dnsSuffix}` : member.name)
+              : null;
+          const portLabel = member.target_port.trim()
+            ? `:${member.port}→${member.target_port.trim()}`
+            : `:${member.port}`;
           return (
             <li
               key={`${member.name}-${index}`}
               className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40"
             >
               <div className={REVIEW_GRID}>
-                <span className="truncate font-mono text-[13px] font-medium text-fg">{member.name}</span>
+                <div className="min-w-0">
+                  <span className="block truncate font-mono text-[13px] font-medium text-fg">{member.name}</span>
+                  {member.command.trim() ? (
+                    <span title={member.command} className="block truncate font-mono text-[10.5px] text-faint">
+                      $ {member.command.trim()}
+                    </span>
+                  ) : null}
+                </div>
                 <div>
                   <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
                     {member.kind}
                   </span>
                 </div>
-                <span className="font-mono text-[12px] tabular-nums text-fg-2">:{member.port}</span>
+                <span className="font-mono text-[12px] tabular-nums text-fg-2">{portLabel}</span>
+                <span
+                  title={domain ? `https://${domain}` : "Internal only"}
+                  className="truncate font-mono text-[11.5px] text-fg-2"
+                >
+                  {domain ?? <span className="text-faint">Internal</span>}
+                </span>
                 <span title={member.image} className="truncate font-mono text-[11.5px] text-muted">
                   {displayImage || "No image set"}
                 </span>

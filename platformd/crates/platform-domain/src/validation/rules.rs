@@ -141,6 +141,26 @@ pub(crate) fn volumes(app: &App) -> Result<(), Violation> {
     Ok(())
 }
 
+pub(crate) fn target_port(app: &App) -> Result<(), Violation> {
+    if matches!(app.target_port, Some(0)) {
+        return Err(Violation::BadTargetPort {
+            name: app.name.to_string(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn command(app: &App) -> Result<(), Violation> {
+    for arg in &app.command {
+        if arg.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
+            return Err(Violation::BadCommand {
+                name: app.name.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn backup(app: &App) -> Result<(), Violation> {
     let Some(backup) = &app.backup else {
         return Ok(());
@@ -171,6 +191,8 @@ mod tests {
             profile: Profile::Generic,
             image: Image::new(format!("r/a@sha256:{}", "a".repeat(64))).unwrap(),
             port: crate::DeclaredPort::new(8101).unwrap(),
+            target_port: None,
+            command: Vec::new(),
             links: Vec::new(),
             health: Health::Http,
             mem: crate::Mem::mib(64),

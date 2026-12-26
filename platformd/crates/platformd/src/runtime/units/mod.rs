@@ -189,13 +189,22 @@ fn container_unit(
     unit.field("Image", app.image.as_str());
     unit.field("Network", NETWORK);
     unit.field("NetworkAlias", app.name.as_str());
+    let host_port = app.port.container();
+    let container_port = if app.exposes_route() {
+        app.target_port.unwrap_or(host_port)
+    } else {
+        host_port
+    };
     if app.exposes_route() {
         unit.field(
             "PublishPort",
-            &format!("127.0.0.1:{port}:{port}", port = app.port.container()),
+            &format!("127.0.0.1:{host_port}:{container_port}"),
         );
     }
-    unit.environment("PORT", &app.port.container().to_string());
+    if !app.command.is_empty() {
+        unit.field("Exec", &platform_domain::join_command(&app.command));
+    }
+    unit.environment("PORT", &container_port.to_string());
     if app.kind.socket_activated() {
         unit.environment("SERVICE_URL", app.name.as_str());
     }

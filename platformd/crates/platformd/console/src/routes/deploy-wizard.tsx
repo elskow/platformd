@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Lock, TriangleAlert, X } from "lucide-react";
 
-import { api, ApiError } from "../api/client";
-import { useCreateDeployment, useDeployForm, useSession } from "../api/hooks";
+import { api, ApiError, type ImportNotice } from "../api/client";
+import { useCreateDeployment, useDeployForm, useImportCompose, useSession } from "../api/hooks";
 import { DeployWizardSkeleton } from "@/components/deploy-wizard/skeleton";
 import { StepApps } from "@/components/deploy-wizard/step-apps";
 import { StepName } from "@/components/deploy-wizard/step-name";
@@ -12,6 +12,7 @@ import { Stepper } from "@/components/deploy-wizard/stepper";
 import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { isPinnedImage, NAME_RE, validateAppFields } from "@/lib/app-rules";
+import { membersToComposeYaml } from "@/lib/compose-export";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { blankForm, type MemberForm } from "./member-form";
 
@@ -33,12 +34,18 @@ export function DeployWizardPage() {
   const session = useSession();
   const form = useDeployForm();
   const create = useCreateDeployment();
+  const importCompose = useImportCompose();
   const navigate = useNavigate();
 
   const [deployment, setDeployment] = useState("");
   const [members, setMembers] = useState<MemberForm[] | null>(null);
   const [active, setActive] = useState(0);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step2Mode, setStep2Mode] = useState<"form" | "compose">("form");
+  const [composeYaml, setComposeYaml] = useState("");
+  const [composeDirty, setComposeDirty] = useState(false);
+  const [composeErrors, setComposeErrors] = useState<ImportNotice[]>([]);
+  const [importBanner, setImportBanner] = useState<{ count: number; warnings: ImportNotice[] } | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [clientFieldProblems, setClientFieldProblems] = useState<Record<string, string>>({});
@@ -51,7 +58,9 @@ export function DeployWizardPage() {
   const rows = members ?? (form.data ? [blankForm(form.data.blank, usedPortsFromSpec)] : []);
   const dirty =
     !submittedDone &&
-    (deployment.length > 0 || rows.some((m) => m.name.trim() !== "" || m.image.trim() !== "" || m.env_text.trim() !== ""));
+    (deployment.length > 0 ||
+      composeYaml.trim().length > 0 ||
+      rows.some((m) => m.name.trim() !== "" || m.image.trim() !== "" || m.env_text.trim() !== ""));
   useUnsavedGuard(dirty);
 
   const combinedServerFields = { ...(serverError?.fields ?? {}), ...clientFieldProblems };
@@ -98,7 +107,84 @@ export function DeployWizardPage() {
     setActive((current) => (current > index ? current - 1 : Math.min(current, nextRows.length - 1)));
   };
 
-  const tryReview = () => {
+  const parseComposeIntoForm = async (): Promise<MemberForm[] | null> => {
+    setComposeErrors([]);
+    try {
+      const result = await importCompose.mutateAsync({ yaml: composeYaml, deployment });
+      if (result.errors.length > 0) {
+        setComposeErrors(result.errors);
+        return null;
+      }
+      const nextRows: MemberForm[] = result.members.map((m) => ({
+        name: m.name,
+        kind: m.kind,
+        health: m.health,
+        links: m.links,
+        deployment,
+        profile: m.profile,
+        image: m.image,
+        port: m.port,
+        target_port: m.target_port,
+        command: m.command,
+        mem: m.mem,
+        cpu: m.cpu,
+        idle_timeout: m.idle_timeout,
+        cold_start_budget: m.cold_start_budget,
+        health_path: m.health_path,
+        env_file: m.env_text.trim().length > 0,
+        volumes: m.volumes,
+        backup_hour: "",
+        backup_keep: "",
+        env_text: m.env_text,
+        expose_route: m.expose_route,
+        route_host: m.route_host,
+      }));
+      setMembers(nextRows);
+      setActive(0);
+      setComposeDirty(false);
+      setImportBanner({ count: nextRows.length, warnings: result.warnings });
+      return nextRows;
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not parse Compose YAML.";
+      setComposeErrors([{ message: msg }]);
+      return null;
+    }
+  };
+
+  const handleModeChange = async (next: "form" | "compose") => {
+    if (next === step2Mode) return;
+    if (next === "compose") {
+      if (!composeYaml.trim() && filled.length > 0) {
+        setComposeYaml(membersToComposeYaml(deployment, rows, form.data?.dns_suffix ?? ""));
+        setComposeDirty(false);
+      }
+      setComposeErrors([]);
+      setStep2Mode("compose");
+      return;
+    }
+    if (composeYaml.trim() && composeDirty) {
+      const parsed = await parseComposeIntoForm();
+      if (!parsed) return;
+    }
+    setStep2Mode("form");
+  };
+
+  const tryReview = async () => {
+    if (step === 2 && step2Mode === "compose") {
+      const parsed = await parseComposeIntoForm();
+      if (!parsed || parsed.length === 0) return;
+      setStep2Mode("form");
+      setShowErrors(true);
+      for (let idx = 0; idx < parsed.length; idx += 1) {
+        const errs = validateAppFields(parsed[idx]!, profiles);
+        if (Object.keys(errs).length > 0) {
+          setActive(idx);
+          return;
+        }
+      }
+      setStep(3);
+      return;
+    }
     setShowErrors(true);
     for (const { member, index } of filledEntries) {
       const errs = validateAppFields(member, profiles);
@@ -148,6 +234,8 @@ export function DeployWizardPage() {
             profile: m.profile,
             image: m.image.trim(),
             port: m.port.trim(),
+            target_port: m.target_port.trim(),
+            command: m.command.trim(),
             mem: m.mem.trim(),
             cpu: m.cpu.trim(),
             idle_timeout: m.idle_timeout.trim(),
@@ -266,7 +354,7 @@ export function DeployWizardPage() {
         canGoStep2={nameValid}
         canGoStep3={canReview}
         onSelect={(next) => {
-          if (next === 3) tryReview();
+          if (next === 3) void tryReview();
           else setStep(next);
         }}
       />
@@ -283,6 +371,8 @@ export function DeployWizardPage() {
 
       {step === 2 ? (
         <StepApps
+          mode={step2Mode}
+          deployment={deployment}
           rows={rows}
           active={safeActive}
           dnsSuffix={form.data.dns_suffix ?? ""}
@@ -290,10 +380,22 @@ export function DeployWizardPage() {
           profiles={profiles}
           kinds={kinds}
           usedPorts={allUsedPorts}
+          fleetUsedPorts={usedPortsFromSpec}
+          composeYaml={composeYaml}
+          composeErrors={composeErrors}
+          composeBusy={importCompose.isPending}
+          importBanner={importBanner}
           linkCandidatesFor={linkCandidatesFor}
           errorsByIndex={errorsByIndex}
           memberProblems={memberProblems}
           filledCount={filled.length}
+          onModeChange={(next) => void handleModeChange(next)}
+          onComposeChange={(yaml) => {
+            setComposeYaml(yaml);
+            setComposeDirty(true);
+            if (composeErrors.length > 0) setComposeErrors([]);
+          }}
+          onDismissBanner={() => setImportBanner(null)}
           onSelect={setActive}
           onRemove={removeMember}
           onAdd={() => {
@@ -305,13 +407,14 @@ export function DeployWizardPage() {
             setMembers(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
           }}
           onBack={() => setStep(1)}
-          onReview={tryReview}
+          onReview={() => void tryReview()}
         />
       ) : null}
 
       {step === 3 ? (
         <StepReview
           deployment={deployment}
+          dnsSuffix={form.data.dns_suffix ?? ""}
           filledCount={filled.length}
           entries={filledEntries}
           serverError={serverError}

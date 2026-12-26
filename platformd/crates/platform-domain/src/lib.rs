@@ -1,3 +1,4 @@
+pub mod compose;
 pub mod declared_port;
 pub mod deployment;
 pub mod kind;
@@ -18,8 +19,8 @@ mod spec;
 mod validation;
 
 pub use app::{
-    assign_deployment, removal_blocker, retains_port, App, Backup, RemovalBlocker, Volume,
-    DEFAULT_CPU,
+    assign_deployment, join_command, removal_blocker, retains_port, split_command, App, Backup,
+    RemovalBlocker, Volume, DEFAULT_CPU,
 };
 pub use declared_port::{DeclaredPort, DeclaredPortError};
 pub use host::{Host, HostError, MAX_LABEL_LEN};

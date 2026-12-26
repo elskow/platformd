@@ -221,6 +221,12 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
     let router = route!(
         router,
         post,
+        "/api/deployments/import-compose",
+        crate::handler::deploy_wizard::compose::import
+    );
+    let router = route!(
+        router,
+        post,
         "/api/deployments",
         crate::handler::api_apps::create_deployment
     );

@@ -74,6 +74,8 @@ pub(super) fn gather_form(
         profile: field("profile"),
         image: field("image"),
         port: field("port"),
+        target_port: field("target_port"),
+        command: field("command"),
         mem: field("mem"),
         cpu: field("cpu"),
         idle_timeout: field("idle_timeout"),

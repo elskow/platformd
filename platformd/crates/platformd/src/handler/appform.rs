@@ -15,6 +15,8 @@ pub struct AppForm {
     pub profile: String,
     pub image: String,
     pub port: String,
+    pub target_port: String,
+    pub command: String,
     pub mem: String,
     pub cpu: String,
     pub idle_timeout: String,
@@ -108,6 +110,11 @@ impl AppForm {
             profile: app.profile.label().into(),
             image: app.image.as_str().into(),
             port: app.port.get().to_string(),
+            target_port: app
+                .target_port
+                .map(|p| p.to_string())
+                .unwrap_or_default(),
+            command: platform_domain::join_command(&app.command),
             mem: app.mem.to_string(),
             cpu: app.cpu.to_string(),
             idle_timeout: app.idle_timeout.to_string(),
@@ -241,6 +248,9 @@ impl AppForm {
             });
             None
         };
+
+        let target_port = crate::handler::form::parse_target_port(&self.target_port, &mut errors);
+        let command = crate::handler::form::parse_command_args(&self.command, &mut errors);
 
         let image = if self.image.trim().is_empty() {
             errors.push(FieldError {
@@ -413,6 +423,8 @@ impl AppForm {
             profile: profile.expect("decode was clean"),
             image: image.expect("decode was clean"),
             port: declared.expect("decode was clean"),
+            target_port,
+            command,
             mem: mem.expect("decode was clean"),
             cpu: cpu.expect("decode was clean"),
             idle_timeout: idle_timeout.expect("decode was clean"),

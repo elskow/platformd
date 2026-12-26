@@ -55,12 +55,21 @@ export interface ConsoleView {
   local_headroom?: { mib: number; apps: number };
 }
 
+export interface ChartPoint {
+  at: number;
+  value: number;
+  detail?: string;
+}
+
 export interface Chart {
   path: string;
   area: string;
   min_label: string;
   max_label: string;
   has_data: boolean;
+  y_min?: number;
+  y_max?: number;
+  points?: ChartPoint[];
 }
 
 export interface Summary {
@@ -126,6 +135,8 @@ export interface AppForm {
   profile: string;
   image: string;
   port: string;
+  target_port?: string;
+  command?: string;
   mem: string;
   cpu: string;
   idle_timeout: string;
@@ -232,4 +243,37 @@ export interface Session {
   csrf: string;
   can_operate: boolean;
   can_administer: boolean;
+}
+
+export interface ImportNotice {
+  service?: string;
+  message: string;
+}
+
+export interface ImportedMember {
+  name: string;
+  kind: string;
+  health: string;
+  links: string;
+  profile: string;
+  image: string;
+  port: string;
+  target_port: string;
+  command: string;
+  mem: string;
+  cpu: string;
+  idle_timeout: string;
+  cold_start_budget: string;
+  health_path: string;
+  volumes: VolumeForm[];
+  env_text: string;
+  expose_route: boolean;
+  route_host: string;
+}
+
+export interface ComposeImportResult {
+  deployment_suggestion?: string | null;
+  members: ImportedMember[];
+  warnings: ImportNotice[];
+  errors: ImportNotice[];
 }

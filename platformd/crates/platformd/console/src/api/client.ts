@@ -3,6 +3,7 @@ import type {
   AppForm,
   AuditRow,
   BackupRow,
+  ComposeImportResult,
   ConsoleView,
   DashboardData,
   DeployForm,
@@ -84,6 +85,11 @@ export const api = {
   dashboard: () => request<DashboardData>("/api/dashboard"),
   users: () => request<UsersData>("/api/users"),
   deployForm: () => request<DeployForm>("/api/deployments/new"),
+  importCompose: (yaml: string, deployment = "") =>
+    request<ComposeImportResult>("/api/deployments/import-compose", {
+      method: "POST",
+      body: JSON.stringify({ yaml, deployment }),
+    }),
   palette: (query: string) =>
     request<{ rows: PaletteRow[] }>(`/api/palette?q=${encodeURIComponent(query)}`),
   env: (name: string) => request<EnvFile>(`/api/apps/${encodeURIComponent(name)}/env`),

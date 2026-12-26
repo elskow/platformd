@@ -118,6 +118,8 @@ fn valid_form() -> AppForm {
         profile: "python".into(),
         image: "docker.io/library/python:3.12-slim@sha256:727b8f089e1dcc9219d625dde601d3a07fee939c27e1e94e69d982048766b8b5".into(),
         port: "8102".into(),
+        target_port: String::new(),
+        command: String::new(),
         mem: "128MiB".into(),
         cpu: "0.25".into(),
         idle_timeout: "10m".into(),

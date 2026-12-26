@@ -60,6 +60,47 @@ impl fmt::Display for FormErrors {
 
 impl std::error::Error for FormErrors {}
 
+pub fn parse_target_port(raw: &str, errors: &mut FormErrors) -> Option<u16> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    match s.parse::<u16>() {
+        Ok(0) => {
+            errors.push(FieldError {
+                field: "target_port".into(),
+                code: "range",
+                message: "container port must be 1-65535".into(),
+            });
+            None
+        }
+        Ok(p) => Some(p),
+        Err(_) => {
+            errors.push(FieldError {
+                field: "target_port".into(),
+                code: "format",
+                message: format!("container port must be a number, got {raw:?}"),
+            });
+            None
+        }
+    }
+}
+
+pub fn parse_command_args(raw: &str, errors: &mut FormErrors) -> Vec<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return Vec::new();
+    }
+    platform_domain::split_command(s).unwrap_or_else(|message| {
+        errors.push(FieldError {
+            field: "command".into(),
+            code: "format",
+            message,
+        });
+        Vec::new()
+    })
+}
+
 pub fn violation_field(violation: &Violation) -> &'static str {
     match violation {
         Violation::MemBelowFloor { .. } => "mem",
@@ -67,6 +108,8 @@ pub fn violation_field(violation: &Violation) -> &'static str {
         Violation::IdleTimeoutOutOfRange { .. } => "idle_timeout",
         Violation::ColdStartOutOfRange { .. } => "cold_start_budget",
         Violation::BadHealthPath { .. } => "health_path",
+        Violation::BadTargetPort { .. } => "target_port",
+        Violation::BadCommand { .. } => "command",
         Violation::SecretInEnv { .. } => "env",
         Violation::UnnamedVolume { .. }
         | Violation::RelativeVolumePath { .. }
@@ -105,6 +148,8 @@ pub fn violation_code(violation: &Violation) -> &'static str {
         | Violation::BackupHourOutOfRange { .. }
         | Violation::BackupKeepOutOfRange { .. } => "range",
         Violation::BadHealthPath { .. }
+        | Violation::BadTargetPort { .. }
+        | Violation::BadCommand { .. }
         | Violation::RelativeVolumePath { .. }
         | Violation::ReservedVolumePath { .. }
         | Violation::BadVolumeChars { .. } => "format",

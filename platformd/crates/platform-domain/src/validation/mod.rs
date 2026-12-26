@@ -3,8 +3,8 @@ pub(crate) mod validator;
 pub(crate) mod violation;
 
 use rules::{
-    backup, cold_start_budget, cpu_limits, health_matches_kind, health_path, idle_timeout,
-    mem_floor, no_secrets_in_env, port_matches_kind, volumes,
+    backup, cold_start_budget, command, cpu_limits, health_matches_kind, health_path,
+    idle_timeout, mem_floor, no_secrets_in_env, port_matches_kind, target_port, volumes,
 };
 pub(crate) use violation::Violation;
 
@@ -15,8 +15,10 @@ use crate::app::App;
 
 type AppRule = fn(&App) -> Result<(), Violation>;
 
-const APP_RULES: [AppRule; 10] = [
+const APP_RULES: [AppRule; 12] = [
     port_matches_kind,
+    target_port,
+    command,
     health_matches_kind,
     mem_floor,
     cpu_limits,

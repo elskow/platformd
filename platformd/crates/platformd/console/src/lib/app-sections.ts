@@ -17,6 +17,8 @@ export function sectionDirty(current: AppForm | null, original: AppForm | null):
     current.image !== original.image ||
     current.deployment !== original.deployment ||
     current.profile !== original.profile ||
+    (current.target_port ?? "") !== (original.target_port ?? "") ||
+    (current.command ?? "") !== (original.command ?? "") ||
     current.mem !== original.mem ||
     current.cpu !== original.cpu;
 

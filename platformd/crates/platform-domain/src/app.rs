@@ -22,6 +22,10 @@ pub struct App {
     pub profile: Profile,
     pub image: Image,
     pub port: DeclaredPort,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<String>,
     #[serde(default)]
     pub deployment: Option<Name>,
     #[serde(default)]
@@ -148,4 +152,90 @@ fn default_cold_start_budget() -> Duration {
 
 fn default_health_path() -> String {
     DEFAULT_HEALTH_PATH.into()
+}
+
+pub fn split_command(raw: &str) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+    let mut token_started = false;
+
+    for ch in raw.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            token_started = true;
+            continue;
+        }
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        if in_double {
+            match ch {
+                '"' => in_double = false,
+                '\\' => escaped = true,
+                _ => current.push(ch),
+            }
+            continue;
+        }
+        match ch {
+            '\\' => {
+                escaped = true;
+                token_started = true;
+            }
+            '\'' => {
+                in_single = true;
+                token_started = true;
+            }
+            '"' => {
+                in_double = true;
+                token_started = true;
+            }
+            c if c.is_whitespace() => {
+                if token_started {
+                    args.push(std::mem::take(&mut current));
+                    token_started = false;
+                }
+            }
+            _ => {
+                current.push(ch);
+                token_started = true;
+            }
+        }
+    }
+    if escaped {
+        return Err("command ends with a dangling backslash".to_string());
+    }
+    if in_single || in_double {
+        return Err("command has an unclosed quote".to_string());
+    }
+    if token_started {
+        args.push(current);
+    }
+    Ok(args)
+}
+
+pub fn join_command(args: &[String]) -> String {
+    args.iter()
+        .map(|arg| {
+            let needs_quote = arg.is_empty()
+                || arg
+                    .chars()
+                    .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'));
+            if !needs_quote {
+                arg.clone()
+            } else {
+                let escaped = arg.replace('\\', "\\\\").replace('"', "\\\"");
+                format!("\"{escaped}\"")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

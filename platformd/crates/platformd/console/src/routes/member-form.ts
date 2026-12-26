@@ -10,6 +10,8 @@ export interface MemberForm {
   profile: string;
   image: string;
   port: string;
+  target_port: string;
+  command: string;
   mem: string;
   cpu: string;
   idle_timeout: string;
@@ -36,6 +38,8 @@ export function blankForm(blank: Record<string, string>, usedPorts: Iterable<num
     profile: blank.profile ?? "go",
     image: blank.image ?? "",
     port: pickFreeManagedPort(usedPorts),
+    target_port: "",
+    command: "",
     mem: blank.mem ?? "64MiB",
     cpu: blank.cpu ?? "0.25",
     idle_timeout: blank.idle_timeout ?? "10m",

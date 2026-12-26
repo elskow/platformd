@@ -25,6 +25,10 @@ struct RenderedApp<'a> {
     profile: &'a str,
     image: &'a str,
     port: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_port: Option<u16>,
+    #[serde(skip_serializing_if = "slice_is_empty")]
+    command: &'a [String],
     mem: String,
     cpu: f32,
     idle_timeout: String,
@@ -90,6 +94,8 @@ fn render_one(app: &App) -> RenderedApp<'_> {
         profile: app.profile.label(),
         image: app.image.as_str(),
         port: app.port.get(),
+        target_port: app.target_port,
+        command: &app.command,
         mem: app.mem.to_string(),
         cpu: app.cpu,
         idle_timeout: app.idle_timeout.to_string(),

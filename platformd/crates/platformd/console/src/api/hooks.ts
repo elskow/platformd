@@ -175,6 +175,13 @@ export function useDeployForm() {
   });
 }
 
+export function useImportCompose() {
+  return useMutation({
+    mutationFn: ({ yaml, deployment }: { yaml: string; deployment?: string }) =>
+      api.importCompose(yaml, deployment),
+  });
+}
+
 export function useCreateDeployment() {
   const queryClient = useQueryClient();
   return useMutation({

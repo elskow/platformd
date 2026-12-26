@@ -3,6 +3,7 @@ use crate::runtime::spec_file::SpecFile;
 use platform_domain::App;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod compose;
 mod create;
 pub(crate) mod decode;
 mod validate;

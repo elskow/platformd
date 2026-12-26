@@ -391,3 +391,25 @@ fn the_socket_and_bridge_are_part_of_the_deployment_transaction() {
         "a target stop must stop the bridge too: {bridge}"
     );
 }
+
+#[test]
+fn target_port_remaps_container_port_and_port_env() {
+    let units = render(&parse("    target_port: 3000\n"), "abc");
+    assert!(units.container.contains("PublishPort=127.0.0.1:9101:3000"));
+    assert!(units.container.contains(r#"Environment="PORT=3000""#));
+}
+
+#[test]
+fn command_renders_exec_directive_with_quoting() {
+    let units = render(
+        &parse("    command: [redis-server, --appendonly, \"yes please\"]\n"),
+        "abc",
+    );
+    assert!(
+        units
+            .container
+            .contains("Exec=redis-server --appendonly \"yes please\""),
+        "{}",
+        units.container
+    );
+}
