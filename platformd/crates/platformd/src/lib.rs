@@ -3,6 +3,7 @@ pub mod cli;
 pub mod context;
 pub mod handler;
 pub mod history;
+pub mod proxy;
 pub mod reconcile;
 pub mod registry;
 pub mod runtime;

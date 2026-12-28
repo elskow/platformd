@@ -1,7 +1,7 @@
 use super::state::State;
 use platform_domain::{
-    next_from_readiness, next_from_status, App, CheckedApp, Kind, Lifecycle, Name, Readiness,
-    Transition, UnitStatus,
+    next_from_readiness, next_from_status, App, CheckedApp, Lifecycle, Name, Readiness, Transition,
+    UnitStatus,
 };
 
 impl State {
@@ -88,12 +88,12 @@ impl State {
                         deployment: app.deployment_name().map(str::to_string),
                         missing_env_file,
                         since: now,
-                        last_active: if lifecycle == Lifecycle::Running {
+                        last_active: if matches!(lifecycle, Lifecycle::Running | Lifecycle::Frozen)
+                        {
                             now
                         } else {
                             0
                         },
-                        last_bridge_cpu_usec: 0,
                     },
                 );
             }
@@ -124,10 +124,12 @@ impl State {
                     status.restart_count,
                     platform_domain::FAILURE_WINDOW_SECS
                 )
-            } else if kind == Kind::Web && !status.bridge_active {
-                "bridge is down; nothing is serving".into()
-            } else if status.activating {
-                "container is starting".into()
+            } else if target == Lifecycle::Frozen {
+                "unit frozen".into()
+            } else if target == Lifecycle::Waking {
+                "unit is starting".into()
+            } else if target == Lifecycle::Running && status.active {
+                "unit is running".into()
             } else {
                 format!("unit active={}", status.active)
             },
@@ -145,7 +147,8 @@ impl State {
 
     pub fn mark_asleep(&mut self, name: &Name, now: u64) -> Option<Transition> {
         let workload = self.workloads.get_mut(name.as_str())?;
-        if workload.lifecycle != Lifecycle::Running {
+        let from = workload.lifecycle;
+        if !matches!(from, Lifecycle::Running | Lifecycle::Frozen) {
             return None;
         }
         workload.lifecycle = Lifecycle::Asleep;
@@ -153,9 +156,63 @@ impl State {
         self.generation += 1;
         Some(Transition {
             name: name.clone(),
-            from: Some(Lifecycle::Running),
+            from: Some(from),
             to: Some(Lifecycle::Asleep),
             reason: "idle; no active dependents".into(),
+        })
+    }
+
+    pub fn mark_frozen(&mut self, name: &Name, now: u64) -> Option<Transition> {
+        let workload = self.workloads.get_mut(name.as_str())?;
+        if workload.lifecycle != Lifecycle::Running {
+            return None;
+        }
+        workload.lifecycle = Lifecycle::Frozen;
+        workload.since = now;
+        self.generation += 1;
+        Some(Transition {
+            name: name.clone(),
+            from: Some(Lifecycle::Running),
+            to: Some(Lifecycle::Frozen),
+            reason: "idle; frozen to reclaim memory".into(),
+        })
+    }
+
+    pub fn thaw(&mut self, name: &Name, now: u64) -> Option<Transition> {
+        let workload = self.workloads.get_mut(name.as_str())?;
+        if workload.lifecycle != Lifecycle::Frozen {
+            return None;
+        }
+        workload.lifecycle = Lifecycle::Running;
+        workload.since = now;
+        workload.last_active = now;
+        self.generation += 1;
+        Some(Transition {
+            name: name.clone(),
+            from: Some(Lifecycle::Frozen),
+            to: Some(Lifecycle::Running),
+            reason: "request arrived; thawed".into(),
+        })
+    }
+
+    pub fn mark_waking(&mut self, name: &Name, now: u64) -> Option<Transition> {
+        let workload = self.workloads.get_mut(name.as_str())?;
+        let from = workload.lifecycle;
+        if !matches!(
+            from,
+            Lifecycle::Asleep | Lifecycle::Stopped | Lifecycle::Failed
+        ) {
+            return None;
+        }
+        workload.lifecycle = Lifecycle::Waking;
+        workload.since = now;
+        workload.last_active = now;
+        self.generation += 1;
+        Some(Transition {
+            name: name.clone(),
+            from: Some(from),
+            to: Some(Lifecycle::Waking),
+            reason: "request arrived; starting".into(),
         })
     }
 }

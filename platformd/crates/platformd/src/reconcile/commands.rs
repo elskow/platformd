@@ -26,6 +26,7 @@ impl Reconcile {
             projects: Some(Arc::clone(&api.projects)),
             applied_routes: Arc::clone(&api.applied_routes),
             serial: Arc::clone(&api.reconcile_serial),
+            proxy: Some(api.proxy.clone()),
         }
     }
 
@@ -105,7 +106,7 @@ impl Reconcile {
         if !self.config.manage_systemd {
             return Ok(Vec::new());
         }
-        let (observed, snapshot) = self.store.update(&self.state_path(), |state| {
+        let (observed, snapshot) = self.store.update(self.state_path_ref(), |state| {
             let observed =
                 crate::runtime::workloads::observe_recorded(&NODE, &mut *state, crate::unix_now());
             Ok::<_, TickError>((observed, state.snapshot()))

@@ -201,26 +201,6 @@ pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
     parse_nginx_status(body)
 }
 
-pub fn bridge_cpu_usec(name: &platform_domain::Name) -> Option<u64> {
-    let uid = current_uid()?;
-    for slice in ["app.slice/app-fleet.slice", "app.slice"] {
-        let path = format!(
-            "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{slice}/app-{name}-bridge.service/cpu.stat"
-        );
-        let Ok(raw) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        for line in raw.lines() {
-            if let Some(rest) = line.strip_prefix("usage_usec ") {
-                if let Ok(val) = rest.trim().parse::<u64>() {
-                    return Some(val);
-                }
-            }
-        }
-    }
-    None
-}
-
 fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {
     let uid = current_uid()?;
     for slice in ["app.slice/app-fleet.slice", "app.slice"] {

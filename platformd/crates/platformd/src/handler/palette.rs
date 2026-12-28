@@ -7,7 +7,7 @@ const MAX_WORKLOADS_EMPTY_QUERY: usize = 8;
 pub fn search(api: &Api, current: &crate::context::Session, request: &Request) -> String {
     let account = &current.account;
     let query = request.query_value("q").unwrap_or_default().to_lowercase();
-    let Ok(state) = api.store.load(&api.state_path()) else {
+    let Ok(state) = api.store.load_shared(api.state_path_ref()) else {
         return serde_json::json!({ "rows": [] }).to_string();
     };
     let mut found = Vec::new();

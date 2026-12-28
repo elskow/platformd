@@ -45,17 +45,11 @@ pub(super) fn run_post_apply(
     base_state: &State,
     delta: StateDelta,
 ) -> Result<MaintenanceOutcome, StateError> {
-    let mut scratch = base_state.clone();
-    let backups = backup::run_due(ctx.desired, &mut scratch, ctx.backups_dir, ctx.now);
-    let backup_updates: Vec<(String, u64)> = scratch
-        .backups
-        .iter()
-        .filter(|(k, v)| base_state.backups.get(*k) != Some(*v))
-        .map(|(k, v)| (k.clone(), *v))
-        .collect();
+    let (backups, backup_updates) =
+        backup::run_due(ctx.desired, base_state, ctx.backups_dir, ctx.now);
 
     let (purged, retention_errors, removed_retired, removed_backups) = if ctx.should_cleanup {
-        let mut retention_state = scratch.clone();
+        let mut retention_state = base_state.clone();
         let cleanup = retention::cleanup(
             ctx.retention,
             ctx.dirs,
@@ -68,13 +62,13 @@ pub(super) fn run_post_apply(
                 retention::Runtime::FilesOnly
             },
         );
-        let removed_retired: Vec<String> = scratch
+        let removed_retired: Vec<String> = base_state
             .retired
             .keys()
             .filter(|name| !retention_state.retired.contains_key(*name))
             .cloned()
             .collect();
-        let removed_backups: Vec<String> = scratch
+        let removed_backups: Vec<String> = base_state
             .backups
             .keys()
             .filter(|name| !retention_state.backups.contains_key(*name))

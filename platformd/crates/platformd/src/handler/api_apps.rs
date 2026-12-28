@@ -432,7 +432,7 @@ pub(super) fn backups(api: &Api, request: &Request) -> Response {
             Ok(plans) => plans,
             Err(error) => return Response::server_error(error),
         };
-        let state = match api.store.load(&api.state_path()) {
+        let state = match api.store.load_shared(api.state_path_ref()) {
             Ok(state) => state,
             Err(error) => return Response::server_error(error),
         };

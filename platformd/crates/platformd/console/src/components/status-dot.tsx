@@ -9,6 +9,7 @@ const stateColor: Record<string, string> = {
   waking: "text-amber",
   failed: "text-red",
   stopped: "text-muted",
+  frozen: "text-muted",
   asleep: "text-muted",
 };
 

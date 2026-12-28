@@ -2,13 +2,14 @@ export type Kind = "web" | "service" | "job";
 
 export type Lifecycle =
   | "running"
+  | "frozen"
   | "asleep"
   | "waking"
   | "failed"
   | "stopped"
   | "unconfigured";
 
-export type DeploymentState = "running" | "asleep" | "partial" | "stopped" | "failed" | "waking";
+export type DeploymentState = "running" | "frozen" | "asleep" | "partial" | "stopped" | "failed" | "waking";
 
 export interface AppRow {
   name: string;

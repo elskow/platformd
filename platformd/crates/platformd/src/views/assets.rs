@@ -19,7 +19,10 @@ pub fn paths() -> impl Iterator<Item = &'static str> {
 }
 
 pub fn get(path: &str) -> Option<Asset> {
-    let name = path.strip_prefix("/assets/")?;
+    get_name(path.strip_prefix("/assets/")?)
+}
+
+pub fn get_name(name: &str) -> Option<Asset> {
     if name.is_empty() || name.contains("..") || name.contains('/') {
         return None;
     }

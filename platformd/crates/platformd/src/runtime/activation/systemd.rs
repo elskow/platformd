@@ -1,11 +1,7 @@
 use super::port::{Activation, ActivationError, DeploymentAction};
+use super::systemd_bus;
 use platform_domain::{Name, UnitStatus};
-use std::process::Command;
 use std::time::Duration;
-
-#[path = "systemd_status.rs"]
-mod systemd_status;
-use systemd_status::{assemble, parse, run_output_owned};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Systemd;
@@ -14,186 +10,62 @@ impl Systemd {
     pub fn new() -> Self {
         Systemd
     }
-
-    fn start_all_nonblocking(units: Vec<String>) -> Result<(), ActivationError> {
-        let mut command = Command::new("systemctl");
-        command.args(["--user", "start", "--no-block"]);
-        for unit in units {
-            command.arg(unit);
-        }
-        run(&mut command)
-    }
 }
 
 impl Activation for Systemd {
     fn daemon_reload(&self) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", "daemon-reload"]))
+        systemd_bus::daemon_reload()
     }
 
     fn ensure_network(&self) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "start",
-            &format!("{}-network.service", crate::runtime::units::NETWORK),
-        ]))
+        systemd_bus::ensure_network()
     }
 
     fn start_unit(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "start",
-            "--no-block",
-            &format!("app-{name}.service"),
-        ]))
+        systemd_bus::start_unit(name)
     }
 
     fn restart_unit(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "restart",
-            "--no-block",
-            &format!("app-{name}.service"),
-        ]))
+        systemd_bus::restart_unit(name)
     }
 
     fn start_units(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
-        if names.is_empty() {
-            return Vec::new();
-        }
-        let units = names
+        names
             .iter()
-            .map(|name| format!("app-{name}.service"))
-            .collect();
-        match Self::start_all_nonblocking(units) {
-            Ok(()) => Vec::new(),
-            Err(_) => names
-                .iter()
-                .filter_map(|name| {
-                    self.start_unit(name)
-                        .err()
-                        .map(|source| (name.clone(), source))
-                })
-                .collect(),
-        }
+            .filter_map(|name| {
+                self.start_unit(name)
+                    .err()
+                    .map(|source| (name.clone(), source))
+            })
+            .collect()
     }
 
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.service")]))
+        systemd_bus::stop_unit(name)
     }
 
     fn reset_failed(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "reset-failed",
-            &format!("app-{name}.service"),
-            &format!("app-{name}-bridge.service"),
-        ]))
+        systemd_bus::reset_failed(name)
     }
 
-    fn enable_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        let socket = format!("app-{name}.socket");
-        if is_active(&socket) {
-            return Ok(());
-        }
-        let _ = run(Command::new("systemctl").args([
-            "--user",
-            "stop",
-            &format!("app-{name}-bridge.service"),
-        ]));
-        run(Command::new("systemctl").args(["--user", "start", &socket]))
+    fn freeze_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        systemd_bus::freeze_unit(name)
     }
 
-    fn disable_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        let _ =
-            run(Command::new("systemctl").args(["--user", "stop", &format!("app-{name}.socket")]));
-        run(Command::new("systemctl").args([
-            "--user",
-            "stop",
-            &format!("app-{name}-bridge.service"),
-        ]))
+    fn thaw_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        systemd_bus::thaw_unit(name)
     }
 
-    fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        if wake_path_ready(name) {
-            return Ok(());
-        }
-        run(Command::new("systemctl").args(["--user", "start", &format!("app-{name}.socket")]))
+    fn reclaim_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        systemd_bus::reclaim_unit(name)
     }
 
-    fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
-        if names.is_empty() {
-            return Vec::new();
-        }
-        let mut query = vec![
-            "--user".to_string(),
-            "show".to_string(),
-            "--property=Id".to_string(),
-            "--property=ActiveState".to_string(),
-        ];
-        for name in names {
-            query.push(format!("app-{name}.socket"));
-            query.push(format!("app-{name}-bridge.service"));
-        }
-        let active_units = super::probe::active_unit_set(&query);
-        let pending: Vec<&Name> = names
-            .iter()
-            .filter(|name| {
-                !active_units.contains(&format!("app-{name}.socket"))
-                    && !active_units.contains(&format!("app-{name}-bridge.service"))
-            })
-            .collect();
-        if pending.is_empty() {
-            return Vec::new();
-        }
-        let units = pending
-            .iter()
-            .map(|name| format!("app-{name}.socket"))
-            .collect();
-        match Self::start_all_nonblocking(units) {
-            Ok(()) => Vec::new(),
-            Err(_) => pending
-                .iter()
-                .filter_map(|name| {
-                    self.ensure_socket(name)
-                        .err()
-                        .map(|source| ((*name).clone(), source))
-                })
-                .collect(),
-        }
-    }
-
-    fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "restart",
-            "--no-block",
-            &format!("app-{name}-bridge.service"),
-        ]))
-    }
-
-    fn stop_bridge(&self, name: &Name) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args([
-            "--user",
-            "stop",
-            &format!("app-{name}-bridge.service"),
-        ]))
+    fn cleanup_legacy(&self, name: &Name) -> Result<(), ActivationError> {
+        systemd_bus::cleanup_legacy(name)
     }
 
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError> {
-        let mut failure = None;
-        for unit in [
-            format!("app-{name}.socket"),
-            format!("app-{name}-bridge.service"),
-            format!("app-{name}.service"),
-        ] {
-            match run(Command::new("systemctl").args(["--user", "stop", &unit])) {
-                Ok(()) => {}
-                Err(ActivationError::Failed { stderr })
-                    if stderr.contains("not loaded") || stderr.contains("not found") => {}
-                Err(error) => failure = Some(error),
-            }
-        }
-        failure.map_or(Ok(()), Err)
+        systemd_bus::stop_and_disable(name)
     }
 
     fn control_deployment(
@@ -201,90 +73,19 @@ impl Activation for Systemd {
         unit: &str,
         action: DeploymentAction,
     ) -> Result<(), ActivationError> {
-        run(Command::new("systemctl").args(["--user", action.as_systemctl(), unit]))
+        systemd_bus::control_deployment(unit, action)
     }
 
     fn start_deployments(&self, deployments: &[String]) -> Vec<(String, ActivationError)> {
-        if deployments.is_empty() {
-            return Vec::new();
-        }
-        let mut query = vec![
-            "--user".to_string(),
-            "show".to_string(),
-            "--property=Id".to_string(),
-            "--property=ActiveState".to_string(),
-        ];
-        for deployment in deployments {
-            query.push(format!("deployment-{deployment}.target"));
-        }
-        let active_units = super::probe::active_unit_set(&query);
-        let units: Vec<String> = deployments
-            .iter()
-            .map(|deployment| format!("deployment-{deployment}.target"))
-            .filter(|unit| !active_units.contains(unit))
-            .collect();
-        if units.is_empty() {
-            return Vec::new();
-        }
-        match Self::start_all_nonblocking(units) {
-            Ok(()) => Vec::new(),
-            Err(_) => deployments
-                .iter()
-                .filter_map(|deployment| {
-                    let unit = format!("deployment-{deployment}.target");
-                    if active_units.contains(&unit) {
-                        return None;
-                    }
-                    self.control_deployment(&unit, DeploymentAction::Start)
-                        .err()
-                        .map(|source| (deployment.clone(), source))
-                })
-                .collect(),
-        }
+        systemd_bus::start_deployments(deployments)
     }
 
     fn inspect(&self, name: &Name) -> Result<UnitStatus, ActivationError> {
-        let state = run_output(&["--user", "is-active", &format!("app-{name}.service")])?;
-        let bridge = run_output(&["--user", "is-active", &format!("app-{name}-bridge.service")])?;
-        let restarts = run_output(&[
-            "--user",
-            "show",
-            &format!("app-{name}.service"),
-            "--property=NRestarts",
-            "--value",
-        ])?;
-        Ok(parse(&state, &bridge, &restarts))
+        systemd_bus::inspect(name)
     }
 
     fn inspect_many(&self, names: &[Name]) -> Vec<(Name, UnitStatus)> {
-        if names.is_empty() {
-            return Vec::new();
-        }
-
-        let mut args: Vec<String> = vec![
-            "--user".into(),
-            "show".into(),
-            "--property=Id".into(),
-            "--property=ActiveState".into(),
-            "--property=NRestarts".into(),
-        ];
-        for name in names {
-            args.push(format!("app-{name}.service"));
-            args.push(format!("app-{name}-bridge.service"));
-        }
-        match run_output_owned(&args) {
-            Ok(raw) => assemble(names, &raw),
-
-            Err(_) => names
-                .iter()
-                .filter_map(|name| self.inspect(name).ok().map(|status| (name.clone(), status)))
-                .collect(),
-        }
-    }
-
-    fn bridge_is_active(&self, name: &Name) -> Result<bool, ActivationError> {
-        let output = run_output(&["--user", "is-active", &format!("app-{name}-bridge.service")])?;
-        Ok(output.trim() == "active")
+        systemd_bus::inspect_many(names)
     }
 
     fn probe_health(
@@ -294,160 +95,5 @@ impl Activation for Systemd {
         budget: Duration,
     ) -> Result<Duration, ActivationError> {
         super::probe::probe_health(container_port, path, budget.as_secs())
-    }
-}
-
-fn wake_path_ready(name: &Name) -> bool {
-    is_active(&format!("app-{name}.socket")) || is_active(&format!("app-{name}-bridge.service"))
-}
-
-pub(super) fn run_output_owned_pub(args: &[String]) -> Result<String, ActivationError> {
-    run_output_owned(args)
-}
-
-fn is_active(unit: &str) -> bool {
-    run_output(&["--user", "is-active", unit]).is_ok_and(|out| out.trim() == "active")
-}
-
-fn run_output(args: &[&str]) -> Result<String, ActivationError> {
-    let output = Command::new("systemctl")
-        .args(args)
-        .output()
-        .map_err(ActivationError::Spawn)?;
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-fn run(command: &mut Command) -> Result<(), ActivationError> {
-    super::probe::run_with_timeout(command)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use platform_domain::{has_flapped, Kind};
-
-    fn name(raw: &str) -> Name {
-        Name::new(raw).expect("fixture: a valid workload name")
-    }
-
-    fn show(blocks: &[(&str, &str, u32)]) -> String {
-        use std::fmt::Write as _;
-        let mut out = String::new();
-        for (id, state, restarts) in blocks {
-            let _ = write!(
-                out,
-                "Id={id}\nActiveState={state}\nNRestarts={restarts}\n\n"
-            );
-        }
-        out
-    }
-
-    const REAL_TRANSCRIPT: &str = "NRestarts=0\nId=app-e2e-db.service\nActiveState=active\n\
-                                   \nNRestarts=0\nId=app-e2e-db-bridge.service\nActiveState=inactive\n\n";
-
-    #[test]
-    fn the_real_systemd_transcript_maps_to_one_status() {
-        let observed = assemble(&[name("e2e-db")], REAL_TRANSCRIPT);
-        assert_eq!(observed.len(), 1, "one workload in, one status out");
-        let (observed_name, status) = &observed[0];
-        assert_eq!(observed_name.as_str(), "e2e-db");
-        assert!(status.active, "the service is active");
-        assert!(!status.bridge_active, "the bridge is inactive");
-        assert_eq!(status.restart_count, 0);
-    }
-    #[test]
-    fn units_nobody_asked_for_are_ignored() {
-        let observed = assemble(&[name("other-app")], REAL_TRANSCRIPT);
-        assert!(
-            observed.is_empty(),
-            "the transcript names e2e-db, not other-app"
-        );
-    }
-
-    #[test]
-    fn a_service_and_its_bridge_become_one_status() {
-        let raw = show(&[
-            ("app-go-hello.service", "active", 2),
-            ("app-go-hello-bridge.service", "active", 0),
-        ]);
-        let observed = assemble(&[name("go-hello")], &raw);
-        assert_eq!(observed.len(), 1, "one workload, one status");
-        let (observed_name, status) = &observed[0];
-        assert_eq!(observed_name.as_str(), "go-hello");
-        assert!(status.active && status.bridge_active);
-        assert_eq!(status.restart_count, 2);
-    }
-
-    #[test]
-    fn an_activating_unit_is_not_reported_as_active() {
-        let raw = show(&[
-            ("app-go-hello.service", "activating", 0),
-            ("app-go-hello-bridge.service", "active", 0),
-        ]);
-        let status = &assemble(&[name("go-hello")], &raw)[0].1;
-        assert!(!status.active, "activating is its own state");
-        assert!(status.activating);
-    }
-
-    #[test]
-    fn a_workload_missing_its_bridge_is_dropped() {
-        let raw = show(&[("app-go-hello.service", "active", 0)]);
-        assert!(
-            assemble(&[name("go-hello")], &raw).is_empty(),
-            "an absent bridge is unobservable, not inactive"
-        );
-    }
-
-    #[test]
-    fn blocks_are_matched_by_id_not_order() {
-        let raw = show(&[
-            ("app-web-b.service", "inactive", 1),
-            ("app-web-b-bridge.service", "inactive", 0),
-            ("app-web-a.service", "failed", 9),
-            ("app-web-a-bridge.service", "active", 0),
-        ]);
-        let observed = assemble(&[name("web-a"), name("web-b")], &raw);
-        assert_eq!(observed.len(), 2);
-        assert_eq!(
-            observed[0].0.as_str(),
-            "web-a",
-            "output follows the request order, not the transcript order"
-        );
-        assert_eq!(observed[0].1.restart_count, 9);
-        assert!(!observed[1].1.active, "web-b is not active");
-    }
-
-    #[test]
-    fn parses_the_active_state() {
-        assert!(parse("active\n", "active\n", "0").serving(Kind::Web));
-        assert!(!parse("inactive\n", "inactive\n", "0").active);
-        assert!(!parse("failed\n", "inactive\n", "0").active);
-    }
-
-    #[test]
-    fn a_service_serves_without_a_bridge() {
-        let status = parse("active\n", "inactive\n", "0");
-        assert!(!status.serving(Kind::Web));
-        assert!(
-            status.serving(Kind::Service),
-            "a service has no bridge unit and serves on active alone"
-        );
-    }
-
-    #[test]
-    fn a_starting_unit_is_activating_not_active() {
-        let status = parse("activating\n", "active\n", "0");
-        assert!(status.activating);
-        assert!(!status.active);
-        assert!(
-            !has_flapped(&status),
-            "a unit still starting has not failed"
-        );
-    }
-
-    #[test]
-    fn an_unparseable_restart_count_is_treated_as_zero() {
-        assert_eq!(parse("active", "active", "").restart_count, 0);
-        assert_eq!(parse("active", "active", "garbage").restart_count, 0);
     }
 }

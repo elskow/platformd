@@ -3,8 +3,6 @@ use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ActivationError {
-    #[error("spawn failed: {0}")]
-    Spawn(#[source] std::io::Error),
     #[error("{stderr}")]
     Failed { stderr: String },
     #[error("timed out after {0}s")]
@@ -52,23 +50,11 @@ pub trait Activation {
     }
     fn stop_unit(&self, name: &Name) -> Result<(), ActivationError>;
     fn reset_failed(&self, name: &Name) -> Result<(), ActivationError>;
-    fn enable_socket(&self, name: &Name) -> Result<(), ActivationError>;
-    fn disable_socket(&self, name: &Name) -> Result<(), ActivationError>;
-    fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError>;
-
-    fn ensure_sockets(&self, names: &[Name]) -> Vec<(Name, ActivationError)> {
-        names
-            .iter()
-            .filter_map(|name| {
-                self.ensure_socket(name)
-                    .err()
-                    .map(|source| (name.clone(), source))
-            })
-            .collect()
-    }
-    fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError>;
-    fn stop_bridge(&self, name: &Name) -> Result<(), ActivationError> {
-        self.stop_unit(name)
+    fn freeze_unit(&self, name: &Name) -> Result<(), ActivationError>;
+    fn thaw_unit(&self, name: &Name) -> Result<(), ActivationError>;
+    fn reclaim_unit(&self, name: &Name) -> Result<(), ActivationError>;
+    fn cleanup_legacy(&self, _name: &Name) -> Result<(), ActivationError> {
+        Ok(())
     }
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError>;
     fn control_deployment(
@@ -97,7 +83,6 @@ pub trait Activation {
             .collect()
     }
 
-    fn bridge_is_active(&self, name: &Name) -> Result<bool, ActivationError>;
     fn probe_health(
         &self,
         container_port: u16,
@@ -134,23 +119,15 @@ impl Activation for Noop {
         Ok(())
     }
 
-    fn enable_socket(&self, _name: &Name) -> Result<(), ActivationError> {
+    fn freeze_unit(&self, _name: &Name) -> Result<(), ActivationError> {
         Ok(())
     }
 
-    fn disable_socket(&self, _name: &Name) -> Result<(), ActivationError> {
+    fn thaw_unit(&self, _name: &Name) -> Result<(), ActivationError> {
         Ok(())
     }
 
-    fn ensure_socket(&self, _name: &Name) -> Result<(), ActivationError> {
-        Ok(())
-    }
-
-    fn restart_bridge(&self, _name: &Name) -> Result<(), ActivationError> {
-        Ok(())
-    }
-
-    fn stop_bridge(&self, _name: &Name) -> Result<(), ActivationError> {
+    fn reclaim_unit(&self, _name: &Name) -> Result<(), ActivationError> {
         Ok(())
     }
 
@@ -168,10 +145,6 @@ impl Activation for Noop {
 
     fn inspect(&self, _name: &Name) -> Result<UnitStatus, ActivationError> {
         Ok(UnitStatus::default())
-    }
-
-    fn bridge_is_active(&self, _name: &Name) -> Result<bool, ActivationError> {
-        Ok(false)
     }
 
     fn probe_health(

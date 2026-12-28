@@ -7,13 +7,13 @@ pub const FAILURE_THRESHOLD: u32 = 3;
 pub struct UnitStatus {
     pub active: bool,
     pub activating: bool,
-    pub bridge_active: bool,
+    pub frozen: bool,
     pub restart_count: u32,
 }
 
 impl UnitStatus {
-    pub fn serving(&self, kind: Kind) -> bool {
-        self.active && (self.bridge_active || !kind.socket_activated())
+    pub fn serving(&self, _kind: Kind) -> bool {
+        self.active && !self.frozen
     }
 }
 

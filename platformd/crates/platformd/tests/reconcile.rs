@@ -121,7 +121,7 @@ fn full_lifecycle_through_reconcile_ticks() {
     assert_eq!(first.routes, 1);
     assert_eq!(first.generation, 1);
     assert_eq!(fixture.ports(), "go-hello 8101\n");
-    assert_eq!(fixture.unit_files().len(), 3);
+    assert_eq!(fixture.unit_files().len(), 1);
     assert_eq!(
         fixture.state().workloads["go-hello"].lifecycle,
         Lifecycle::Asleep
@@ -167,14 +167,14 @@ fn a_config_only_commit_rerenders_the_units() {
     fixture.write_env("go-hello", 0o600);
     fixture.tick();
 
-    let bridge_path = fixture
+    let container_path = fixture
         .home
-        .join(".config/systemd/user/app-go-hello-bridge.service");
-    let before = std::fs::read_to_string(&bridge_path).expect("bridge unit");
-    assert!(before.contains("--exit-idle-time=600"), "{before}");
+        .join(".config/containers/systemd/app-go-hello.container");
+    let before = std::fs::read_to_string(&container_path).expect("container unit");
+    assert!(before.contains(r#"Environment="PORT=9101""#), "{before}");
 
     fixture.write_apps(&format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n    env_file: go-hello.env\n    idle_timeout: 3m\n"
+        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n    env_file: go-hello.env\n    env: {{ APP_MODE: prod }}\n"
     ));
     let report = fixture.tick();
     assert!(
@@ -183,11 +183,29 @@ fn a_config_only_commit_rerenders_the_units() {
     );
     assert_eq!(report.reinstalled, vec![Name::new("go-hello").unwrap()]);
 
-    let after = std::fs::read_to_string(&bridge_path).expect("bridge unit");
+    let after = std::fs::read_to_string(&container_path).expect("container unit");
     assert!(
-        after.contains("--exit-idle-time=180"),
+        after.contains(r#"Environment="APP_MODE=prod""#),
         "units must be re-rendered when the spec changes: {after}"
     );
+}
+
+#[test]
+fn legacy_socket_and_bridge_files_are_removed_on_reconcile() {
+    let fixture = Fixture::new("legacy");
+    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_env("go-hello", 0o600);
+    fixture.tick();
+    let user = fixture.home.join(".config/systemd/user");
+    std::fs::create_dir_all(&user).unwrap();
+    let socket = user.join("app-go-hello.socket");
+    let bridge = user.join("app-go-hello-bridge.service");
+    std::fs::write(&socket, "legacy").unwrap();
+    std::fs::write(&bridge, "legacy").unwrap();
+    let report = fixture.tick();
+    assert_eq!(report.reinstalled, vec![Name::new("go-hello").unwrap()]);
+    assert!(!socket.exists());
+    assert!(!bridge.exists());
 }
 
 #[test]
@@ -244,7 +262,7 @@ fn removal_retires_and_uninstalls() {
     fixture.write_apps("apps: []\n");
     let report = fixture.tick();
     assert!(
-        report.uninstalled.len() >= 3,
+        report.uninstalled.len() >= 2,
         "units and their last-good copies must both go: {:?}",
         report.uninstalled
     );

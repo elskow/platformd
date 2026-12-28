@@ -89,6 +89,18 @@ fn path_traversal_is_refused() {
 }
 
 #[test]
+fn bare_asset_names_look_up_the_same_asset() {
+    let name = assets::paths().next().expect("the build emits an asset");
+    let by_path = assets::get(&format!("/assets/{name}")).expect("asset by path");
+    let by_name = assets::get_name(name).expect("asset by name");
+    assert_eq!(by_name.body, by_path.body);
+    assert_eq!(by_name.content_type, by_path.content_type);
+    assert!(assets::get_name("").is_none());
+    assert!(assets::get_name("nested/file.js").is_none());
+    assert!(assets::get_name("../Cargo.toml").is_none());
+}
+
+#[test]
 fn the_html_console_still_serves() {
     let response = support::call(
         &api_with_owner(shared_home("platformd-console-test")),

@@ -32,6 +32,7 @@ pub struct Api {
     interest: Interest,
     pub auth: RwLock<AuthState>,
     pub store: Arc<StateStore>,
+    pub proxy: crate::proxy::Proxy,
     pub projects: Arc<Projects>,
     pub history: RwLock<crate::history::History>,
     events: tokio::sync::broadcast::Sender<()>,
@@ -167,6 +168,7 @@ impl Api {
             interest: Interest::default(),
             auth: RwLock::new(auth),
             store: Arc::new(StateStore::new()),
+            proxy: crate::proxy::Proxy::new(),
             projects,
             history: RwLock::new(history),
             events,
@@ -199,6 +201,10 @@ impl Api {
 
     pub fn state_path(&self) -> PathBuf {
         self.dirs.state.clone()
+    }
+
+    pub fn state_path_ref(&self) -> &std::path::Path {
+        &self.dirs.state
     }
 
     pub fn env_root(&self) -> PathBuf {

@@ -96,9 +96,8 @@ fn deployment_members(api: &Api, name: &str) -> Vec<platform_domain::App> {
 
 fn record_stop(api: &Api, name: &str, action: DeploymentAction) -> Result<(), String> {
     let stopped = matches!(action, DeploymentAction::Stop);
-    let path = api.state_path();
     api.store
-        .update(&path, |state| {
+        .update(api.state_path_ref(), |state| {
             if stopped {
                 state.stopped_deployments.insert(name.to_string());
             } else {

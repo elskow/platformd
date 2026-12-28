@@ -59,7 +59,7 @@ pub(super) fn detail_api(
 }
 
 pub(super) fn dashboard_api(api: &Api) -> Response {
-    let state = match api.store.load(&api.state_path()) {
+    let state = match api.store.load_shared(api.state_path_ref()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
@@ -258,14 +258,14 @@ pub(super) fn reconcile_api(api: &Api) -> Response {
 }
 
 pub(super) fn list_apps(api: &Api) -> Response {
-    match api.store.load(&api.state_path()) {
+    match api.store.load_shared(api.state_path_ref()) {
         Ok(state) => Response::json(200, state.snapshot().to_json()),
         Err(e) => Response::server_error(e),
     }
 }
 
 pub(super) fn console_apps(api: &Api) -> Response {
-    let state = match api.store.load(&api.state_path()) {
+    let state = match api.store.load_shared(api.state_path_ref()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
@@ -282,7 +282,11 @@ pub(super) fn console_apps(api: &Api) -> Response {
         api.config.policy.projects,
     );
     let attach = |row: &mut crate::views::apps::AppRow| {
-        if row.lifecycle == crate::runtime::workloads::Lifecycle::Running {
+        if matches!(
+            row.lifecycle,
+            crate::runtime::workloads::Lifecycle::Running
+                | crate::runtime::workloads::Lifecycle::Frozen
+        ) {
             row.memory_mib = crate::runtime::metrics::workload_memory_mib(&row.name);
         }
     };

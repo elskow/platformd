@@ -29,28 +29,6 @@ fn observe_names(
 ) -> Vec<Transition> {
     let mut out = Vec::new();
     for (name, status) in node.inspect_many(names) {
-        if status.serving(
-            state
-                .workloads
-                .get(name.as_str())
-                .map_or(platform_domain::Kind::Web, |w| w.kind),
-        ) {
-            if let Some(workload) = state.workloads.get_mut(name.as_str()) {
-                if workload.kind == platform_domain::Kind::Web {
-                    if let Some(cpu_usec) = crate::runtime::metrics::bridge_cpu_usec(&name) {
-                        if workload.last_bridge_cpu_usec == 0 {
-                            workload.last_bridge_cpu_usec = cpu_usec;
-                            if workload.last_active == 0 {
-                                workload.last_active = now;
-                            }
-                        } else if cpu_usec > workload.last_bridge_cpu_usec {
-                            workload.last_bridge_cpu_usec = cpu_usec;
-                            workload.last_active = now;
-                        }
-                    }
-                }
-            }
-        }
         for transition in state.observe(&name, &status, now) {
             if transition.to.is_some() {
                 out.push(transition);

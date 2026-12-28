@@ -10,7 +10,6 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
     let needed = super::sleep::needed_services(&deployed, state);
 
     let mut services = Vec::new();
-    let mut sleeping = Vec::new();
     for app in platform_domain::deployment::start_order(&deployed) {
         if app
             .deployment_name()
@@ -18,32 +17,24 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
         {
             continue;
         }
-        match app.kind {
-            Kind::Job => {}
-            Kind::Service => {
-                let lifecycle = state.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
-                let skip = matches!(
-                    lifecycle,
-                    Some(
-                        platform_domain::Lifecycle::Running
-                            | platform_domain::Lifecycle::Failed
-                            | platform_domain::Lifecycle::Waking
-                    )
-                );
-                if needed.contains(app.name.as_str()) && !skip {
-                    services.push(app.name.clone());
-                }
-            }
-            Kind::Web => sleeping.push(app.name.clone()),
+        if app.kind != Kind::Service {
+            continue;
+        }
+        let lifecycle = state.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
+        let skip = matches!(
+            lifecycle,
+            Some(
+                platform_domain::Lifecycle::Running
+                    | platform_domain::Lifecycle::Failed
+                    | platform_domain::Lifecycle::Waking
+                    | platform_domain::Lifecycle::Frozen
+            )
+        );
+        if needed.contains(app.name.as_str()) && !skip {
+            services.push(app.name.clone());
         }
     }
     for (name, source) in node.start_units(&services) {
-        errors.push(OperationError {
-            target: name.to_string(),
-            source,
-        });
-    }
-    for (name, source) in node.ensure_sockets(&sleeping) {
         errors.push(OperationError {
             target: name.to_string(),
             source,
@@ -98,27 +89,10 @@ pub fn control_deployment(
     match action {
         DeploymentAction::Start => {
             for app in platform_domain::deployment::start_order(members) {
-                if app.kind.socket_activated() {
-                    continue;
-                }
                 trace
                     .step(format!("start {}", app.name), || node.start_unit(&app.name))
                     .map_err(failed(app.name.to_string()))?;
             }
-
-            for app in members {
-                if app.kind.socket_activated() {
-                    trace
-                        .step(format!("arm {}", app.name), || {
-                            node.enable_socket(&app.name)
-                        })
-                        .map_err(failed(app.name.to_string()))?;
-                    trace
-                        .step(format!("start {}", app.name), || node.start_unit(&app.name))
-                        .map_err(failed(app.name.to_string()))?;
-                }
-            }
-
             trace
                 .step(format!("target {unit}"), || {
                     node.control_deployment(&unit, action)
@@ -126,15 +100,6 @@ pub fn control_deployment(
                 .map_err(failed(name.to_string()))
         }
         DeploymentAction::Stop => {
-            for app in members {
-                if app.kind.socket_activated() {
-                    trace
-                        .step(format!("disarm {}", app.name), || {
-                            node.disable_socket(&app.name)
-                        })
-                        .map_err(failed(app.name.to_string()))?;
-                }
-            }
             for app in platform_domain::deployment::stop_order(members) {
                 trace
                     .step(format!("stop {}", app.name), || node.stop_unit(&app.name))
@@ -182,7 +147,7 @@ pub fn activate_with_running(
     }
 
     let mut ordered: Vec<&(Name, Kind, Option<String>)> = installed.iter().collect();
-    ordered.sort_by_key(|(_, kind, _)| kind.socket_activated());
+    ordered.sort_by_key(|(_, kind, _)| kind.auto_sleeps());
     for (name, kind, deployment) in ordered {
         if deployment
             .as_deref()
@@ -190,18 +155,13 @@ pub fn activate_with_running(
         {
             continue;
         }
-        let outcome = if kind.socket_activated() {
-            node.enable_socket(name).and_then(|()| {
-                if running_before.contains(name) {
-                    if node.bridge_is_active(name).unwrap_or(false) {
-                        node.restart_bridge(name)
-                    } else {
-                        node.restart_unit(name)
-                    }
-                } else {
-                    Ok(())
-                }
-            })
+        let _ = node.cleanup_legacy(name);
+        let outcome = if kind.auto_sleeps() {
+            if running_before.contains(name) {
+                node.restart_unit(name)
+            } else {
+                Ok(())
+            }
         } else if *kind == Kind::Job && !running_before.contains(name) {
             Ok(())
         } else {
@@ -215,33 +175,6 @@ pub fn activate_with_running(
         }
     }
     errors
-}
-
-#[derive(Debug)]
-pub enum BridgeRefresh {
-    Restarted(Name),
-    Failed(OperationError),
-}
-
-pub fn refresh_bridges(node: &dyn Activation, changed: &[Name]) -> Vec<BridgeRefresh> {
-    let mut out = Vec::new();
-    for name in changed {
-        match node.bridge_is_active(name) {
-            Ok(true) => match node.restart_bridge(name) {
-                Ok(()) => out.push(BridgeRefresh::Restarted(name.clone())),
-                Err(source) => out.push(BridgeRefresh::Failed(OperationError {
-                    target: name.to_string(),
-                    source,
-                })),
-            },
-            Ok(false) => {}
-            Err(source) => out.push(BridgeRefresh::Failed(OperationError {
-                target: name.to_string(),
-                source,
-            })),
-        }
-    }
-    out
 }
 
 pub fn warm_up(node: &dyn Activation, app: &App) -> String {

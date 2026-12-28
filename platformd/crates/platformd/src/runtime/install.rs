@@ -6,14 +6,12 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct UnitPaths {
-    pub socket: PathBuf,
-    pub bridge: PathBuf,
     pub container: PathBuf,
 }
 
 impl UnitPaths {
-    pub fn all(&self) -> [&PathBuf; 3] {
-        [&self.socket, &self.bridge, &self.container]
+    pub fn all(&self) -> [&PathBuf; 1] {
+        [&self.container]
     }
 }
 
@@ -68,10 +66,16 @@ impl InstallDirs {
 
     pub fn paths_for(&self, name: &Name) -> UnitPaths {
         UnitPaths {
-            socket: self.user_units.join(format!("app-{name}.socket")),
-            bridge: self.user_units.join(format!("app-{name}-bridge.service")),
             container: self.containers.join(format!("app-{name}.container")),
         }
+    }
+
+    pub fn legacy_socket_path(&self, name: &Name) -> PathBuf {
+        self.user_units.join(format!("app-{name}.socket"))
+    }
+
+    pub fn legacy_bridge_path(&self, name: &Name) -> PathBuf {
+        self.user_units.join(format!("app-{name}-bridge.service"))
     }
 
     pub fn network_unit_path(&self) -> PathBuf {
@@ -181,24 +185,16 @@ pub fn install_with_links(
         })?;
     }
 
-    let mut writes: Vec<(PathBuf, String)> = Vec::with_capacity(3);
-    if let Some(socket) = &units.socket {
-        writes.push((paths.socket.clone(), socket.clone()));
-    } else {
-        remove_if_exists(&paths.socket);
-        if let Some(name) = paths.socket.file_name() {
+    for legacy in [
+        dirs.legacy_socket_path(&app.name),
+        dirs.legacy_bridge_path(&app.name),
+    ] {
+        remove_if_exists(&legacy);
+        if let Some(name) = legacy.file_name() {
             remove_if_exists(&lastgood.join(name));
         }
     }
-    if let Some(bridge) = &units.bridge {
-        writes.push((paths.bridge.clone(), bridge.clone()));
-    } else {
-        remove_if_exists(&paths.bridge);
-        if let Some(name) = paths.bridge.file_name() {
-            remove_if_exists(&lastgood.join(name));
-        }
-    }
-    writes.push((paths.container.clone(), units.container));
+    let writes: Vec<(PathBuf, String)> = vec![(paths.container.clone(), units.container)];
     for (path, content) in &writes {
         write_file(path, content)?;
     }
@@ -218,7 +214,10 @@ fn remove_if_exists(path: &Path) {
 pub fn uninstall(name: &Name, dirs: &InstallDirs) -> Result<Vec<PathBuf>, InstallError> {
     let paths = dirs.paths_for(name);
     let mut removed = Vec::new();
-    for path in paths.all() {
+    for path in paths.all().into_iter().chain([
+        &dirs.legacy_socket_path(name),
+        &dirs.legacy_bridge_path(name),
+    ]) {
         match std::fs::remove_file(path) {
             Ok(()) => removed.push(path.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -348,20 +347,6 @@ pub fn orphans(dirs: &InstallDirs, live: &[Name]) -> Vec<Name> {
 }
 
 pub fn is_current(rendered: &crate::runtime::units::Units, paths: &UnitPaths) -> bool {
-    if let Some(socket) = &rendered.socket {
-        if !body_unchanged(&paths.socket, socket) {
-            return false;
-        }
-    } else if paths.socket.exists() {
-        return false;
-    }
-    if let Some(bridge) = &rendered.bridge {
-        if !body_unchanged(&paths.bridge, bridge) {
-            return false;
-        }
-    } else if paths.bridge.exists() {
-        return false;
-    }
     body_unchanged(&paths.container, &rendered.container)
 }
 

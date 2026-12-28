@@ -8,34 +8,16 @@ pub const DEFAULT_ENV_DIR: &str = "%h/.config/apps";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Units {
-    pub socket: Option<String>,
-    pub bridge: Option<String>,
     pub container: String,
 }
 
 impl Units {
     pub fn contents(&self) -> Vec<&str> {
-        let mut out = Vec::with_capacity(3);
-        if let Some(socket) = &self.socket {
-            out.push(socket.as_str());
-        }
-        if let Some(bridge) = &self.bridge {
-            out.push(bridge.as_str());
-        }
-        out.push(self.container.as_str());
-        out
+        vec![self.container.as_str()]
     }
 
     pub fn files(&self, name: &platform_domain::Name) -> Vec<(String, String)> {
-        let mut files = Vec::with_capacity(3);
-        if let Some(socket) = &self.socket {
-            files.push((format!("app-{name}.socket"), socket.clone()));
-        }
-        if let Some(bridge) = &self.bridge {
-            files.push((format!("app-{name}-bridge.service"), bridge.clone()));
-        }
-        files.push((format!("app-{name}.container"), self.container.clone()));
-        files
+        vec![(format!("app-{name}.container"), self.container.clone())]
     }
 }
 
@@ -88,10 +70,7 @@ pub fn render_with_links(
     service_ports: &BTreeMap<&str, u16>,
 ) -> Units {
     let header = header(revision);
-    let socket_activated = app.kind.socket_activated();
     Units {
-        socket: socket_activated.then(|| socket_unit(app, &header)),
-        bridge: socket_activated.then(|| bridge_unit(app, &header)),
         container: container_unit(app, &header, env_dir, service_ports),
     }
 }
@@ -105,38 +84,6 @@ pub fn service_ports<'a>(apps: impl IntoIterator<Item = &'a App>) -> BTreeMap<&'
 
 fn header(revision: &str) -> String {
     format!("# rendered by platformd from apps.yaml @ {revision}; do not edit\n")
-}
-
-fn socket_unit(app: &App, header: &str) -> String {
-    let part_of = match app.deployment_name() {
-        Some(deployment) => format!("PartOf=deployment-{deployment}.target\n"),
-        None => String::new(),
-    };
-    format!(
-        "{header}[Unit]\nDescription=Wake app-{name}\n{part_of}\n[Socket]\n\
-         ListenStream=127.0.0.1:{port}\n\
-         Accept=no\n\
-         Service=app-{name}-bridge.service\n",
-        port = app.port.get(),
-        name = app.name
-    )
-}
-
-fn bridge_unit(app: &App, header: &str) -> String {
-    let part_of = match app.deployment_name() {
-        Some(deployment) => format!("PartOf=deployment-{deployment}.target\n"),
-        None => String::new(),
-    };
-    format!(
-        "{header}[Unit]\n\
-         Wants=app-{name}.service\n\
-         {part_of}\
-         [Service]\n\
-         ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time={idle} 127.0.0.1:{target}\n",
-        name = app.name,
-        idle = app.idle_timeout.secs_value(),
-        target = app.port.container()
-    )
 }
 
 fn restart_policy(kind: Kind) -> &'static str {
@@ -173,9 +120,6 @@ fn container_unit(
 
     unit.section("[Unit]");
     unit.field("Requires", &format!("{NETWORK}-network.service"));
-    if app.kind == Kind::Web {
-        unit.field("BindsTo", &format!("app-{}-bridge.service", app.name));
-    }
     unit.field("After", &format!("{NETWORK}-network.service"));
     if let Some(deployment) = app.deployment_name() {
         if app.kind != Kind::Service {
@@ -227,7 +171,7 @@ fn container_unit(
         );
     }
     unit.environment("PORT", &container_port.to_string());
-    if app.kind.socket_activated() {
+    if app.kind.auto_sleeps() {
         unit.environment("SERVICE_URL", app.name.as_str());
     }
     for (key, target) in app.link_env() {

@@ -22,6 +22,7 @@ fn a_service_asleep_is_not_healthy() {
 fn a_web_workload_asleep_is_still_healthy() {
     assert!(is_healthy(Lifecycle::Asleep, &Kind::Web));
     assert!(is_healthy(Lifecycle::Running, &Kind::Service));
+    assert!(is_healthy(Lifecycle::Frozen, &Kind::Web));
     assert!(!is_healthy(Lifecycle::Stopped, &Kind::Web));
     assert!(!is_healthy(Lifecycle::Failed, &Kind::Web));
 }
@@ -33,6 +34,7 @@ fn only_stopped_and_asleep_are_idle() {
     assert!(!is_idle(Lifecycle::Running));
     assert!(!is_idle(Lifecycle::Failed));
     assert!(!is_idle(Lifecycle::Waking));
+    assert!(!is_idle(Lifecycle::Frozen));
     assert!(!is_idle(Lifecycle::Unconfigured));
 }
 
@@ -41,6 +43,7 @@ fn counts_partition_the_fleet() {
     let counts = count_lifecycles([
         Lifecycle::Running,
         Lifecycle::Asleep,
+        Lifecycle::Frozen,
         Lifecycle::Failed,
         Lifecycle::Unconfigured,
         Lifecycle::Stopped,
@@ -50,10 +53,10 @@ fn counts_partition_the_fleet() {
         counts,
         LifecycleCounts {
             running: 1,
-            asleep: 1,
+            asleep: 2,
             failed: 1,
             unconfigured: 1,
-            total: 6,
+            total: 7,
         }
     );
 }
@@ -70,7 +73,6 @@ fn state_with(lifecycle: Lifecycle) -> State {
             missing_env_file: None,
             since: 0,
             last_active: 0,
-            last_bridge_cpu_usec: 0,
         },
     );
     state
@@ -112,16 +114,13 @@ fn inspection_results_flow_into_transitions() {
         fn reset_failed(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }
-        fn enable_socket(&self, _: &Name) -> Result<(), ActivationError> {
+        fn freeze_unit(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }
-        fn disable_socket(&self, _: &Name) -> Result<(), ActivationError> {
+        fn thaw_unit(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }
-        fn ensure_socket(&self, _: &Name) -> Result<(), ActivationError> {
-            Ok(())
-        }
-        fn restart_bridge(&self, _: &Name) -> Result<(), ActivationError> {
+        fn reclaim_unit(&self, _: &Name) -> Result<(), ActivationError> {
             Ok(())
         }
         fn stop_and_disable(&self, _: &Name) -> Result<(), ActivationError> {
@@ -138,12 +137,9 @@ fn inspection_results_flow_into_transitions() {
             Ok(UnitStatus {
                 active: true,
                 activating: false,
-                bridge_active: true,
+                frozen: false,
                 restart_count: 0,
             })
-        }
-        fn bridge_is_active(&self, _: &Name) -> Result<bool, ActivationError> {
-            Ok(true)
         }
         fn probe_health(
             &self,
@@ -177,7 +173,6 @@ fn workload(lifecycle: Lifecycle) -> WorkloadState {
         missing_env_file: None,
         since: 1,
         last_active: 1,
-        last_bridge_cpu_usec: 0,
     }
 }
 
@@ -323,4 +318,18 @@ fn a_failed_member_makes_the_deployment_partial() {
         ],
     );
     assert_eq!(status.state, DeploymentState::Partial);
+}
+
+#[test]
+fn an_all_frozen_deployment_reads_as_frozen() {
+    let status = deployment_status(
+        "shop".into(),
+        &[
+            (Lifecycle::Frozen, Kind::Web),
+            (Lifecycle::Frozen, Kind::Service),
+        ],
+    );
+    assert_eq!(status.state, DeploymentState::Frozen);
+    assert_eq!(status.running, 0);
+    assert_eq!(status.healthy, 2);
 }

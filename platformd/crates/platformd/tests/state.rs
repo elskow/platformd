@@ -186,7 +186,6 @@ fn corrupt_state_names_are_skipped_not_panicked_on() {
             missing_env_file: None,
             since: 0,
             last_active: 0,
-            last_bridge_cpu_usec: 0,
         },
     );
     let transitions = state.transitions(&[]);
@@ -215,6 +214,42 @@ fn the_store_serves_reads_from_memory_after_the_first_load() {
     std::fs::remove_file(&path).expect("fixture: drop the file behind the cache");
     let generation = store.read(&path, |state| state.generation).expect("read");
     assert_eq!(generation, 7, "reads come from memory, not the file");
+}
+
+#[test]
+fn shared_snapshots_reuse_cache_and_refresh_after_updates() {
+    use platformd::runtime::workloads::StateStore;
+
+    let dir = std::env::temp_dir().join(format!("platform-store-shared-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("fixture: state dir");
+    let path = dir.join("state.json");
+    let store = StateStore::new();
+    store
+        .update(&path, |state| {
+            state.generation = 1;
+            Ok::<(), platformd::runtime::workloads::StateError>(())
+        })
+        .expect("seed");
+    let first = store.load_shared(&path).expect("first shared read");
+    let second = store.load_shared(&path).expect("second shared read");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &second),
+        "cached reads share one snapshot"
+    );
+    store
+        .update(&path, |state| {
+            state.generation = 2;
+            Ok::<(), platformd::runtime::workloads::StateError>(())
+        })
+        .expect("update");
+    let third = store.load_shared(&path).expect("updated shared read");
+    assert_eq!(third.generation, 2);
+    assert_eq!(
+        first.generation, 1,
+        "existing readers keep their immutable snapshot"
+    );
+    assert!(!std::sync::Arc::ptr_eq(&first, &third));
 }
 
 #[test]

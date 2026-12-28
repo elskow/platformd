@@ -17,8 +17,6 @@ pub struct WorkloadState {
     pub since: u64,
     #[serde(default)]
     pub last_active: u64,
-    #[serde(default)]
-    pub last_bridge_cpu_usec: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

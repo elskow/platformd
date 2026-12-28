@@ -9,6 +9,73 @@ pub struct SleepOutcome {
     pub errors: Vec<OperationError>,
 }
 
+pub fn warm_sleep(
+    node: &dyn Activation,
+    desired: &DesiredState,
+    state: &mut State,
+    now: u64,
+    warm_after_secs: u64,
+    proxy: Option<&crate::proxy::Proxy>,
+) -> SleepOutcome {
+    let mut outcome = SleepOutcome::default();
+    if warm_after_secs == 0 {
+        return outcome;
+    }
+    let apps: Vec<&App> = desired.deployed().collect();
+    let mut deployments: BTreeMap<&str, Vec<&App>> = BTreeMap::new();
+    for app in &apps {
+        if let Some(deployment) = app.deployment_name() {
+            deployments.entry(deployment).or_default().push(*app);
+        }
+    }
+
+    let mut webs = Vec::new();
+    for app in apps.iter().copied().filter(|app| app.kind == Kind::Web) {
+        if is_stopped(app, state) || job_busy(&deployments, state, app.deployment_name()) {
+            continue;
+        }
+        let Some(workload) = state.workloads.get(app.name.as_str()) else {
+            continue;
+        };
+        if workload.lifecycle != Lifecycle::Running {
+            continue;
+        }
+        let elapsed = now.saturating_sub(last_activity(workload));
+        if elapsed >= warm_after_secs && elapsed < app.idle_timeout.secs_value() {
+            webs.push(app);
+        }
+    }
+    freeze_all(node, &webs, state, now, proxy, &mut outcome);
+
+    for (deployment, members) in &deployments {
+        let web: Vec<&App> = members
+            .iter()
+            .copied()
+            .filter(|app| app.kind == Kind::Web)
+            .collect();
+        if web.is_empty()
+            || state.stopped_deployments.contains(*deployment)
+            || job_busy(&deployments, state, Some(*deployment))
+        {
+            continue;
+        }
+        if !web.iter().all(|app| frozen(app, state)) {
+            continue;
+        }
+        let needed = needed_outside(&apps, state, members);
+        let candidates = members
+            .iter()
+            .copied()
+            .filter(|app| app.kind == Kind::Service)
+            .filter(|app| !is_stopped(app, state))
+            .filter(|app| !needed.contains(app.name.as_str()))
+            .filter(|app| running(app, state))
+            .collect::<Vec<_>>();
+        freeze_all(node, &candidates, state, now, proxy, &mut outcome);
+    }
+    outcome
+}
+
 pub fn sleep_services(
     node: &dyn Activation,
     desired: &DesiredState,
@@ -18,13 +85,32 @@ pub fn sleep_services(
     let apps: Vec<&App> = desired.deployed().collect();
     let mut outcome = SleepOutcome::default();
     let mut handled = BTreeSet::new();
-
     let mut deployments: BTreeMap<&str, Vec<&App>> = BTreeMap::new();
     for app in &apps {
         if let Some(deployment) = app.deployment_name() {
             deployments.entry(deployment).or_default().push(*app);
         }
     }
+
+    let mut cold_webs = Vec::new();
+    for app in apps.iter().copied().filter(|app| app.kind == Kind::Web) {
+        if is_stopped(app, state) {
+            continue;
+        }
+        let Some(workload) = state.workloads.get(app.name.as_str()) else {
+            continue;
+        };
+        if !matches!(workload.lifecycle, Lifecycle::Running | Lifecycle::Frozen) {
+            continue;
+        }
+        if job_busy(&deployments, state, app.deployment_name()) {
+            continue;
+        }
+        if now.saturating_sub(last_activity(workload)) >= app.idle_timeout.secs_value() {
+            cold_webs.push(app);
+        }
+    }
+    stop_all(node, &cold_webs, state, now, &mut outcome);
 
     for (deployment, members) in deployments {
         let web: Vec<&App> = members
@@ -54,7 +140,7 @@ pub fn sleep_services(
             .filter(|app| app.kind == Kind::Service)
             .filter(|app| !is_stopped(app, state))
             .filter(|app| !needed.contains(app.name.as_str()))
-            .filter(|app| running(app, state))
+            .filter(|app| resident(app, state))
             .collect::<Vec<_>>();
         stop_all(node, &candidates, state, now, &mut outcome);
     }
@@ -67,7 +153,7 @@ pub fn sleep_services(
         .filter(|app| !handled.contains(app.name.as_str()))
         .filter(|app| !is_stopped(app, state))
         .filter(|app| !needed.contains(app.name.as_str()))
-        .filter(|app| running(app, state))
+        .filter(|app| resident(app, state))
         .filter(|app| idle(app, &apps, state, now))
         .collect::<Vec<_>>();
     stop_all(node, &candidates, state, now, &mut outcome);
@@ -86,7 +172,7 @@ pub fn evict_lru_over_budget(
     let apps: Vec<&App> = desired.deployed().collect();
     let mut running_mib: u32 = apps
         .iter()
-        .filter(|app| !is_stopped(app, state) && running(app, state))
+        .filter(|app| !is_stopped(app, state) && resident(app, state))
         .fold(0u32, |acc, app| {
             acc.saturating_add(app.mem.mib_value() + app.kind.overhead_mib())
         });
@@ -96,12 +182,12 @@ pub fn evict_lru_over_budget(
     let mut evictable: Vec<(&App, u64)> = apps
         .iter()
         .copied()
-        .filter(|app| app.kind == Kind::Web && !is_stopped(app, state) && running(app, state))
+        .filter(|app| app.kind == Kind::Web && !is_stopped(app, state) && resident(app, state))
         .filter_map(|app| {
             state
                 .workloads
                 .get(app.name.as_str())
-                .map(|w| (app, w.last_active.max(w.since)))
+                .map(|w| (app, last_activity(w)))
         })
         .collect();
     evictable.sort_by_key(|(_, active_at)| *active_at);
@@ -109,9 +195,7 @@ pub fn evict_lru_over_budget(
         if running_mib <= budget_mib {
             break;
         }
-        // Stop the bridge so `BindsTo=` stops the container while returning the
-        // listening socket to systemd for wake-on-request.
-        match node.stop_bridge(&app.name) {
+        match node.stop_unit(&app.name) {
             Ok(()) => {
                 if let Some(transition) = state.mark_asleep(&app.name, now) {
                     outcome.transitions.push(transition);
@@ -126,6 +210,47 @@ pub fn evict_lru_over_budget(
         }
     }
     outcome
+}
+
+pub fn reclaim_frozen(node: &dyn Activation, transitions: &[Transition]) {
+    for transition in transitions {
+        if transition.to == Some(Lifecycle::Frozen) {
+            let _ = node.reclaim_unit(&transition.name);
+        }
+    }
+}
+
+fn freeze_all(
+    node: &dyn Activation,
+    candidates: &[&App],
+    state: &mut State,
+    now: u64,
+    proxy: Option<&crate::proxy::Proxy>,
+    outcome: &mut SleepOutcome,
+) {
+    for app in platform_domain::deployment::stop_order(candidates) {
+        if let Some(proxy) = proxy {
+            if !proxy.try_begin_freezing(app.name.as_str()) {
+                continue;
+            }
+        }
+        match node.freeze_unit(&app.name) {
+            Ok(()) => {
+                if let Some(transition) = state.mark_frozen(&app.name, now) {
+                    outcome.transitions.push(transition);
+                }
+            }
+            Err(source) => {
+                if let Some(proxy) = proxy {
+                    proxy.end_freezing(app.name.as_str());
+                }
+                outcome.errors.push(OperationError {
+                    target: app.name.to_string(),
+                    source,
+                });
+            }
+        }
+    }
 }
 
 fn stop_all(
@@ -150,11 +275,49 @@ fn stop_all(
     }
 }
 
+fn job_busy(
+    deployments: &BTreeMap<&str, Vec<&App>>,
+    state: &State,
+    deployment: Option<&str>,
+) -> bool {
+    deployment.is_some_and(|name| {
+        deployments.get(name).is_some_and(|members| {
+            members
+                .iter()
+                .any(|app| app.kind == Kind::Job && active(app, state))
+        })
+    })
+}
+
+fn last_activity(workload: &super::state::WorkloadState) -> u64 {
+    if workload.lifecycle == Lifecycle::Frozen && workload.last_active > 0 {
+        workload.last_active
+    } else {
+        workload.last_active.max(workload.since)
+    }
+}
+
 fn running(app: &App, state: &State) -> bool {
     state
         .workloads
         .get(app.name.as_str())
         .is_some_and(|workload| workload.lifecycle == Lifecycle::Running)
+}
+
+fn frozen(app: &App, state: &State) -> bool {
+    state
+        .workloads
+        .get(app.name.as_str())
+        .is_some_and(|workload| workload.lifecycle == Lifecycle::Frozen)
+}
+
+fn resident(app: &App, state: &State) -> bool {
+    state
+        .workloads
+        .get(app.name.as_str())
+        .is_some_and(|workload| {
+            matches!(workload.lifecycle, Lifecycle::Running | Lifecycle::Frozen)
+        })
 }
 
 fn asleep(app: &App, state: &State) -> bool {
@@ -169,7 +332,10 @@ fn active(app: &App, state: &State) -> bool {
         .workloads
         .get(app.name.as_str())
         .is_some_and(|workload| {
-            matches!(workload.lifecycle, Lifecycle::Running | Lifecycle::Waking)
+            matches!(
+                workload.lifecycle,
+                Lifecycle::Running | Lifecycle::Waking | Lifecycle::Frozen
+            )
         })
 }
 
@@ -220,14 +386,7 @@ pub(super) fn needed_services(apps: &[&App], state: &State) -> BTreeSet<String> 
         .iter()
         .copied()
         .filter(|app| !is_stopped(app, state))
-        .filter(|app| {
-            state
-                .workloads
-                .get(app.name.as_str())
-                .is_some_and(|workload| {
-                    matches!(workload.lifecycle, Lifecycle::Running | Lifecycle::Waking)
-                })
-        })
+        .filter(|app| active(app, state))
         .collect::<VecDeque<_>>();
 
     while let Some(app) = queue.pop_front() {
@@ -269,85 +428,13 @@ fn idle(app: &App, apps: &[&App], state: &State, now: u64) -> bool {
         let Some(dependent) = state.workloads.get(dependent.name.as_str()) else {
             return false;
         };
-        if matches!(dependent.lifecycle, Lifecycle::Running | Lifecycle::Waking) {
+        if matches!(
+            dependent.lifecycle,
+            Lifecycle::Running | Lifecycle::Waking | Lifecycle::Frozen
+        ) {
             return false;
         }
         last_active = last_active.max(dependent.since);
     }
     now.saturating_sub(last_active) >= app.idle_timeout.secs_value()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use platform_domain::{App, CheckedApp, DesiredState, Readiness};
-    use std::collections::BTreeMap;
-
-    fn app(name: &str, kind: Kind, links: &[&str]) -> App {
-        let yaml = format!(
-            "name: {name}\nkind: {}\nprofile: generic\nmem: 128MiB\nimage: ghcr.io/x/{name}@sha256:{}\nport: 8101\nidle_timeout: 10m\nlinks: [{}]\n",
-            kind.label(),
-            "a".repeat(64),
-            links.join(", ")
-        );
-        let mut app: App = serde_yaml::from_str(&yaml).expect("app");
-        app.kind = kind;
-        app
-    }
-
-    fn desired(apps: Vec<App>) -> DesiredState {
-        DesiredState {
-            apps: apps
-                .into_iter()
-                .map(|app| CheckedApp {
-                    app,
-                    readiness: Readiness::Ready,
-                })
-                .collect(),
-        }
-    }
-
-    fn workload(lifecycle: Lifecycle, since: u64) -> super::super::WorkloadState {
-        super::super::WorkloadState {
-            lifecycle,
-            port: 8101,
-            kind: Kind::Service,
-            deployment: None,
-            missing_env_file: None,
-            since,
-            last_active: since,
-            last_bridge_cpu_usec: 0,
-        }
-    }
-
-    #[test]
-    fn an_active_dependent_requires_its_service() {
-        let apps = desired(vec![
-            app("shop-web", Kind::Web, &["shop-db"]),
-            app("shop-db", Kind::Service, &[]),
-        ]);
-        let deployed = apps.deployed().collect::<Vec<_>>();
-        let state = State {
-            workloads: BTreeMap::from([("shop-web".into(), workload(Lifecycle::Running, 0))]),
-            ..State::default()
-        };
-        assert!(needed_services(&deployed, &state).contains("shop-db"));
-    }
-
-    #[test]
-    fn a_service_chain_requires_every_link() {
-        let apps = desired(vec![
-            app("shop-web", Kind::Web, &["shop-db"]),
-            app("shop-db", Kind::Service, &["shop-cache"]),
-            app("shop-cache", Kind::Service, &[]),
-        ]);
-        let deployed = apps.deployed().collect::<Vec<_>>();
-        let state = State {
-            workloads: BTreeMap::from([("shop-web".into(), workload(Lifecycle::Running, 0))]),
-            ..State::default()
-        };
-        let needed = needed_services(&deployed, &state);
-        assert!(needed.contains("shop-db"));
-        assert!(needed.contains("shop-cache"));
-    }
 }

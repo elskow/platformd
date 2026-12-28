@@ -6,9 +6,11 @@ mod common;
 
 use common::{Call, Recording};
 use platform_domain::{App, CheckedApp, DesiredState, Kind, Lifecycle, Name, Readiness};
-use platformd::runtime::workloads::{sleep_services, State, WorkloadState};
+use platformd::runtime::workloads::{
+    reclaim_frozen, sleep_services, warm_sleep, State, WorkloadState,
+};
 use std::collections::BTreeMap;
-use Call::Stop;
+use Call::{Freeze, Reclaim, Stop};
 
 fn desired() -> DesiredState {
     let raw = platform_domain::parse(
@@ -155,7 +157,6 @@ fn workload(lifecycle: Lifecycle, kind: Kind, since: u64) -> WorkloadState {
         missing_env_file: None,
         since,
         last_active: since,
-        last_bridge_cpu_usec: 0,
     }
 }
 
@@ -175,7 +176,7 @@ fn state(entries: &[(&str, Lifecycle, Kind, u64)]) -> State {
 fn an_active_web_workload_keeps_its_service_running() {
     let node = Recording::new();
     let mut state = state(&[
-        ("shop-web", Lifecycle::Running, Kind::Web, 0),
+        ("shop-web", Lifecycle::Running, Kind::Web, 10_000),
         ("shop-db", Lifecycle::Running, Kind::Service, 0),
         ("shop-cache", Lifecycle::Running, Kind::Service, 0),
     ]);
@@ -316,4 +317,138 @@ fn a_failed_stop_keeps_the_service_awake() {
     let outcome = sleep_services(&node, &desired(), &mut state, 601);
     assert_eq!(outcome.errors.len(), 1);
     assert_eq!(state.workloads["shop-db"].lifecycle, Lifecycle::Running);
+}
+
+#[test]
+fn a_waking_web_is_never_slept_mid_start() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Waking, Kind::Web, 0),
+        ("shop-db", Lifecycle::Running, Kind::Service, 0),
+    ]);
+    let outcome = sleep_services(&node, &desired(), &mut state, 10_000);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(node.calls().is_empty(), "{:?}", node.calls());
+    assert_eq!(state.workloads["shop-web"].lifecycle, Lifecycle::Waking);
+}
+
+#[test]
+fn a_frozen_web_keeps_its_services_resident() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Frozen, Kind::Web, 0),
+        ("shop-db", Lifecycle::Running, Kind::Service, 0),
+    ]);
+    let outcome = sleep_services(&node, &desired(), &mut state, 300);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(node.calls().is_empty(), "{:?}", node.calls());
+    assert_eq!(state.workloads["shop-db"].lifecycle, Lifecycle::Running);
+}
+
+#[test]
+fn a_loose_web_is_cold_stopped_after_its_idle_timeout() {
+    let node = Recording::new();
+    let mut desired = desired();
+    desired
+        .apps
+        .retain(|checked| checked.app.name.as_str() == "shop-web");
+    let mut state = state(&[("shop-web", Lifecycle::Running, Kind::Web, 0)]);
+    let outcome = sleep_services(&node, &desired, &mut state, 601);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert_eq!(node.calls(), vec![Stop(name("shop-web"))]);
+    assert_eq!(state.workloads["shop-web"].lifecycle, Lifecycle::Asleep);
+}
+
+#[test]
+fn warm_sleep_freezes_the_web_and_unshared_services() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Running, Kind::Web, 0),
+        ("shop-db", Lifecycle::Running, Kind::Service, 0),
+        ("shop-cache", Lifecycle::Running, Kind::Service, 0),
+    ]);
+    let outcome = warm_sleep(&node, &deployed_chain(), &mut state, 120, 120, None);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    let expected = vec![
+        Freeze(name("shop-web")),
+        Freeze(name("shop-db")),
+        Freeze(name("shop-cache")),
+    ];
+    assert_eq!(node.calls(), expected);
+    assert_eq!(outcome.transitions.len(), 3);
+    reclaim_frozen(&node, &outcome.transitions);
+    let reclaimed: Vec<Call> = node
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, Reclaim(_)))
+        .collect();
+    assert_eq!(
+        reclaimed,
+        vec![
+            Reclaim(name("shop-web")),
+            Reclaim(name("shop-db")),
+            Reclaim(name("shop-cache")),
+        ]
+    );
+    for app in ["shop-web", "shop-db", "shop-cache"] {
+        assert_eq!(state.workloads[app].lifecycle, Lifecycle::Frozen);
+    }
+}
+
+#[test]
+fn warm_sleep_leaves_services_needed_by_another_deployment_awake() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Running, Kind::Web, 0),
+        ("shop-db", Lifecycle::Running, Kind::Service, 0),
+        ("other-web", Lifecycle::Running, Kind::Web, 0),
+    ]);
+    let outcome = warm_sleep(&node, &external_dependent(), &mut state, 120, 120, None);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(
+        !node
+            .calls()
+            .iter()
+            .any(|call| *call == Freeze(name("shop-db"))),
+        "shared service must stay resident: {:?}",
+        node.calls()
+    );
+    assert_eq!(state.workloads["shop-db"].lifecycle, Lifecycle::Running);
+    assert_eq!(state.workloads["shop-web"].lifecycle, Lifecycle::Frozen);
+}
+
+#[test]
+fn warm_sleep_skips_webs_at_the_cold_timeout() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Running, Kind::Web, 0),
+        ("shop-db", Lifecycle::Running, Kind::Service, 0),
+        ("shop-cache", Lifecycle::Running, Kind::Service, 0),
+    ]);
+    let outcome = warm_sleep(&node, &deployed_chain(), &mut state, 601, 120, None);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert!(node.calls().is_empty(), "{:?}", node.calls());
+}
+
+#[test]
+fn a_frozen_deployment_cold_stops_after_the_timeout() {
+    let node = Recording::new();
+    let mut state = state(&[
+        ("shop-web", Lifecycle::Frozen, Kind::Web, 0),
+        ("shop-db", Lifecycle::Frozen, Kind::Service, 0),
+        ("shop-cache", Lifecycle::Frozen, Kind::Service, 0),
+    ]);
+    let outcome = sleep_services(&node, &deployed_chain(), &mut state, 601);
+    assert!(outcome.errors.is_empty(), "{:?}", outcome.errors);
+    assert_eq!(
+        node.calls(),
+        vec![
+            Stop(name("shop-web")),
+            Stop(name("shop-db")),
+            Stop(name("shop-cache")),
+        ]
+    );
+    for app in ["shop-web", "shop-db", "shop-cache"] {
+        assert_eq!(state.workloads[app].lifecycle, Lifecycle::Asleep);
+    }
 }

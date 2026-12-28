@@ -25,22 +25,15 @@ fn job() -> App {
 }
 
 #[test]
-fn only_web_renders_a_socket_and_bridge() {
-    assert!(platformd::runtime::units::render(&web(), "c")
-        .socket
-        .is_some());
-    assert!(platformd::runtime::units::render(&web(), "c")
-        .bridge
-        .is_some());
-    assert!(platformd::runtime::units::render(&service(), "c")
-        .socket
-        .is_none());
-    assert!(platformd::runtime::units::render(&service(), "c")
-        .bridge
-        .is_none());
-    assert!(platformd::runtime::units::render(&job(), "c")
-        .socket
-        .is_none());
+fn every_kind_renders_only_a_container_unit() {
+    for app in [web(), service(), job()] {
+        let units = platformd::runtime::units::render(&app, "c");
+        let files = units.files(&app.name);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].0, format!("app-{}.container", app.name));
+        assert!(!units.container.contains("-bridge.service"));
+        assert!(!units.container.contains(".socket"));
+    }
 }
 
 #[test]
@@ -83,10 +76,10 @@ fn a_service_restarts_on_failure() {
 }
 
 #[test]
-fn a_service_starts_when_installed_rather_than_waiting_for_traffic() {
-    let mut app = service();
-    app.kind = platform_domain::Kind::Service;
-    assert!(!app.kind.socket_activated());
+fn web_sleeps_on_idle_and_services_do_not() {
+    assert!(web().kind.auto_sleeps());
+    assert!(!service().kind.auto_sleeps());
+    assert!(!job().kind.auto_sleeps());
 }
 
 #[test]

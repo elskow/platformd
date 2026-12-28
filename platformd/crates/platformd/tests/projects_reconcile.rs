@@ -164,7 +164,6 @@ fn seed_state(fixture: &Fixture, rows: &[(&str, u16, Kind, Option<&str>)]) {
                 missing_env_file: None,
                 since: platformd::unix_now(),
                 last_active: 0,
-                last_bridge_cpu_usec: 0,
             },
         );
     }

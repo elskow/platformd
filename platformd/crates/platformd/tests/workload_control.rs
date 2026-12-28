@@ -8,7 +8,7 @@ use common::{Call, Recording};
 use platform_domain::{App, Kind, Lifecycle, Name};
 use platformd::runtime::activation::{DeploymentAction, Noop};
 use platformd::runtime::workloads::{
-    activate, control_deployment, heal, refresh_bridges, warm_up, State, WorkloadState,
+    activate, activate_with_running, control_deployment, heal, warm_up, State, WorkloadState,
 };
 use platformd::trace::Trace;
 use std::collections::BTreeSet;
@@ -39,7 +39,7 @@ fn name(raw: &str) -> Name {
 }
 
 #[test]
-fn start_brings_the_database_up_before_the_app_and_arms_traffic_last() {
+fn start_brings_the_database_up_before_the_app() {
     let node = Recording::new();
     let apps = shop();
     let members: Vec<&App> = apps.iter().collect();
@@ -51,7 +51,6 @@ fn start_brings_the_database_up_before_the_app_and_arms_traffic_last() {
         steps,
         vec![
             "start shop-db",
-            "arm shop-web",
             "start shop-web",
             "target deployment-shop.target"
         ],
@@ -61,19 +60,18 @@ fn start_brings_the_database_up_before_the_app_and_arms_traffic_last() {
         node.calls(),
         vec![
             Call::Start(name("shop-db")),
-            Call::EnableSocket(name("shop-web")),
             Call::Start(name("shop-web")),
             Call::ControlDeployment {
                 unit: "deployment-shop.target".into(),
                 action: DeploymentAction::Start
             },
         ],
-        "the database before the app, traffic armed, then the web app woken"
+        "the database before the app, then the deployment target"
     );
 }
 
 #[test]
-fn stop_disarms_then_stops_the_app_before_its_database() {
+fn stop_stops_the_app_before_its_database() {
     let node = Recording::new();
     let apps = shop();
     let members: Vec<&App> = apps.iter().collect();
@@ -83,7 +81,6 @@ fn stop_disarms_then_stops_the_app_before_its_database() {
     assert_eq!(
         steps,
         vec![
-            "disarm shop-web",
             "stop shop-web",
             "stop shop-db",
             "target deployment-shop.target"
@@ -93,7 +90,6 @@ fn stop_disarms_then_stops_the_app_before_its_database() {
     assert_eq!(
         node.calls(),
         vec![
-            Call::DisableSocket(name("shop-web")),
             Call::Stop(name("shop-web")),
             Call::Stop(name("shop-db")),
             Call::ControlDeployment {
@@ -101,26 +97,30 @@ fn stop_disarms_then_stops_the_app_before_its_database() {
                 action: DeploymentAction::Stop
             },
         ],
-        "stop accepting traffic, stop the app, then the database it depends on"
+        "stop the app, then the database it depends on"
     );
 }
 
 #[test]
-fn a_failing_disarm_stops_the_shutdown_before_anything_goes_down() {
-    let node = Recording::failing(Call::DisableSocket(name("shop-web")));
+fn a_failing_stop_aborts_before_its_provider_goes_down() {
+    let node = Recording::failing(Call::Stop(name("shop-web")));
     let apps = shop();
     let members: Vec<&App> = apps.iter().collect();
     let mut trace = Trace::begin("test", 0);
     let error = control_deployment(&node, "shop", &members, DeploymentAction::Stop, &mut trace)
-        .expect_err("a socket that would not stop must abort the shutdown");
+        .expect_err("a unit that would not stop must abort the shutdown");
     assert_eq!(error.target, "shop-web");
+    let calls = node.calls();
+    assert_eq!(
+        calls,
+        vec![Call::Stop(name("shop-web"))],
+        "only the failing stop is tried"
+    );
     assert!(
-        !node
-            .calls()
+        !calls
             .iter()
-            .any(|call| matches!(call, Call::Stop(_) | Call::ControlDeployment { .. })),
-        "nothing may stop while traffic can still arrive: {:?}",
-        node.calls()
+            .any(|call| matches!(call, Call::ControlDeployment { .. })),
+        "the target must not stop after the failing member"
     );
 }
 
@@ -178,18 +178,19 @@ fn heal_reasserts_an_running_deployment() {
             missing_env_file: None,
             since: 0,
             last_active: 0,
-            last_bridge_cpu_usec: 0,
         },
     );
     heal(&node, &desired, &state);
     let calls = node.calls();
     assert!(
-        calls.contains(&Call::EnsureSocket(Name::new("shop-web").expect("name"))),
-        "the web member's socket is re-armed: {calls:?}"
-    );
-    assert!(
         calls.contains(&Call::Start(Name::new("shop-db").expect("name"))),
         "the linked service is started while its web workload is active: {calls:?}"
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|call| matches!(call, Call::Start(n) if n.as_str() == "shop-web")),
+        "a running web workload is not restarted by heal: {calls:?}"
     );
     assert!(
         calls.iter().any(|call| matches!(
@@ -220,7 +221,7 @@ fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<(Name, Kind, Option<Stri
 }
 
 #[test]
-fn activate_reloads_and_arms_changed_units() {
+fn activate_reloads_and_restarts_always_on_changed_units() {
     let node = Recording::new();
     let members = installed(&[
         ("shop-web", Kind::Web, None),
@@ -232,13 +233,25 @@ fn activate_reloads_and_arms_changed_units() {
     assert_eq!(calls[0], Call::DaemonReload);
     assert_eq!(calls[1], Call::EnsureNetwork);
     assert!(
-        calls.contains(&Call::EnableSocket(Name::new("shop-web").unwrap())),
-        "a sleeping workload is armed, not started: {calls:?}"
-    );
-    assert!(
         calls.contains(&Call::Restart(Name::new("shop-db").unwrap())),
         "an always-on workload is restarted so unit changes take effect: {calls:?}"
     );
+    assert!(
+        !calls.contains(&Call::Restart(Name::new("shop-web").unwrap())),
+        "a sleeping workload stays asleep until woken: {calls:?}"
+    );
+}
+
+#[test]
+fn activate_restarts_a_web_unit_that_was_running() {
+    let node = Recording::new();
+    let members = installed(&[("shop-web", Kind::Web, None)]);
+    let running = BTreeSet::from([Name::new("shop-web").unwrap()]);
+    let errors = activate_with_running(&node, &members, &BTreeSet::new(), &running);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(node
+        .calls()
+        .contains(&Call::Restart(Name::new("shop-web").unwrap())));
 }
 
 #[test]
@@ -246,13 +259,13 @@ fn activate_skips_stopped_deployments() {
     let node = Recording::new();
     let members = installed(&[("shop-web", Kind::Web, Some("shop"))]);
     let stopped = BTreeSet::from(["shop".to_string()]);
-    activate(&node, &members, &stopped);
+    activate_with_running(&node, &members, &stopped, &BTreeSet::new());
     assert!(
-        !node.calls().iter().any(|call| matches!(
-            call,
-            Call::EnableSocket(_) | Call::Start(_) | Call::Restart(_)
-        )),
-        "a deliberately stopped deployment must not be re-armed"
+        !node
+            .calls()
+            .iter()
+            .any(|call| matches!(call, Call::Start(_) | Call::Restart(_) | Call::Stop(_))),
+        "a deliberately stopped deployment must not be restarted or woken"
     );
 }
 
@@ -261,21 +274,6 @@ fn activate_against_noop_makes_no_calls() {
     let members = installed(&[("shop-web", Kind::Web, None)]);
     let errors = activate(&Noop, &members, &BTreeSet::new());
     assert!(errors.is_empty());
-}
-
-#[test]
-fn bridges_restart_only_when_active() {
-    let node = Recording::new();
-    let names = vec![Name::new("shop-web").unwrap()];
-    refresh_bridges(&node, &names);
-    assert!(
-        !node
-            .calls()
-            .iter()
-            .any(|call| matches!(call, Call::RestartBridge(_))),
-        "an inactive bridge is left alone: {:?}",
-        node.calls()
-    );
 }
 
 #[test]

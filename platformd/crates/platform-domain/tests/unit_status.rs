@@ -5,7 +5,7 @@ fn a_flapping_unit_needs_inactivity_and_enough_restarts() {
     let flapped = UnitStatus {
         active: false,
         activating: false,
-        bridge_active: false,
+        frozen: false,
         restart_count: FAILURE_THRESHOLD,
     };
     assert!(has_flapped(&flapped));
@@ -13,7 +13,7 @@ fn a_flapping_unit_needs_inactivity_and_enough_restarts() {
     let still_active = UnitStatus {
         active: true,
         activating: false,
-        bridge_active: true,
+        frozen: true,
         restart_count: FAILURE_THRESHOLD,
     };
     assert!(!has_flapped(&still_active), "a serving unit has not failed");
@@ -21,7 +21,7 @@ fn a_flapping_unit_needs_inactivity_and_enough_restarts() {
     let auto_restarting = UnitStatus {
         active: false,
         activating: true,
-        bridge_active: false,
+        frozen: false,
         restart_count: FAILURE_THRESHOLD,
     };
     assert!(
@@ -32,7 +32,7 @@ fn a_flapping_unit_needs_inactivity_and_enough_restarts() {
     let few = UnitStatus {
         active: false,
         activating: false,
-        bridge_active: false,
+        frozen: false,
         restart_count: FAILURE_THRESHOLD - 1,
     };
     assert!(!has_flapped(&few));

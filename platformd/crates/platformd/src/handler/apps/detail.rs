@@ -50,7 +50,10 @@ impl DetailView {
         let show_logs = matches!(can_operate, CanOperate::Yes);
         let fleet = api.fleet().ok()?;
         let app = fleet.apps.iter().find(|app| app.name.as_str() == name)?;
-        let state = api.store.load(&api.state_path()).unwrap_or_default();
+        let state = match api.store.load_shared(api.state_path_ref()) {
+            Ok(state) => state,
+            Err(_) => std::sync::Arc::new(crate::runtime::workloads::State::default()),
+        };
         let dirs = api.install_dirs();
         let has_lastgood = crate::runtime::install::has_lastgood(&dirs, &app.name);
         let logs = if show_logs {
@@ -77,7 +80,11 @@ impl DetailView {
             &origin,
             &fleet.routes,
         );
-        if row.lifecycle == crate::runtime::workloads::Lifecycle::Running {
+        if matches!(
+            row.lifecycle,
+            crate::runtime::workloads::Lifecycle::Running
+                | crate::runtime::workloads::Lifecycle::Frozen
+        ) {
             row.memory_mib = crate::runtime::metrics::workload_memory_mib(name);
         }
         row.oom_kills = crate::runtime::metrics::workload_oom_kills(name);

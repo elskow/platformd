@@ -47,7 +47,7 @@ export function DeploymentSection({
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
   const pendingAction = action.isPending ? action.variables?.action : null;
-  const asleep = card.state === "asleep";
+  const asleep = card.state === "asleep" || card.state === "frozen";
 
   const contentId = `deploy-content-${card.name}`;
 

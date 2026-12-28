@@ -20,6 +20,25 @@ pub struct Policy {
     pub refresh: RefreshPolicy,
     pub fleet: Limits,
     pub projects: QuotaDefaults,
+    pub sleep: SleepPolicy,
+}
+
+/// The idle tiers for web workloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SleepPolicy {
+    /// Seconds of web idleness before freezing the deployment to reclaim memory.
+    /// Apps whose `idle_timeout` is at or below this go straight to a cold stop.
+    #[serde(default = "default_warm_after")]
+    pub warm_after_secs: Seconds,
+}
+
+impl Default for SleepPolicy {
+    fn default() -> Self {
+        SleepPolicy {
+            warm_after_secs: default_warm_after(),
+        }
+    }
 }
 
 /// The HTTP plane.
@@ -156,6 +175,10 @@ const fn nonzero(raw: usize) -> NonZeroUsize {
         Some(value) => value,
         None => panic!("policy limits must be non-zero"),
     }
+}
+
+fn default_warm_after() -> Seconds {
+    Seconds::from_static(120)
 }
 
 fn default_max_connections() -> NonZeroUsize {

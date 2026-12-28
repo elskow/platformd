@@ -153,7 +153,6 @@ fn a_deployment_is_never_invented_from_state() {
                     missing_env_file: None,
                     since: 1,
                     last_active: 1,
-                    last_bridge_cpu_usec: 0,
                 },
             );
             Ok::<(), platformd::runtime::workloads::StateError>(())
@@ -363,7 +362,6 @@ fn the_snapshot_keeps_kind_and_deployment() {
                         missing_env_file: None,
                         since: 1,
                         last_active: 1,
-                        last_bridge_cpu_usec: 0,
                     },
                 );
                 Ok(())
@@ -582,7 +580,6 @@ fn retrying_a_failed_app_reports_true() {
                     missing_env_file: None,
                     since: 1,
                     last_active: 1,
-                    last_bridge_cpu_usec: 0,
                 },
             );
             Ok::<(), platformd::runtime::workloads::StateError>(())

@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use platform_domain::{App, Name};
+use platformd::runtime::activation::{Activation, Systemd};
 use platformd::runtime::install::{install, install_network, uninstall, InstallDirs};
 use platformd::runtime::units::render;
 use std::path::{Path, PathBuf};
@@ -117,14 +118,10 @@ impl E2e {
 
 impl Drop for E2e {
     fn drop(&mut self) {
-        for unit in [
-            format!("app-{}-bridge.service", self.name),
-            format!("app-{}.socket", self.name),
-        ] {
-            let _ = Command::new("systemctl")
-                .args(["--user", "stop", &unit])
-                .output();
-        }
+        let unit = format!("app-{}.service", self.name);
+        let _ = Command::new("systemctl")
+            .args(["--user", "stop", &unit])
+            .output();
         let dirs = self.dirs();
         let _ = uninstall(&self.name, &dirs);
         let _ = std::fs::remove_file(self.env_path());
@@ -180,6 +177,7 @@ fn units_land_on_disk_with_the_content_systemd_accepts() {
     let app = e2e.app();
     let dirs = e2e.dirs();
 
+    install_network(&dirs, "e2e-commit").expect("network unit");
     let paths = install(&app, &dirs, "e2e-commit").expect("install");
 
     for path in paths.all() {
@@ -200,17 +198,14 @@ fn units_land_on_disk_with_the_content_systemd_accepts() {
         assert!(reload.status.success(), "daemon-reload must succeed");
 
         let listed = Command::new("systemctl")
-            .args([
-                "--user",
-                "list-unit-files",
-                &format!("app-{}.socket", e2e.name),
-            ])
+            .args(["--user", "cat", &format!("app-{}.service", e2e.name)])
             .output()
-            .expect("list-unit-files");
-        let stdout = String::from_utf8_lossy(&listed.stdout);
+            .expect("systemctl cat");
         assert!(
-            stdout.contains(&format!("app-{}.socket", e2e.name)),
-            "systemd must know the socket unit, got: {stdout}"
+            listed.status.success(),
+            "quadlet must expose app-{}.service: {}",
+            e2e.name,
+            String::from_utf8_lossy(&listed.stderr)
         );
     }
 
@@ -281,7 +276,7 @@ fn the_container_unit_is_generated_by_quadlet() {
 }
 
 #[test]
-fn a_connection_starts_the_bridge_and_an_idle_bridge_stops() {
+fn a_running_container_can_be_frozen_and_thawed() {
     if !enabled() || !have("podman") || !systemd_user_available() {
         return skip("podman, systemd user session or PLATFORM_E2E missing");
     }
@@ -289,67 +284,40 @@ fn a_connection_starts_the_bridge_and_an_idle_bridge_stops() {
     let e2e = E2e::new("wake", 2);
     e2e.write_env();
     let dirs = e2e.dirs();
+    install_network(&dirs, "e2e").expect("network unit");
     install(&e2e.app(), &dirs, "e2e").expect("install");
 
     {
         let _ = Command::new("systemctl")
             .args(["--user", "daemon-reload"])
             .output();
-        let enable = Command::new("systemctl")
-            .args([
-                "--user",
-                "enable",
-                "--now",
-                &format!("app-{}.socket", e2e.name),
-            ])
+        let unit = format!("app-{}.service", e2e.name);
+        let start = Command::new("systemctl")
+            .args(["--user", "start", &unit])
             .output()
-            .expect("enable socket");
+            .expect("start unit");
+        if !start.status.success() {
+            return skip(&format!(
+                "container image cannot start here: {}",
+                String::from_utf8_lossy(&start.stderr)
+            ));
+        }
+        let node = Systemd;
+        node.freeze_unit(&e2e.name).expect("freeze");
+        let status = node.inspect(&e2e.name).expect("inspect");
+        assert!(status.frozen, "{status:?}");
+        node.reclaim_unit(&e2e.name).expect("best-effort reclaim");
+        node.thaw_unit(&e2e.name).expect("thaw");
         assert!(
-            enable.status.success(),
-            "the socket must start: {}",
-            String::from_utf8_lossy(&enable.stderr)
+            wait_for(&unit, "active", std::time::Duration::from_secs(10)),
+            "the unit stays active across freeze/thaw"
         );
-
-        let listening = Command::new("ss").args(["-ltn"]).output().is_ok_and(|out| {
-            String::from_utf8_lossy(&out.stdout).contains(&format!(":{} ", e2e.port))
-        });
-        assert!(listening, "the socket must listen on {}", e2e.port);
-
-        let bridge = format!("app-{}-bridge.service", e2e.name);
-        assert_eq!(
-            unit_state(&bridge),
-            "inactive",
-            "nothing runs before traffic"
-        );
-
-        let _ = Command::new("curl")
-            .args([
-                "-s",
-                "-m",
-                "20",
-                "-o",
-                "/dev/null",
-                &format!("http://127.0.0.1:{}/", e2e.port),
-            ])
-            .output();
-
+        let status = node.inspect(&e2e.name).expect("inspect after thaw");
+        assert!(status.active && !status.frozen, "{status:?}");
+        node.stop_unit(&e2e.name).expect("stop");
         assert!(
-            wait_for(&bridge, "active", std::time::Duration::from_secs(10)),
-            "the connection must start the bridge"
-        );
-
-        let _ = Command::new("systemctl")
-            .args(["--user", "stop", &bridge])
-            .output();
-        assert!(
-            wait_for(&bridge, "inactive", std::time::Duration::from_secs(10)),
-            "the bridge must be stoppable"
-        );
-
-        let container = format!("app-{}.service", e2e.name);
-        assert!(
-            wait_for(&container, "inactive", std::time::Duration::from_secs(15)),
-            "BindsTo must stop the container when the bridge goes"
+            wait_for(&unit, "inactive", std::time::Duration::from_secs(15)),
+            "the unit must stop cleanly"
         );
     }
 

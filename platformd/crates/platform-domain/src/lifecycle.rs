@@ -7,6 +7,7 @@ pub enum Lifecycle {
     Unconfigured,
     Stopped,
     Asleep,
+    Frozen,
     Waking,
     Running,
     Failed,
@@ -18,6 +19,7 @@ impl Lifecycle {
             Lifecycle::Unconfigured => "unconfigured",
             Lifecycle::Stopped => "stopped",
             Lifecycle::Asleep => "asleep",
+            Lifecycle::Frozen => "frozen",
             Lifecycle::Waking => "waking",
             Lifecycle::Running => "running",
             Lifecycle::Failed => "failed",
@@ -41,10 +43,16 @@ pub fn next_from_readiness(
     match (readiness, current) {
         (
             Readiness::Ready,
-            Some(Lifecycle::Waking | Lifecycle::Running | Lifecycle::Asleep | Lifecycle::Stopped),
+            Some(
+                Lifecycle::Waking
+                | Lifecycle::Running
+                | Lifecycle::Frozen
+                | Lifecycle::Asleep
+                | Lifecycle::Stopped,
+            ),
         )
         | (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
-        (Readiness::Ready, _) if !kind.socket_activated() => Some(Lifecycle::Running),
+        (Readiness::Ready, _) if !kind.auto_sleeps() => Some(Lifecycle::Running),
         (Readiness::Ready, _) => Some(Lifecycle::Asleep),
         (Readiness::MissingEnvFile { .. }, _) => Some(Lifecycle::Unconfigured),
     }
@@ -57,23 +65,36 @@ pub fn next_from_status(status: &UnitStatus, current: Lifecycle, kind: Kind) -> 
             _ => Some(Lifecycle::Failed),
         };
     }
+    if status.frozen {
+        return match current {
+            Lifecycle::Frozen => None,
+            _ => Some(Lifecycle::Frozen),
+        };
+    }
     match current {
-        Lifecycle::Asleep | Lifecycle::Stopped | Lifecycle::Running
-            if status.activating && !status.serving(kind) =>
+        Lifecycle::Asleep | Lifecycle::Stopped | Lifecycle::Frozen | Lifecycle::Running
+            if status.activating && !status.active =>
         {
             Some(Lifecycle::Waking)
         }
-        Lifecycle::Asleep | Lifecycle::Waking | Lifecycle::Stopped | Lifecycle::Failed
+        Lifecycle::Asleep
+        | Lifecycle::Waking
+        | Lifecycle::Stopped
+        | Lifecycle::Frozen
+        | Lifecycle::Failed
             if status.serving(kind) =>
         {
             Some(Lifecycle::Running)
         }
         Lifecycle::Waking if status.activating => None,
         Lifecycle::Waking => Some(Lifecycle::Asleep),
-        Lifecycle::Running if !status.serving(kind) && kind.socket_activated() => {
-            Some(Lifecycle::Asleep)
+        Lifecycle::Running | Lifecycle::Frozen if !status.active => {
+            if kind.auto_sleeps() {
+                Some(Lifecycle::Asleep)
+            } else {
+                Some(Lifecycle::Stopped)
+            }
         }
-        Lifecycle::Running if !status.active || !status.serving(kind) => Some(Lifecycle::Stopped),
         _ => None,
     }
 }

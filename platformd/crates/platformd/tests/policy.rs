@@ -17,6 +17,7 @@ fn the_defaults_are_the_documented_policy() {
     assert_eq!(policy.refresh.quantum.get(), Duration::from_millis(250));
     assert_eq!(policy.fleet.max_apps.get(), 24);
     assert_eq!(policy.fleet.budget_mib, 1536);
+    assert_eq!(policy.sleep.warm_after_secs.get(), Duration::from_secs(120));
 }
 
 #[test]

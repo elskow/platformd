@@ -5,16 +5,16 @@ fn serving() -> UnitStatus {
     UnitStatus {
         active: true,
         activating: false,
-        bridge_active: true,
+        frozen: false,
         restart_count: 0,
     }
 }
 
-fn container_without_bridge() -> UnitStatus {
+fn frozen() -> UnitStatus {
     UnitStatus {
         active: true,
         activating: false,
-        bridge_active: false,
+        frozen: true,
         restart_count: 0,
     }
 }
@@ -31,19 +31,19 @@ fn state_with(name: &str, lifecycle: Lifecycle) -> State {
             missing_env_file: None,
             since: 0,
             last_active: 0,
-            last_bridge_cpu_usec: 0,
         },
     );
     state
 }
 
 #[test]
-fn the_reason_names_the_bridge_when_it_is_the_cause() {
+fn a_frozen_unit_moves_the_workload_to_frozen() {
     let mut state = state_with("go-hello", Lifecycle::Running);
     let name = Name::new("go-hello").unwrap();
-    let transitions = state.observe(&name, &container_without_bridge(), 10);
+    let transitions = state.observe(&name, &frozen(), 10);
+    assert_eq!(transitions[0].to, Some(Lifecycle::Frozen));
     assert!(
-        transitions[0].reason.contains("bridge"),
+        transitions[0].reason.contains("frozen"),
         "reason was {:?}",
         transitions[0].reason
     );
@@ -79,4 +79,21 @@ fn platform_domain_from_yaml(name: &str, port: u16) -> platform_domain::App {
         "a".repeat(64)
     ))
     .expect("app")
+}
+
+#[test]
+fn frozen_state_thaws_back_to_running_and_waking_starts_from_asleep() {
+    let mut state = state_with("go-hello", Lifecycle::Running);
+    let name = Name::new("go-hello").unwrap();
+    let frozen = state.mark_frozen(&name, 20).expect("freeze transition");
+    assert_eq!(frozen.to, Some(Lifecycle::Frozen));
+    let thawed = state.thaw(&name, 30).expect("thaw transition");
+    assert_eq!(thawed.from, Some(Lifecycle::Frozen));
+    assert_eq!(thawed.to, Some(Lifecycle::Running));
+    assert_eq!(state.workloads["go-hello"].last_active, 30);
+
+    let mut state = state_with("go-hello", Lifecycle::Asleep);
+    let waking = state.mark_waking(&name, 40).expect("wake transition");
+    assert_eq!(waking.to, Some(Lifecycle::Waking));
+    assert_eq!(state.workloads["go-hello"].last_active, 40);
 }

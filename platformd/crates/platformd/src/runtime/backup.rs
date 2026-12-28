@@ -87,12 +87,13 @@ pub fn run(plan: &BackupPlan, root: &Path, now: u64) -> RunOutcome {
 
 pub fn run_due(
     desired: &platform_domain::DesiredState,
-    state: &mut State,
+    state: &State,
     root: &Path,
     now: u64,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<(String, u64)>) {
     let plans = plans(desired.apps.iter().map(|checked| checked.app.clone()));
     let mut lines = Vec::new();
+    let mut updates = Vec::new();
     for plan in &plans {
         if !due(plan, state, now) {
             continue;
@@ -100,7 +101,7 @@ pub fn run_due(
         let outcome = run(plan, root, now);
         match (&outcome.archive, &outcome.error) {
             (Some(archive), _) => {
-                state.backups.insert(plan.name.clone(), now);
+                updates.push((plan.name.clone(), now));
                 lines.push(format!(
                     "{}: {} ({} pruned)",
                     plan.name,
@@ -112,7 +113,7 @@ pub fn run_due(
             (None, None) => {}
         }
     }
-    lines
+    (lines, updates)
 }
 
 fn safe_volume_name(volume: &str) -> Result<(), String> {

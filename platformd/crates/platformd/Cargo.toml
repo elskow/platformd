@@ -13,6 +13,8 @@ platform-hpl = { path = "../platform-hpl" }
 axum = { workspace = true }
 bytes = { workspace = true }
 futures-core = { workspace = true }
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
 http-body-util = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
@@ -27,6 +29,7 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 jsonwebtoken = { workspace = true }
 password-hash = "0.6.1"
+zbus = { version = "5.13", default-features = false, features = ["async-io", "blocking-api"] }
 
 [[bin]]
 name = "platformd"

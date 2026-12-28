@@ -25,31 +25,20 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 #[test]
-fn socket_unit_binds_the_workload_port() {
-    let units = render(&parse(""), "abc123");
-    let socket = units.socket.as_deref().expect("web has a socket");
-    assert!(socket.contains("[Socket]"));
-    assert!(socket.contains("ListenStream=127.0.0.1:8101"));
-    assert!(socket.contains("Accept=no"));
-    assert!(socket.contains("Service=app-go-hello-bridge.service"));
-    assert!(socket.starts_with("# rendered by platformd"));
-}
-
-#[test]
-fn bridge_unit_forwards_to_the_container_port() {
+fn web_renders_only_a_container_unit() {
     let units = render(&parse("    idle_timeout: 10m\n"), "abc123");
-    let bridge = units.bridge.as_deref().expect("web has a bridge");
-    assert!(bridge.contains("Wants=app-go-hello.service"));
-    assert!(bridge.contains("--exit-idle-time=600"));
-    assert!(bridge.contains("127.0.0.1:9101"));
+    let files = units.files(&platform_domain::Name::new("go-hello").unwrap());
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].0, "app-go-hello.container");
+    assert!(!units.container.contains("bridge"));
+    assert!(!units.container.contains(".socket"));
+    assert!(units.container.starts_with("# rendered by platformd"));
 }
 
 #[test]
 fn container_unit_carries_resources_and_restart_policy() {
     let units = render(&parse("    mem: 128MiB\n    cpu: 0.5\n"), "abc123");
-    assert!(units
-        .container
-        .contains("BindsTo=app-go-hello-bridge.service"));
+    assert!(!units.container.contains("BindsTo="));
     assert!(
         units.container.contains("StartLimitIntervalSec=0"),
         "idle stop/start cycles must not exhaust a start limit"
@@ -165,14 +154,7 @@ fn unit_file_names_match_the_layout() {
     let units: Units = render(&parse(""), "abc");
     let files = units.files(&platform_domain::Name::new("go-hello").unwrap());
     let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(
-        names,
-        vec![
-            "app-go-hello.socket",
-            "app-go-hello-bridge.service",
-            "app-go-hello.container"
-        ]
-    );
+    assert_eq!(names, vec!["app-go-hello.container"]);
 }
 
 #[test]
@@ -184,19 +166,17 @@ fn installs_and_uninstalls_with_lastgood_copies() {
     let app = parse("    env_file: go-hello.env\n");
 
     let paths = install(&app, &dirs, "commit1").expect("install");
-    assert!(paths.socket.is_file());
-    assert!(paths.bridge.is_file());
     assert!(paths.container.is_file());
     assert_eq!(
         std::fs::read_dir(dirs.lastgood.join("go-hello"))
             .unwrap()
             .count(),
-        3
+        1
     );
 
     let removed = uninstall(&app.name, &dirs).expect("uninstall");
-    assert_eq!(removed.len(), 6, "three units plus three last-good copies");
-    assert!(!paths.socket.exists());
+    assert_eq!(removed.len(), 2, "one unit plus its last-good copy");
+    assert!(!paths.container.exists());
     assert!(
         !dirs.lastgood.join("go-hello").exists(),
         "last-good is a rollback cache for a live workload, not an archive"
@@ -242,14 +222,14 @@ fn restore_puts_last_good_units_back() {
     let app = parse("    env_file: go-hello.env\n");
 
     let paths = install(&app, &dirs, "commit1").expect("install");
-    let original = std::fs::read_to_string(&paths.bridge).expect("bridge");
+    let original = std::fs::read_to_string(&paths.container).expect("container unit");
 
-    std::fs::write(&paths.bridge, "# corrupted\n").expect("corrupt");
+    std::fs::write(&paths.container, "# corrupted\n").expect("corrupt");
 
     let restored = restore_lastgood(&app.name, &dirs).expect("restore");
-    assert_eq!(restored.len(), 3);
+    assert_eq!(restored.len(), 1);
     assert_eq!(
-        std::fs::read_to_string(&paths.bridge).expect("bridge"),
+        std::fs::read_to_string(&paths.container).expect("container unit"),
         original,
         "restore must bring back the last-good content"
     );
@@ -375,18 +355,13 @@ fn a_unit_without_links_has_no_ordering_edge() {
 }
 
 #[test]
-fn the_socket_and_bridge_are_part_of_the_deployment_transaction() {
+fn the_container_is_part_of_the_deployment_transaction() {
     let app = parse("    deployment: shop\n    links: []\n");
     let units = render(&app, "abc");
-    let socket = units.socket.expect("a web app has a socket");
-    let bridge = units.bridge.expect("a web app has a bridge");
     assert!(
-        socket.contains("PartOf=deployment-shop.target"),
-        "a target stop must stop the socket in the same transaction: {socket}"
-    );
-    assert!(
-        bridge.contains("PartOf=deployment-shop.target"),
-        "a target stop must stop the bridge too: {bridge}"
+        units.container.contains("PartOf=deployment-shop.target"),
+        "a target stop must stop the container in the same transaction: {}",
+        units.container
     );
 }
 

@@ -18,7 +18,7 @@ impl Kind {
         }
     }
 
-    pub fn socket_activated(self) -> bool {
+    pub fn auto_sleeps(self) -> bool {
         matches!(self, Kind::Web)
     }
 
@@ -69,9 +69,9 @@ mod tests {
 
     #[test]
     fn a_web_workload_sleeps_services_do_not() {
-        assert!(Kind::Web.socket_activated());
-        assert!(!Kind::Service.socket_activated());
-        assert!(!Kind::Job.socket_activated());
+        assert!(Kind::Web.auto_sleeps());
+        assert!(!Kind::Service.auto_sleeps());
+        assert!(!Kind::Job.auto_sleeps());
     }
 
     #[test]
@@ -82,7 +82,7 @@ mod tests {
     }
 
     #[test]
-    fn a_web_workload_pays_for_its_bridge() {
+    fn a_web_workload_pays_more_overhead() {
         assert!(Kind::Web.overhead_mib() > Kind::Service.overhead_mib());
     }
 

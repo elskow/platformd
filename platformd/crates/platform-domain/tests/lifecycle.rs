@@ -8,7 +8,7 @@ fn serving() -> UnitStatus {
     UnitStatus {
         active: true,
         activating: false,
-        bridge_active: true,
+        frozen: false,
         restart_count: 0,
     }
 }
@@ -17,7 +17,7 @@ fn starting() -> UnitStatus {
     UnitStatus {
         active: false,
         activating: true,
-        bridge_active: true,
+        frozen: false,
         restart_count: 0,
     }
 }
@@ -26,16 +26,16 @@ fn stopped() -> UnitStatus {
     UnitStatus {
         active: false,
         activating: false,
-        bridge_active: false,
+        frozen: false,
         restart_count: 0,
     }
 }
 
-fn container_without_bridge() -> UnitStatus {
+fn frozen() -> UnitStatus {
     UnitStatus {
         active: true,
         activating: false,
-        bridge_active: false,
+        frozen: true,
         restart_count: 0,
     }
 }
@@ -44,7 +44,7 @@ fn flapping() -> UnitStatus {
     UnitStatus {
         active: false,
         activating: false,
-        bridge_active: false,
+        frozen: false,
         restart_count: FAILURE_THRESHOLD,
     }
 }
@@ -83,7 +83,7 @@ fn waking_stays_waking_while_the_unit_starts() {
 }
 
 #[test]
-fn waking_becomes_running_once_the_bridge_serves() {
+fn waking_becomes_running_once_the_unit_serves() {
     assert_eq!(
         next_status(Lifecycle::Waking, &serving()),
         Some(Lifecycle::Running)
@@ -115,11 +115,15 @@ fn a_stopped_unit_returns_running_to_asleep() {
 }
 
 #[test]
-fn a_container_alive_without_its_bridge_is_not_running() {
+fn a_frozen_unit_reads_as_frozen() {
     assert_eq!(
-        next_status(Lifecycle::Running, &container_without_bridge()),
-        Some(Lifecycle::Asleep),
-        "a container with no bridge serves nothing"
+        next_status(Lifecycle::Running, &frozen()),
+        Some(Lifecycle::Frozen)
+    );
+    assert_eq!(next_status(Lifecycle::Frozen, &frozen()), None);
+    assert_eq!(
+        next_status(Lifecycle::Frozen, &serving()),
+        Some(Lifecycle::Running)
     );
 }
 
@@ -136,7 +140,7 @@ fn auto_restarting_unit_past_threshold_becomes_failed() {
     let crash_looping = UnitStatus {
         active: false,
         activating: true,
-        bridge_active: false,
+        frozen: false,
         restart_count: FAILURE_THRESHOLD,
     };
     assert_eq!(
@@ -195,6 +199,7 @@ fn ready_keeps_a_settled_workload_where_it_is() {
     for current in [
         Lifecycle::Waking,
         Lifecycle::Running,
+        Lifecycle::Frozen,
         Lifecycle::Asleep,
         Lifecycle::Stopped,
     ] {

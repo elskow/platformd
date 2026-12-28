@@ -79,7 +79,7 @@ pub(crate) fn run_backup(api: &Api, name: &str) -> Result<String, String> {
     match (run.archive, run.error) {
         (Some(_), _) => {
             api.store
-                .update(&api.state_path(), |state| {
+                .update(api.state_path_ref(), |state| {
                     state.backups.insert(plan.name.clone(), crate::unix_now());
                     Ok::<(), StateError>(())
                 })

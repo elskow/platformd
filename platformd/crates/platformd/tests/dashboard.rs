@@ -34,7 +34,6 @@ fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
                         missing_env_file: None,
                         since: now.saturating_sub(120),
                         last_active: 0,
-                        last_bridge_cpu_usec: 0,
                     },
                 )
             })

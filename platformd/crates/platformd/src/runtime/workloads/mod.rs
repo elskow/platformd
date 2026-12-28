@@ -7,12 +7,11 @@ pub mod state;
 pub mod store;
 
 pub use control::{
-    activate, activate_with_running, control_deployment, heal, refresh_bridges, restart_deployment,
-    warm_up, BridgeRefresh,
+    activate, activate_with_running, control_deployment, heal, restart_deployment, warm_up,
 };
 pub use health::{count_lifecycles, DeploymentState, DeploymentStatus, LifecycleCounts};
 pub use observe::{observe_deployed, observe_recorded};
 pub use platform_domain::{Lifecycle, Transition};
-pub use sleep::{evict_lru_over_budget, sleep_services, SleepOutcome};
+pub use sleep::{evict_lru_over_budget, reclaim_frozen, sleep_services, warm_sleep, SleepOutcome};
 pub use state::{State, StateError, WorkloadState};
 pub use store::StateStore;

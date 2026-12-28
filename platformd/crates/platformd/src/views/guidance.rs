@@ -30,6 +30,10 @@ pub fn for_workload(workload: &WorkloadState) -> Guidance {
             remedy: None,
             detail: Some("Cold start in progress."),
         },
+        Lifecycle::Frozen => Guidance {
+            remedy: None,
+            detail: Some("Idle in memory; the next request thaws it instantly."),
+        },
         Lifecycle::Asleep => Guidance {
             remedy: None,
             detail: Some(match workload.kind {

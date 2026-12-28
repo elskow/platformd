@@ -33,6 +33,7 @@ const BANNER_TONE: Record<string, string> = {
   unconfigured: "bg-amber-soft/70",
   waking: "bg-amber-soft/70",
   stopped: "bg-surface-2/45",
+  frozen: "bg-surface-2/45",
   asleep: "bg-surface-2/45",
 };
 

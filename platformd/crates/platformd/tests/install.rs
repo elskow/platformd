@@ -126,3 +126,22 @@ fn unmanaged_units_lists_installed_but_undeclared_names() {
         vec!["ghost".to_string()]
     );
 }
+
+#[test]
+fn installing_removes_legacy_socket_and_bridge_units() {
+    let dirs = dirs("legacy-cleanup");
+    let app = app();
+    std::fs::create_dir_all(&dirs.user_units).unwrap();
+    let socket = dirs.legacy_socket_path(&app.name);
+    let bridge = dirs.legacy_bridge_path(&app.name);
+    std::fs::write(&socket, "legacy socket").unwrap();
+    std::fs::write(&bridge, "legacy bridge").unwrap();
+    let lastgood = dirs.lastgood_dir(&app.name);
+    std::fs::create_dir_all(&lastgood).unwrap();
+    std::fs::write(lastgood.join("app-shop-web.socket"), "legacy").unwrap();
+    install(&app, &dirs, "c0ffee").expect("install");
+    assert!(!socket.exists(), "legacy socket must be removed");
+    assert!(!bridge.exists(), "legacy bridge must be removed");
+    assert!(!lastgood.join("app-shop-web.socket").exists());
+    assert!(dirs.paths_for(&app.name).container.is_file());
+}

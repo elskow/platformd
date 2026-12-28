@@ -52,14 +52,14 @@ fn web_app(deployment: Option<&str>) -> App {
 }
 
 #[test]
-fn the_target_leaves_sleeping_members_to_the_socket() {
+fn the_target_leaves_sleeping_members_to_the_proxy() {
     let db = app(Some("shop"));
     let web = web_app(Some("shop"));
     let members = vec![&db, &web];
     let unit = platformd::runtime::units::deployment_target("c", "shop", &members);
     assert!(
         !unit.contains("app-shop-web"),
-        "a web member started by the target gets a bridge without a socket fd:\n{unit}"
+        "a web member is woken by the proxy, not required by the target:\n{unit}"
     );
     assert!(
         !unit.contains("Requires=app-shop-db.service"),

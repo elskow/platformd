@@ -10,10 +10,9 @@ pub(crate) enum Call {
     Restart(Name),
     Stop(Name),
     ResetFailed(Name),
-    EnableSocket(Name),
-    DisableSocket(Name),
-    EnsureSocket(Name),
-    RestartBridge(Name),
+    Freeze(Name),
+    Thaw(Name),
+    Reclaim(Name),
     StopAndDisable(Name),
     ControlDeployment {
         unit: String,
@@ -83,20 +82,16 @@ impl Activation for Recording {
         self.record(Call::ResetFailed(name.clone()))
     }
 
-    fn enable_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        self.record(Call::EnableSocket(name.clone()))
+    fn freeze_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        self.record(Call::Freeze(name.clone()))
     }
 
-    fn disable_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        self.record(Call::DisableSocket(name.clone()))
+    fn thaw_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        self.record(Call::Thaw(name.clone()))
     }
 
-    fn ensure_socket(&self, name: &Name) -> Result<(), ActivationError> {
-        self.record(Call::EnsureSocket(name.clone()))
-    }
-
-    fn restart_bridge(&self, name: &Name) -> Result<(), ActivationError> {
-        self.record(Call::RestartBridge(name.clone()))
+    fn reclaim_unit(&self, name: &Name) -> Result<(), ActivationError> {
+        self.record(Call::Reclaim(name.clone()))
     }
 
     fn stop_and_disable(&self, name: &Name) -> Result<(), ActivationError> {
@@ -116,10 +111,6 @@ impl Activation for Recording {
 
     fn inspect(&self, _name: &Name) -> Result<UnitStatus, ActivationError> {
         Ok(UnitStatus::default())
-    }
-
-    fn bridge_is_active(&self, _name: &Name) -> Result<bool, ActivationError> {
-        Ok(false)
     }
 
     fn probe_health(

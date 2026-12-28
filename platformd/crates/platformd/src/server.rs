@@ -26,6 +26,9 @@ const MAX_SSE_CONNECTIONS: usize = 16;
 
 pub async fn serve(api: Arc<Api>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&api.config.paths.api_bind).await?;
+    if api.config.manage_systemd {
+        crate::proxy::spawn(Arc::clone(&api));
+    }
     serve_on(listener, api).await
 }
 
@@ -58,7 +61,7 @@ pub fn app(api: Arc<Api>) -> Router {
         .route(
             "/assets/{name}",
             get(|Path(name): Path<String>| async move {
-                match crate::views::assets::get(&format!("/assets/{name}")) {
+                match crate::views::assets::get_name(&name) {
                     Some(asset) => HttpResponse::builder()
                         .status(StatusCode::OK)
                         .header(header::CONTENT_TYPE, asset.content_type)
