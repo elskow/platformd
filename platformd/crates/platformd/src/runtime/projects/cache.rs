@@ -1,9 +1,14 @@
 use platform_domain::{App, Name};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 use super::contract::ProjectContract;
+
+pub type Fingerprint = (u64, u64);
+pub type ProjectKey = (Name, Fingerprint, Fingerprint);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedProject {
@@ -44,44 +49,127 @@ pub struct CachedApps {
     pub commit: String,
 }
 
+#[derive(Debug)]
+struct Entry<T> {
+    fingerprint: Fingerprint,
+    value: Arc<T>,
+}
+
+#[derive(Debug, Default)]
+struct Memory {
+    projects: BTreeMap<Name, Entry<CachedProject>>,
+    statuses: BTreeMap<Name, Entry<ProjectStatus>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Cache {
     root: PathBuf,
+    memory: Arc<RwLock<Memory>>,
 }
 
 impl Cache {
     pub fn new(root: PathBuf) -> Self {
-        Cache { root }
+        Cache {
+            root,
+            memory: Arc::new(RwLock::new(Memory::default())),
+        }
     }
 
     pub fn read(&self, name: &Name) -> Result<Option<CachedProject>, String> {
-        read_json(&self.cache_path(name))
+        Ok(self.read_shared(name)?.map(|cached| (*cached).clone()))
+    }
+
+    pub fn read_shared(&self, name: &Name) -> Result<Option<Arc<CachedProject>>, String> {
+        let path = self.cache_path(name);
+        let stamp = fingerprint(&path);
+        if stamp != (0, 0) {
+            if let Some(value) = self.cached_project(name, stamp) {
+                return Ok(Some(value));
+            }
+        }
+        let Some((stamp, value)) = read_file_json::<CachedProject>(&path)? else {
+            self.evict_project(name);
+            return Ok(None);
+        };
+        let value = Arc::new(value);
+        let path_stamp = fingerprint(&path);
+        let mut memory = self.memory_write();
+        if let Some(existing) = memory.projects.get(name) {
+            if existing.fingerprint == path_stamp {
+                return Ok(Some(Arc::clone(&existing.value)));
+            }
+        }
+        memory.projects.insert(
+            name.clone(),
+            Entry {
+                fingerprint: stamp,
+                value: Arc::clone(&value),
+            },
+        );
+        Ok(Some(value))
     }
 
     pub fn write(&self, name: &Name, cached: &CachedProject) -> Result<(), String> {
-        write_json(&self.cache_path(name), cached)
+        let path = self.cache_path(name);
+        write_json(&path, cached)?;
+        let stamp = fingerprint(&path);
+        self.memory_write().projects.insert(
+            name.clone(),
+            Entry {
+                fingerprint: stamp,
+                value: Arc::new(cached.clone()),
+            },
+        );
+        Ok(())
     }
 
     pub fn status(&self, name: &Name) -> ProjectStatus {
-        read_json(&self.status_path(name))
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        let path = self.status_path(name);
+        let stamp = fingerprint(&path);
+        if stamp == (0, 0) {
+            self.memory_write().statuses.remove(name);
+            return ProjectStatus::default();
+        }
+        if let Some(value) = self.cached_status(name, stamp) {
+            return value;
+        }
+        let Ok(Some((stamp, value))) = read_file_json::<ProjectStatus>(&path) else {
+            return ProjectStatus::default();
+        };
+        let value = Arc::new(value);
+        self.memory_write().statuses.insert(
+            name.clone(),
+            Entry {
+                fingerprint: stamp,
+                value: Arc::clone(&value),
+            },
+        );
+        (*value).clone()
     }
 
     pub fn write_status(&self, name: &Name, status: &ProjectStatus) -> Result<(), String> {
-        write_json(&self.status_path(name), status)
+        let path = self.status_path(name);
+        write_json(&path, status)?;
+        let stamp = fingerprint(&path);
+        self.memory_write().statuses.insert(
+            name.clone(),
+            Entry {
+                fingerprint: stamp,
+                value: Arc::new(status.clone()),
+            },
+        );
+        Ok(())
     }
 
     pub fn apps(&self, name: &Name) -> Result<Option<CachedApps>, String> {
-        let Some(cached) = self.read(name)? else {
+        let Some(cached) = self.read_shared(name)? else {
             return Ok(None);
         };
         let apps = platform_domain::parse(&cached.apps_yaml)
             .map_err(|error| format!("{name}: {error}"))?;
         Ok(Some(CachedApps {
             apps,
-            commit: cached.commit,
+            commit: cached.commit.clone(),
         }))
     }
 
@@ -92,17 +180,17 @@ impl Cache {
         }
     }
 
-    pub fn keys(&self, names: &[Name]) -> Vec<(String, (u64, u64))> {
-        let mut keys = Vec::with_capacity(names.len().saturating_mul(2));
-        for name in names {
-            for path in [self.cache_path(name), self.status_path(name)] {
-                let stem = path
-                    .file_stem()
-                    .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-                keys.push((stem, fingerprint(&path)));
-            }
-        }
-        keys
+    pub fn keys(&self, names: &[Name]) -> Vec<ProjectKey> {
+        names
+            .iter()
+            .map(|name| {
+                (
+                    name.clone(),
+                    fingerprint(&self.cache_path(name)),
+                    fingerprint(&self.status_path(name)),
+                )
+            })
+            .collect()
     }
 
     pub fn remove(&self, name: &Name) -> Result<(), String> {
@@ -113,7 +201,44 @@ impl Cache {
                 Err(source) => return Err(format!("{}: {source}", path.display())),
             }
         }
+        let mut memory = self.memory_write();
+        memory.projects.remove(name);
+        memory.statuses.remove(name);
         Ok(())
+    }
+
+    fn cached_project(&self, name: &Name, stamp: Fingerprint) -> Option<Arc<CachedProject>> {
+        let memory = self.memory_read();
+        memory
+            .projects
+            .get(name)
+            .filter(|entry| entry.fingerprint == stamp)
+            .map(|entry| Arc::clone(&entry.value))
+    }
+
+    fn cached_status(&self, name: &Name, stamp: Fingerprint) -> Option<ProjectStatus> {
+        let memory = self.memory_read();
+        memory
+            .statuses
+            .get(name)
+            .filter(|entry| entry.fingerprint == stamp)
+            .map(|entry| (*entry.value).clone())
+    }
+
+    fn evict_project(&self, name: &Name) {
+        self.memory_write().projects.remove(name);
+    }
+
+    fn memory_read(&self) -> std::sync::RwLockReadGuard<'_, Memory> {
+        self.memory
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn memory_write(&self) -> std::sync::RwLockWriteGuard<'_, Memory> {
+        self.memory
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn cache_path(&self, name: &Name) -> PathBuf {
@@ -125,15 +250,24 @@ impl Cache {
     }
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
-    let raw = match std::fs::read_to_string(path) {
-        Ok(raw) => raw,
+fn read_file_json<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> Result<Option<(Fingerprint, T)>, String> {
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(format!("{}: {source}", path.display())),
     };
-    serde_json::from_str(&raw)
-        .map(Some)
-        .map_err(|error| format!("{}: {error}", path.display()))
+    let metadata = file
+        .metadata()
+        .map_err(|source| format!("{}: {source}", path.display()))?;
+    let stamp = fingerprint_of(&metadata);
+    let mut raw = String::new();
+    file.read_to_string(&mut raw)
+        .map_err(|source| format!("{}: {source}", path.display()))?;
+    let value =
+        serde_json::from_str(&raw).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(Some((stamp, value)))
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
@@ -143,10 +277,11 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn fingerprint(path: &Path) -> (u64, u64) {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return (0, 0);
-    };
+fn fingerprint(path: &Path) -> Fingerprint {
+    std::fs::metadata(path).map_or((0, 0), |metadata| fingerprint_of(&metadata))
+}
+
+fn fingerprint_of(metadata: &std::fs::Metadata) -> Fingerprint {
     let modified = metadata
         .modified()
         .ok()

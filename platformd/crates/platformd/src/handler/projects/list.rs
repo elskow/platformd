@@ -54,7 +54,7 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
 fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
     let status = api.projects.status(&source.name);
     let cached = api.projects.cached(&source.name);
-    let label = ProjectState::of(&status, cached.as_ref(), &fleet.stale, &source.name).label();
+    let label = ProjectState::of(&status, cached.as_deref(), &fleet.stale, &source.name).label();
     let commit = status
         .commit
         .clone()

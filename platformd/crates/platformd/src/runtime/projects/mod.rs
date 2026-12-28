@@ -9,7 +9,7 @@ mod nix;
 pub mod ports;
 mod sync;
 
-pub use cache::{Cache, CachedApps, CachedProject, ProjectStatus};
+pub use cache::{Cache, CachedApps, CachedProject, Fingerprint, ProjectKey, ProjectStatus};
 pub use contract::{ContractApp, ProjectContract};
 pub use convert::convert;
 pub use error::ContractError;

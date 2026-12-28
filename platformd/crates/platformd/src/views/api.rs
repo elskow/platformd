@@ -69,7 +69,7 @@ fn project_summary(
 ) -> ProjectSummary {
     let status = projects.status(&source.name);
     let cached = projects.cached(&source.name);
-    let proj_state = ProjectState::of(&status, cached.as_ref(), &fleet.stale, &source.name);
+    let proj_state = ProjectState::of(&status, cached.as_deref(), &fleet.stale, &source.name);
     let commit = status
         .commit
         .clone()

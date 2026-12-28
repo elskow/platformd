@@ -1,4 +1,4 @@
-use crate::runtime::projects::{merge, Fleet, Projects};
+use crate::runtime::projects::{merge, Fleet, ProjectKey, Projects};
 use crate::runtime::spec_file::SpecFile;
 use platform_domain::{FleetSpec, Limits, Name, QuotaDefaults};
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,7 @@ type Cache = Mutex<Option<(FleetKey, Vec<Name>, Result<Arc<Fleet>, String>)>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FleetKey {
     spec: SpecKey,
-    projects: Vec<(String, (u64, u64))>,
+    projects: Vec<ProjectKey>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

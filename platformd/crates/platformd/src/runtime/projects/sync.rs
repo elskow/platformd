@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use super::cache::{Cache, CachedProject, ProjectStatus};
+use super::cache::{Cache, CachedProject, ProjectKey, ProjectStatus};
 use super::contract::ProjectContract;
 use super::convert::convert;
 use super::github::{Github, GithubSettings};
@@ -107,8 +107,8 @@ impl Projects {
         self.cache.status(name)
     }
 
-    pub fn cached(&self, name: &Name) -> Option<CachedProject> {
-        self.cache.read(name).ok().flatten()
+    pub fn cached(&self, name: &Name) -> Option<Arc<CachedProject>> {
+        self.cache.read_shared(name).ok().flatten()
     }
 
     pub fn remove(&self, name: &Name) -> Result<(), String> {
@@ -132,7 +132,7 @@ impl Projects {
         self.cache.names(project)
     }
 
-    pub fn keys(&self, projects: &[Name]) -> Vec<(String, (u64, u64))> {
+    pub fn keys(&self, projects: &[Name]) -> Vec<ProjectKey> {
         self.cache.keys(projects)
     }
 
@@ -192,9 +192,9 @@ impl Projects {
                 &source.branch,
             )
             .map_err(|error| error.to_string())?;
-        if let Some(old) = self.cache.read(&source.name)? {
+        if let Some(old) = self.cache.read_shared(&source.name)? {
             if old.commit == commit {
-                return self.reuse(&source, &old, now);
+                return self.reuse(&source, old.as_ref(), now);
             }
         }
         self.refresh(&source, &token, &commit, now)
