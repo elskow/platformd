@@ -20,6 +20,7 @@ import {
   SheetHeaderProvider,
   useSheetHeaderSlots,
 } from "@/components/sheet-header";
+import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "./palette";
 import { ThemeToggle, useTheme } from "./theme-toggle";
@@ -74,13 +75,11 @@ function SignOutButton({ className = "" }: { className?: string }) {
 function BrandLink({ onClick }: { onClick?: () => void }) {
   return (
     <Link
-      className="flex items-center gap-2 text-[13.5px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
+      className="group flex items-center gap-2 text-[13.5px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
       to="/"
       onClick={onClick}
     >
-      <span className="grid size-5 place-items-center rounded-code bg-accent font-mono text-[11px] font-bold text-accent-fg">
-        p
-      </span>
+      <BrandMark className="size-6" />
       <span>platformd</span>
     </Link>
   );

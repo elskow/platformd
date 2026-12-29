@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .pd-shell { fill: #1d1d1a; }
+    .pd-face { fill: #0f0f0d; stroke: #3a3a35; stroke-width: 0.75; }
+    @media (prefers-color-scheme: dark) {
+      .pd-shell { fill: #f4f3ef; }
+      .pd-face { fill: #141412; stroke: none; }
+    }
+  </style>
+  <path d="M 9.2 10.2 C 6.2 7.8 6.4 3.8 9.2 2.4 C 10.6 4.8 12.2 6.8 14.2 8.2 Z" fill="#fb923c" />
+  <path d="M 22.8 10.2 C 25.8 7.8 25.6 3.8 22.8 2.4 C 21.4 4.8 19.8 6.8 17.8 8.2 Z" fill="#fb923c" />
+  <rect class="pd-shell" x="8.5" y="25.5" width="4.8" height="4" rx="2" />
+  <rect class="pd-shell" x="18.7" y="25.5" width="4.8" height="4" rx="2" />
+  <rect class="pd-shell" x="3.5" y="7.5" width="25" height="19.5" rx="6.5" />
+  <rect class="pd-face" x="6.5" y="10.5" width="19" height="13.5" rx="4" />
+  <circle cx="12" cy="16.2" r="2.2" fill="#6ee7a0" />
+  <circle cx="12.7" cy="15.5" r="0.7" fill="#ffffff" />
+  <path d="M 17.6 16.8 C 18.4 14.8 20.6 14.8 21.4 16.8" stroke="#6ee7a0" stroke-width="2.2" stroke-linecap="round" fill="none" />
+  <path d="M 14 20.3 C 15.1 21.5 16.9 21.5 18 20.3" stroke="#f4f3ef" stroke-width="1.65" stroke-linecap="round" fill="none" />
+  <circle cx="9.2" cy="19.5" r="0.95" fill="#fb923c" opacity="0.85" />
+  <circle cx="22.8" cy="19.5" r="0.95" fill="#fb923c" opacity="0.85" />
+</svg>

@@ -7,6 +7,7 @@ fn main() {
     let dist = console.join("dist");
     println!("cargo:rerun-if-env-changed=CONSOLE_SKIP");
     println!("cargo:rerun-if-changed=console/src");
+    println!("cargo:rerun-if-changed=console/public");
     println!("cargo:rerun-if-changed=console/index.html");
     println!("cargo:rerun-if-changed=console/package.json");
     println!("cargo:rerun-if-changed=console/pnpm-lock.yaml");
@@ -46,7 +47,7 @@ fn main() {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name == "index.html" {
+        if name == "index.html" || name == "favicon.svg" {
             continue;
         }
         let absolute = path

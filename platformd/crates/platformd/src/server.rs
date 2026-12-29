@@ -24,7 +24,7 @@ struct AppState {
 
 const MAX_SSE_CONNECTIONS: usize = 16;
 const ROBOTS_TXT: &str = "User-agent: *\nDisallow: /\n";
-const FAVICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0a0a0a"/><path d="M11 22V10h6.5a4 4 0 0 1 0 8H11" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>"##;
+const FAVICON_SVG: &str = include_str!("../console/public/favicon.svg");
 
 pub async fn serve(api: Arc<Api>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&api.config.paths.api_bind).await?;

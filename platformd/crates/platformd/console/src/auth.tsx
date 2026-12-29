@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowRight, CircleNotch, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 
+import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -156,13 +157,8 @@ function AuthPage() {
       <main className="flex min-h-screen flex-col justify-between px-6 py-8 sm:px-10">
         {/* Top Brand Lockup */}
         <header className="flex items-center justify-center pt-1">
-          <a href="/auth/login" className="inline-flex items-center gap-2.5 text-fg no-underline hover:no-underline">
-            <span
-              className="grid size-7 place-items-center rounded-control bg-accent font-mono text-[13px] font-bold tracking-tight text-accent-fg"
-              aria-hidden="true"
-            >
-              p
-            </span>
+          <a href="/auth/login" className="group inline-flex items-center gap-2.5 text-fg no-underline hover:no-underline">
+            <BrandMark className="size-8" />
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-fg">platformd</span>
           </a>
         </header>
