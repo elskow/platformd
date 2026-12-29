@@ -2,22 +2,23 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   ArrowLeft,
-  History,
-  KeyRound,
-  LoaderCircle,
-  Pencil,
+  ArrowsClockwise,
+  CircleNotch,
+  ClockCounterClockwise,
+  Key,
+  PencilSimple,
   Play,
-  RotateCw,
-  Trash2,
-  TriangleAlert,
-} from "lucide-react";
+  Trash,
+  Warning,
+} from "@phosphor-icons/react";
 
 import { useApp, useDeploymentAction, useRestartWorkload, useRestoreApp, useRetry, useSession } from "../api/hooks";
 import { DeleteAppDialog } from "@/components/env/delete-app-dialog";
 import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
-import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
+import { EmptyState, PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
 import { AppDetailSkeleton } from "@/components/app-detail/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
@@ -63,7 +64,7 @@ export function AppDetailPage({ name }: { name: string }) {
     return (
       <EmptyState
         title={message}
-        icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+        icon={<Warning aria-hidden="true" className="size-6" />}
         action={
           <Button asChild>
             <Link to="/apps">
@@ -80,7 +81,7 @@ export function AppDetailPage({ name }: { name: string }) {
   const bannerTone = BANNER_TONE[data.lifecycle] ?? "bg-surface-2/45";
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-0 flex-col overflow-hidden">
+    <div className="flex h-[calc(100dvh-8.5rem)] min-h-0 flex-col overflow-hidden">
       {deleting ? (
         <DeleteAppDialog
           name={data.name}
@@ -92,15 +93,14 @@ export function AppDetailPage({ name }: { name: string }) {
         />
       ) : null}
 
-      <PageHead>
+      <PageHead className="mb-5">
         <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-            <Link to="/apps" className="text-muted transition-colors hover:text-fg">
-              Apps
-            </Link>
-            <span className="text-faint">/</span>
-            <span className="font-mono text-fg-2">{data.name}</span>
-          </div>
+          <PageBreadcrumb
+            items={[
+              { label: "Apps", to: "/apps" },
+              { label: data.name, mono: true },
+            ]}
+          />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1>{data.name}</h1>
             {data.project ? <ProjectBadge /> : null}
@@ -118,9 +118,9 @@ export function AppDetailPage({ name }: { name: string }) {
               </>
             ) : null}
             {(data.oom_kills ?? 0) > 0 ? (
-              <span className="ml-2 inline-flex h-5 items-center rounded-full border border-amber/40 bg-amber-soft px-2 font-mono text-[11px] font-medium text-amber">
+              <Badge variant="amber" className="ml-2 font-mono">
                 OOM kills: {data.oom_kills}
-              </span>
+              </Badge>
             ) : null}
           </PageSub>
         </div>
@@ -130,20 +130,20 @@ export function AppDetailPage({ name }: { name: string }) {
             {data.project ? null : (
               <Button size="sm" asChild>
                 <Link to="/apps/$name/edit" params={{ name: data.name }}>
-                  <Pencil aria-hidden="true" />
+                  <PencilSimple aria-hidden="true" />
                   Edit
                 </Link>
               </Button>
             )}
             <Button size="sm" asChild>
               <Link to="/apps/$name/env" params={{ name: data.name }}>
-                <KeyRound aria-hidden="true" />
+                <Key aria-hidden="true" />
                 Secrets
               </Link>
             </Button>
             {data.project ? null : (
               <Button type="button" size="sm" variant="dangerQuiet" onClick={() => setDeleting(true)}>
-                <Trash2 aria-hidden="true" />
+                <Trash aria-hidden="true" />
                 Delete
               </Button>
             )}
@@ -152,8 +152,8 @@ export function AppDetailPage({ name }: { name: string }) {
       </PageHead>
 
       {/* Overview Card: Flush Status Strip + 4-Column Metadata Grid */}
-      <Card className="overflow-hidden !p-0">
-        <CardContent className="!p-0">
+      <Card>
+        <CardContent className="p-0">
           <div
             className={`flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 ${bannerTone}`}
           >
@@ -183,7 +183,7 @@ export function AppDetailPage({ name }: { name: string }) {
                     }
                   >
                     {deployAction.isPending ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : (
                       <Play aria-hidden="true" />
                     )}
@@ -203,9 +203,9 @@ export function AppDetailPage({ name }: { name: string }) {
                     }
                   >
                     {restore.isPending ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : (
-                      <History aria-hidden="true" />
+                      <ClockCounterClockwise aria-hidden="true" />
                     )}
                     Restore last good
                   </Button>
@@ -223,9 +223,9 @@ export function AppDetailPage({ name }: { name: string }) {
                     }
                   >
                     {restart.isPending ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : (
-                      <RotateCw aria-hidden="true" />
+                      <ArrowsClockwise aria-hidden="true" />
                     )}
                     Restart
                   </Button>
@@ -242,9 +242,9 @@ export function AppDetailPage({ name }: { name: string }) {
                   }
                 >
                   {retry.isPending ? (
-                    <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                    <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                   ) : (
-                    <RotateCw aria-hidden="true" />
+                    <ArrowsClockwise aria-hidden="true" />
                   )}
                   Retry
                 </Button>

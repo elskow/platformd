@@ -1,12 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  HardDrive,
-  Layers,
-} from "lucide-react";
+import { ArrowSquareOut, Check, Copy, HardDrive, Stack } from "@phosphor-icons/react";
 
 import type { AppDetail } from "../../api/client";
 import { Button } from "@/components/ui/button";
@@ -29,7 +23,7 @@ export function Facts({ app }: { app: AppDetail }) {
     <dl className="m-0 grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
       <div className="px-4 py-3.5">
         <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
-          <Layers aria-hidden="true" className="size-3.5 text-faint" />
+          <Stack aria-hidden="true" className="size-3.5 text-faint" />
           Deployment
         </dt>
         <dd className="m-0 mt-1.5 min-w-0 truncate text-[13px]">
@@ -47,7 +41,7 @@ export function Facts({ app }: { app: AppDetail }) {
 
       <div className="px-4 py-3.5 sm:border-l sm:border-border lg:border-l-0">
         <dt className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
-          <ExternalLink aria-hidden="true" className="size-3.5 text-faint" />
+          <ArrowSquareOut aria-hidden="true" className="size-3.5 text-faint" />
           Route
         </dt>
         <dd className="m-0 mt-1.5 min-w-0 truncate text-[13px]">
@@ -60,7 +54,7 @@ export function Facts({ app }: { app: AppDetail }) {
               title={app.url}
             >
               <span className="truncate">{app.url.replace(/^https?:\/\//, "")}</span>
-              <ExternalLink aria-hidden="true" className="size-3 shrink-0 text-muted" />
+              <ArrowSquareOut aria-hidden="true" className="size-3 shrink-0 text-muted" />
             </a>
           ) : (
             <span className="text-[12.5px] text-muted">No route for {app.kind} apps</span>

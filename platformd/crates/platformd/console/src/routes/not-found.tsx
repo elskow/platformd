@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Boxes, Check, Copy, CornerDownLeft, Terminal } from "lucide-react";
+import { ArrowLeft, Check, Copy, Cube, KeyReturn, TerminalWindow } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 
@@ -131,11 +131,11 @@ export function NotFound() {
         <section
           aria-label="Route diagnostic terminal"
           onClick={() => inputRef.current?.focus()}
-          className="mt-6 w-full overflow-hidden rounded-lg border border-border bg-bg shadow-[var(--shadow)]"
+          className="mt-6 w-full overflow-hidden rounded-card border border-border bg-surface"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2">
-              <Terminal className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+              <TerminalWindow className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
               <span className="truncate font-mono text-[12px] font-medium text-fg-2">{host}</span>
             </div>
             <button
@@ -224,7 +224,7 @@ export function NotFound() {
               aria-label="Run command"
               className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-control border border-border bg-bg px-2 font-mono text-[11px] text-muted transition-colors duration-[120ms] ease-quiet hover:text-fg"
             >
-              <CornerDownLeft className="size-3" aria-hidden="true" />
+              <KeyReturn className="size-3" aria-hidden="true" />
               <span>Run</span>
             </button>
           </form>
@@ -247,18 +247,17 @@ export function NotFound() {
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="default"
             size="sm"
-            className="h-8 gap-1.5 border border-border bg-bg text-[12px] text-fg-2 hover:text-fg"
             onClick={() => window.history.back()}
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             Go back
           </Button>
 
-          <Button variant="primary" size="sm" className="h-8 gap-1.5 text-[12px]" asChild>
+          <Button variant="primary" size="sm" asChild>
             <Link to="/apps">
-              <Boxes className="size-3.5" aria-hidden="true" />
+              <Cube className="size-3.5" aria-hidden="true" />
               Back to apps
             </Link>
           </Button>

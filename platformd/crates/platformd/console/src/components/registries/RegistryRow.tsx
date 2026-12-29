@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Container, LoaderCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { CircleNotch, Package, ShieldCheck, Trash } from "@phosphor-icons/react";
 
 import { useRemoveRegistry } from "../../api/hooks";
 import { Button } from "../ui/button";
@@ -29,7 +29,7 @@ export function RegistryRow({
             className="grid size-7 shrink-0 place-items-center rounded-control border border-border bg-surface-2/60 text-muted"
             aria-hidden="true"
           >
-            <Container className="size-3.5" />
+            <Package className="size-3.5" />
           </span>
           <span className="truncate font-mono text-[13px] font-medium text-fg">{host}</span>
         </div>
@@ -62,9 +62,9 @@ export function RegistryRow({
                   }
                 >
                   {change.isPending ? (
-                    <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                    <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                   ) : (
-                    <Trash2 aria-hidden="true" className="size-3.5" />
+                    <Trash aria-hidden="true" className="size-3.5" />
                   )}
                   Confirm
                 </Button>
@@ -93,7 +93,7 @@ export function RegistryRow({
                   setConfirming(true);
                 }}
               >
-                <Trash2 aria-hidden="true" className="size-3.5" />
+                <Trash aria-hidden="true" className="size-3.5" />
                 Remove
               </Button>
             )}

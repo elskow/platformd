@@ -1,4 +1,4 @@
-import { Activity, Cpu, Globe, HardDrive, Layers } from "lucide-react";
+import { Cpu, Globe, HardDrive, Pulse, Stack } from "@phosphor-icons/react";
 
 import type { AppForm } from "@/api/client";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -12,7 +12,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
     .filter(Boolean).length;
 
   return (
-    <Card className="overflow-hidden !p-0">
+    <Card className="overflow-hidden">
       <CardHeader className="flex flex-row items-center justify-between border-b border-border px-3.5 py-2.5">
         <span className="text-[12px] font-semibold text-fg">Configuration sections</span>
         <span className="font-mono text-[11px] text-muted">{isWeb ? "5 groups" : "4 groups"}</span>
@@ -41,7 +41,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
           </span>
           <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
             {current.mem} · {current.cpu}c
-            {sectionDirty.runtime ? <span className="size-1.5 rounded-full bg-amber-500" /> : null}
+            {sectionDirty.runtime ? <span className="size-1.5 rounded-full bg-amber" /> : null}
           </span>
         </a>
 
@@ -50,12 +50,12 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
           className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
-            <Activity aria-hidden="true" className="size-3.5 text-muted" />
+            <Pulse aria-hidden="true" className="size-3.5 text-muted" />
             Health &amp; Sleep
           </span>
           <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
             {current.health} · {current.idle_timeout || "always on"}
-            {sectionDirty.health ? <span className="size-1.5 rounded-full bg-amber-500" /> : null}
+            {sectionDirty.health ? <span className="size-1.5 rounded-full bg-amber" /> : null}
           </span>
         </a>
 
@@ -70,7 +70,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
           <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
             {current.volumes.length} vol
             {current.backup_hour !== "" ? ` · ${String(current.backup_hour).padStart(2, "0")}:00` : ""}
-            {sectionDirty.storage ? <span className="size-1.5 rounded-full bg-amber-500" /> : null}
+            {sectionDirty.storage ? <span className="size-1.5 rounded-full bg-amber" /> : null}
           </span>
         </a>
 
@@ -79,12 +79,12 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
           className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
-            <Layers aria-hidden="true" className="size-3.5 text-muted" />
+            <Stack aria-hidden="true" className="size-3.5 text-muted" />
             Dependencies
           </span>
           <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted">
             {linkCount} {linkCount === 1 ? "link" : "links"}
-            {sectionDirty.deps ? <span className="size-1.5 rounded-full bg-amber-500" /> : null}
+            {sectionDirty.deps ? <span className="size-1.5 rounded-full bg-amber" /> : null}
           </span>
         </a>
       </nav>

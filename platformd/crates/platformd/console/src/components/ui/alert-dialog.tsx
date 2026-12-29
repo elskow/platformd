@@ -45,7 +45,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "fixed left-1/2 top-1/2 z-[60] grid w-[min(420px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 gap-0 rounded-card border border-border-strong bg-surface p-[1.15rem_1.25rem] shadow-pop",
+          "fixed left-1/2 top-1/2 z-[60] grid w-[min(420px,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 gap-0 rounded-card border border-border-strong bg-surface p-5 shadow-pop",
           className,
         )}
         {...props}
@@ -58,7 +58,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn("flex flex-col gap-[0.35rem]", className)}
+      className={cn("flex flex-col gap-1.5", className)}
       {...props}
     />
   );
@@ -68,7 +68,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("mt-4 flex justify-end gap-1.5", className)}
+      className={cn("mt-5 flex justify-end gap-2", className)}
       {...props}
     />
   );
@@ -81,7 +81,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn("m-0 text-[15px] font-semibold tracking-normal", className)}
+      className={cn("m-0 text-[15px] font-semibold tracking-[-0.015em] text-fg", className)}
       {...props}
     />
   );
@@ -94,7 +94,7 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn("m-0 text-[12px] text-muted", className)}
+      className={cn("m-0 text-[12.5px] leading-relaxed text-muted", className)}
       {...props}
     />
   );

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, FileCode2 } from "lucide-react";
+import { Check, Copy, FileCode } from "@phosphor-icons/react";
 
 import { Card, CardHeader } from "@/components/ui/card";
 import type { YamlPreviewLine } from "@/lib/app-yaml";
@@ -16,10 +16,10 @@ export function YamlPreviewCard({
   onCopy: () => void;
 }) {
   return (
-    <Card className="overflow-hidden !p-0">
+    <Card className="overflow-hidden">
       <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <FileCode2 aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+          <FileCode aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
           <span className="truncate text-[12px] font-semibold text-fg">apps.yaml preview</span>
         </div>
 
@@ -44,7 +44,7 @@ export function YamlPreviewCard({
           <div
             key={`${idx}-${item.line}`}
             className={`whitespace-pre-wrap break-words px-3.5 ${
-              item.changed ? "border-l-2 border-amber-500 bg-amber-500/10 text-fg" : "text-fg-2"
+              item.changed ? "border-l-2 border-amber bg-amber-soft text-fg" : "text-fg-2"
             }`}
             title={item.line}
           >

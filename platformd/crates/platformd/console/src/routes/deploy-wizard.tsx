@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Lock, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Lock, Warning } from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import { DeployWizardSkeleton } from "@/components/deploy-wizard/skeleton";
@@ -8,7 +8,7 @@ import { StepName } from "@/components/deploy-wizard/step-name";
 import { StepReview } from "@/components/deploy-wizard/step-review";
 import { Stepper } from "@/components/deploy-wizard/stepper";
 import { useDeployWizard } from "@/components/deploy-wizard/use-deploy-wizard";
-import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
+import { EmptyState, PageActions, PageBreadcrumb, PageHead, PageStack, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { blankForm } from "./member-form";
 
@@ -18,36 +18,38 @@ export function DeployWizardPage() {
 
   if (session.isPending || (session.data?.can_operate && form.isPending)) {
     return (
-      <div className="flex flex-col gap-6">
+      <PageStack>
         <PageHead>
           <div>
+            <PageBreadcrumb items={[{ label: "Apps", to: "/apps" }, { label: "New deployment" }]} />
             <h1>New deployment</h1>
             <PageSub>Name a deployment, configure its apps, and launch them together.</PageSub>
           </div>
           <PageActions>
-            <Button variant="ghost" className="border border-border" asChild>
+            <Button variant="default" size="sm" asChild>
               <Link to="/apps">
-                <X aria-hidden="true" />
+                <ArrowLeft aria-hidden="true" />
                 Cancel
               </Link>
             </Button>
           </PageActions>
         </PageHead>
         <DeployWizardSkeleton />
-      </div>
+      </PageStack>
     );
   }
 
   if (wizard.readOnly) {
     return (
-      <div className="flex flex-col gap-6">
+      <PageStack>
         <PageHead>
           <div>
+            <PageBreadcrumb items={[{ label: "Apps", to: "/apps" }, { label: "New deployment" }]} />
             <h1>New deployment</h1>
             <PageSub>Operator or owner access is required to deploy applications.</PageSub>
           </div>
           <PageActions>
-            <Button variant="ghost" className="border border-border" asChild>
+            <Button variant="default" size="sm" asChild>
               <Link to="/apps">
                 <ArrowLeft aria-hidden="true" />
                 Back to apps
@@ -56,13 +58,13 @@ export function DeployWizardPage() {
           </PageActions>
         </PageHead>
         <div
-          className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/40 px-4 py-3 text-[13px] text-fg-2"
+          className="flex items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-3 text-[13px] text-fg-2"
           role="status"
         >
           <Lock className="size-4 shrink-0 text-faint" aria-hidden="true" />
           <span>Read-only account. Operator or owner access required to deploy.</span>
         </div>
-      </div>
+      </PageStack>
     );
   }
 
@@ -71,7 +73,7 @@ export function DeployWizardPage() {
     return (
       <EmptyState
         title={message}
-        icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+        icon={<Warning aria-hidden="true" className="size-6" />}
         action={
           <Button asChild>
             <Link to="/apps">
@@ -87,9 +89,10 @@ export function DeployWizardPage() {
   const { kinds, max_members, existing_deployments } = form.data;
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHead>
         <div>
+          <PageBreadcrumb items={[{ label: "Apps", to: "/apps" }, { label: "New deployment" }]} />
           <h1>New deployment</h1>
           <PageSub>
             {step === 1 ? "Choose a deployment slug or add to an existing deployment." : null}
@@ -98,9 +101,9 @@ export function DeployWizardPage() {
           </PageSub>
         </div>
         <PageActions>
-          <Button variant="ghost" className="border border-border" asChild>
+          <Button variant="default" size="sm" asChild>
             <Link to="/apps">
-              <X aria-hidden="true" />
+              <ArrowLeft aria-hidden="true" />
               Cancel
             </Link>
           </Button>
@@ -191,6 +194,6 @@ export function DeployWizardPage() {
           onDeploy={() => void wizard.deploy()}
         />
       ) : null}
-    </div>
+    </PageStack>
   );
 }

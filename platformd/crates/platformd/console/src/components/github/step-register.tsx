@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Copy, ExternalLink, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowSquareOut, Check, Copy, Sparkle } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,11 +15,11 @@ export function StepRegister({
   onNext: () => void;
 }) {
   return (
-    <Card className="overflow-hidden !p-0">
-      <CardContent className="!p-0">
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
-            <Sparkles aria-hidden="true" className="size-4 text-muted" />
+            <Sparkle aria-hidden="true" className="size-4 text-muted" />
             <span className="text-[13px] font-semibold text-fg">Step 1 of 4 - Register a GitHub App</span>
           </div>
           <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface px-2 font-mono text-[11px] text-muted">
@@ -43,7 +43,7 @@ export function StepRegister({
                   <p className="m-0 text-[13px] font-medium text-fg">Open GitHub App registration</p>
                   <Button variant="default" size="sm" asChild>
                     <a href="https://github.com/settings/apps/new" target="_blank" rel="noreferrer">
-                      <ExternalLink aria-hidden="true" />
+                      <ArrowSquareOut aria-hidden="true" />
                       Open GitHub
                     </a>
                   </Button>

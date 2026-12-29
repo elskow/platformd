@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Eye, Layers, LoaderCircle, RefreshCw, Rocket } from "lucide-react";
+import { ArrowsClockwise, CheckCircle, CircleNotch, Eye, RocketLaunch, Stack, WarningCircle } from "@phosphor-icons/react";
 
 import type { ProjectPreview } from "@/api/projects";
 import { FieldError, Hint } from "@/components/field";
@@ -52,7 +52,7 @@ export function ContractStep({
   const actionsDisabled = disabled || !canPreview || nameProblem || pathProblem || previewing || creating;
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-2xs">
+    <section className="overflow-hidden rounded-card border border-border bg-surface">
       {/* Header */}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-3">
@@ -69,7 +69,7 @@ export function ContractStep({
 
         {previewFresh ? (
           <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2 text-[11px] font-medium text-fg">
-            <CheckCircle2 aria-hidden="true" className="size-3" />
+            <CheckCircle aria-hidden="true" className="size-3" />
             Validated
           </span>
         ) : null}
@@ -160,13 +160,13 @@ export function ContractStep({
         {/* Contract preview */}
 
         {previewData ? (
-          <div className="overflow-hidden rounded-lg border border-border bg-bg">
+          <div className="overflow-hidden rounded-card border border-border bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/45 px-3.5 py-2">
               <div className="flex items-center gap-2">
                 {previewData.errors.length > 0 ? (
-                  <AlertCircle aria-hidden="true" className="size-3.5 text-red" />
+                  <WarningCircle aria-hidden="true" className="size-3.5 text-red" />
                 ) : (
-                  <CheckCircle2 aria-hidden="true" className="size-3.5 text-green" />
+                  <CheckCircle aria-hidden="true" className="size-3.5 text-green" />
                 )}
 
                 <span className="text-[12px] font-semibold text-fg">
@@ -180,7 +180,7 @@ export function ContractStep({
 
               {previewStale ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] text-muted">
-                  <RefreshCw aria-hidden="true" className="size-2.5" />
+                  <ArrowsClockwise aria-hidden="true" className="size-2.5" />
                   Outdated
                 </span>
               ) : null}
@@ -194,7 +194,7 @@ export function ContractStep({
                     className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3.5 py-2.5"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <Layers aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+                      <Stack aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
 
                       <span className="truncate font-mono text-[12.5px] font-medium text-fg">{app.name}</span>
 
@@ -217,7 +217,7 @@ export function ContractStep({
               <ul className="m-0 flex list-none flex-col gap-1 border-t border-red/25 bg-red/5 px-3.5 py-2.5 text-[12px] text-red">
                 {previewData.errors.map((error) => (
                   <li key={error} className="flex items-start gap-2">
-                    <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                    <WarningCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
                     <span>{error}</span>
                   </li>
                 ))}
@@ -242,7 +242,7 @@ export function ContractStep({
 
           <Button type="button" variant="default" size="sm" disabled={actionsDisabled} onClick={onPreview}>
             {previewing ? (
-              <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
             ) : (
               <Eye aria-hidden="true" />
             )}
@@ -252,9 +252,9 @@ export function ContractStep({
 
           <Button type="button" variant="primary" size="sm" disabled={actionsDisabled} onClick={onCreate}>
             {creating || previewing ? (
-              <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
             ) : (
-              <Rocket aria-hidden="true" />
+              <RocketLaunch aria-hidden="true" />
             )}
 
             {creating ? "Creating…" : previewing ? "Checking…" : "Create deployment"}

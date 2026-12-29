@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, GitBranch, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, CircleNotch, GitBranch } from "@phosphor-icons/react";
 
 import { FieldError, Hint } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -24,8 +24,8 @@ export function StepInstall({
   onBack: () => void;
 }) {
   return (
-    <Card className="overflow-hidden !p-0">
-      <CardContent className="!p-0">
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
             <GitBranch aria-hidden="true" className="size-4 text-muted" />
@@ -37,7 +37,7 @@ export function StepInstall({
             onClick={onRefresh}
             className="inline-flex h-6.5 items-center gap-1.5 rounded border border-border bg-surface px-2.5 text-[11.5px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg disabled:opacity-50"
           >
-            <RefreshCw
+            <ArrowsClockwise
               aria-hidden="true"
               className={`size-3 text-muted ${fetching ? "motion-safe:animate-spin" : ""}`}
             />
@@ -59,7 +59,7 @@ export function StepInstall({
               {installUrl ? (
                 <Button variant="primary" size="sm" asChild>
                   <a href={installUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink aria-hidden="true" />
+                    <ArrowSquareOut aria-hidden="true" />
                     Install on GitHub
                   </a>
                 </Button>
@@ -67,9 +67,9 @@ export function StepInstall({
 
               <Button type="button" variant="default" size="sm" disabled={fetching} onClick={onRefresh}>
                 {fetching ? (
-                  <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                 ) : (
-                  <RefreshCw aria-hidden="true" />
+                  <ArrowsClockwise aria-hidden="true" />
                 )}
                 I&apos;ve installed it, check now
               </Button>
@@ -81,7 +81,7 @@ export function StepInstall({
           ) : accounts.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-green/35 bg-green-soft px-4 py-3">
               <div className="flex items-center gap-2.5 text-[12.5px] text-fg">
-                <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-green" />
+                <CheckCircle aria-hidden="true" className="size-4 shrink-0 text-green" />
                 <span>
                   Found <strong>{accounts.length}</strong> {accounts.length === 1 ? "installation" : "installations"} (
                   {accounts.join(", ")}).

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ShieldWarning } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import {
@@ -16,7 +16,8 @@ import { StepCredentials } from "@/components/github/step-credentials";
 import { StepInstall } from "@/components/github/step-install";
 import { StepRegister } from "@/components/github/step-register";
 import type { WizardStep } from "@/components/github/types";
-import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
+import { EmptyState, PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
@@ -101,13 +102,9 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     return (
       <div className="pb-12" role="status" aria-busy="true" aria-label="Loading GitHub settings">
         <span className="sr-only">Loading GitHub settings</span>
-        <PageHead>
+        <PageHead className="mb-6">
           <div>
-            <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-              <span>Admin</span>
-              <span className="text-faint">/</span>
-              <span className="text-fg-2">GitHub</span>
-            </div>
+            <PageBreadcrumb items={[{ label: "Admin", to: "/admin/users" }, { label: "GitHub" }]} />
             <h1>Connect GitHub</h1>
             <PageSub>
               Register a GitHub App and authorize platformd to read repository branches and commits when syncing
@@ -125,16 +122,16 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
             <Skeleton className="h-5 w-24" />
             <Skeleton className="h-5 w-24" />
           </div>
-          <div className="overflow-hidden rounded-lg border border-border bg-bg">
-            <div className="border-b border-border bg-surface-2/40 px-4 py-3">
+          <div className="overflow-hidden rounded-card border border-border bg-surface">
+            <div className="border-b border-border bg-surface-2/50 px-4 py-3">
               <Skeleton className="h-4 w-44" />
             </div>
             <div className="grid gap-4 p-4 sm:grid-cols-2">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
               <Skeleton className="h-28 w-full sm:col-span-2" />
             </div>
-            <div className="flex justify-end border-t border-border bg-surface-2/30 px-4 py-3">
+            <div className="flex justify-end border-t border-border bg-surface-2/35 px-4 py-3">
               <Skeleton className="h-8 w-24" />
             </div>
           </div>
@@ -147,7 +144,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     return (
       <EmptyState
         title="Owner role required"
-        icon={<ShieldAlert aria-hidden="true" className="size-6" />}
+        icon={<ShieldWarning aria-hidden="true" className="size-6" />}
         hint="GitHub App credentials are managed by the platform owner."
         action={
           <Button asChild>
@@ -243,15 +240,9 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
   return (
     <div className="pb-12">
-      <PageHead>
+      <PageHead className="mb-6">
         <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-            <Link to="/admin/users" className="text-muted transition-colors hover:text-fg">
-              Admin
-            </Link>
-            <span className="text-faint">/</span>
-            <span className="text-fg-2">GitHub</span>
-          </div>
+          <PageBreadcrumb items={[{ label: "Admin", to: "/admin/users" }, { label: "GitHub" }]} />
           <h1>Connect GitHub</h1>
           <PageSub>
             Register a GitHub App and authorize platformd to read repository branches and commits when syncing projects.
@@ -260,10 +251,10 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
         {activeInstallation ? (
           <PageActions>
-            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2.5 font-mono text-[11.5px] font-medium text-fg">
-              <span className="size-1.5 rounded-full bg-green" />
+            <Badge variant="green" className="h-7 px-2.5 font-mono text-[11.5px]">
+              <span className="size-1.5 rounded-full bg-current" />
               {activeInstallation.account}
-            </span>
+            </Badge>
           </PageActions>
         ) : null}
       </PageHead>

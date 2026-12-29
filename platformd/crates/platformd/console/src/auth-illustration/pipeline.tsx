@@ -6,7 +6,7 @@ export function RuntimePipelineIllustration({ active }: { active: boolean }) {
   const [flakeTagX, flakeTagY] = projectIso(12, 0, 102);
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface-2/65 p-6">
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-card border border-border bg-surface-2/65 p-6">
       <style>{`
         @keyframes pd-ring-orbit {
           to { stroke-dashoffset: -36; }

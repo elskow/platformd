@@ -1,4 +1,4 @@
-import { Activity, Lock } from "lucide-react";
+import { Lock, Pulse } from "@phosphor-icons/react";
 
 import type { AppForm } from "@/api/client";
 import { FieldError, Hint } from "@/components/field";
@@ -30,13 +30,13 @@ export function HealthSleepCard({
   const probeSummary = isHttp ? `HTTP ${current.health_path || "/"}` : current.health.toUpperCase();
 
   return (
-    <Card className="overflow-hidden !p-0">
+    <Card className="overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
-          <Activity aria-hidden="true" className="size-4 text-muted" />
+          <Pulse aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Health &amp; Sleep / Wake</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
               Edited
             </span>
           ) : null}
@@ -48,7 +48,7 @@ export function HealthSleepCard({
         </span>
       </CardHeader>
 
-      <CardContent className="divide-y divide-border !p-0">
+      <CardContent className="divide-y divide-border p-0">
         {/* Row 1: Readiness Probe */}
         <div className={`grid grid-cols-1 gap-x-5 gap-y-4 p-4 ${isHttp ? "md:grid-cols-2" : ""}`}>
           <div className="flex flex-col gap-1.5">

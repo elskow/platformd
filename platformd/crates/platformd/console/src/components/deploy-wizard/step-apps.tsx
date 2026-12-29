@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { ArrowLeft, ArrowRight, FileCode2, LayoutList, LoaderCircle, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleNotch, FileCode, ListBullets, Plus, X } from "@phosphor-icons/react";
 
 import type { ImportNotice } from "@/api/client";
 import { ImportSummary } from "@/components/deploy-wizard/import-summary";
@@ -70,7 +70,7 @@ export function StepApps({
   onReview: () => void;
 }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-bg">
+    <section className="overflow-hidden rounded-card border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div
@@ -88,7 +88,7 @@ export function StepApps({
                   : "bg-transparent text-muted hover:text-fg"
               }`}
             >
-              <LayoutList className="size-3.5" aria-hidden="true" />
+              <ListBullets className="size-3.5" aria-hidden="true" />
               Form
             </button>
             <button
@@ -101,7 +101,7 @@ export function StepApps({
                   : "bg-transparent text-muted hover:text-fg"
               }`}
             >
-              <FileCode2 className="size-3.5" aria-hidden="true" />
+              <FileCode className="size-3.5" aria-hidden="true" />
               Docker Compose
             </button>
           </div>
@@ -263,7 +263,7 @@ export function StepApps({
               disabled={!composeYaml.trim() || composeBusy}
               onClick={() => onModeChange("form")}
             >
-              {composeBusy ? <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" /> : null}
+              {composeBusy ? <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" /> : null}
               Preview in Form
             </Button>
             <Button
@@ -275,7 +275,7 @@ export function StepApps({
               onClick={onReview}
             >
               {composeBusy ? (
-                <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
               ) : (
                 <ArrowRight aria-hidden="true" className="size-3.5" />
               )}

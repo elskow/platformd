@@ -10,12 +10,9 @@ export const PROJECT_STATE_HINTS: Record<ProjectState, string> = {
 
 const STYLES: Record<ProjectState, string> = {
   pending: "border-border bg-surface-2 text-muted",
-  ready:
-    "border-[color-mix(in_srgb,var(--color-green)_35%,var(--color-border))] bg-green-soft text-green",
-  stale:
-    "border-[color-mix(in_srgb,var(--color-amber)_40%,var(--color-border))] bg-amber-soft text-amber",
-  error:
-    "border-[color-mix(in_srgb,var(--color-red)_35%,var(--color-border))] bg-red-soft text-red",
+  ready: "border-green-border bg-green-soft text-green",
+  stale: "border-amber-border bg-amber-soft text-amber",
+  error: "border-red-border bg-red-soft text-red",
 };
 
 export function ProjectStateBadge({ state }: { state: ProjectState }) {
@@ -23,7 +20,7 @@ export function ProjectStateBadge({ state }: { state: ProjectState }) {
     <span
       title={PROJECT_STATE_HINTS[state]}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-control border px-1.5 py-px font-mono text-[11px] font-medium",
+        "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium",
         STYLES[state],
       )}
     >

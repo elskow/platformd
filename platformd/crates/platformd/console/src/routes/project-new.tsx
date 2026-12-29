@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Warning } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import type { ProjectSource } from "@/api/projects";
@@ -251,7 +251,7 @@ export function ProjectNewPage() {
     return (
       <EmptyState
         title="Operator role required"
-        icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+        icon={<Warning aria-hidden="true" className="size-6" />}
         hint="Connecting a repository writes apps.yaml and requires the operator role."
         action={
           <Button asChild>
@@ -273,7 +273,7 @@ export function ProjectNewPage() {
     return (
       <EmptyState
         title={status.error instanceof ApiError ? status.error.message : "Could not check GitHub setup."}
-        icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+        icon={<Warning aria-hidden="true" className="size-6" />}
         action={
           <Button asChild>
             <Link to="/apps">

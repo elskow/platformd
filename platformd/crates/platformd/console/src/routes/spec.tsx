@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Check, LoaderCircle, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowsClockwise, Check, CircleNotch, ArrowCounterClockwise, Warning } from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import { useReconcile, useSaveSpec, useSpec } from "../api/hooks";
@@ -166,8 +166,8 @@ export function SpecPage() {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-[32rem] flex-col">
-      <PageHead>
+    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col">
+      <PageHead className="mb-5">
         <div>
           <h1>apps.yaml</h1>
           <PageSub>Your changes will be checked before they're applied.</PageSub>
@@ -176,7 +176,7 @@ export function SpecPage() {
           <PageActions>
             <Button
               type="button"
-              variant="ghost"
+              variant="default"
               disabled={reconcile.isPending || save.isPending}
               onClick={() => {
                 reconcile.mutate(undefined, {
@@ -195,23 +195,23 @@ export function SpecPage() {
               }}
             >
               {reconcile.isPending ? (
-                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <RefreshCw aria-hidden="true" />
+                <ArrowsClockwise aria-hidden="true" />
               )}
               Sync now
             </Button>
             {dirty ? (
               <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => setDraft(null)}>
-                <RotateCcw aria-hidden="true" />
+                <ArrowCounterClockwise aria-hidden="true" />
                 Discard
               </Button>
             ) : null}
             <Button type="button" variant="primary" disabled={!dirty || save.isPending} onClick={onSave}>
               {save.isPending ? (
-                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" />
+                <Check aria-hidden="true" weight="bold" />
               )}
               {save.isPending ? "Saving…" : "Save apps.yaml"}
             </Button>
@@ -224,11 +224,11 @@ export function SpecPage() {
       ) : spec.isError ? (
         <EmptyState
           title={(spec.error as ApiError).message}
-          icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+          icon={<Warning aria-hidden="true" className="size-6" />}
           hint="Reading apps.yaml needs the operator role."
           action={
             <Button type="button" onClick={() => void spec.refetch()}>
-              <RotateCcw aria-hidden="true" />
+              <ArrowCounterClockwise aria-hidden="true" />
               Try again
             </Button>
           }
@@ -239,18 +239,18 @@ export function SpecPage() {
             <div
               aria-hidden="true"
               onClick={() => setIsExpanded(false)}
-              className="fixed inset-0 z-40 bg-bg/80 backdrop-blur-xs"
+              className="fixed inset-0 z-40 bg-scrim backdrop-blur-xs"
             />
           ) : null}
 
           <Card
             className={
               isExpanded
-                ? "fixed inset-4 z-50 flex flex-col overflow-hidden shadow-xl !p-0"
-                : "flex min-h-0 flex-1 flex-col overflow-hidden !p-0"
+                ? "fixed inset-4 z-50 flex flex-col shadow-pop"
+                : "flex min-h-0 flex-1 flex-col"
             }
           >
-            <CardContent className="flex min-h-0 flex-1 flex-col !p-0">
+            <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               {/* Primary Card Header */}
               <DesiredStateHeader
                 path={spec.data.path}

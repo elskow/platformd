@@ -1,4 +1,4 @@
-import { CheckCircle2, Info, TriangleAlert, X } from "lucide-react";
+import { CheckCircle, Info, Warning, X } from "@phosphor-icons/react";
 import {
   createContext,
   useCallback,
@@ -145,27 +145,27 @@ function ToastItem({ toast, onDismiss }: { toast: ToastRecord; onDismiss: (id: s
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        "toast-item pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border bg-surface px-3.5 py-2.5 text-[12.5px] text-fg-2 shadow-lg",
-        failed ? "border-red/45" : success ? "border-green/35" : "border-border",
+        "toast-item pointer-events-auto flex w-full items-start gap-2.5 rounded-card border bg-surface px-3.5 py-3 text-[12.5px] text-fg shadow-pop",
+        failed ? "border-red-border" : success ? "border-green-border" : "border-border-strong",
       )}
     >
       {failed ? (
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-red" />
+        <Warning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-red" />
       ) : success ? (
-        <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
+        <CheckCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
       ) : (
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
       )}
 
-      <p className="m-0 min-w-0 flex-1 leading-relaxed break-words">{toast.message}</p>
+      <p className="m-0 min-w-0 flex-1 leading-relaxed break-words text-fg-2">{toast.message}</p>
 
       <button
         type="button"
         aria-label="Dismiss notification"
         onClick={() => onDismiss(toast.id)}
-        className="-m-1 grid size-8 shrink-0 place-items-center rounded-control text-faint transition-colors duration-120 ease-quiet hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg sm:size-6"
+        className="-m-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-faint transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg sm:size-6"
       >
-        <X aria-hidden="true" className="size-3.5" />
+        <X aria-hidden="true" className="size-3.5" weight="bold" />
       </button>
     </div>
   );

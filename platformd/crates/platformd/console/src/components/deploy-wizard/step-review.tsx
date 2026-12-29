@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Boxes, LoaderCircle, Pencil, Rocket } from "lucide-react";
+import { ArrowLeft, CircleNotch, Cube, PencilSimple, RocketLaunch, WarningCircle } from "@phosphor-icons/react";
 
 import type { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -35,10 +35,10 @@ export function StepReview({
   onDeploy: () => void;
 }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-bg">
+    <section className="overflow-hidden rounded-card border border-border bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Boxes className="size-3.5 text-faint" aria-hidden="true" />
+          <Cube className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 font-mono text-[13px] font-medium text-fg">{deployment}</h2>
           <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] tabular-nums text-muted">
             {filledCount} {filledCount === 1 ? "app" : "apps"}
@@ -106,7 +106,7 @@ export function StepReview({
                     className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg"
                     onClick={() => onEdit(index)}
                   >
-                    <Pencil className="size-3" aria-hidden="true" />
+                    <PencilSimple className="size-3" aria-hidden="true" />
                     Edit
                   </Button>
                 </div>
@@ -120,7 +120,7 @@ export function StepReview({
         <div className="border-t border-border bg-surface-2/60 px-4 py-3" role="alert">
           {serverError ? (
             <p className="m-0 flex items-center gap-2 text-[12px] font-medium text-red">
-              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <WarningCircle className="size-3.5 shrink-0" aria-hidden="true" />
               <span>{serverError.message}</span>
             </p>
           ) : null}
@@ -174,9 +174,9 @@ export function StepReview({
           onClick={onDeploy}
         >
           {pending ? (
-            <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+            <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
           ) : (
-            <Rocket aria-hidden="true" className="size-3.5" />
+            <RocketLaunch aria-hidden="true" className="size-3.5" />
           )}
           {pending ? pendingLabel : `Deploy ${filledCount} ${filledCount === 1 ? "app" : "apps"}`}
         </Button>

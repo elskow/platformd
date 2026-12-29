@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { MagnifyingGlass } from "@phosphor-icons/react";
 
 import { usePalette } from "./api/hooks";
 import type { PaletteRow } from "./api/client";
 
-export function CommandPalette() {
+export function CommandPalette({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -71,23 +71,36 @@ export function CommandPalette() {
 
   return (
     <>
-      <button
-        type="button"
-        className="mb-2 mt-1 flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface-2 px-2.5 text-[12px] text-muted hover:border-border-strong hover:text-fg [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:m-0 [@media(max-width:820px)]:h-11"
-        aria-label="Search pages and apps"
-        onClick={() => setOpen(true)}
-      >
-        <span className="flex items-center gap-2">
-          <Search aria-hidden="true" className="size-4 shrink-0" />
-          Search
-        </span>
-        <kbd className="rounded-[3px] border border-border px-1.5 text-[11px] text-faint">
-          {isMac ? "⌘ + K" : "Ctrl + K"}
-        </kbd>
-      </button>
+      {compact ? (
+        <button
+          type="button"
+          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg"
+          aria-label="Search pages and apps"
+          title={isMac ? "Search (⌘K)" : "Search (Ctrl+K)"}
+          onClick={() => setOpen(true)}
+        >
+          <MagnifyingGlass aria-hidden="true" className="size-3.5" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 text-[13px] text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg"
+          aria-label="Search pages and apps"
+          onClick={() => setOpen(true)}
+        >
+          <span className="flex items-center gap-2">
+            <MagnifyingGlass aria-hidden="true" className="size-4 shrink-0" />
+            Search
+          </span>
+          <kbd className="rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-muted">
+            {isMac ? "⌘K" : "Ctrl K"}
+          </kbd>
+        </button>
+      )}
+
       {open ? (
         <div
-          className="fixed inset-0 z-[70] grid items-start justify-items-center bg-scrim px-4 pt-[12vh]"
+          className="fixed inset-0 z-[70] grid items-start justify-items-center bg-scrim px-4 pt-24"
           role="presentation"
           onClick={() => setOpen(false)}
         >
@@ -104,7 +117,7 @@ export function CommandPalette() {
               aria-autocomplete="list"
               aria-expanded={open}
               aria-haspopup="listbox"
-              className="w-full border-0 border-b border-border bg-transparent px-[0.85rem] py-[0.7rem] text-[13px] text-fg focus:outline-none"
+              className="w-full border-0 border-b border-border bg-transparent px-4 py-3 text-[13px] text-fg placeholder:text-faint focus:outline-none"
               placeholder="Search pages and apps…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -120,17 +133,17 @@ export function CommandPalette() {
                     id={`palette-row-${index}`}
                     role="option"
                     aria-selected={index === active}
-                    className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-control border-0 bg-transparent px-[0.55rem] py-[0.4rem] text-left text-[12.5px] text-fg aria-selected:bg-surface-2"
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-fg transition-colors duration-150 ease-quiet aria-selected:bg-surface-2"
                     onMouseEnter={() => setActive(index)}
                     onClick={() => go(row)}
                   >
                     <span>{row.label}</span>
-                    <span className="text-[11.5px] text-muted">{row.hint}</span>
+                    <span className="font-mono text-[11px] text-muted">{row.hint}</span>
                   </button>
                 </li>
               ))}
               {rows.length === 0 && !results.isPending ? (
-                <li className="px-[0.55rem] py-[0.6rem] text-[12px] text-muted">Nothing matches “{query}”.</li>
+                <li className="px-2.5 py-3 text-[12px] text-muted">Nothing matches “{query}”.</li>
               ) : null}
             </ul>
           </div>

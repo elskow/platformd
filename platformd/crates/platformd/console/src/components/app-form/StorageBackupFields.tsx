@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash } from "@phosphor-icons/react";
 
 import type { VolumeForm } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -94,7 +94,7 @@ export function StorageBackupFields({
                   className="text-muted hover:text-red"
                   onClick={() => onVolumesChange(volumes.filter((_, at) => at !== index))}
                 >
-                  <Trash2 aria-hidden="true" className="size-4" />
+                  <Trash aria-hidden="true" className="size-4" />
                 </Button>
               </div>
             ))}

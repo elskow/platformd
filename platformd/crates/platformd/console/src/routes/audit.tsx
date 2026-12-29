@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, Clock, ScrollText, Search, X } from "lucide-react";
+import { Clock, Scroll, WarningCircle } from "@phosphor-icons/react";
 
 import { useAudit } from "../api/hooks";
 import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
 import { isoTime, timeAgo } from "@/lib/time";
-import { EmptyState, PageHead, PageSub, RetryEmpty } from "@/components/page";
+import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
 import { SkeletonListCard, SkeletonStats, SkeletonToolbar } from "@/components/skeletons";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatCell, StatStrip } from "@/components/ui/stat-strip";
 
 type AuditFilter = "all" | "succeeded" | "failed";
 
@@ -73,20 +76,17 @@ export function AuditPage() {
 
   const isFiltering = query.trim() !== "" || filter !== "all";
 
-  const filters: { id: AuditFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: stats.total },
-    { id: "succeeded", label: "Succeeded", count: stats.succeeded },
-    { id: "failed", label: "Failed", count: stats.failed },
-  ];
-
-  const cell =
-    "flex min-w-0 flex-col justify-between bg-bg p-4 transition-colors duration-[120ms] ease-quiet hover:bg-surface-2/40";
-  const labelRow = "flex items-center justify-between gap-2 text-[12px] font-medium text-muted";
-  const value = "mt-2 text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg";
-  const meta = "mt-1.5 truncate text-[12px] text-muted";
+  const filters = useMemo(
+    () => [
+      { id: "all" as const, label: "All", count: stats.total },
+      { id: "succeeded" as const, label: "Succeeded", count: stats.succeeded },
+      { id: "failed" as const, label: "Failed", count: stats.failed },
+    ],
+    [stats],
+  );
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHead>
         <div>
           <h1>Audit log</h1>
@@ -104,135 +104,78 @@ export function AuditPage() {
       ) : stats.total === 0 ? (
         <EmptyState
           title="Nothing recorded yet"
-          icon={<ScrollText aria-hidden="true" className="size-6" />}
+          icon={<Scroll aria-hidden="true" className="size-6" />}
           hint="Changes to apps, users, and registries appear here automatically."
         />
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border [@media(max-width:820px)]:grid-cols-1">
-            <div className={cell}>
-              <div>
-                <div className={labelRow}>
-                  <span>Events retained</span>
-                  <ScrollText className="size-3.5 text-faint" aria-hidden="true" />
-                </div>
-                <div className={value}>{stats.total}</div>
-              </div>
-              <div className={meta}>
-                {stats.actors} {stats.actors === 1 ? "actor" : "actors"} recorded
-              </div>
-            </div>
+          <StatStrip cols={3}>
+            <StatCell
+              label="Events retained"
+              icon={Scroll}
+              value={stats.total}
+              detail={`${stats.actors} ${stats.actors === 1 ? "actor" : "actors"} recorded`}
+            />
 
-            <div className={cell}>
-              <div>
-                <div className={labelRow}>
-                  <span>Failures</span>
-                  <AlertCircle
-                    className={`size-3.5 ${stats.failed > 0 ? "text-red" : "text-faint"}`}
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className={`${value} ${stats.failed > 0 ? "text-red" : ""}`}>{stats.failed}</div>
-              </div>
-              <div className={meta}>
-                {stats.failed > 0
+            <StatCell
+              label="Failures"
+              icon={WarningCircle}
+              tone={stats.failed > 0 ? "danger" : "default"}
+              value={stats.failed}
+              detail={
+                stats.failed > 0
                   ? `${stats.succeeded} succeeded · ${stats.failed} failed`
-                  : "All recorded actions succeeded"}
-              </div>
-            </div>
+                  : "All recorded actions succeeded"
+              }
+            />
 
-            <div className={cell}>
-              <div>
-                <div className={labelRow}>
-                  <span>Latest event</span>
-                  <Clock className="size-3.5 text-faint" aria-hidden="true" />
-                </div>
-                <div className={value}>{stats.latest ? timeAgo(stats.latest.at) : "None"}</div>
-              </div>
-              <div className={meta}>
-                {stats.latest ? `${stats.latest.actor} · ${stats.latest.action}` : "No activity recorded"}
-              </div>
-            </div>
-          </div>
+            <StatCell
+              label="Latest event"
+              icon={Clock}
+              value={stats.latest ? timeAgo(stats.latest.at) : "None"}
+              detail={
+                stats.latest ? `${stats.latest.actor} · ${stats.latest.action}` : "No activity recorded"
+              }
+            />
+          </StatStrip>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative min-w-55 flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint"
-                aria-hidden="true"
-              />
-              <input
-                id="audit-query"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter by actor, action, subject, or detail..."
-                aria-label="Filter by actor, action, subject, or detail"
-                className="h-8 w-full rounded-control border border-border bg-bg pl-8 pr-8 text-[12.5px] text-fg placeholder:text-faint transition-colors duration-120 ease-quiet focus:border-fg-2/40 focus:outline-none"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Clear filter"
-                  className="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-faint hover:text-fg"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-
-            <div
-              role="group"
-              aria-label="Filter by outcome"
-              className="inline-flex items-center rounded-control border border-border bg-bg p-0.5"
-            >
-              {filters.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFilter(item.id)}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors duration-120 ease-quiet ${
-                      active ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span className="font-mono text-[11px] tabular-nums text-faint">{item.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <SearchInput
+              id="audit-query"
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Filter by actor, action, subject, or detail…"
+              ariaLabel="Filter by actor, action, subject, or detail"
+            />
+            <SegmentedFilter
+              ariaLabel="Filter by outcome"
+              options={filters}
+              value={filter}
+              onValueChange={setFilter}
+            />
           </div>
 
           {entries.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-bg px-6 py-12 text-center">
-              <p className="m-0 text-[13px] font-medium text-fg">No matching events</p>
-              <p className="m-0 mt-1 text-[12px] text-muted">Try adjusting your search query or outcome filter.</p>
-              {isFiltering ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-3 border border-border"
-                  onClick={() => {
-                    setQuery("");
-                    setFilter("all");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : null}
-            </div>
+            <NoMatchesState
+              title="No matching events"
+              hint="Try adjusting your search query or outcome filter."
+              onClear={
+                isFiltering
+                  ? () => {
+                      setQuery("");
+                      setFilter("all");
+                    }
+                  : undefined
+              }
+            />
           ) : (
-            <section className="overflow-hidden rounded-lg border border-border bg-bg">
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+            <Card>
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Events</h2>
-                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[11px] tabular-nums text-muted">
+                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Events</h2>
+                  <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
                     {entries.length}
-                  </span>
+                  </Badge>
                 </div>
                 <span className="font-mono text-[11px] text-faint">
                   {isFiltering ? `Showing ${entries.length} of ${stats.total}` : "Newest first"}
@@ -243,8 +186,8 @@ export function AuditPage() {
                 {entries.map((entry, index) => (
                   <li
                     key={`${entry.at}-${entry.actor}-${entry.action}-${entry.subject ?? ""}-${index}`}
-                    className={`px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40 ${
-                      entry.failed ? "bg-[color-mix(in_srgb,var(--color-red)_3%,transparent)]" : ""
+                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/45 ${
+                      entry.failed ? "bg-red-soft/50" : ""
                     }`}
                   >
                     <div className="flex items-start justify-between gap-4">
@@ -267,7 +210,7 @@ export function AuditPage() {
                               <span className="text-[12.5px] text-muted">{entry.action}</span>
                             )}
                             {entry.subject ? (
-                              <span className="max-w-full truncate rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[12px] text-fg-2">
+                              <span className="max-w-full truncate rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg-2">
                                 {entry.subject}
                               </span>
                             ) : null}
@@ -276,7 +219,7 @@ export function AuditPage() {
                           {entry.detail ? (
                             <p
                               className={`m-0 mt-1 wrap-break-words text-[12px] ${
-                                entry.failed ? "text-red/90" : "text-muted"
+                                entry.failed ? "text-red" : "text-muted"
                               }`}
                             >
                               {entry.detail}
@@ -296,10 +239,10 @@ export function AuditPage() {
                   </li>
                 ))}
               </ul>
-            </section>
+            </Card>
           )}
         </>
       )}
-    </div>
+    </PageStack>
   );
 }

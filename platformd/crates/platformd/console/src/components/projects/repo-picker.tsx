@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronsUpDown, FolderGit2, FolderSearch, GitBranch, RotateCcw, Search, X } from "lucide-react";
+import { ArrowCounterClockwise, CaretUpDown, Check, FolderSimple, GitBranch, MagnifyingGlass, X } from "@phosphor-icons/react";
 
 import { FieldError, Hint } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -169,7 +169,7 @@ export function RepoPicker({
           }`}
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <FolderGit2 aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            <FolderSimple aria-hidden="true" className="size-4 shrink-0 text-muted" />
             {parsedSelected ? (
               <span className="truncate font-mono text-[12.5px]">
                 <span className="text-muted">{parsedSelected.owner}</span>
@@ -190,7 +190,7 @@ export function RepoPicker({
               </span>
             ) : null}
 
-            <ChevronsUpDown aria-hidden="true" className="size-4 text-muted" />
+            <CaretUpDown aria-hidden="true" className="size-4 text-muted" />
           </span>
         </button>
 
@@ -257,11 +257,11 @@ export function RepoPicker({
                 top: popupPos.top,
                 bottom: popupPos.bottom,
               }}
-              className="z-50 overflow-hidden rounded-lg border border-border-strong bg-surface shadow-xl"
+              className="z-50 overflow-hidden rounded-card border border-border-strong bg-surface shadow-pop"
             >
-              {/* Search Header */}
+              {/* MagnifyingGlass Header */}
               <div className="flex items-center gap-2 border-b border-border bg-surface-2/50 px-3 py-2.5">
-                <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+                <MagnifyingGlass aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -293,7 +293,7 @@ export function RepoPicker({
               {filtered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 px-4 py-7 text-center">
                   <div className="grid size-9 place-items-center rounded-full border border-border bg-surface-2 text-muted">
-                    <FolderSearch aria-hidden="true" className="size-4" />
+                    <FolderSimple aria-hidden="true" className="size-4" />
                   </div>
                   <div>
                     <p className="m-0 text-[13px] font-medium text-fg">
@@ -316,7 +316,7 @@ export function RepoPicker({
                         searchInputRef.current?.focus();
                       }}
                     >
-                      <RotateCcw aria-hidden="true" />
+                      <ArrowCounterClockwise aria-hidden="true" />
                       Reset filter
                     </Button>
                   ) : null}
@@ -347,7 +347,7 @@ export function RepoPicker({
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <FolderGit2
+                          <FolderSimple
                             aria-hidden="true"
                             className={`size-3.5 shrink-0 ${isSelected ? "text-fg" : "text-muted"}`}
                           />

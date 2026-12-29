@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Container, LoaderCircle, Lock, X } from "lucide-react";
+import { Check, CircleNotch, Lock, Package, X } from "@phosphor-icons/react";
 
 import { useAddRegistry } from "../../api/hooks";
 import { Button } from "../ui/button";
@@ -23,7 +23,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
 
   return (
     <form
-      className="overflow-hidden rounded-lg border border-border bg-bg"
+      className="overflow-hidden rounded-card border border-border bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
@@ -44,7 +44,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
     >
       <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Container className="size-3.5 text-faint" aria-hidden="true" />
+          <Package className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium text-fg">Add registry</h2>
           <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] text-muted">
             write-only
@@ -149,7 +149,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
             disabled={!ready || change.isPending}
           >
             {change.isPending ? (
-              <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
             ) : (
               <Check aria-hidden="true" className="size-3.5" />
             )}

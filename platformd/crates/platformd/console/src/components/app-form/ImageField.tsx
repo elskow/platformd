@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, LoaderCircle, Lock } from "lucide-react";
+import { CheckCircle, CircleNotch, Lock } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import { useResolveImage } from "@/api/hooks";
@@ -81,7 +81,7 @@ export function ImageField({
             onClick={pinNow}
           >
             {resolve.isPending ? (
-              <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
             ) : (
               <Lock aria-hidden="true" className="size-3.5" />
             )}
@@ -96,7 +96,7 @@ export function ImageField({
         </p>
       ) : resolveNote ? (
         <p className="m-0 flex items-center gap-1.5 text-[12px] text-green">
-          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+          <CheckCircle className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{resolveNote}</span>
         </p>
       ) : (

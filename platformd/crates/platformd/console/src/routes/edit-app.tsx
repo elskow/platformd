@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Check, KeyRound, LoaderCircle, RotateCcw } from "lucide-react";
+import { ArrowCounterClockwise, ArrowLeft, Check, CircleNotch, Key } from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import { HealthSleepCard } from "@/components/app-form/HealthSleepCard";
@@ -11,7 +11,7 @@ import { UnsavedBar } from "@/components/edit-app/UnsavedBar";
 import { useEditApp } from "@/components/edit-app/use-edit-app";
 import { YamlPreviewCard } from "@/components/edit-app/YamlPreviewCard";
 import { FieldError } from "@/components/field";
-import { PageActions, PageHead, PageSub } from "@/components/page";
+import { PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
 import { ManagedByProjectBanner } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
 import { FormCardSkeleton } from "@/components/skeletons";
@@ -23,26 +23,15 @@ export function EditAppPage({ name }: { name: string }) {
 
   return (
     <div className="min-w-0 w-full pb-24 sm:pb-20">
-      <PageHead>
-        <div className="flex min-w-0 flex-col gap-3">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted"
-          >
-            <Link to="/apps" className="shrink-0 text-muted transition-colors hover:text-fg">
-              Apps
-            </Link>
-            <span className="text-faint">/</span>
-            <Link
-              to="/apps/$name"
-              params={{ name }}
-              className="min-w-0 max-w-full truncate font-mono text-muted transition-colors hover:text-fg"
-            >
-              {name}
-            </Link>
-            <span className="text-faint">/</span>
-            <span className="shrink-0 text-fg-2">Configure</span>
-          </nav>
+      <PageHead className="mb-6">
+        <div className="flex min-w-0 flex-col">
+          <PageBreadcrumb
+            items={[
+              { label: "Apps", to: "/apps" },
+              { label: name, to: "/apps/$name", params: { name }, mono: true },
+              { label: "Configure" },
+            ]}
+          />
 
           <div className="min-w-0">
             <h1 className="break-words">Configure {name}</h1>
@@ -54,7 +43,7 @@ export function EditAppPage({ name }: { name: string }) {
         </div>
 
         <PageActions>
-          <Button variant="ghost" size="sm" className="w-full border border-border sm:w-auto" asChild>
+          <Button variant="default" size="sm" className="w-full sm:w-auto" asChild>
             <Link to="/apps/$name" params={{ name }}>
               <ArrowLeft aria-hidden="true" />
               Back
@@ -63,7 +52,7 @@ export function EditAppPage({ name }: { name: string }) {
 
           <Button variant="default" size="sm" className="w-full sm:w-auto" asChild>
             <Link to="/apps/$name/env" params={{ name }}>
-              <KeyRound aria-hidden="true" />
+              <Key aria-hidden="true" />
               Secrets
             </Link>
           </Button>
@@ -77,7 +66,7 @@ export function EditAppPage({ name }: { name: string }) {
               disabled={saving}
               onClick={state.handleDiscard}
             >
-              <RotateCcw aria-hidden="true" />
+              <ArrowCounterClockwise aria-hidden="true" />
               Discard
             </Button>
           ) : null}
@@ -92,9 +81,9 @@ export function EditAppPage({ name }: { name: string }) {
               onClick={() => void state.submitForm()}
             >
               {saving ? (
-                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" />
+                <Check aria-hidden="true" weight="bold" />
               )}
               {resolving ? "Resolving digest…" : save.isPending ? "Saving…" : "Save changes"}
             </Button>
@@ -105,7 +94,7 @@ export function EditAppPage({ name }: { name: string }) {
       {form.data?.project ? <ManagedByProjectBanner project={form.data.project} /> : null}
 
       {fieldErrors.form || fieldErrors.spec ? (
-        <div className="mb-4 rounded-lg border border-red/40 bg-red-soft/60 px-4 py-3 text-[13px] text-red">
+        <div className="mb-4 rounded-card border border-red-border bg-red-soft px-4 py-3 text-[13px] text-red">
           {fieldErrors.form ?? fieldErrors.spec}
         </div>
       ) : null}

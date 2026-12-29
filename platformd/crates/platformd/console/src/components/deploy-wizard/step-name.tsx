@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, Layers } from "lucide-react";
+import { ArrowRight, Stack, WarningCircle } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,7 @@ export function StepName({
 }) {
   return (
     <form
-      className="overflow-hidden rounded-lg border border-border bg-bg"
+      className="overflow-hidden rounded-card border border-border bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
         if (nameValid) onContinue();
@@ -27,7 +27,7 @@ export function StepName({
     >
       <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Layers className="size-3.5 text-faint" aria-hidden="true" />
+          <Stack className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Deployment</h2>
           <span className="inline-flex h-5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] text-muted">
             slug
@@ -78,7 +78,7 @@ export function StepName({
           ) : null}
           {deployment && !nameValid ? (
             <p className="m-0 flex items-center gap-1.5 text-[12px] text-red" role="alert">
-              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <WarningCircle className="size-3.5 shrink-0" aria-hidden="true" />
               <span>Use 3–32 lowercase letters, numbers, or hyphens; start with a letter and end with a letter or number.</span>
             </p>
           ) : null}

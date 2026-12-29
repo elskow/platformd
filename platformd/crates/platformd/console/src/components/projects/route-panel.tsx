@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink, Link2, LoaderCircle, Trash2 } from "lucide-react";
+import { ArrowSquareOut, CircleNotch, LinkSimple, Trash } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import { useDeployForm, useSession } from "@/api/hooks";
@@ -148,9 +148,9 @@ export function RoutePanel({
                       rel="noreferrer"
                       className="inline-flex max-w-full items-center gap-1 text-[11.5px] text-muted no-underline hover:text-fg hover:underline"
                     >
-                      <Link2 aria-hidden="true" className="size-3 shrink-0" />
+                      <LinkSimple aria-hidden="true" className="size-3 shrink-0" />
                       <span className="truncate">{route.host}</span>
-                      <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
+                      <ArrowSquareOut aria-hidden="true" className="size-3 shrink-0" />
                     </a>
                   ) : (
                     <span className="text-[11.5px] text-faint">Not routed</span>
@@ -191,7 +191,7 @@ export function RoutePanel({
                       onClick={() => saveRoute(name, undefined)}
                     >
                       {busy && save.isPending && save.variables?.host === undefined ? (
-                        <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                        <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                       ) : null}
                       Use default
                     </Button>
@@ -203,7 +203,7 @@ export function RoutePanel({
                     onClick={() => saveRoute(name, value.trim())}
                   >
                     {busy && save.isPending && save.variables?.host !== undefined ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : null}
                     Save
                   </Button>
@@ -215,9 +215,9 @@ export function RoutePanel({
                     onClick={() => removeRoute(name)}
                   >
                     {busy && remove.isPending ? (
-                      <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : (
-                      <Trash2 aria-hidden="true" />
+                      <Trash aria-hidden="true" />
                     )}
                     Remove
                   </Button>

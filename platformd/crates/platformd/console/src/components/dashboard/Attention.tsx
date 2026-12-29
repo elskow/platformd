@@ -1,5 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Boxes, GitBranch, KeyRound, LoaderCircle, Play, Plus, RefreshCw, RotateCw } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowsClockwise,
+  CircleNotch,
+  Cube,
+  GitBranch,
+  Key,
+  Play,
+  Plus,
+} from "@phosphor-icons/react";
 
 import type { ProjectIssue, WorkloadRow } from "@/api/client";
 import { useDeploymentAction, useRetry } from "@/api/hooks";
@@ -8,9 +17,10 @@ import { SectionHeader } from "@/components/apps/section-header";
 import { EmptyState } from "@/components/page";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, tableWrapClass } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, tableWrapClass } from "@/components/ui/table";
 
 export function Attention({
   rows,
@@ -35,14 +45,14 @@ export function Attention({
     return (
       <EmptyState
         title="No apps yet"
-        icon={<Boxes aria-hidden="true" className="size-6" />}
+        icon={<Cube aria-hidden="true" className="size-6" />}
         hint="Deploy containers or connect a Nix repository to get started."
         action={
           canOperate ? (
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="primary" asChild>
                 <Link to="/deployments/new">
-                  <Plus aria-hidden="true" />
+                  <Plus aria-hidden="true" weight="bold" />
                   New deployment
                 </Link>
               </Button>
@@ -61,7 +71,7 @@ export function Attention({
 
   if (rows.length === 0 && projectIssues.length === 0) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg px-4 py-3">
+      <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusDot lifecycle="running">
             <span className="text-[13px] font-medium text-fg">
@@ -70,20 +80,20 @@ export function Attention({
           </StatusDot>
           <span className="text-[12px] text-muted">No incidents or pending actions.</span>
         </div>
-        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+        <Button variant="ghost" size="sm" asChild>
           <Link to="/apps">
             View apps
-            <ArrowRight className="size-3.5" aria-hidden="true" />
+            <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" />
           </Link>
         </Button>
-      </div>
+      </Card>
     );
   }
 
   return (
     <section>
       <SectionHeader title="Needs attention" count={rows.length + projectIssues.length} />
-      <div className={`overflow-hidden rounded-lg border border-border bg-bg ${tableWrapClass}`}>
+      <Card className={tableWrapClass}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -99,7 +109,7 @@ export function Attention({
                   <Link
                     to="/apps"
                     hash={`deploy-${issue.name}`}
-                    className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-fg hover:underline"
+                    className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-fg no-underline hover:underline"
                   >
                     <GitBranch aria-hidden="true" className="size-3.5 text-faint" />
                     {issue.name}
@@ -118,7 +128,7 @@ export function Attention({
                     <span className="text-[12.5px]">{issue.last_error || "Project sync failed."}</span>
                     {canOperate ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Button variant="ghost" size="sm" className="border border-border" asChild>
+                        <Button variant="default" size="sm" asChild>
                           <Link to="/apps" hash={`deploy-${issue.name}`}>
                             Open
                           </Link>
@@ -136,9 +146,9 @@ export function Attention({
                           }
                         >
                           {syncingProj === issue.name ? (
-                            <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                            <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                           ) : (
-                            <RefreshCw aria-hidden="true" className="size-3.5" />
+                            <ArrowsClockwise aria-hidden="true" className="size-3.5" />
                           )}
                           Sync now
                         </Button>
@@ -157,7 +167,7 @@ export function Attention({
                     <Link
                       to="/apps/$name"
                       params={{ name: row.name }}
-                      className="font-mono text-[12.5px] font-medium text-fg hover:underline"
+                      className="font-mono text-[12.5px] font-medium text-fg no-underline hover:underline"
                     >
                       {row.name}
                     </Link>
@@ -188,7 +198,7 @@ export function Attention({
                               }
                             >
                               {isStarting ? (
-                                <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                                <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                               ) : (
                                 <Play aria-hidden="true" className="size-3.5" />
                               )}
@@ -197,13 +207,13 @@ export function Attention({
                           ) : row.lifecycle === "unconfigured" ? (
                             <Button size="sm" asChild>
                               <Link to="/apps/$name/env" params={{ name: row.name }}>
-                                <KeyRound aria-hidden="true" className="size-3.5" />
+                                <Key aria-hidden="true" className="size-3.5" />
                                 Add secrets
                               </Link>
                             </Button>
                           ) : (
                             <>
-                              <Button variant="ghost" size="sm" className="border border-border" asChild>
+                              <Button variant="default" size="sm" asChild>
                                 <Link to="/apps/$name" hash="logs" params={{ name: row.name }}>
                                   Logs
                                 </Link>
@@ -221,9 +231,9 @@ export function Attention({
                                 }
                               >
                                 {isRowRetrying ? (
-                                  <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                                  <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                                 ) : (
-                                  <RotateCw aria-hidden="true" className="size-3.5" />
+                                  <ArrowsClockwise aria-hidden="true" className="size-3.5" />
                                 )}
                                 Retry
                               </Button>
@@ -238,7 +248,7 @@ export function Attention({
             })}
           </TableBody>
         </Table>
-      </div>
+      </Card>
     </section>
   );
 }

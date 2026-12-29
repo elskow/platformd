@@ -1,0 +1,155 @@
+import { MagnifyingGlass, X } from "@phosphor-icons/react";
+
+import { cn } from "@/lib/utils";
+import { Button } from "./button";
+
+export function SearchInput({
+  value,
+  onValueChange,
+  placeholder,
+  ariaLabel,
+  clearLabel = "Clear filter",
+  className,
+  inputClassName,
+  id,
+}: {
+  value: string;
+  onValueChange: (next: string) => void;
+  placeholder: string;
+  ariaLabel?: string;
+  clearLabel?: string;
+  className?: string;
+  inputClassName?: string;
+  id?: string;
+}) {
+  return (
+    <div className={cn("relative min-w-52 flex-1", className)}>
+      <MagnifyingGlass
+        aria-hidden="true"
+        className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
+      />
+      <input
+        id={id}
+        type="search"
+        value={value}
+        onChange={(event) => onValueChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder}
+        className={cn(
+          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[12.5px] text-fg transition-colors duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg",
+          inputClassName,
+        )}
+      />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onValueChange("")}
+          aria-label={clearLabel}
+          className="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+        >
+          <X aria-hidden="true" className="size-3" weight="bold" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export type SegmentedOption<T extends string | number | null> = {
+  id: T;
+  label: string;
+  count?: number;
+};
+
+export function SegmentedFilter<T extends string | number | null>({
+  options,
+  value,
+  onValueChange,
+  ariaLabel,
+  className,
+  size = "default",
+  stretch = false,
+}: {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onValueChange: (next: T) => void;
+  ariaLabel: string;
+  className?: string;
+  size?: "default" | "sm";
+  stretch?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn(
+        stretch ? "grid auto-cols-fr grid-flow-col" : "inline-flex",
+        size === "sm" ? "h-7" : "h-8",
+        "items-center rounded-control border border-border bg-surface-2/70 p-0.5",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const active = option.id === value;
+        return (
+          <button
+            key={String(option.id)}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onValueChange(option.id)}
+            className={cn(
+              "inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-code border px-2.5 text-[12px] font-medium transition-colors duration-150 ease-quiet",
+              size === "sm" && "px-2 text-[11px]",
+              active
+                ? "border-border bg-surface text-fg"
+                : "border-transparent bg-transparent text-muted hover:text-fg",
+            )}
+          >
+            <span className="truncate">{option.label}</span>
+            {typeof option.count === "number" ? (
+              <span
+                className={cn(
+                  "shrink-0 font-mono text-[11px] tabular-nums",
+                  active ? "text-fg-2" : "text-faint",
+                )}
+              >
+                {option.count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function NoMatchesState({
+  title,
+  hint,
+  onClear,
+  clearLabel = "Clear filters",
+  className,
+}: {
+  title: string;
+  hint: string;
+  onClear?: () => void;
+  clearLabel?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-surface px-6 py-10 text-center",
+        className,
+      )}
+    >
+      <p className="m-0 text-[13px] font-semibold text-fg">{title}</p>
+      <p className="m-0 mt-1 max-w-sm text-[12.5px] leading-relaxed text-muted">{hint}</p>
+      {onClear ? (
+        <Button type="button" variant="default" size="sm" className="mt-4" onClick={onClear}>
+          <X aria-hidden="true" weight="bold" />
+          {clearLabel}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

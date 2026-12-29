@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { CaretDown, CaretRight } from "@phosphor-icons/react";
 
 import type { MemberForm, MemberPatch } from "@/routes/member-form";
 import { LinkPicker } from "@/components/app-form/LinkPicker";
@@ -38,7 +38,7 @@ export function MemberDisclosures({
           className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium text-fg-2 hover:text-fg"
         >
           <span>Environment secrets {member.env_text.trim() ? "(configured)" : "(optional)"}</span>
-          {secretsOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          {secretsOpen ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
         </button>
         {secretsOpen ? (
           <div className="border-t border-border p-3">
@@ -69,7 +69,7 @@ export function MemberDisclosures({
             Storage &amp; backups{" "}
             {member.volumes.length > 0 || member.backup_hour ? "(configured)" : "(optional)"}
           </span>
-          {storageOpen || hasStorageError ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          {storageOpen || hasStorageError ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
         </button>
         {storageOpen || hasStorageError ? (
           <div className="border-t border-border p-3">
@@ -96,7 +96,7 @@ export function MemberDisclosures({
           className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium text-fg-2 hover:text-fg"
         >
           <span>Resources, sleep timers &amp; links (optional)</span>
-          {advancedOpen || hasAdvancedError ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          {advancedOpen || hasAdvancedError ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
         </button>
         {advancedOpen || hasAdvancedError ? (
           <div className="grid grid-cols-3 gap-4 border-t border-border p-3 [@media(max-width:820px)]:grid-cols-1">

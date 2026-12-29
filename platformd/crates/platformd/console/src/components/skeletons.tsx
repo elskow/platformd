@@ -42,7 +42,7 @@ export function SkeletonTable({ headers, rows }: { headers: string[]; rows: numb
             <TableRow key={row}>
               {headers.map((header, col) => (
                 <TableCell key={header} data-label={header}>
-                  <Skeleton className={`h-[0.7rem] ${WIDTHS[(row * headers.length + col) % WIDTHS.length]}`} />
+                  <Skeleton className={`h-3 ${WIDTHS[(row * headers.length + col) % WIDTHS.length]}`} />
                 </TableCell>
               ))}
             </TableRow>
@@ -80,7 +80,7 @@ export function TablePageSkeleton({
 }) {
   return (
     <>
-      <PageHead>
+      <PageHead className="mb-6">
         <div>
           <h1>{title}</h1>
           <PageSub>{sub}</PageSub>
@@ -88,14 +88,14 @@ export function TablePageSkeleton({
       </PageHead>
       <Status label={label}>
         {filters ? (
-          <div className="mb-[0.9rem] flex flex-wrap items-end gap-4">
-            <div className="flex min-w-0 max-w-[18rem] min-w-64 flex-1 flex-col gap-[0.3rem]">
-              <Skeleton className="h-[0.7rem] w-12" />
-              <Skeleton className="h-9 w-full" />
+          <div className="mb-4 flex flex-wrap items-end gap-4">
+            <div className="flex min-w-64 max-w-[20rem] flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3 w-12" />
+              <Skeleton className="h-8 w-full" />
             </div>
             <div className="flex items-center gap-2">
-              <Skeleton className="h-4 w-4" />
-              <Skeleton className="h-[0.7rem] w-20" />
+              <Skeleton className="size-4" />
+              <Skeleton className="h-3 w-20" />
             </div>
           </div>
         ) : null}
@@ -126,14 +126,14 @@ export function FormCardSkeleton({
       <FormGrid>
         {Array.from({ length: fields }, (_, index) => (
           <Field key={index}>
-            <Skeleton className="h-[0.7rem] w-16" />
-            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-8 w-full" />
           </Field>
         ))}
       </FormGrid>
       <CardFooter>
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-[0.7rem] w-64 max-w-full" />
+        <Skeleton className="h-8 w-28" />
+        <Skeleton className="h-3 w-64 max-w-full" />
       </CardFooter>
     </Card>
   );
@@ -154,7 +154,7 @@ export function FormPageSkeleton({
 }) {
   return (
     <>
-      <PageHead>
+      <PageHead className="mb-6">
         <div>
           <h1>{title}</h1>
           <PageSub>{sub}</PageSub>
@@ -176,7 +176,7 @@ export function EditorCardSkeleton() {
   return (
     <Card>
       <CardContent>
-        <div className="flex min-w-0 flex-1 flex-col gap-[0.3rem]">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <Skeleton className="h-5 w-32" />
             <div className="flex items-center gap-2">
@@ -194,12 +194,12 @@ export function EditorCardSkeleton() {
 export function SkeletonStats({ cells = 3, className = "" }: { cells?: number; className?: string }) {
   return (
     <div
-      className={`grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border [@media(max-width:820px)]:grid-cols-1 ${className}`}
+      className={`grid grid-cols-3 gap-px overflow-hidden rounded-card border border-border bg-border [@media(max-width:820px)]:grid-cols-1 ${className}`}
     >
       {Array.from({ length: cells }, (_, index) => (
-        <div key={index} className="bg-bg p-4">
+        <div key={index} className="bg-surface p-4 sm:p-5">
           <Skeleton className="h-3 w-24" />
-          <Skeleton className="mt-3 h-6 w-16" />
+          <Skeleton className="mt-2.5 h-6 w-16" />
           <Skeleton className="mt-2 h-3 w-32" />
         </div>
       ))}
@@ -210,7 +210,7 @@ export function SkeletonStats({ cells = 3, className = "" }: { cells?: number; c
 export function SkeletonToolbar({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
-      <Skeleton className={compact ? "h-8 w-full max-w-md" : "h-8 min-w-55 flex-1"} />
+      <Skeleton className={compact ? "h-8 w-full max-w-md" : "h-8 min-w-52 flex-1"} />
       {compact ? null : <Skeleton className="h-8 w-52" />}
     </div>
   );
@@ -228,15 +228,15 @@ export function SkeletonListCard({
   row?: (index: number) => ReactNode;
 }) {
   return (
-    <div className={`overflow-hidden rounded-lg border border-border bg-bg ${className}`}>
+    <div className={`overflow-hidden rounded-card border border-border bg-surface ${className}`}>
       {header ? (
-        <div className="border-b border-border bg-surface-2/40 px-4 py-3">
+        <div className="border-b border-border bg-surface-2/50 px-4 py-2.5">
           <Skeleton className="h-3.5 w-28" />
         </div>
       ) : null}
       <div className="divide-y divide-border">
         {Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="flex items-center justify-between gap-4 px-4 py-3.5">
+          <div key={index} className="flex items-center justify-between gap-4 px-4 py-3">
             {row ? (
               row(index)
             ) : (
@@ -260,10 +260,10 @@ function DeploymentCardSkeleton({ members }: { members: number }) {
     <Card>
       <section>
         <CardHeader>
-          <div className="flex min-w-0 items-center gap-[0.6rem]">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-[0.7rem] w-16" />
-            <Skeleton className="h-[0.7rem] w-20" />
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-20" />
           </div>
           <div className="flex gap-1.5">
             <Skeleton className="h-7 w-16" />
@@ -279,24 +279,24 @@ function DeploymentCardSkeleton({ members }: { members: number }) {
 export function AppsSkeleton() {
   return (
     <>
-      <PageHead>
+      <PageHead className="mb-6">
         <div>
           <h1>Apps</h1>
-          <PageSub>Every deployment on this node. Open an app to see its state and logs.</PageSub>
+          <PageSub>Manage container deployments, connected GitHub Nix repositories, routes, and secrets.</PageSub>
         </div>
         <PageActions>
-          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-24" />
           <Skeleton className="h-8 w-28" />
           <Skeleton className="h-8 w-32" />
         </PageActions>
       </PageHead>
       <Status label="Loading apps">
-        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-          <Skeleton className="h-9 min-w-52 flex-1" />
-          <Skeleton className="h-9 w-52" />
-          <Skeleton className="h-9 w-full sm:w-64" />
+        <div className="mb-6 flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
+          <Skeleton className="h-8 min-w-52 flex-1" />
+          <Skeleton className="h-8 w-52" />
+          <Skeleton className="h-8 w-full sm:w-64" />
         </div>
-        <div className="mb-6 grid gap-3">
+        <div className="grid gap-3">
           <DeploymentCardSkeleton members={3} />
           <DeploymentCardSkeleton members={2} />
         </div>
@@ -306,63 +306,67 @@ export function AppsSkeleton() {
 }
 
 const STAT_GRID =
-  "mb-[1.6rem] grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] border-t border-border [@media(max-width:820px)]:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
-const STAT_CELL =
-  "flex min-w-0 flex-col gap-0.5 py-[0.9rem] pr-4 first:border-l-0 [&+&]:border-l [&+&]:border-border [&+&]:pl-4 max-[820px]:[&+&]:border-l-0 max-[820px]:[&+&]:pl-0";
+  "mb-6 grid grid-cols-4 gap-px overflow-hidden rounded-card border border-border bg-border [@media(max-width:820px)]:grid-cols-2";
+const STAT_CELL = "flex min-w-0 flex-col justify-between bg-surface p-4 sm:p-5";
 
 function StatSkeleton({ meter }: { meter: boolean }) {
   return (
     <div className={STAT_CELL}>
-      <Skeleton className="h-[0.7rem] w-16" />
-      <Skeleton className="mt-[0.15rem] h-8 w-20" />
-      <Skeleton className="h-[0.7rem] w-28" />
-      {meter ? <Skeleton className="mt-[0.6rem] h-0.5 w-full rounded-full" /> : null}
+      <div className="flex items-center justify-between gap-2">
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="size-4 rounded-code" />
+      </div>
+      <Skeleton className="mt-2.5 h-6 w-16" />
+      <Skeleton className="mt-2 h-3 w-28" />
+      {meter ? <Skeleton className="mt-3 h-1.5 w-full rounded-full" /> : null}
     </div>
   );
 }
 
 function ChartSkeleton() {
   return (
-    <div className="rounded-none border-0 border-t border-border bg-transparent">
-      <div className="flex flex-nowrap items-baseline justify-start gap-[0.6rem] border-b-0 bg-transparent px-0 pb-[0.35rem] pt-[0.55rem]">
-        <Skeleton className="h-[0.7rem] w-28" />
-        <Skeleton className="h-[0.7rem] w-40" />
-      </div>
-      <div className="flex min-h-11 flex-col justify-end pb-[0.35rem]">
-        <Skeleton className="h-16 w-full" />
-        <div className="flex justify-between pt-[0.3rem]">
-          <Skeleton className="h-[0.7rem] w-10" />
-          <Skeleton className="h-[0.7rem] w-10" />
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-3.5 w-28" />
+          <Skeleton className="h-3 w-20" />
         </div>
-      </div>
-    </div>
+        <Skeleton className="h-28 w-full" />
+        <div className="flex justify-between border-t border-border pt-2">
+          <Skeleton className="h-3 w-10" />
+          <Skeleton className="h-3 w-10" />
+          <Skeleton className="h-3 w-10" />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
 export function DashboardSkeleton() {
   return (
     <>
-      <PageHead>
+      <PageHead className="mb-6">
         <div>
           <h1>Dashboard</h1>
-          <PageSub>Node health on one screen. Open an app to see its state and logs.</PageSub>
+          <PageSub>Monitor your server and manage your running apps.</PageSub>
         </div>
         <PageActions>
-          <Skeleton className="h-9 w-32" />
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-8 w-32" />
         </PageActions>
       </PageHead>
       <Status label="Loading node health">
         <div className={STAT_GRID}>
           <StatSkeleton meter={false} />
           <StatSkeleton meter={true} />
-          <StatSkeleton meter={true} />
+          <StatSkeleton meter={false} />
           <StatSkeleton meter={false} />
         </div>
-        <div className="mb-[1.4rem] grid grid-cols-2 gap-x-[1.6rem] border-t border-border pt-0.5 [@media(max-width:820px)]:grid-cols-1">
+        <div className="mb-6 grid grid-cols-2 gap-4 [@media(max-width:820px)]:grid-cols-1">
           <ChartSkeleton />
           <ChartSkeleton />
         </div>
-        <h2>Needs attention</h2>
+        <h2 className="mb-3">Needs attention</h2>
         <TableCardSkeleton headers={["App", "State", "Next step"]} rows={3} />
       </Status>
     </>

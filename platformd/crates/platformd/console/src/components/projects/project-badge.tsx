@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarning } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 
@@ -33,7 +33,7 @@ export function ManagedByProjectBanner({ project }: { project: string }) {
       className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-amber-soft/60 px-4 py-2.5 text-[12.5px] text-fg-2"
     >
       <span className="flex min-w-0 items-center gap-2">
-        <ShieldAlert aria-hidden="true" className="size-4 shrink-0 text-amber" />
+        <ShieldWarning aria-hidden="true" className="size-4 shrink-0 text-amber" />
         <span>
           Defined by project <code className="font-mono text-fg">{project}</code>. Edit its flake contract and sync the
           deployment instead.

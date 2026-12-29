@@ -20,6 +20,15 @@ fn count_as_f32(n: u64) -> f32 {
 }
 
 #[expect(
+    clippy::cast_possible_truncation,
+    clippy::as_conversions,
+    reason = "bounded synthetic history values for the dev console"
+)]
+fn wave_as_i64(sample: u64) -> i64 {
+    ((count_as_f32(sample) * 0.35).sin() * 140_000.0) as i64
+}
+
+#[expect(
     clippy::too_many_lines,
     reason = "one linear seed-then-serve sequence: each fixture is seeded before the listener loop"
 )]
@@ -104,25 +113,22 @@ fn main() {
         "[paths]\nstate = \"state.json\"\n[dns]\nsuffix = \"helmyl.com\"\n[projects]\nnix_bin = \"{}\"\n",
         seeded.nix_bin.display()
     );
-    let api = Arc::new(Api::new(
-        platformd::runtime::config::Config::parse(&config)
-            .expect("devserve: seeded config must parse"),
-        home.clone(),
-        Arc::new(AtomicBool::new(false)),
-        auth,
-    ));
-    println!("seeded GitHub stub at http://{stub_addr}");
+    let parsed_config = platformd::runtime::config::Config::parse(&config)
+        .expect("devserve: seeded config must parse");
 
-    let history_path = api.home.join(&api.config.paths.history);
+    let history_path = home.join(&parsed_config.paths.history);
     if let Some(parent) = history_path.parent() {
         std::fs::create_dir_all(parent).expect("history dir");
     }
     let mut history = String::new();
     for sample in 0..48u64 {
         let at = now - (48 - sample) * 300;
-        let load = 0.2 + (count_as_f32(sample) * 0.01);
-        let used = 900_000 + sample * 12_000;
-        let requests = 40 + (sample * sample) / 8;
+        let load =
+            0.35 + (count_as_f32(sample) * 0.015) + ((count_as_f32(sample) * 0.45).sin() * 0.12);
+        let wave = wave_as_i64(sample);
+        let used_i64 = 1_900_000i64 + i64::try_from(sample).unwrap_or(0) * 14_000 + wave;
+        let used = u64::try_from(used_i64.max(800_000)).unwrap_or(1_900_000);
+        let requests = 18 + (sample * 3) + ((sample * 7) % 29);
         let _ = writeln!(
             history,
             "{at} {load:.2} {used} 4096000 {requests} {requests}"
@@ -130,6 +136,14 @@ fn main() {
     }
     std::fs::write(&history_path, history).expect("history.tbl");
     println!("seeded history.tbl ({} samples)", 48);
+
+    let api = Arc::new(Api::new(
+        parsed_config,
+        home.clone(),
+        Arc::new(AtomicBool::new(false)),
+        auth,
+    ));
+    println!("seeded GitHub stub at http://{stub_addr}");
 
     platformd::runtime::envfiles::write(
         &api.env_root(),

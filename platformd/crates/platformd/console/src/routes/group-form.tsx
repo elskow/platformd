@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ExternalLink, Group, KeyRound, LoaderCircle, Pencil, RotateCw, X } from "lucide-react";
+import { ArrowSquareOut, ArrowsClockwise, CircleNotch, Key, PencilSimple, Stack, X } from "@phosphor-icons/react";
 
 import { useGroupApps, useRetry } from "../api/hooks";
 import type { AppRow } from "../api/client";
@@ -87,7 +87,7 @@ function UngroupedRow({
             >
               <span className="truncate">{app.url.replace(/^https?:\/\//, "")}</span>
 
-              <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
+              <ArrowSquareOut className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
           ) : app.kind === "web" ? (
             <span className="font-mono text-[12px] text-faint">Not routed</span>
@@ -113,9 +113,9 @@ function UngroupedRow({
                 }
               >
                 {retry.isPending ? (
-                  <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                  <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
                 ) : (
-                  <RotateCw aria-hidden="true" className="size-3.5" />
+                  <ArrowsClockwise aria-hidden="true" className="size-3.5" />
                 )}
                 Retry
               </Button>
@@ -123,14 +123,14 @@ function UngroupedRow({
 
             <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
               <Link to="/apps/$name/edit" params={{ name: app.name }}>
-                <Pencil aria-hidden="true" className="size-3.5" />
+                <PencilSimple aria-hidden="true" className="size-3.5" />
                 Edit
               </Link>
             </Button>
 
             <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
               <Link to="/apps/$name/env" params={{ name: app.name }}>
-                <KeyRound aria-hidden="true" className="size-3.5" />
+                <Key aria-hidden="true" className="size-3.5" />
                 Secrets
               </Link>
             </Button>
@@ -181,7 +181,7 @@ export function GroupForm({
 
   return (
     <form
-      className="min-w-0 overflow-hidden rounded-lg border border-border bg-bg"
+      className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -277,9 +277,9 @@ export function GroupForm({
               disabled={!ready || group.isPending}
             >
               {group.isPending ? (
-                <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
               ) : (
-                <Group aria-hidden="true" className="size-3.5" />
+                <Stack aria-hidden="true" className="size-3.5" />
               )}
 
               {activeSelected.length > 0 ? `Group ${activeSelected.length} selected` : "Group selected"}

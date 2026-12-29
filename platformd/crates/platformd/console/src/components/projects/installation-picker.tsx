@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ExternalLink } from "lucide-react";
+import { ArrowSquareOut, Check } from "@phosphor-icons/react";
 
 import { FieldError } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,7 @@ export function InstallationPicker({
         {installUrl ? (
           <Button variant="primary" size="sm" asChild>
             <a href={installUrl} target="_blank" rel="noreferrer">
-              <ExternalLink aria-hidden="true" />
+              <ArrowSquareOut aria-hidden="true" />
               Install on GitHub
             </a>
           </Button>
@@ -87,7 +87,7 @@ export function InstallationPicker({
             onClick={() => onChoose(item.id)}
             className={`inline-flex h-10 items-center gap-2.5 rounded-control border px-3.5 text-[12.5px] transition-colors ${
               selected
-                ? "border-fg bg-fg text-bg shadow-2xs"
+                ? "border-fg bg-fg text-bg"
                 : "border-border-strong bg-surface text-fg hover:bg-surface-2/65"
             }`}
           >

@@ -1,13 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Archive, ArrowRight, Search, X } from "lucide-react";
+import { Archive, ArrowRight } from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import type { BackupRow } from "../api/client";
 import { useBackups, useBackupNow, useSession } from "../api/hooks";
 import { BackupPlanRow, BackupsSkeleton, BackupStats } from "@/components/backups/BackupPlanRow";
-import { EmptyState, PageHead, PageSub, RetryEmpty } from "@/components/page";
+import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
 
@@ -49,16 +52,19 @@ export function BackupsPage() {
     });
   }, [rows, query, filter]);
 
-  const filters: { id: BackupFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: counts.all },
-    { id: "ran", label: "Backed up", count: counts.ran },
-    { id: "never", label: "Never run", count: counts.never },
-  ];
+  const filters = useMemo(
+    () => [
+      { id: "all" as const, label: "All", count: counts.all },
+      { id: "ran" as const, label: "Backed up", count: counts.ran },
+      { id: "never" as const, label: "Never run", count: counts.never },
+    ],
+    [counts],
+  );
 
   const isFiltering = query.trim() !== "" || filter !== "all";
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHead>
         <div>
           <h1>Backups</h1>
@@ -77,17 +83,12 @@ export function BackupsPage() {
         <EmptyState
           title="No backup plans"
           icon={<Archive aria-hidden="true" className="size-6" />}
-          hint={
-            <>
-              Enable a daily backup schedule on any stateful app&apos;s Edit page. Once scheduled, automatic and
-              on-demand snapshots appear here.
-            </>
-          }
+          hint="Enable a daily backup schedule on any stateful app's Edit page. Once scheduled, automatic and on-demand snapshots appear here."
           action={
             <Button variant="primary" asChild>
               <Link to="/apps">
                 Open apps
-                <ArrowRight aria-hidden="true" className="size-3.5" />
+                <ArrowRight aria-hidden="true" weight="bold" className="size-3.5" />
               </Link>
             </Button>
           }
@@ -97,82 +98,41 @@ export function BackupsPage() {
           <BackupStats rows={rows} />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative min-w-55 flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-faint"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter apps or volumes..."
-                aria-label="Filter apps or volumes"
-                className="h-8 w-full rounded-control border border-border bg-bg pl-8 pr-8 text-[12.5px] text-fg placeholder:text-faint transition-colors duration-120 ease-quiet focus:border-fg-2/40 focus:outline-none"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Clear filter"
-                  className="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-faint hover:text-fg"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-
-            <div
-              role="group"
-              aria-label="Filter by run status"
-              className="inline-flex items-center rounded-control border border-border bg-bg p-0.5"
-            >
-              {filters.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFilter(item.id)}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors duration-120 ease-quiet ${
-                      active ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span className="font-mono text-[11px] tabular-nums text-faint">{item.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <SearchInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Filter apps or volumes…"
+              ariaLabel="Filter apps or volumes"
+            />
+            <SegmentedFilter
+              ariaLabel="Filter by run status"
+              options={filters}
+              value={filter}
+              onValueChange={setFilter}
+            />
           </div>
 
           {filteredRows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-bg px-6 py-12 text-center">
-              <p className="m-0 text-[13px] font-medium text-fg">No matching backup plans</p>
-              <p className="m-0 mt-1 text-[12px] text-muted">Try adjusting your search query or status filter.</p>
-              {isFiltering ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-3 border border-border"
-                  onClick={() => {
-                    setQuery("");
-                    setFilter("all");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : null}
-            </div>
+            <NoMatchesState
+              title="No matching backup plans"
+              hint="Try adjusting your search query or status filter."
+              onClear={
+                isFiltering
+                  ? () => {
+                      setQuery("");
+                      setFilter("all");
+                    }
+                  : undefined
+              }
+            />
           ) : (
-            <section className="overflow-hidden rounded-lg border border-border bg-bg">
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+            <Card>
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Backup plans</h2>
-                  <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-bg px-1.5 font-mono text-[11px] tabular-nums text-muted">
+                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Backup plans</h2>
+                  <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
                     {filteredRows.length}
-                  </span>
+                  </Badge>
                 </div>
                 <span className="font-mono text-[11px] text-faint">Daily schedule</span>
               </div>
@@ -195,10 +155,10 @@ export function BackupsPage() {
                   />
                 ))}
               </ul>
-            </section>
+            </Card>
           )}
         </>
       )}
-    </div>
+    </PageStack>
   );
 }

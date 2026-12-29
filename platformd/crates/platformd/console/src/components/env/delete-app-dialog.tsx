@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, Trash2 } from "lucide-react";
+import { CircleNotch, Trash } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import { useDeleteApp } from "@/api/hooks";
@@ -79,9 +79,9 @@ export function DeleteAppDialog({
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <AlertDialogAction disabled={!matches || busy} onClick={confirm}>
             {busy ? (
-              <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
             ) : (
-              <Trash2 aria-hidden="true" />
+              <Trash aria-hidden="true" />
             )}
             {busy ? "Deleting…" : "Delete app"}
           </AlertDialogAction>

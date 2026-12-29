@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, X } from "lucide-react";
+import { CaretDown, CheckCircle, Warning, X } from "@phosphor-icons/react";
 
 import type { ImportNotice } from "@/api/client";
 
@@ -18,7 +18,7 @@ export function ImportSummary({
     <div className="border-b border-border bg-surface-2/35 px-4 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[12px] text-fg-2">
-          <CheckCircle2 className="size-3.5 shrink-0 text-green" aria-hidden="true" />
+          <CheckCircle className="size-3.5 shrink-0 text-green" aria-hidden="true" />
           <span>
             Imported <strong>{count}</strong> {count === 1 ? "service" : "services"} from Docker Compose
           </span>
@@ -26,11 +26,11 @@ export function ImportSummary({
             <button
               type="button"
               onClick={() => setExpanded((open) => !open)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-border bg-amber-soft px-2 py-0.5 text-[11px] font-medium text-amber"
             >
-              <AlertTriangle className="size-3" aria-hidden="true" />
+              <Warning className="size-3" aria-hidden="true" />
               {warnings.length} {warnings.length === 1 ? "note" : "notes"}
-              <ChevronDown
+              <CaretDown
                 className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
                 aria-hidden="true"
               />

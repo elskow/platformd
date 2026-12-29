@@ -1,6 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CircleCheck, CircleX, GitBranch, LoaderCircle, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowCounterClockwise,
+  Check,
+  CheckCircle,
+  CircleNotch,
+  GitBranch,
+  Plus,
+  SlidersHorizontal,
+  XCircle,
+} from "@phosphor-icons/react";
 
 import { ApiError } from "../api/client";
 import { useApp, useEnv, useSaveEnv, useSession } from "../api/hooks";
@@ -9,8 +18,9 @@ import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { EnvCardHeader } from "@/components/env/env-card-header";
 import type { EnvEditorHandle } from "@/components/env/env-editor";
 import { FieldError } from "@/components/field";
-import { PageActions, PageHead, PageSub } from "@/components/page";
+import { PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
 import { EditorCardSkeleton } from "@/components/skeletons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -124,20 +134,16 @@ export function EnvPage({ name }: { name: string }) {
   const hasSyntaxWarning = analysis.invalidLine !== null || analysis.duplicateCount > 0;
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] min-h-[32rem] flex-col">
-      <PageHead>
+    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col">
+      <PageHead className="mb-5">
         <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
-            <Link to="/apps" className="text-muted transition-colors hover:text-fg">
-              Apps
-            </Link>
-            <span className="text-faint">/</span>
-            <Link to="/apps/$name" params={{ name }} className="font-mono text-muted transition-colors hover:text-fg">
-              {name}
-            </Link>
-            <span className="text-faint">/</span>
-            <span className="text-fg-2">Secrets</span>
-          </div>
+          <PageBreadcrumb
+            items={[
+              { label: "Apps", to: "/apps" },
+              { label: name, to: "/apps/$name", params: { name }, mono: true },
+              { label: "Secrets" },
+            ]}
+          />
           <h1>Secrets</h1>
           <PageSub>
             Environment variables for <code className="font-mono">{name}</code>. Written to disk before the next
@@ -163,16 +169,16 @@ export function EnvPage({ name }: { name: string }) {
           )}
           {canOperate && dirty ? (
             <Button type="button" variant="ghost" size="sm" disabled={save.isPending} onClick={() => setDraft(null)}>
-              <RotateCcw aria-hidden="true" />
+              <ArrowCounterClockwise aria-hidden="true" />
               Discard
             </Button>
           ) : null}
           {canOperate ? (
             <Button type="button" variant="primary" size="sm" disabled={!dirty || save.isPending} onClick={onSave}>
               {save.isPending ? (
-                <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" />
+                <Check aria-hidden="true" weight="bold" />
               )}
               {save.isPending ? "Saving…" : "Save secrets"}
             </Button>
@@ -190,18 +196,18 @@ export function EnvPage({ name }: { name: string }) {
             <div
               aria-hidden="true"
               onClick={() => setIsExpanded(false)}
-              className="fixed inset-0 z-40 bg-bg/80 backdrop-blur-xs"
+              className="fixed inset-0 z-40 bg-scrim backdrop-blur-xs"
             />
           ) : null}
 
           <Card
             className={
               isExpanded
-                ? "fixed inset-4 z-50 flex flex-col overflow-hidden shadow-xl !p-0"
-                : "flex min-h-0 flex-1 flex-col overflow-hidden !p-0"
+                ? "fixed inset-4 z-50 flex flex-col shadow-pop"
+                : "flex min-h-0 flex-1 flex-col"
             }
           >
-            <CardContent className="flex min-h-0 flex-1 flex-col !p-0">
+            <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               {/* Primary Card Header */}
               <EnvCardHeader
                 name={name}
@@ -226,21 +232,18 @@ export function EnvPage({ name }: { name: string }) {
                   {requiredEnv.map((key) => {
                     const missing = missingEnv.has(key);
                     return (
-                      <span
+                      <Badge
                         key={key}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] ${
-                          missing
-                            ? "border-[color-mix(in_srgb,var(--color-red)_35%,var(--color-border))] bg-red-soft text-red"
-                            : "border-[color-mix(in_srgb,var(--color-green)_35%,var(--color-border))] bg-green-soft text-green"
-                        }`}
+                        variant={missing ? "red" : "green"}
+                        className="rounded-code font-mono text-[11px]"
                       >
                         {missing ? (
-                          <CircleX aria-hidden="true" className="size-3" />
+                          <XCircle aria-hidden="true" className="size-3" />
                         ) : (
-                          <CircleCheck aria-hidden="true" className="size-3" />
+                          <CheckCircle aria-hidden="true" className="size-3" />
                         )}
                         {key}
-                      </span>
+                      </Badge>
                     );
                   })}
                   <div className="ml-auto flex items-center gap-2">
@@ -250,12 +253,12 @@ export function EnvPage({ name }: { name: string }) {
                     {canOperate && missingEnv.size > 0 ? (
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="default"
                         size="sm"
-                        className="h-6 gap-1 border border-border bg-bg px-2 text-[11px]"
+                        className="h-6 px-2 text-[11px]"
                         onClick={insertMissingKeys}
                       >
-                        <Plus aria-hidden="true" className="size-3" />
+                        <Plus aria-hidden="true" weight="bold" className="size-3" />
                         Insert missing
                       </Button>
                     ) : null}
@@ -283,12 +286,12 @@ export function EnvPage({ name }: { name: string }) {
                               ? `Duplicate key ${entry.key} on line ${entry.line}`
                               : `Jump to ${entry.key} (line ${entry.line})`
                           }
-                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-code border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
                             entry.duplicate
-                              ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              ? "border-amber-border bg-amber-soft text-amber"
                               : isActive
-                                ? "border-fg-2/35 bg-surface text-fg shadow-2xs"
-                                : "border-border/80 bg-surface/60 text-muted hover:border-fg-2/25 hover:bg-surface hover:text-fg"
+                                ? "border-border-strong bg-surface text-fg"
+                                : "border-border bg-surface/60 text-muted hover:border-border-strong hover:bg-surface hover:text-fg"
                           }`}
                         >
                           <span>{entry.key}</span>
@@ -321,11 +324,11 @@ export function EnvPage({ name }: { name: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
                 <span>
                   {analysis.invalidLine !== null ? (
-                    <span className="text-amber-700 dark:text-amber-300">
+                    <span className="text-amber">
                       Line {analysis.invalidLine} is missing an <code className="font-mono">=</code> separator.
                     </span>
                   ) : analysis.duplicateCount > 0 ? (
-                    <span className="text-amber-700 dark:text-amber-300">
+                    <span className="text-amber">
                       {analysis.duplicateCount} duplicate {analysis.duplicateCount === 1 ? "key" : "keys"} detected,
                       later definitions override earlier ones.
                     </span>

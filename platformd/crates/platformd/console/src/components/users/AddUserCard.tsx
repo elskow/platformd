@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, UserPlus, X } from "lucide-react";
+import { CircleNotch, UserPlus, X } from "@phosphor-icons/react";
 
 import { useCreateUser } from "../../api/hooks";
 import { Button } from "../ui/button";
@@ -17,7 +17,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
 
   return (
     <form
-      className="overflow-hidden rounded-lg border border-border bg-bg"
+      className="overflow-hidden rounded-card border border-border bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
@@ -105,7 +105,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
             disabled={!ready || create.isPending}
           >
             {create.isPending ? (
-              <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+              <CircleNotch className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
             ) : (
               <UserPlus className="size-3.5" aria-hidden="true" />
             )}

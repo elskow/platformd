@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { ArrowLeft, ArrowRight, Check, FileKey2, KeyRound, LoaderCircle, ShieldCheck, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleNotch, FileLock, Key, ShieldCheck, UploadSimple } from "@phosphor-icons/react";
 
 import { FieldError, Hint } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -56,11 +56,11 @@ export function StepCredentials({
   };
 
   return (
-    <Card className="overflow-hidden !p-0">
-      <CardContent className="!p-0">
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
-            <KeyRound aria-hidden="true" className="size-4 text-muted" />
+            <Key aria-hidden="true" className="size-4 text-muted" />
             <span className="text-[13px] font-semibold text-fg">Step 2 of 4 - Enter App Credentials</span>
           </div>
           {configured ? (
@@ -159,7 +159,7 @@ export function StepCredentials({
                     <Label htmlFor="github-private-key">Private key (.pem)</Label>
                     {configured ? (
                       <span className="inline-flex h-5 items-center gap-1 rounded border border-green/35 bg-green-soft px-1.5 font-mono text-[10.5px] font-medium text-fg">
-                        <FileKey2 aria-hidden="true" className="size-3 text-green" />
+                        <FileLock aria-hidden="true" className="size-3 text-green" />
                         Key on disk
                       </span>
                     ) : null}
@@ -178,8 +178,8 @@ export function StepCredentials({
                       onClick={() => pemInputRef.current?.click()}
                       className="inline-flex h-6.5 items-center gap-1.5 rounded border border-border bg-surface px-2.5 text-[11.5px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg"
                     >
-                      <Upload aria-hidden="true" className="size-3 text-muted" />
-                      <span>Upload .pem file</span>
+                      <UploadSimple aria-hidden="true" className="size-3 text-muted" />
+                      <span>UploadSimple .pem file</span>
                     </button>
                   </div>
                 </div>
@@ -222,7 +222,7 @@ export function StepCredentials({
 
               <Button type="submit" variant="primary" size="sm" disabled={!ready || saving}>
                 {saving ? (
-                  <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                 ) : (
                   <Check aria-hidden="true" />
                 )}

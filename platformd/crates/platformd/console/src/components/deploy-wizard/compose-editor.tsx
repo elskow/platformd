@@ -6,7 +6,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
-import { AlertCircle, FileCode2, Upload } from "lucide-react";
+import { FileCode, UploadSimple, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef } from "react";
 
 import type { ImportNotice } from "@/api/client";
@@ -239,8 +239,8 @@ export function ComposeEditor({
             className="h-7 gap-1 border border-border bg-bg px-2 text-[11.5px]"
             onClick={() => fileRef.current?.click()}
           >
-            <Upload className="size-3" aria-hidden="true" />
-            Upload .yml
+            <UploadSimple className="size-3" aria-hidden="true" />
+            UploadSimple .yml
           </Button>
           <Button
             type="button"
@@ -249,7 +249,7 @@ export function ComposeEditor({
             className="h-7 gap-1 border border-border bg-bg px-2 text-[11.5px]"
             onClick={() => onChange(buildExampleYaml(deployment, freePorts[0] ?? 8100, dnsSuffix))}
           >
-            <FileCode2 className="size-3" aria-hidden="true" />
+            <FileCode className="size-3" aria-hidden="true" />
             Load example
           </Button>
         </div>
@@ -262,7 +262,7 @@ export function ComposeEditor({
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12px] text-red">
             {errors.map((err, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <WarningCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {err.service ? <strong className="font-mono">{err.service}: </strong> : null}
                   {err.message}

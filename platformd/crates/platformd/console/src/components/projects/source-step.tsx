@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Lock } from "lucide-react";
+import { Check, Lock } from "@phosphor-icons/react";
 
 interface StepProps {
   index: number;
@@ -21,7 +21,7 @@ export function Step({
   children,
 }: StepProps) {
   return (
-    <section aria-disabled={disabled || undefined} className="rounded-lg border border-border bg-surface shadow-2xs">
+    <section aria-disabled={disabled || undefined} className="rounded-card border border-border bg-surface">
       <div
         className={`flex flex-wrap items-center justify-between gap-2 rounded-t-lg border-b border-border px-4 py-3 ${
           disabled ? "bg-surface-2/25" : "bg-surface-2/40"

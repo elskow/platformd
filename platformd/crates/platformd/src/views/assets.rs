@@ -5,12 +5,12 @@ const AUTH: &str = include_str!("../../console/dist/auth.html");
 
 include!(concat!(env!("OUT_DIR"), "/console_files.rs"));
 
-static BY_NAME: LazyLock<std::collections::HashMap<&'static str, &'static str>> =
+static BY_NAME: LazyLock<std::collections::HashMap<&'static str, &'static [u8]>> =
     LazyLock::new(|| FILES.iter().copied().collect());
 
 #[derive(Debug)]
 pub struct Asset {
-    pub body: &'static str,
+    pub body: &'static [u8],
     pub content_type: &'static str,
 }
 

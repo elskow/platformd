@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ExternalLink } from "lucide-react";
+import { ArrowSquareOut, Check } from "@phosphor-icons/react";
 
 import { ApiError } from "@/api/client";
 import type { GithubInstallation } from "@/api/github";
@@ -58,7 +58,7 @@ export function RepositoryStep({
                     className="inline-flex items-center gap-1 text-[11.5px] text-muted transition-colors hover:text-fg"
                   >
                     Manage
-                    <ExternalLink aria-hidden="true" className="size-3" />
+                    <ArrowSquareOut aria-hidden="true" className="size-3" />
                   </Link>
                 ) : null
               }

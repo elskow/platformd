@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, GitBranch, Layers, LoaderCircle, Play, RefreshCw, RotateCw, Square, Trash2 } from "lucide-react";
+import {
+  ArrowsClockwise,
+  CaretDown,
+  CircleNotch,
+  GitBranch,
+  Play,
+  Stack,
+  Stop,
+  Trash,
+} from "@phosphor-icons/react";
 
 import type { DeploymentCard } from "@/api/client";
 import { useDeploymentAction } from "@/api/hooks";
@@ -9,6 +18,7 @@ import { Notice } from "@/components/notice";
 import { PROJECT_STATE_HINTS, ProjectStateBadge } from "@/components/projects/project-state";
 import { RemoveProjectDialog } from "@/components/projects/remove-project-dialog";
 import { StatusDot } from "@/components/status-dot";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
@@ -56,36 +66,41 @@ export function DeploymentSection({
       id={`deploy-${card.name}`}
       data-state={card.state}
       data-expanded={expanded}
-      className="min-w-0 scroll-mt-16 overflow-hidden rounded-lg border border-border bg-bg data-[state=failed]:border-[color-mix(in_srgb,var(--color-red)_40%,var(--color-border))] data-[state=partial]:border-[color-mix(in_srgb,var(--color-amber)_45%,var(--color-border))]"
+      className="min-w-0 scroll-mt-16 overflow-hidden rounded-card border border-border bg-surface"
     >
-      <div className="flex min-w-0 flex-col items-stretch gap-2.5 border-b border-border bg-surface-2/40 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4">
+      <div
+        className={`flex min-w-0 flex-col items-stretch gap-2.5 bg-surface-2/50 px-4 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${
+          expanded ? "border-b border-border" : ""
+        }`}
+      >
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-fg"
+          className="-mx-2 flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-control px-2 py-1 text-left transition-colors duration-150 ease-quiet hover:bg-surface-3/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg"
         >
-          <ChevronDown
+          <CaretDown
             aria-hidden="true"
-            className={`size-3.5 shrink-0 text-faint transition-transform duration-200 ${expanded ? "" : "-rotate-90"}`}
+            weight="bold"
+            className={`size-3.5 shrink-0 text-faint transition-transform duration-150 ease-quiet ${expanded ? "" : "-rotate-90"}`}
           />
 
           {proj ? (
             <GitBranch className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           ) : (
-            <Layers className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+            <Stack className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           )}
 
-          <span className="min-w-0 truncate font-mono text-[13px] font-medium text-fg">{card.name}</span>
+          <span className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">{card.name}</span>
 
           <StatusDot lifecycle={card.state} />
 
           {proj ? <ProjectStateBadge state={proj.state} /> : null}
 
-          <span className="shrink-0 rounded-full border border-border bg-bg px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted">
+          <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
             {card.total > 0 ? `${card.healthy}/${card.total} up` : "0 apps"}
-          </span>
+          </Badge>
         </button>
 
         {canOperate ? (
@@ -93,9 +108,8 @@ export function DeploymentSection({
             {proj ? (
               <Button
                 type="button"
-                variant="ghost"
+                variant="default"
                 size="sm"
-                className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
                 disabled={sync.isPending}
                 onClick={() =>
                   sync.mutate(card.name, {
@@ -105,9 +119,9 @@ export function DeploymentSection({
                 }
               >
                 {sync.isPending ? (
-                  <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                 ) : (
-                  <RefreshCw aria-hidden="true" className="size-3" />
+                  <ArrowsClockwise aria-hidden="true" />
                 )}
                 <span>{sync.isPending ? "Syncing…" : "Sync"}</span>
               </Button>
@@ -115,9 +129,8 @@ export function DeploymentSection({
 
             <Button
               type="button"
-              variant="ghost"
+              variant="default"
               size="sm"
-              className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
               disabled={complete || card.total === 0 || action.isPending}
               title={
                 asleep
@@ -137,18 +150,17 @@ export function DeploymentSection({
               }
             >
               {pendingAction === "start" ? (
-                <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Play className="size-3" />
+                <Play aria-hidden="true" />
               )}
               <span>Start</span>
             </Button>
 
             <Button
               type="button"
-              variant="ghost"
+              variant="default"
               size="sm"
-              className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
               disabled={!anythingUp || action.isPending}
               title={anythingUp ? "Restart active apps in this deployment." : "Nothing in this deployment is running."}
               onClick={() =>
@@ -162,18 +174,17 @@ export function DeploymentSection({
               }
             >
               {pendingAction === "restart" ? (
-                <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <RotateCw className="size-3" />
+                <ArrowsClockwise aria-hidden="true" />
               )}
               <span>Restart</span>
             </Button>
 
             <Button
               type="button"
-              variant="ghost"
+              variant="default"
               size="sm"
-              className="h-7 gap-1.5 border border-border bg-bg px-2 sm:px-2.5"
               disabled={!anythingUp || action.isPending}
               title={anythingUp ? undefined : "Nothing in this deployment is running."}
               onClick={() =>
@@ -187,23 +198,22 @@ export function DeploymentSection({
               }
             >
               {pendingAction === "stop" ? (
-                <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Square className="size-3" />
+                <Stop aria-hidden="true" />
               )}
               <span>Stop</span>
             </Button>
 
             <Button
               type="button"
-              variant="ghost"
+              variant="dangerQuiet"
               size="sm"
-              className="h-7 gap-1.5 border border-border bg-bg px-2 text-muted hover:border-red/40 hover:text-red sm:px-2.5"
               disabled={action.isPending}
               title={proj ? `Disconnect ${card.name} and stop its derived apps.` : `Delete every app in ${card.name}.`}
               onClick={() => setRemoving(true)}
             >
-              <Trash2 className="size-3" aria-hidden="true" />
+              <Trash aria-hidden="true" />
               <span>Remove</span>
             </Button>
           </div>
@@ -213,7 +223,7 @@ export function DeploymentSection({
       {expanded ? (
         <div id={contentId}>
           {proj ? (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-2/20 px-3 py-2 font-mono text-[11.5px] text-muted sm:px-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-2/25 px-4 py-2 font-mono text-[11.5px] text-muted">
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="truncate text-fg-2">{proj.repo}</span>
                 <span>@{proj.branch}</span>
@@ -230,19 +240,19 @@ export function DeploymentSection({
           ) : null}
 
           {proj?.last_error && dismissedError !== proj.last_error ? (
-            <div className="border-b border-border p-3 sm:px-4">
+            <div className="border-b border-border p-3 px-4">
               <Notice tone="error" onDismiss={() => setDismissedError(proj.last_error ?? null)}>
                 {proj.last_error}
               </Notice>
             </div>
           ) : proj?.state === "stale" ? (
-            <p className="m-0 border-b border-border bg-amber-soft/50 px-3 py-2 text-[12px] text-fg-2 sm:px-4">
+            <p className="m-0 border-b border-border bg-amber-soft px-4 py-2 text-[12px] text-amber">
               {PROJECT_STATE_HINTS.stale}
             </p>
           ) : null}
 
           {card.members.length === 0 && proj ? (
-            <p className="m-0 px-3 py-4 text-[12.5px] text-muted sm:px-4">
+            <p className="m-0 px-4 py-4 text-[12.5px] text-muted">
               {proj.state === "pending"
                 ? "Evaluating flake contract and resolving image digests…"
                 : "No apps active yet. Fix any repository issue above and click Sync."}

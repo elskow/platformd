@@ -58,8 +58,18 @@ export function readTheme(): Theme {
 
 export function applyTheme(theme: Theme, persist = true): void {
   const root = document.documentElement;
+  const switching = Boolean(root.dataset.theme && root.dataset.theme !== theme);
+  if (switching) {
+    root.dataset.themeSwitching = "1";
+  }
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
+  if (switching) {
+    void root.offsetHeight;
+    window.requestAnimationFrame(() => {
+      delete root.dataset.themeSwitching;
+    });
+  }
   if (!persist) return;
   try {
     localStorage.setItem(STORAGE_KEY, theme);

@@ -25,7 +25,7 @@ export function StatusDot({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-muted before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:bg-current",
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-muted before:size-1.5 before:shrink-0 before:rounded-full before:bg-current",
         stateColor[lifecycle],
         className,
       )}

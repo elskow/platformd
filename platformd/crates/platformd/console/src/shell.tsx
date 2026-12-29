@@ -2,38 +2,41 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Archive,
-  Container,
-  FileCode2,
+  FileCode,
   GitBranch,
-  LayoutDashboard,
-  LayoutGrid,
-  LogOut,
-  Menu,
-  ScrollText,
+  GridFour,
+  List,
+  Package,
+  Scroll,
+  SignOut,
+  SquaresFour,
   Users,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 
-import { useEventStream, useLogout, useSession } from "./api/hooks";
+import { useDashboard, useEventStream, useLogout, useSession } from "./api/hooks";
+import {
+  resolveRouteChrome,
+  SheetHeaderProvider,
+  useSheetHeaderSlots,
+} from "@/components/sheet-header";
 import { Button } from "@/components/ui/button";
 import { CommandPalette } from "./palette";
 import { ThemeToggle, useTheme } from "./theme-toggle";
 
-const NAV = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/apps", label: "Apps", icon: LayoutGrid },
+const PRIMARY_NAV = [
+  { to: "/", label: "Dashboard", icon: SquaresFour },
+  { to: "/apps", label: "Apps", icon: GridFour },
   { to: "/backups", label: "Backups", icon: Archive },
 ] as const;
 
-const ADMIN = [
-  { to: "/admin/github", label: "GitHub", icon: GitBranch },
-  { to: "/admin/users", label: "Users", icon: Users },
-  { to: "/admin/registries", label: "Registries", icon: Container },
-  { to: "/admin/audit", label: "Audit log", icon: ScrollText },
-] as const;
-
 const navLink =
-  "flex h-7 items-center gap-2 rounded-control px-2 text-[13px] text-muted no-underline transition-colors duration-[120ms] ease-quiet hover:bg-surface-2 hover:text-fg [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-2.5 [@media(max-width:820px)]:text-[15px]";
+  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2/75 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[15px]";
+
+const activeNavProps = {
+  className: "bg-surface-2 font-medium text-fg hover:bg-surface-2",
+  "aria-current": "page" as const,
+};
 
 function SignOutButton({ className = "" }: { className?: string }) {
   const logout = useLogout();
@@ -42,13 +45,13 @@ function SignOutButton({ className = "" }: { className?: string }) {
       <Button
         type="button"
         variant="ghost"
-        size="icon"
-        className={`size-7 text-red hover:text-red ${className}`}
+        size="iconSm"
+        className={`text-red hover:bg-red-soft hover:text-red ${className}`}
         aria-label="Sign out failed, try again"
         title="Sign out failed; click to retry"
         onClick={() => logout.mutate()}
       >
-        <LogOut className="size-4" aria-hidden="true" />
+        <SignOut className="size-4" aria-hidden="true" />
       </Button>
     );
   }
@@ -56,22 +59,26 @@ function SignOutButton({ className = "" }: { className?: string }) {
     <Button
       type="button"
       variant="ghost"
-      size="icon"
-      className={`size-7 text-muted hover:text-fg ${className}`}
+      size="iconSm"
+      className={`text-muted hover:text-fg ${className}`}
       aria-label="Sign out"
       title="Sign out"
       disabled={logout.isPending}
       onClick={() => logout.mutate()}
     >
-      <LogOut className="size-4" aria-hidden="true" />
+      <SignOut className="size-4" aria-hidden="true" />
     </Button>
   );
 }
 
 function BrandLink({ onClick }: { onClick?: () => void }) {
   return (
-    <Link className="flex items-center gap-2 text-[13px] font-semibold text-fg no-underline" to="/" onClick={onClick}>
-      <span className="grid h-5 w-5 place-items-center rounded-control bg-accent text-[11px] font-bold text-accent-fg">
+    <Link
+      className="flex items-center gap-2 text-[13.5px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
+      to="/"
+      onClick={onClick}
+    >
+      <span className="grid size-5 place-items-center rounded-code bg-accent font-mono text-[11px] font-bold text-accent-fg">
         p
       </span>
       <span>platformd</span>
@@ -79,14 +86,80 @@ function BrandLink({ onClick }: { onClick?: () => void }) {
   );
 }
 
+function NodeStatusCard({ onClick }: { onClick?: () => void }) {
+  const dashboard = useDashboard();
+  const summary = dashboard.data?.summary;
+
+  const dotClass = !summary
+    ? "bg-faint"
+    : summary.failed > 0
+      ? "bg-red"
+      : summary.unconfigured > 0 || summary.memory_bar_percent >= 80
+        ? "bg-amber"
+        : "bg-green";
+
+  const title = !summary
+    ? "View node health"
+    : summary.failed > 0
+      ? `${summary.failed} failed · ${summary.memory_used} of ${summary.memory_total} RAM used`
+      : `Node healthy · ${summary.memory_used} of ${summary.memory_total} RAM used`;
+
+  return (
+    <Link
+      to="/"
+      onClick={onClick}
+      title={title}
+      className="flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-[12.5px] text-fg no-underline transition-colors duration-150 ease-quiet hover:border-border-strong hover:no-underline"
+    >
+      <span className="flex min-w-0 items-center gap-2 text-muted">
+        <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+        <span className="truncate font-medium">Node RAM</span>
+      </span>
+      <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-fg">
+        {summary?.memory_percent ?? "—"}
+      </span>
+    </Link>
+  );
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <SheetHeaderProvider>
+      <ShellLayout>{children}</ShellLayout>
+    </SheetHeaderProvider>
+  );
+}
+
+function ShellLayout({ children }: { children: React.ReactNode }) {
   const session = useSession();
   useEventStream(Boolean(session.data));
+  const slots = useSheetHeaderSlots();
   const { light, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const canOperate = session.data?.can_operate ?? false;
+  const canAdminister = session.data?.can_administer ?? false;
   const closeMenu = () => setMenuOpen(false);
+
+  const routeChrome = resolveRouteChrome(pathname);
+  const RouteIcon = routeChrome.icon;
+
+  const configItems = [
+    ...(canOperate ? [{ to: "/spec", label: "apps.yaml", icon: FileCode }] : []),
+    ...(canAdminister
+      ? [
+          { to: "/admin/github", label: "GitHub", icon: GitBranch },
+          { to: "/admin/registries", label: "Registries", icon: Package },
+        ]
+      : []),
+  ];
+
+  const accessItems = canAdminister
+    ? [
+        { to: "/admin/users", label: "Users", icon: Users },
+        { to: "/admin/audit", label: "Audit log", icon: Scroll },
+      ]
+    : [];
 
   useEffect(() => {
     setMenuOpen(false);
@@ -116,100 +189,113 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [menuOpen]);
 
   return (
-    <div className="grid min-h-screen grid-cols-[224px_minmax(0,1fr)] [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col">
+    <div className="fixed inset-0 grid grid-cols-[236px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden bg-bg [@media(max-width:820px)]:static [@media(max-width:820px)]:flex [@media(max-width:820px)]:min-h-screen [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:overflow-visible">
+      {/* Mobile top bar */}
       <header
-        className={`sticky top-0 z-40 hidden h-13 shrink-0 items-center justify-between border-b border-border px-4 [@media(max-width:820px)]:flex ${
+        className={`sticky top-0 z-40 hidden h-14 shrink-0 items-center justify-between border-b border-border px-4 [@media(max-width:820px)]:flex ${
           menuOpen ? "bg-bg" : "bg-bg/95 backdrop-blur-sm"
         }`}
       >
         <BrandLink onClick={closeMenu} />
         <div className="flex items-center gap-2">
-          <ThemeToggle light={light} onToggle={toggle} className="size-11 rounded-full border border-border" />
+          <ThemeToggle light={light} onToggle={toggle} className="size-9 rounded-control border border-border bg-surface" />
           <Button
             type="button"
-            variant="ghost"
+            variant="default"
             size="icon"
-            className="size-11 rounded-full border border-border text-fg"
+            className="size-9 rounded-control text-fg"
             aria-expanded={menuOpen}
             aria-controls="shell-nav"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {menuOpen ? <X className="size-4" aria-hidden="true" /> : <Menu className="size-4" aria-hidden="true" />}
+            {menuOpen ? <X className="size-4" weight="bold" aria-hidden="true" /> : <List className="size-4" aria-hidden="true" />}
           </Button>
         </div>
       </header>
 
+      {/* Left rail (borderless on warm bg) */}
       <aside
         id="shell-nav"
-        className={`sticky top-0 z-30 flex h-screen flex-col border-r border-border bg-bg [@media(max-width:820px)]:fixed [@media(max-width:820px)]:inset-x-0 [@media(max-width:820px)]:bottom-0 [@media(max-width:820px)]:top-13 [@media(max-width:820px)]:h-auto [@media(max-width:820px)]:border-r-0 [@media(max-width:820px)]:transition-[opacity,transform,visibility] [@media(max-width:820px)]:duration-150 [@media(max-width:820px)]:ease-quiet ${
+        className={`flex h-full min-h-0 flex-col bg-bg [@media(max-width:820px)]:fixed [@media(max-width:820px)]:inset-x-0 [@media(max-width:820px)]:bottom-0 [@media(max-width:820px)]:top-14 [@media(max-width:820px)]:z-30 [@media(max-width:820px)]:h-auto [@media(max-width:820px)]:transition-[opacity,transform,visibility] [@media(max-width:820px)]:duration-150 [@media(max-width:820px)]:ease-quiet ${
           menuOpen
             ? "[@media(max-width:820px)]:visible [@media(max-width:820px)]:translate-y-0 [@media(max-width:820px)]:opacity-100"
             : "[@media(max-width:820px)]:pointer-events-none [@media(max-width:820px)]:invisible [@media(max-width:820px)]:-translate-y-1 [@media(max-width:820px)]:opacity-0"
         }`}
       >
-        <div className="flex h-13 shrink-0 items-center border-b border-border px-[0.9rem] [@media(max-width:820px)]:hidden">
+        <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3.5 [@media(max-width:820px)]:hidden">
           <BrandLink />
+          <div className="flex items-center gap-1.5">
+            <CommandPalette compact />
+            <ThemeToggle
+              light={light}
+              onToggle={toggle}
+              className="size-7 rounded-full border border-border bg-surface hover:border-border-strong"
+            />
+          </div>
         </div>
 
-        <div className="px-2 pt-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-1 [@media(max-width:820px)]:pt-4">
+        <div className="hidden px-4 pb-1 pt-3 [@media(max-width:820px)]:block">
           <CommandPalette />
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 py-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3">
-          <nav aria-label="Platform" className="flex flex-col gap-0.5">
-            {NAV.map((item) => (
+        {session.data ? (
+          <div className="px-3 pb-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pt-2">
+            <NodeStatusCard onClick={closeMenu} />
+          </div>
+        ) : null}
+
+        <div className="flex-1 overflow-y-auto px-3 py-1.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3">
+          <nav aria-label="Primary" className="flex flex-col gap-0.5">
+            {PRIMARY_NAV.map((item) => (
               <Link
                 key={item.to}
                 className={navLink}
                 to={item.to}
                 onClick={closeMenu}
                 activeOptions={{ exact: true }}
-                activeProps={{
-                  className: "bg-surface-2 font-medium text-fg",
-                  "aria-current": "page",
-                }}
+                activeProps={activeNavProps}
               >
                 <item.icon aria-hidden="true" className="size-4 shrink-0" />
                 {item.label}
               </Link>
             ))}
-            {canOperate ? (
-              <Link
-                className={navLink}
-                to="/spec"
-                onClick={closeMenu}
-                activeOptions={{ exact: true }}
-                activeProps={{
-                  className: "bg-surface-2 font-medium text-fg",
-                  "aria-current": "page",
-                }}
-              >
-                <FileCode2 aria-hidden="true" className="size-4 shrink-0" />
-                apps.yaml
-              </Link>
-            ) : null}
           </nav>
 
-          {session.data?.can_administer ? (
-            <nav
-              aria-label="Admin"
-              className="mt-4 flex flex-col gap-0.5 [@media(max-width:820px)]:mt-4 [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border [@media(max-width:820px)]:pt-4"
-            >
-              <div className="px-2 pb-1 text-[11.5px] font-medium uppercase tracking-wider text-muted [@media(max-width:820px)]:px-2.5">
-                Admin
+          {configItems.length > 0 ? (
+            <nav aria-label="Config" className="mt-3 flex flex-col gap-0.5 border-t border-border/80 pt-3">
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-faint [@media(max-width:820px)]:px-3">
+                Config
               </div>
-              {ADMIN.map((item) => (
+              {configItems.map((item) => (
                 <Link
                   key={item.to}
                   className={navLink}
                   to={item.to}
                   onClick={closeMenu}
                   activeOptions={{ exact: true }}
-                  activeProps={{
-                    className: "bg-surface-2 font-medium text-fg",
-                    "aria-current": "page",
-                  }}
+                  activeProps={activeNavProps}
+                >
+                  <item.icon aria-hidden="true" className="size-4 shrink-0" />
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+
+          {accessItems.length > 0 ? (
+            <nav aria-label="Access" className="mt-3 flex flex-col gap-0.5 border-t border-border/80 pt-3">
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-faint [@media(max-width:820px)]:px-3">
+                Access
+              </div>
+              {accessItems.map((item) => (
+                <Link
+                  key={item.to}
+                  className={navLink}
+                  to={item.to}
+                  onClick={closeMenu}
+                  activeOptions={{ exact: true }}
+                  activeProps={activeNavProps}
                 >
                   <item.icon aria-hidden="true" className="size-4 shrink-0" />
                   {item.label}
@@ -219,10 +305,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 border-t border-border px-3 py-2.5 [@media(max-width:820px)]:order-first [@media(max-width:820px)]:mt-0 [@media(max-width:820px)]:border-b [@media(max-width:820px)]:border-t-0 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3.5">
+        <div className="mt-auto flex items-center gap-2 border-t border-border/70 px-3.5 py-2.5 [@media(max-width:820px)]:order-first [@media(max-width:820px)]:mt-0 [@media(max-width:820px)]:border-b [@media(max-width:820px)]:border-t-0 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3.5">
           <div className="flex min-w-0 items-center gap-2 [@media(max-width:820px)]:flex-1 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between">
             <span
-              className="grid h-5.5 w-5.5 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-bold text-fg-2 [@media(max-width:820px)]:h-7 [@media(max-width:820px)]:w-7 [@media(max-width:820px)]:text-xs"
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2 [@media(max-width:820px)]:size-7 [@media(max-width:820px)]:text-[12px]"
               aria-hidden="true"
             >
               {session.data?.user.slice(0, 1).toUpperCase() ?? ""}
@@ -231,16 +317,29 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {session.data?.user ?? ""}
             </span>
           </div>
-          <div className="ml-auto flex items-center gap-1 [@media(max-width:820px)]:ml-0">
-            <ThemeToggle light={light} onToggle={toggle} className="[@media(max-width:820px)]:hidden" />
-            <SignOutButton className="[@media(max-width:820px)]:size-11 [@media(max-width:820px)]:rounded-full [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border" />
+          <div className="ml-auto flex items-center [@media(max-width:820px)]:ml-0">
+            <SignOutButton className="[@media(max-width:820px)]:size-9 [@media(max-width:820px)]:rounded-control [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border [@media(max-width:820px)]:bg-surface" />
           </div>
         </div>
       </aside>
 
-      <main className="min-w-0 w-full flex-1 px-6 pb-16 pt-8 [@media(max-width:820px)]:px-3.5 [@media(max-width:820px)]:pb-12 [@media(max-width:820px)]:pt-[1.1rem] [@media(max-width:820px)]:[&>h1]:text-[17px]">
-        {children}
-      </main>
+      {/* Right inset rounded application sheet */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [@media(max-width:820px)]:p-0">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sheet border border-border bg-surface [@media(max-width:820px)]:rounded-none [@media(max-width:820px)]:border-0">
+          <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 [@media(max-width:820px)]:hidden">
+            <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-fg">
+              <RouteIcon className="size-4 shrink-0 text-muted" aria-hidden="true" />
+              {slots?.hasCustomBreadcrumb ? null : <span className="truncate">{routeChrome.label}</span>}
+              <div ref={slots?.setBreadcrumbSlot} className="min-w-0" />
+            </div>
+            <div ref={slots?.setActionsSlot} className="flex shrink-0 items-center gap-2" />
+          </div>
+
+          <main className="sheet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-14 pt-6 sm:px-8 sm:pt-7 [@media(max-width:820px)]:overflow-visible [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-12 [@media(max-width:820px)]:pt-5">
+            <div className="mx-auto w-full max-w-[1160px]">{children}</div>
+          </main>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Globe, KeyRound, LoaderCircle, Pencil, RotateCw } from "lucide-react";
+import {
+  ArrowSquareOut,
+  ArrowsClockwise,
+  CircleNotch,
+  Globe,
+  Key,
+  PencilSimple,
+} from "@phosphor-icons/react";
 
 import type { AppRow } from "@/api/client";
 import { useRetry } from "@/api/hooks";
@@ -17,9 +24,8 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
   const wantsRetry = isAttention(app.lifecycle);
 
   return (
-    <li className="min-w-0 px-3 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40 sm:px-4">
+    <li className="min-w-0 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/45">
       <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(7rem,0.7fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
-        {/* App identity */}
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <Link
@@ -30,7 +36,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               {app.name}
             </Link>
 
-            <span className="shrink-0 rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
+            <span className="shrink-0 rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[11px] text-muted">
               {app.kind}
             </span>
 
@@ -38,10 +44,10 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
             {app.memory_mib != null && app.mem_limit_mib ? (
               <span
                 title="Live container memory usage / limit"
-                className={`shrink-0 rounded border px-1.5 py-px font-mono text-[10.5px] tabular-nums ${
+                className={`shrink-0 rounded-code border px-1.5 py-px font-mono text-[11px] tabular-nums ${
                   app.memory_mib / app.mem_limit_mib >= 0.8
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                    : "border-border bg-surface-2/50 text-muted"
+                    ? "border-amber-border bg-amber-soft text-amber"
+                    : "border-border bg-surface-2 text-muted"
                 }`}
               >
                 {app.memory_mib}/{app.mem_limit_mib} MiB
@@ -52,12 +58,10 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
           {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}
         </div>
 
-        {/* Status */}
         <div className="min-w-0 [@media(max-width:820px)]:justify-self-end">
           <StatusDot lifecycle={app.lifecycle} />
         </div>
 
-        {/* Route */}
         <div className="min-w-0 [@media(max-width:820px)]:col-start-1">
           {app.routed && app.url ? (
             <a
@@ -67,14 +71,14 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               rel="noreferrer"
             >
               <span className="truncate">{app.url.replace(/^https?:\/\//, "")}</span>
-              <ExternalLink className="size-3 shrink-0 text-faint" aria-hidden="true" />
+              <ArrowSquareOut className="size-3 shrink-0 text-faint" aria-hidden="true" />
             </a>
           ) : app.kind === "web" && canOperate ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-6 gap-1 px-1.5 font-mono text-[11.5px] text-muted hover:text-fg"
+              className="h-6 px-1.5 font-mono text-[11.5px]"
               disabled={enableRoute.isPending}
               title="Assign the default domain route so nginx forwards public traffic to this app."
               onClick={() =>
@@ -88,7 +92,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               }
             >
               {enableRoute.isPending ? (
-                <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden="true" />
+                <CircleNotch className="size-3 motion-safe:animate-spin" aria-hidden="true" />
               ) : (
                 <Globe className="size-3" aria-hidden="true" />
               )}
@@ -101,14 +105,13 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
           )}
         </div>
 
-        {/* Actions */}
         {canOperate ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2">
             {wantsRetry ? (
               <Button
                 type="button"
+                variant="default"
                 size="sm"
-                className="h-7 px-2"
                 disabled={retry.isPending}
                 onClick={() =>
                   retry.mutate(app.name, {
@@ -118,26 +121,26 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
                 }
               >
                 {retry.isPending ? (
-                  <LoaderCircle className="size-3.5 motion-safe:animate-spin" />
+                  <CircleNotch className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
                 ) : (
-                  <RotateCw className="size-3.5" />
+                  <ArrowsClockwise className="size-3.5" aria-hidden="true" />
                 )}
                 Retry
               </Button>
             ) : null}
 
             {app.project ? null : (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+              <Button variant="ghost" size="sm" asChild>
                 <Link to="/apps/$name/edit" params={{ name: app.name }}>
-                  <Pencil className="size-3.5" aria-hidden="true" />
+                  <PencilSimple className="size-3.5" aria-hidden="true" />
                   Edit
                 </Link>
               </Button>
             )}
 
-            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[12px] text-muted hover:text-fg" asChild>
+            <Button variant="ghost" size="sm" asChild>
               <Link to="/apps/$name/env" params={{ name: app.name }}>
-                <KeyRound className="size-3.5" aria-hidden="true" />
+                <Key className="size-3.5" aria-hidden="true" />
                 Secrets
               </Link>
             </Button>

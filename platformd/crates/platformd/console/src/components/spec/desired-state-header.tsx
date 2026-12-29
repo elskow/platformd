@@ -1,4 +1,4 @@
-import { Check, Copy, FileCode2, Maximize2, Minimize2, WrapText } from "lucide-react";
+import { ArrowsInSimple, ArrowsOutSimple, Check, Copy, FileCode, TextIndent } from "@phosphor-icons/react";
 
 interface DesiredStateHeaderProps {
   path: string;
@@ -30,14 +30,14 @@ export function DesiredStateHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <FileCode2 aria-hidden="true" className="size-4 text-muted" />
+        <FileCode aria-hidden="true" className="size-4 text-muted" />
         <span className="text-[13px] font-semibold text-fg">Desired state</span>
         <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
           {lineCount} {lineCount === 1 ? "line" : "lines"}
         </span>
         {dirty ? (
-          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-            <span className="size-1.5 rounded-full bg-amber-500" />
+          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-amber-border bg-amber-soft px-2 text-[11px] font-medium text-amber">
+            <span className="size-1.5 rounded-full bg-amber" />
             Unsaved changes
           </span>
         ) : (
@@ -95,7 +95,7 @@ export function DesiredStateHeader({
               : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
           }`}
         >
-          <WrapText aria-hidden="true" className="size-3.5" />
+          <TextIndent aria-hidden="true" className="size-3.5" />
           <span className="hidden sm:inline">Wrap</span>
         </button>
 
@@ -107,9 +107,9 @@ export function DesiredStateHeader({
           className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {isExpanded ? (
-            <Minimize2 aria-hidden="true" className="size-3.5" />
+            <ArrowsInSimple aria-hidden="true" className="size-3.5" />
           ) : (
-            <Maximize2 aria-hidden="true" className="size-3.5" />
+            <ArrowsOutSimple aria-hidden="true" className="size-3.5" />
           )}
         </button>
       </div>

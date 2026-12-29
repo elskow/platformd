@@ -1,4 +1,4 @@
-import { HardDrive } from "lucide-react";
+import { HardDrive } from "@phosphor-icons/react";
 
 import type { AppForm } from "@/api/client";
 import { StorageBackupFields } from "@/components/app-form/StorageBackupFields";
@@ -16,13 +16,13 @@ export function StorageCard({
   patch: (change: Partial<AppForm>) => void;
 }) {
   return (
-    <Card id="section-storage" className="scroll-mt-6 overflow-hidden !p-0">
+    <Card id="section-storage" className="scroll-mt-6 overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
           <HardDrive aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Storage &amp; Backups</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
               Edited
             </span>
           ) : null}

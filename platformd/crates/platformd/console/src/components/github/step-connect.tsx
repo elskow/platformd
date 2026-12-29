@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ExternalLink, LoaderCircle, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowSquareOut, Check, CheckCircle, CircleNotch, Warning } from "@phosphor-icons/react";
 
 import type { GithubInstallation } from "@/api/github";
 import { FieldError } from "@/components/field";
@@ -31,11 +31,11 @@ export function StepConnect({
   onBack: () => void;
 }) {
   return (
-    <Card className="overflow-hidden !p-0">
-      <CardContent className="!p-0">
+    <Card className="overflow-hidden">
+      <CardContent className="p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
           <div className="flex items-center gap-2">
-            <CheckCircle2 aria-hidden="true" className="size-4 text-muted" />
+            <CheckCircle aria-hidden="true" className="size-4 text-muted" />
             <span className="text-[13px] font-semibold text-fg">Step 4 of 4 - Choose Active Account</span>
           </div>
 
@@ -47,7 +47,7 @@ export function StepConnect({
               className="inline-flex items-center gap-1 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg"
             >
               <span>Add another account</span>
-              <ExternalLink aria-hidden="true" className="size-3" />
+              <ArrowSquareOut aria-hidden="true" className="size-3" />
             </a>
           ) : null}
         </div>
@@ -57,7 +57,7 @@ export function StepConnect({
             <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading installed GitHub accounts">
               <span className="sr-only">Loading installed GitHub accounts</span>
               <div className="flex items-center gap-2 py-1 text-[12.5px] text-fg-2">
-                <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                <CircleNotch className="size-4 motion-safe:animate-spin" aria-hidden="true" />
                 Loading installed GitHub accounts…
               </div>
               {[0, 1].map((index) => (
@@ -143,7 +143,7 @@ export function StepConnect({
                         onClick={() => onChoose(installation.id)}
                       >
                         {pendingAttach ? (
-                          <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+                          <CircleNotch className="motion-safe:animate-spin" aria-hidden="true" />
                         ) : selected ? (
                           <Check aria-hidden="true" className="text-green" />
                         ) : null}
@@ -157,7 +157,7 @@ export function StepConnect({
           )}
 
           <div className="flex items-start gap-2.5 rounded-control border border-border bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-fg-2">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <Warning className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <p className="m-0 leading-relaxed">
               Changing the active installation applies to future project syncs and does not modify existing project
               configurations.

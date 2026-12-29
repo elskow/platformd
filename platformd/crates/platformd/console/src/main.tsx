@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 import { api, ApiError, redirectToLogin } from "./api/client";
 import { ToastProvider } from "./components/ui/toast";
 import { ConsoleRouter } from "./router";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./styles/theme.css";
 
 const queryClient = new QueryClient({

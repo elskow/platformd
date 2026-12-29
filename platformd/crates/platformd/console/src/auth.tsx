@@ -1,10 +1,12 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { ArrowRight, CircleNotch, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./styles/theme.css";
 import { ThemeToggle, useTheme } from "./theme-toggle";
 import { RuntimePipelineIllustration } from "./auth-illustration/pipeline";
@@ -148,41 +150,41 @@ function AuthPage() {
       <ThemeToggle
         light={light}
         onToggle={toggle}
-        className="absolute right-4 top-4 z-50 size-9 rounded-full border border-border bg-surface shadow-2xs sm:right-6 sm:top-6"
+        className="absolute right-4 top-4 z-50 size-8 rounded-control border border-border bg-surface sm:right-6 sm:top-6"
       />
       {/* Left Auth Column */}
       <main className="flex min-h-screen flex-col justify-between px-6 py-8 sm:px-10">
         {/* Top Brand Lockup */}
         <header className="flex items-center justify-center pt-1">
-          <a href="/auth/login" className="inline-flex items-center gap-2.5 text-fg no-underline">
+          <a href="/auth/login" className="inline-flex items-center gap-2.5 text-fg no-underline hover:no-underline">
             <span
-              className="grid size-7 place-items-center rounded-md bg-accent font-mono text-[13px] font-bold tracking-tight text-accent-fg shadow-2xs"
+              className="grid size-7 place-items-center rounded-control bg-accent font-mono text-[13px] font-bold tracking-tight text-accent-fg"
               aria-hidden="true"
             >
               p
             </span>
-            <span className="text-[15px] font-semibold tracking-tight text-fg">platformd</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-fg">platformd</span>
           </a>
         </header>
 
         {/* Centered Form */}
         <div className="mx-auto my-auto w-full max-w-[320px] py-10">
           <div className="mb-6 text-center">
-            <h1 className="m-0 text-[21px] font-semibold tracking-tight text-fg">{copy.title}</h1>
+            <h1 className="m-0 text-[22px] font-semibold tracking-[-0.025em] text-fg">{copy.title}</h1>
             <p className="m-0 mt-1.5 text-[13px] text-muted">{copy.sub}</p>
           </div>
 
           {error ? (
             <div
-              className="mb-4 flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--color-red)_35%,var(--color-border))] bg-[color-mix(in_srgb,var(--color-red)_8%,transparent)] px-3.5 py-2.5 text-[12.5px] text-red"
+              className="mb-4 flex items-start gap-2 rounded-card border border-red-border bg-red-soft px-3.5 py-2.5 text-[12.5px] text-red"
               role="alert"
             >
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <WarningCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           ) : null}
 
-          <form method="post" action={endpoint} onSubmit={submit} className="flex flex-col gap-3.5">
+          <form method="post" action={endpoint} onSubmit={submit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="username" className="text-[12.5px] font-medium text-fg-2">
                 Username
@@ -196,7 +198,7 @@ function AuthPage() {
                 autoFocus
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="h-9.5 rounded-lg bg-bg px-3 text-[13px]"
+                className="h-9 rounded-control bg-surface px-3 text-[13px]"
               />
               {copy.confirm ? (
                 <p className="m-0 text-[11.5px] text-muted">3–32 characters: lowercase letters, digits, ., -, or _</p>
@@ -217,17 +219,17 @@ function AuthPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-9.5 rounded-lg bg-bg pl-3 pr-10 text-[13px]"
+                  className="h-9 rounded-control bg-surface pl-3 pr-10 text-[13px]"
                 />
                 <button
                   type="button"
                   tabIndex={-1}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-2.5 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded text-faint transition-colors hover:text-fg"
+                  className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:text-fg"
                 >
                   {showPassword ? (
-                    <EyeOff className="size-4" aria-hidden="true" />
+                    <EyeSlash className="size-4" aria-hidden="true" />
                   ) : (
                     <Eye className="size-4" aria-hidden="true" />
                   )}
@@ -250,20 +252,21 @@ function AuthPage() {
                   required
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  className="h-9.5 rounded-lg bg-bg px-3 text-[13px]"
+                  className="h-9 rounded-control bg-surface px-3 text-[13px]"
                 />
               </div>
             ) : null}
 
             <Button
-              className="mt-1.5 h-9.5 w-full gap-2 rounded-lg text-[13px] font-medium"
+              className="mt-1.5 w-full gap-2"
+              size="lg"
               variant="primary"
               type="submit"
               disabled={pending}
             >
-              {pending ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
+              {pending ? <CircleNotch className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
               <span>{copy.submit}</span>
-              {!pending ? <ArrowRight className="size-3.5" aria-hidden="true" /> : null}
+              {!pending ? <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" /> : null}
             </Button>
           </form>
 

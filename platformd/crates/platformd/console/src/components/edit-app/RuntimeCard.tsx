@@ -1,4 +1,4 @@
-import { Lock, Server } from "lucide-react";
+import { HardDrives, Lock } from "@phosphor-icons/react";
 
 import type { AppForm } from "@/api/client";
 import { ImageField } from "@/components/app-form/ImageField";
@@ -33,13 +33,13 @@ export function RuntimeCard({
   parsedCurrentMem: number | null;
 }) {
   return (
-    <Card id="section-runtime" className="scroll-mt-6 overflow-hidden !p-0">
+    <Card id="section-runtime" className="scroll-mt-6 overflow-hidden">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
-          <Server aria-hidden="true" className="size-4 text-muted" />
+          <HardDrives aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Image &amp; Runtime</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
               Edited
             </span>
           ) : null}

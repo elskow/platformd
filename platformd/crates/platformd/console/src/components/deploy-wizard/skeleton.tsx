@@ -9,7 +9,7 @@ export function DeployWizardSkeleton() {
           <Skeleton key={index} className="h-5 w-16" />
         ))}
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-bg">
+      <div className="overflow-hidden rounded-card border border-border bg-surface">
         <div className="border-b border-border bg-surface-2/40 px-4 py-3">
           <Skeleton className="h-3.5 w-32" />
         </div>

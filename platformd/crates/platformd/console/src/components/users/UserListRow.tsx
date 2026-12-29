@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, KeyRound, LoaderCircle, Shield, UserCheck, UserX, X } from "lucide-react";
+import { Check, CircleNotch, Key, Shield, UserCheck, UserMinus, X } from "@phosphor-icons/react";
 
 import { useUserAction } from "../../api/hooks";
 import type { UserRow } from "../../api/client";
@@ -119,7 +119,7 @@ export function UserListRow({
                     }
                   >
                     {roleAction.isPending ? (
-                      <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden="true" />
+                      <CircleNotch className="size-3 motion-safe:animate-spin" aria-hidden="true" />
                     ) : (
                       <Check className="size-3" aria-hidden="true" />
                     )}
@@ -170,7 +170,7 @@ export function UserListRow({
                     setResetOpen((open) => !open);
                   }}
                 >
-                  <KeyRound className="size-3.5" aria-hidden="true" />
+                  <Key className="size-3.5" aria-hidden="true" />
                   Reset password
                 </Button>
                 <Button
@@ -199,11 +199,11 @@ export function UserListRow({
                   }
                 >
                   {toggleAction.isPending ? (
-                    <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                    <CircleNotch className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
                   ) : user.disabled ? (
                     <UserCheck className="size-3.5" aria-hidden="true" />
                   ) : (
-                    <UserX className="size-3.5" aria-hidden="true" />
+                    <UserMinus className="size-3.5" aria-hidden="true" />
                   )}
                   {user.disabled ? "Enable" : "Disable"}
                 </Button>
@@ -254,9 +254,9 @@ export function UserListRow({
               disabled={password.length === 0 || passwordAction.isPending}
             >
               {passwordAction.isPending ? (
-                <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                <CircleNotch className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
               ) : (
-                <KeyRound className="size-3.5" aria-hidden="true" />
+                <Key className="size-3.5" aria-hidden="true" />
               )}
               Update
             </Button>

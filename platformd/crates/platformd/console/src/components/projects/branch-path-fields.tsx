@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronsUpDown, GitBranch, LoaderCircle, Search } from "lucide-react";
+import { CaretUpDown, Check, CircleNotch, GitBranch, MagnifyingGlass } from "@phosphor-icons/react";
 
 import { FieldError, Hint } from "@/components/field";
 import { Input } from "@/components/ui/input";
@@ -123,7 +123,7 @@ export function BranchPathFields({
           <Label id={labelId}>Branch</Label>
           {loading ? (
             <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-              <LoaderCircle aria-hidden="true" className="size-3 motion-safe:animate-spin" />
+              <CircleNotch aria-hidden="true" className="size-3 motion-safe:animate-spin" />
               Fetching…
             </span>
           ) : !disabled && branches.length > 0 ? (
@@ -169,7 +169,7 @@ export function BranchPathFields({
               )}
             </span>
 
-            <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
+            <CaretUpDown aria-hidden="true" className="size-4 shrink-0 text-muted" />
           </button>
         )}
 
@@ -192,11 +192,11 @@ export function BranchPathFields({
                   top: popupPos.top,
                   bottom: popupPos.bottom,
                 }}
-                className="z-50 overflow-hidden rounded-lg border border-border-strong bg-surface shadow-xl"
+                className="z-50 overflow-hidden rounded-card border border-border-strong bg-surface shadow-pop"
               >
                 {branches.length > 5 ? (
                   <div className="flex items-center gap-2 border-b border-border bg-surface-2/50 px-3 py-2">
-                    <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+                    <MagnifyingGlass aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
                     <input
                       ref={searchRef}
                       type="text"

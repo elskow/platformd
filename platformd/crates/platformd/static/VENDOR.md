@@ -1,18 +1,17 @@
 # Vendored static assets
 
 The console is a Vite build, embedded into the binary by `src/views/assets.rs` and
-served under `/assets/`. The files here are source material, not served paths.
+served under `/assets/` via `build.rs` (`include_bytes!`).
 
-## fonts/InterVariable.woff2
+## Fonts (Geist Variable & Geist Mono Variable)
 
-Inter is inlined into `console/src/styles/theme.css` as a base64 data URI, so
-the font ships inside the CSS bundle with no extra request. This copy is the
-source the URI was generated from; regenerate it by re-encoding this file if
-the font is ever updated.
+Geist Sans Variable and Geist Mono Variable are bundled from
+`@fontsource-variable/geist` and `@fontsource-variable/geist-mono` inside
+`console/package.json`. Vite emits the `.woff2` files flat into `console/dist/`,
+and `build.rs` embeds them directly into the Rust binary with no external CDN
+requests.
 
-- License: SIL Open Font License 1.1, see `fonts/OFL.txt`. The notice travels
-  with the font because the license requires it, even when the bytes are
-  inlined.
+- License: SIL Open Font License 1.1, see `fonts/OFL.txt`.
 
 There is no htmx and no handwritten console script anymore: the SPA owns
 every interaction, and `static/` holds no JavaScript.

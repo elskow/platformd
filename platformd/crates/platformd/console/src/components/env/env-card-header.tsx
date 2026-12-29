@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound, Lock, Maximize2, Minimize2, WrapText } from "lucide-react";
+import { ArrowsInSimple, ArrowsOutSimple, Check, Copy, Eye, EyeSlash, Key, Lock, TextIndent, Warning } from "@phosphor-icons/react";
 
 interface EnvCardHeaderProps {
   name: string;
@@ -36,7 +36,7 @@ export function EnvCardHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <KeyRound aria-hidden="true" className="size-4 text-muted" />
+        <Key aria-hidden="true" className="size-4 text-muted" />
         <span className="font-mono text-[13px] font-semibold text-fg">{name}.env</span>
         <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
           {entryCount} {entryCount === 1 ? "var" : "vars"}
@@ -51,8 +51,8 @@ export function EnvCardHeader({
             Read-only
           </span>
         ) : dirty ? (
-          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-            <span className="size-1.5 rounded-full bg-amber-500" />
+          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-amber-border bg-amber-soft px-2 text-[11px] font-medium text-amber">
+            <span className="size-1.5 rounded-full bg-amber" />
             Unsaved changes
           </span>
         ) : (
@@ -63,8 +63,8 @@ export function EnvCardHeader({
         )}
 
         {hasSyntaxWarning ? (
-          <span className="inline-flex h-5 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-            <AlertTriangle aria-hidden="true" className="size-3" />
+          <span className="inline-flex h-5 items-center gap-1 rounded-full border border-amber-border bg-amber-soft px-2 text-[11px] font-medium text-amber">
+            <Warning aria-hidden="true" className="size-3" />
             Check syntax
           </span>
         ) : null}
@@ -85,7 +85,7 @@ export function EnvCardHeader({
           {masked ? (
             <Eye aria-hidden="true" className="size-3.5" />
           ) : (
-            <EyeOff aria-hidden="true" className="size-3.5" />
+            <EyeSlash aria-hidden="true" className="size-3.5" />
           )}
           <span>{masked ? "Reveal" : "Mask"}</span>
         </button>
@@ -116,7 +116,7 @@ export function EnvCardHeader({
               : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
           }`}
         >
-          <WrapText aria-hidden="true" className="size-3.5" />
+          <TextIndent aria-hidden="true" className="size-3.5" />
           <span className="hidden sm:inline">Wrap</span>
         </button>
 
@@ -128,9 +128,9 @@ export function EnvCardHeader({
           className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {isExpanded ? (
-            <Minimize2 aria-hidden="true" className="size-3.5" />
+            <ArrowsInSimple aria-hidden="true" className="size-3.5" />
           ) : (
-            <Maximize2 aria-hidden="true" className="size-3.5" />
+            <ArrowsOutSimple aria-hidden="true" className="size-3.5" />
           )}
         </button>
       </div>

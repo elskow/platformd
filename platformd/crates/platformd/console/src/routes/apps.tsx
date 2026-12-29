@@ -1,6 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, GitBranch, LoaderCircle, Plus, RefreshCw, RotateCw, Search, TriangleAlert, X } from "lucide-react";
+import {
+  ArrowsClockwise,
+  CircleNotch,
+  Cube,
+  GitBranch,
+  Plus,
+  Warning,
+} from "@phosphor-icons/react";
 
 import { useApps, useReconcile, useSession } from "../api/hooks";
 import type { DeploymentCard } from "../api/client";
@@ -9,8 +16,10 @@ import { ApiError } from "../api/client";
 import { DeploymentSection } from "@/components/apps/deployment-section";
 import { isAttention, matchesApp, type FilterState } from "@/components/apps/filters";
 import { SectionHeader } from "@/components/apps/section-header";
-import { EmptyState, PageActions, PageHead, PageSub } from "@/components/page";
+import { EmptyState, PageActions, PageHead, PageStack, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { useToast } from "@/components/ui/toast";
 import { AppsSkeleton } from "@/components/skeletons";
 import { errorMessage } from "@/lib/errors";
@@ -19,10 +28,10 @@ import { GroupForm } from "./group-form";
 
 type SourceFilter = "all" | "local" | "project";
 
-const FILTERS: { id: FilterState; label: string }[] = [
-  { id: "all", label: "All apps" },
-  { id: "running", label: "Running" },
-  { id: "attention", label: "Needs attention" },
+const SOURCE_FILTERS: { id: SourceFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "local", label: "Containers" },
+  { id: "project", label: "Repos" },
 ];
 
 export function AppsPage() {
@@ -51,6 +60,15 @@ export function AppsPage() {
       attention: allApps.filter((app) => isAttention(app.lifecycle)).length,
     };
   }, [apps.data]);
+
+  const statusFilters = useMemo(
+    () => [
+      { id: "all" as const, label: "All apps", count: counts.all },
+      { id: "running" as const, label: "Running", count: counts.running },
+      { id: "attention" as const, label: "Needs attention", count: counts.attention },
+    ],
+    [counts],
+  );
 
   const hasLocalDeployments = useMemo(
     () => (apps.data?.deployments.some((d) => !d.project) ?? false) || (apps.data?.ungrouped.length ?? 0) > 0,
@@ -115,11 +133,11 @@ export function AppsPage() {
     return (
       <EmptyState
         title={message}
-        icon={<TriangleAlert aria-hidden="true" className="size-6" />}
+        icon={<Warning aria-hidden="true" className="size-6" />}
         hint="The console could not reach the server."
         action={
           <Button type="button" onClick={() => void apps.refetch()}>
-            <RotateCw aria-hidden="true" />
+            <ArrowsClockwise aria-hidden="true" />
             Try again
           </Button>
         }
@@ -135,56 +153,54 @@ export function AppsPage() {
   const autoExpandAll = isFiltering || filteredDeployments.length <= 4;
 
   return (
-    <div className="flex min-w-0 w-full flex-col gap-5 sm:gap-6">
+    <PageStack>
       <PageHead>
-        <div className="flex min-w-0 w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1>Apps</h1>
-            <PageSub>Manage container deployments, connected GitHub Nix repositories, routes, and secrets.</PageSub>
-          </div>
-
-          {canOperate ? (
-            <PageActions>
-              <Button
-                type="button"
-                variant="default"
-                className="w-full sm:w-auto"
-                disabled={reconcile.isPending}
-                onClick={() => {
-                  reconcile.mutate(undefined, {
-                    onSuccess: () => toast.success("All apps have been synced with their configuration."),
-                    onError: (error) => toast.error(errorMessage(error, "Could not sync apps. Please try again.")),
-                  });
-                }}
-              >
-                {reconcile.isPending ? (
-                  <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-                ) : (
-                  <RefreshCw aria-hidden="true" />
-                )}
-                {reconcile.isPending ? "Syncing…" : "Sync now"}
-              </Button>
-
-              <Button variant="default" className="w-full sm:w-auto" asChild>
-                <Link to="/projects/new">
-                  <GitBranch aria-hidden="true" />
-                  Connect repo
-                </Link>
-              </Button>
-
-              <Button variant="primary" className="w-full sm:w-auto" asChild>
-                <Link to="/deployments/new">
-                  <Plus aria-hidden="true" />
-                  New deployment
-                </Link>
-              </Button>
-            </PageActions>
-          ) : null}
+        <div className="min-w-0">
+          <h1>Apps</h1>
+          <PageSub>Manage container deployments, connected GitHub Nix repositories, routes, and secrets.</PageSub>
         </div>
+
+        {canOperate ? (
+          <PageActions className="w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="default"
+              className="flex-1 sm:flex-initial"
+              disabled={reconcile.isPending}
+              onClick={() => {
+                reconcile.mutate(undefined, {
+                  onSuccess: () => toast.success("All apps have been synced with their configuration."),
+                  onError: (error) => toast.error(errorMessage(error, "Could not sync apps. Please try again.")),
+                });
+              }}
+            >
+              {reconcile.isPending ? (
+                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
+              ) : (
+                <ArrowsClockwise aria-hidden="true" />
+              )}
+              {reconcile.isPending ? "Syncing…" : "Sync now"}
+            </Button>
+
+            <Button variant="default" className="flex-1 sm:flex-initial" asChild>
+              <Link to="/projects/new">
+                <GitBranch aria-hidden="true" />
+                Connect repo
+              </Link>
+            </Button>
+
+            <Button variant="primary" className="w-full sm:w-auto" asChild>
+              <Link to="/deployments/new">
+                <Plus aria-hidden="true" weight="bold" />
+                New deployment
+              </Link>
+            </Button>
+          </PageActions>
+        ) : null}
       </PageHead>
 
       {hasProjects && view.local_headroom && view.limits ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-control border border-border bg-surface px-4 py-2 text-[12px] text-muted">
+        <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-[12px] text-muted">
           <span className="inline-flex items-center gap-2">
             <span>Remaining for container deployments</span>
             <span className="font-mono tabular-nums text-fg-2">
@@ -194,103 +210,50 @@ export function AppsPage() {
           <span className="text-faint">
             Fleet limit {view.limits.budget_mib} MiB · {view.limits.max_apps} apps
           </span>
-        </div>
+        </Card>
       ) : null}
 
       {!isEmpty ? (
         <section aria-label="Find apps" className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-          <div className="relative min-w-52 flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search deployments, repos, apps, or routes..."
-              aria-label="Search deployments, repos, apps, or routes"
-              className="h-9 w-full min-w-0 rounded-control border border-border bg-bg pl-9 pr-9 text-[13px] text-fg placeholder:text-faint transition-colors duration-120 ease-quiet focus:border-fg-2/40 focus:outline-none"
-            />
-            {query ? (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-faint transition-colors hover:bg-surface-2 hover:text-fg"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
+          <SearchInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search deployments, repos, apps, or routes…"
+            ariaLabel="Search deployments, repos, apps, or routes"
+            clearLabel="Clear search"
+          />
 
           {showSourceFilter ? (
-            <div role="group" aria-label="Filter by source" className="inline-flex h-9 rounded-control border border-border bg-bg p-0.5">
-              {(
-                [
-                  { id: "all", label: "All" },
-                  { id: "local", label: "Containers" },
-                  { id: "project", label: "Repos" },
-                ] as const
-              ).map((item) => {
-                const active = sourceFilter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSourceFilter(item.id)}
-                    className={`rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[12px] font-medium transition-colors duration-120 ease-quiet ${
-                      active ? "bg-surface-2 text-fg shadow-sm" : "text-muted hover:text-fg"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedFilter
+              ariaLabel="Filter by source"
+              options={SOURCE_FILTERS}
+              value={sourceFilter}
+              onValueChange={setSourceFilter}
+            />
           ) : null}
 
-          <div
-            role="group"
-            aria-label="Filter apps by status"
-            className="grid h-9 w-full min-w-0 grid-cols-3 rounded-control border border-border bg-bg p-0.5 sm:w-auto sm:shrink-0"
-          >
-            {FILTERS.map((item) => {
-              const active = filter === item.id;
-              const count = counts[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setFilter(item.id)}
-                  className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--radius-control)-2px)] px-2 text-[12px] font-medium transition-colors duration-120 ease-quiet sm:gap-2 sm:px-3 ${
-                    active ? "bg-surface-2 text-fg shadow-sm" : "text-muted hover:text-fg"
-                  }`}
-                >
-                  <span className="truncate">{item.label}</span>
-                  <span className={`shrink-0 font-mono text-[11px] tabular-nums ${active ? "text-fg-2" : "text-faint"}`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedFilter
+            ariaLabel="Filter apps by status"
+            options={statusFilters}
+            value={filter}
+            onValueChange={setFilter}
+            stretch
+            className="w-full sm:inline-flex sm:w-auto sm:shrink-0"
+          />
         </section>
       ) : null}
 
       {isEmpty ? (
         <EmptyState
           title="No apps yet"
-          icon={<Boxes aria-hidden="true" className="size-6" />}
+          icon={<Cube aria-hidden="true" className="size-6" />}
           hint="Deploy container images directly or connect a GitHub repository with a Nix flake contract."
           action={
             canOperate ? (
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <>
                 <Button variant="primary" asChild>
                   <Link to="/deployments/new">
-                    <Plus aria-hidden="true" />
+                    <Plus aria-hidden="true" weight="bold" />
                     New deployment
                   </Link>
                 </Button>
@@ -300,41 +263,32 @@ export function AppsPage() {
                     Connect repo
                   </Link>
                 </Button>
-              </div>
+              </>
             ) : undefined
           }
         />
       ) : null}
 
       {noMatches ? (
-        <div className="flex min-w-0 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-bg px-4 py-10 text-center sm:px-6 sm:py-12">
-          <p className="m-0 text-sm font-medium text-fg">No matching apps</p>
-          <p className="m-0 mt-1 max-w-sm text-xs leading-relaxed text-muted">
-            Try another search term or clear your filters.
-          </p>
-          {isFiltering ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="mt-3 border border-border"
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-                setSourceFilter("all");
-              }}
-            >
-              <X aria-hidden="true" />
-              Clear filters
-            </Button>
-          ) : null}
-        </div>
+        <NoMatchesState
+          title="No matching apps"
+          hint="Try another search term or clear your filters."
+          onClear={
+            isFiltering
+              ? () => {
+                  setQuery("");
+                  setFilter("all");
+                  setSourceFilter("all");
+                }
+              : undefined
+          }
+        />
       ) : null}
 
       {hasResults && filteredDeployments.length > 0 ? (
         <section aria-label="Deployments" className="flex min-w-0 flex-col gap-3">
           <SectionHeader title="Deployments" count={filteredDeployments.length} />
-          <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             {filteredDeployments.map((deployment) => (
               <DeploymentSection
                 key={deployment.name}
@@ -352,7 +306,7 @@ export function AppsPage() {
         <section aria-label="Apps not assigned to a deployment" className="flex min-w-0 flex-col gap-3">
           <div className="min-w-0">
             <SectionHeader title="Not in a deployment" count={filteredUngrouped.length} />
-            <p className="m-0 mt-1 text-xs leading-relaxed text-muted">
+            <p className="m-0 text-[12.5px] leading-relaxed text-muted">
               These apps run independently. Group them into a deployment to manage them together.
             </p>
           </div>
@@ -368,6 +322,6 @@ export function AppsPage() {
           ) : null}
         </section>
       ) : null}
-    </div>
+    </PageStack>
   );
 }
