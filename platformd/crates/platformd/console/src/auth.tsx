@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowRight, CircleNotch, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
+import { ArrowRight, ArrowUpRight, CircleNotch, Eye, EyeSlash, WarningCircle } from "@phosphor-icons/react";
 
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,12 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/theme.css";
 import { ThemeToggle, useTheme } from "./theme-toggle";
-import { RuntimePipelineIllustration } from "./auth-illustration/pipeline";
+import { DaemonAuthScene } from "./auth-illustration/daemon-scene";
+import type { AuthFocus } from "./auth-illustration/types";
 
 type Mode = "login" | "setup" | "register";
+
+const GITHUB_URL = "https://github.com/elskow/platformd";
 
 const MODES: Record<Mode, { title: string; sub: string; submit: string; confirm: boolean; autocomplete: string }> = {
   login: {
@@ -99,6 +102,9 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [offersRegister, setOffersRegister] = useState(false);
+  const [focus, setFocus] = useState<AuthFocus>("idle");
+  const [errorKey, setErrorKey] = useState(0);
+  const [errorDismissed, setErrorDismissed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -131,6 +137,8 @@ function AuthPage() {
     setError("");
     if (copy.confirm && password !== confirm) {
       setError("The two passwords do not match.");
+      setErrorDismissed(false);
+      setErrorKey((n) => n + 1);
       return;
     }
     setPending(true);
@@ -142,6 +150,8 @@ function AuthPage() {
       window.location.assign(data.redirect ? safeNext(data.redirect) : next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      setErrorDismissed(false);
+      setErrorKey((n) => n + 1);
       setPending(false);
     }
   }
@@ -154,15 +164,7 @@ function AuthPage() {
         className="absolute right-4 top-4 z-50 size-8 rounded-control border border-border bg-surface sm:right-6 sm:top-6"
       />
       {/* Left Auth Column */}
-      <main className="flex min-h-screen flex-col justify-between px-6 py-8 sm:px-10">
-        {/* Top Brand Lockup */}
-        <header className="flex items-center justify-center pt-1">
-          <a href="/auth/login" className="group inline-flex items-center gap-2.5 text-fg no-underline hover:no-underline">
-            <BrandMark className="size-8" />
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-fg">platformd</span>
-          </a>
-        </header>
-
+      <main className="flex min-h-screen flex-col px-6 py-8 sm:px-10">
         {/* Centered Form */}
         <div className="mx-auto my-auto w-full max-w-[320px] py-10">
           <div className="mb-6 text-center">
@@ -193,7 +195,12 @@ function AuthPage() {
                 required
                 autoFocus
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onFocus={() => setFocus("username")}
+                onBlur={() => setFocus("idle")}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  setErrorDismissed(true);
+                }}
                 className="h-9 rounded-control bg-surface px-3 text-[13px]"
               />
               {copy.confirm ? (
@@ -214,13 +221,19 @@ function AuthPage() {
                   placeholder="••••••••"
                   required
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => setFocus("password")}
+                  onBlur={() => setFocus("idle")}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setErrorDismissed(true);
+                  }}
                   className="h-9 rounded-control bg-surface pl-3 pr-10 text-[13px]"
                 />
                 <button
                   type="button"
                   tabIndex={-1}
                   aria-label={showPassword ? "Hide password" : "Show password"}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setShowPassword((visible) => !visible)}
                   className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:text-fg"
                 >
@@ -247,7 +260,12 @@ function AuthPage() {
                   placeholder="••••••••"
                   required
                   value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
+                  onFocus={() => setFocus("confirm")}
+                  onBlur={() => setFocus("idle")}
+                  onChange={(e) => {
+                    setConfirm(e.target.value);
+                    setErrorDismissed(true);
+                  }}
                   className="h-9 rounded-control bg-surface px-3 text-[13px]"
                 />
               </div>
@@ -286,12 +304,43 @@ function AuthPage() {
         </div>
 
         {/* Bottom Console Footer */}
-        <footer className="flex items-center justify-center gap-2 pb-1 text-[11.5px] text-muted">platformd</footer>
+        <footer className="flex items-center justify-center pb-1">
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="platformd — see the source on GitHub"
+            className="group relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium tracking-[-0.01em] text-muted no-underline transition-colors hover:text-fg hover:no-underline focus-visible:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+          >
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 inline-flex -translate-x-1/2 translate-y-1 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 py-1 text-[11.5px] font-medium text-fg opacity-0 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none"
+            >
+              <span>See the source</span>
+              <ArrowUpRight className="size-3" aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 top-full size-[7px] -translate-x-1/2 -translate-y-[3.5px] rotate-45 border-b border-r border-border bg-surface"
+              />
+            </span>
+            <BrandMark className="size-4" />
+            <span>platformd</span>
+          </a>
+        </footer>
       </main>
 
       {/* Right Inset Illustration Panel */}
-      <aside className="hidden p-3.5 lg:block" aria-hidden="true">
-        <RuntimePipelineIllustration active={pending} />
+      <aside className="hidden p-2 pl-0 lg:block">
+        <DaemonAuthScene
+          mood={{
+            focus,
+            usernameLength: username.length,
+            passwordVisible: showPassword,
+            pending,
+            hasError: Boolean(error) && !errorDismissed,
+            errorKey,
+          }}
+        />
       </aside>
     </div>
   );

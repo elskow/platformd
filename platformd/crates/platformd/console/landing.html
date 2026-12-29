@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>platformd</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (() => {
+        try {
+          const root = document.documentElement;
+          const host = location.hostname;
+          const labels = host.split(".");
+          const suffix = labels.slice(-2).join(".");
+          const compound = {
+            "co.uk": true,
+            "org.uk": true,
+            "ac.uk": true,
+            "gov.uk": true,
+            "com.au": true,
+            "net.au": true,
+            "org.au": true,
+            "co.jp": true,
+            "co.nz": true,
+            "com.br": true,
+            "com.cn": true,
+            "com.tr": true,
+            "com.hk": true,
+            "co.in": true,
+            "co.za": true,
+            "com.sg": true,
+          }[suffix];
+          const domain =
+            host === "localhost" || host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || labels.length < 2
+              ? ""
+              : labels.slice(-(compound ? 3 : 2)).join(".");
+          const cookie = document.cookie.match(/(?:^|;\s*)platformd-theme=(light|dark)(?:;|$)/)?.[1] || "";
+          let stored = "";
+          try {
+            stored = localStorage.getItem("platformd-theme") || localStorage.getItem("theme") || "";
+          } catch (_) {}
+          const theme = cookie || (stored === "light" || stored === "dark" ? stored : "light");
+          root.dataset.theme = theme;
+          root.style.colorScheme = theme;
+          const persist = (next) => {
+            root.dataset.theme = next;
+            root.style.colorScheme = next;
+            try {
+              localStorage.setItem("platformd-theme", next);
+              localStorage.setItem("theme", next);
+            } catch (_) {}
+            const secure = location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `platformd-theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax${
+              domain ? `; Domain=${domain}` : ""
+            }${secure}`;
+          };
+          window.__platformdPersistTheme = persist;
+          persist(theme);
+        } catch (_) {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.style.colorScheme = "light";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <p style="margin:0;padding:1rem;font:13px/1.5 ui-sans-serif,system-ui,sans-serif;color:#555;background:#fff;text-align:center">
+        platformd is a single-server application platform. <a href="/auth/login" style="color:#111">Sign in to the console</a>.
+      </p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/landing.tsx"></script>
+  </body>
+</html>

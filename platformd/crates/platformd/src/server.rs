@@ -13,7 +13,9 @@ use std::sync::Arc;
 
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::http::{api_bridge, error, gate_not_found, gate_shell, named_route, route};
+use crate::handler::http::{
+    api_bridge, error, gate_not_found, gate_shell, named_route, root_shell, route,
+};
 
 #[derive(Clone)]
 struct AppState {
@@ -176,9 +178,15 @@ fn auth_page_routes() -> Router<Arc<Api>> {
 }
 
 fn shell_routes() -> Router<Arc<Api>> {
-    let mut routes = Router::new();
-    for path in [
+    let mut routes = Router::new().route(
         "/",
+        get(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                api_bridge(api, request, root_shell).await
+            },
+        ),
+    );
+    for path in [
         "/dashboard",
         "/backups",
         "/apps",

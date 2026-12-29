@@ -9,6 +9,8 @@ fn main() {
     println!("cargo:rerun-if-changed=console/src");
     println!("cargo:rerun-if-changed=console/public");
     println!("cargo:rerun-if-changed=console/index.html");
+    println!("cargo:rerun-if-changed=console/auth.html");
+    println!("cargo:rerun-if-changed=console/landing.html");
     println!("cargo:rerun-if-changed=console/package.json");
     println!("cargo:rerun-if-changed=console/pnpm-lock.yaml");
     println!("cargo:rerun-if-changed=console/vite.config.ts");
@@ -31,7 +33,9 @@ fn main() {
         }
     }
     assert!(
-        dist.join("index.html").exists() && dist.join("auth.html").exists(),
+        dist.join("index.html").exists()
+            && dist.join("auth.html").exists()
+            && dist.join("landing.html").exists(),
         "console/dist is missing; run `pnpm build` in console/ or unset CONSOLE_SKIP"
     );
 
@@ -47,7 +51,7 @@ fn main() {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name == "index.html" || name == "favicon.svg" {
+        if name == "index.html" || name == "landing.html" || name == "favicon.svg" {
             continue;
         }
         let absolute = path

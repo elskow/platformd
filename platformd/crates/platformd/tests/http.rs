@@ -54,7 +54,7 @@ fn api_is_closed_without_a_session() {
 #[test]
 fn dashboard_redirects_to_login_with_a_next_path() {
     let api = api_with_owner(std::env::temp_dir());
-    let response = call(&api, request("GET", "/"));
+    let response = call(&api, request("GET", "/dashboard"));
     assert_eq!(response.status, 303);
     let location = response
         .headers
@@ -63,6 +63,22 @@ fn dashboard_redirects_to_login_with_a_next_path() {
         .map(|(_, value)| value.clone())
         .expect("Location header");
     assert!(location.starts_with("/auth/login?next="), "{location}");
+}
+
+#[test]
+fn anonymous_root_serves_landing_page() {
+    let api = api_with_owner(std::env::temp_dir());
+    let response = call(&api, request("GET", "/"));
+    assert_eq!(response.status, 200);
+    assert_eq!(response.content_type, "text/html; charset=utf-8");
+    assert!(
+        response.body.contains("landing-"),
+        "expected landing bundle in root HTML"
+    );
+
+    let signed_in_resp = call(&api, support::signed_in(&api, "/"));
+    assert_eq!(signed_in_resp.status, 200);
+    assert!(signed_in_resp.body.contains("<div id=\"root\">"));
 }
 
 #[test]

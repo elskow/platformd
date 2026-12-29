@@ -13,6 +13,18 @@ use crate::context::Api;
 use crate::transport::protocol::parse_pairs;
 use crate::transport::{Request, Response, MAX_BODY_BYTES};
 
+pub(crate) fn root_shell(api: &Api, request: &Request) -> Response {
+    let unclaimed = api.auth.read().is_ok_and(|auth| auth.accounts.is_empty());
+    if unclaimed {
+        return Response::redirect("/auth/setup");
+    }
+    if crate::handler::auth::session(api, request).is_some() {
+        crate::handler::spa_shell()
+    } else {
+        crate::handler::landing_shell()
+    }
+}
+
 pub(crate) fn gate_shell(api: &Api, request: &Request, role: Role) -> Response {
     match crate::handler::auth::require_page(api, request, role) {
         Ok(_) => crate::handler::spa_shell(),

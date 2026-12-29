@@ -15,6 +15,8 @@ const authPages: Plugin = {
       const [pathname = "", query] = (request.url ?? "").split("?", 2);
       if (["/auth/login", "/auth/setup", "/auth/register"].includes(pathname)) {
         request.url = `/auth.html${query ? `?${query}` : ""}`;
+      } else if (pathname === "/landing") {
+        request.url = `/landing.html${query ? `?${query}` : ""}`;
       }
       next();
     });
@@ -42,6 +44,7 @@ export default defineConfig(({ command }) => ({
       input: {
         index: "index.html",
         auth: "auth.html",
+        landing: "landing.html",
       },
       output: {
         entryFileNames: "[name]-[hash].js",

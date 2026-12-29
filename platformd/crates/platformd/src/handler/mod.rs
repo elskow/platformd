@@ -65,6 +65,15 @@ pub(crate) fn spa_shell_with_status(status: u16) -> Response {
     }
 }
 
+pub(crate) fn landing_shell() -> Response {
+    Response {
+        status: 200,
+        content_type: "text/html; charset=utf-8",
+        body: crate::views::assets::landing().to_string(),
+        headers: vec![("Cache-Control".into(), "no-cache".into())],
+    }
+}
+
 pub(crate) fn project_error(error: &platform_domain::ProjectError) -> Response {
     use platform_domain::ProjectError;
     let field = match error {
