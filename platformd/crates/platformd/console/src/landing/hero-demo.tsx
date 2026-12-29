@@ -5,25 +5,25 @@ import demoAppsPoster from "@/assets/demos/demo-apps.png";
 import demoAppsVideo from "@/assets/demos/demo-apps.webm";
 import demoBackupsPoster from "@/assets/demos/demo-backups.png";
 import demoBackupsVideo from "@/assets/demos/demo-backups.webm";
-import demoYamlPoster from "@/assets/demos/demo-yaml.png";
-import demoYamlVideo from "@/assets/demos/demo-yaml.webm";
+import demoWakingPoster from "@/assets/demos/demo-waking.png";
+import demoWakingVideo from "@/assets/demos/demo-waking.webm";
 
 import { PeekingBuddy } from "./peeking-buddy";
 
-export type DemoTab = "sleep" | "yaml" | "backups";
+export type DemoTab = "apps" | "waking" | "backups";
 
 const DEMOS: Record<DemoTab, { url: string; video: string; poster: string; alt: string }> = {
-  sleep: {
+  apps: {
     url: "console.helmyl.com/apps",
     video: demoAppsVideo,
     poster: demoAppsPoster,
     alt: "Real platformd Console Apps view showing deployments, filters, and reconciling a sleeping app",
   },
-  yaml: {
-    url: "console.helmyl.com/spec",
-    video: demoYamlVideo,
-    poster: demoYamlPoster,
-    alt: "Real platformd Console apps.yaml CodeMirror editor jumping to a workload and reconciling",
+  waking: {
+    url: "docs.helmyl.com",
+    video: demoWakingVideo,
+    poster: demoWakingPoster,
+    alt: "Real platformd waking page showing the 3D particle lattice and progress bar while starting a sleeping app",
   },
   backups: {
     url: "console.helmyl.com/backups",

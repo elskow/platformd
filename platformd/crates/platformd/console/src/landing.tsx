@@ -20,19 +20,19 @@ interface ModeResponse {
 }
 
 const DEMO_TABS: { id: DemoTab; label: string }[] = [
-  { id: "sleep", label: "Sleep & wake" },
-  { id: "yaml", label: "apps.yaml" },
+  { id: "apps", label: "Apps" },
+  { id: "waking", label: "Waking up" },
   { id: "backups", label: "Backups" },
 ];
 
 function LandingPage() {
   const { light, toggle } = useTheme();
-  const [activeTab, setActiveTab] = useState<DemoTab>("sleep");
+  const [activeTab, setActiveTab] = useState<DemoTab>("apps");
   const [offersRegister, setOffersRegister] = useState(false);
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<DemoTab, HTMLButtonElement | null>>({
-    sleep: null,
-    yaml: null,
+    apps: null,
+    waking: null,
     backups: null,
   });
   const [pillStyle, setPillStyle] = useState<{ left: number; width: number; ready: boolean }>({
