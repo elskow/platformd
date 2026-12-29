@@ -104,6 +104,148 @@ html[data-theme="light"] {
     animation: pd-buddy-blink 260ms cubic-bezier(0.4, 0, 0.2, 1) 1;
 }
 
+@keyframes pd-hero-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pd-buddy-pop {
+    0% {
+        opacity: 0;
+        transform: translateY(28px);
+    }
+    68% {
+        opacity: 1;
+        transform: translateY(-4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pd-buddy-breathe {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-2.5px);
+    }
+}
+
+@keyframes pd-buddy-idle-blink {
+    0%,
+    90%,
+    100% {
+        transform: scaleY(1);
+    }
+    94% {
+        transform: scaleY(0.1);
+    }
+}
+
+@keyframes pd-buddy-wave {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    20% {
+        transform: rotate(-16deg);
+    }
+    45% {
+        transform: rotate(10deg);
+    }
+    70% {
+        transform: rotate(-10deg);
+    }
+}
+
+@keyframes pd-buddy-zzz {
+    0% {
+        opacity: 0;
+        transform: translate(0, 6px) scale(0.75);
+    }
+    22% {
+        opacity: 0.9;
+    }
+    80% {
+        opacity: 0.65;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(6px, -16px) scale(1.08);
+    }
+}
+
+@keyframes pd-mesh-drift {
+    0%,
+    100% {
+        transform: scale(1) translate3d(0, 0, 0);
+    }
+    50% {
+        transform: scale(1.06) translate3d(1.5%, -1.5%, 0);
+    }
+}
+
+@keyframes pd-demo-enter {
+    from {
+        opacity: 0.35;
+        transform: scale(0.992);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.pd-hero-rise {
+    animation: pd-hero-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pd-buddy-pop {
+    animation: pd-buddy-pop 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pd-buddy-breathe {
+    animation: pd-buddy-breathe 3.8s ease-in-out infinite;
+}
+
+.pd-buddy-eye-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pd-buddy-idle-blink 5.2s ease-in-out infinite;
+}
+
+.pd-buddy-wave {
+    transform-origin: 106px 60px;
+    animation: pd-buddy-wave 680ms cubic-bezier(0.36, 0, 0.64, 1) 1;
+}
+
+.pd-buddy-zzz {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pd-buddy-zzz 2.6s ease-out infinite;
+}
+
+.pd-mesh-drift {
+    animation: pd-mesh-drift 14s ease-in-out infinite;
+}
+
+.pd-demo-enter {
+    animation: pd-demo-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pd-paused {
+    animation-play-state: paused !important;
+}
+
 .skeleton {
     position: relative;
     overflow: hidden;

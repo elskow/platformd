@@ -64,11 +64,17 @@ export function FaqSection() {
                   aria-hidden="true"
                 />
               </button>
-              {isOpen ? (
-                <div id={panelId} className="px-5 pb-5 pr-12 text-[13.5px] leading-[1.6] text-muted sm:px-6">
-                  {item.a}
+              <div
+                id={panelId}
+                aria-hidden={!isOpen}
+                className={`grid transition-[grid-template-rows,opacity] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div className="px-5 pb-5 pr-12 text-[13.5px] leading-[1.6] text-muted sm:px-6">{item.a}</div>
                 </div>
-              ) : null}
+              </div>
             </div>
           );
         })}

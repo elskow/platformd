@@ -68,7 +68,10 @@ export function HeroDemo({ activeTab }: { activeTab: DemoTab }) {
   return (
     <div className="relative mx-auto w-full max-w-[880px]">
       {/* Daemon Buddy playfully peeking over the top-right bezel of the real app frame */}
-      <PeekingBuddy className="pointer-events-auto absolute -top-[42px] right-4 z-20 w-[92px] sm:-top-[54px] sm:right-8 sm:w-[118px]" />
+      <PeekingBuddy
+        activeTab={activeTab}
+        className="pointer-events-auto absolute -top-[47px] right-4 z-20 w-[92px] sm:-top-[60px] sm:right-8 sm:w-[118px]"
+      />
 
       {/* Dark-Bezeled Real Console Recording Frame */}
       <div className="overflow-hidden rounded-t-[18px] border-[5px] border-b-0 border-[#141412] bg-[#0c0c0b] text-[#f4f3ef] shadow-[0_28px_76px_-22px_rgba(0,0,0,0.48)] sm:rounded-t-[20px] sm:border-[6px] sm:border-b-0">
@@ -80,7 +83,10 @@ export function HeroDemo({ activeTab }: { activeTab: DemoTab }) {
             <span className="size-2.5 rounded-full bg-white/15" />
           </div>
 
-          <div className="mx-auto max-w-[260px] truncate rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-0.5 font-mono text-[11px] text-[#98968e]">
+          <div
+            key={activeTab}
+            className="pd-demo-enter mx-auto max-w-[260px] truncate rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-0.5 font-mono text-[11px] text-[#98968e]"
+          >
             {demo.url}
           </div>
 
@@ -100,19 +106,20 @@ export function HeroDemo({ activeTab }: { activeTab: DemoTab }) {
         </div>
 
         {/* Real Looping WebM Console Recording */}
-        <video
-          ref={videoRef}
-          key={activeTab}
-          src={demo.video}
-          poster={demo.poster}
-          aria-label={demo.alt}
-          autoPlay={!reducedMotion && !paused}
-          loop
-          muted
-          playsInline
-          preload="metadata"
-          className="block aspect-[1120/680] w-full bg-[#0c0c0b] object-cover object-top"
-        />
+        <div key={activeTab} className="pd-demo-enter bg-[#0c0c0b]">
+          <video
+            ref={videoRef}
+            src={demo.video}
+            poster={demo.poster}
+            aria-label={demo.alt}
+            autoPlay={!reducedMotion && !paused}
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            className="block aspect-[1120/680] w-full bg-[#0c0c0b] object-cover object-top"
+          />
+        </div>
       </div>
     </div>
   );

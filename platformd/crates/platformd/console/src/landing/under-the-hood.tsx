@@ -31,8 +31,12 @@ export function UnderTheHood() {
         {ITEMS.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.line1} className="flex flex-col items-center text-center">
-              <Icon className="size-6 text-fg" weight="regular" aria-hidden="true" />
+            <div key={item.line1} className="group flex flex-col items-center text-center">
+              <Icon
+                className="size-6 text-fg transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-0.5"
+                weight="regular"
+                aria-hidden="true"
+              />
               <div className="mt-3.5 text-[13.5px] font-medium leading-[1.35] text-fg-2">
                 <div>{item.line1}</div>
                 <div>{item.line2}</div>

@@ -1,5 +1,5 @@
 import { ArrowRight, GithubLogo } from "@phosphor-icons/react";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { BrandMark } from "@/components/brand-mark";
@@ -29,6 +29,34 @@ function LandingPage() {
   const { light, toggle } = useTheme();
   const [activeTab, setActiveTab] = useState<DemoTab>("sleep");
   const [offersRegister, setOffersRegister] = useState(false);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Record<DemoTab, HTMLButtonElement | null>>({
+    sleep: null,
+    yaml: null,
+    backups: null,
+  });
+  const [pillStyle, setPillStyle] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const btn = tabRefs.current[activeTab];
+      if (!btn) return;
+      setPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth, ready: true });
+    };
+    updatePill();
+    const list = tabListRef.current;
+    if (!list || typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updatePill);
+      return () => window.removeEventListener("resize", updatePill);
+    }
+    const ro = new ResizeObserver(updatePill);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [activeTab]);
 
   useEffect(() => {
     let alive = true;
@@ -51,7 +79,7 @@ function LandingPage() {
         {/* Layered Tangerine & Mint Mesh Wash */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="pd-mesh-drift pointer-events-none absolute -inset-6"
           style={{
             background: light
               ? [
@@ -101,32 +129,39 @@ function LandingPage() {
           </nav>
 
           {/* Primary Headline */}
-          <h1 className="m-0 mt-10 max-w-[720px] text-center text-[34px] font-semibold leading-[1.06] tracking-[-0.035em] text-[#111110] sm:mt-12 sm:text-[48px] md:text-[56px] dark:text-[#f4f3ef]">
+          <h1 className="pd-hero-rise m-0 mt-10 max-w-[720px] text-center text-[34px] font-semibold leading-[1.06] tracking-[-0.035em] text-[#111110] sm:mt-12 sm:text-[48px] md:text-[56px] dark:text-[#f4f3ef]">
             Run your apps on one server.
             <br />
             Sleep them when idle.
           </h1>
 
           {/* Centered Pill CTAs */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div
+            className="pd-hero-rise mt-7 flex flex-wrap items-center justify-center gap-3"
+            style={{ animationDelay: "70ms" }}
+          >
             <a
               href="/auth/login"
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-[#111110] px-6 text-[13.5px] font-medium text-[#ffffff] no-underline transition-colors hover:bg-[#2a2a28] hover:no-underline dark:bg-[#f4f3ef] dark:text-[#111110] dark:hover:bg-[#e2e0d8]"
+              className="group inline-flex h-11 items-center gap-2 rounded-full bg-[#111110] px-6 text-[13.5px] font-medium text-[#ffffff] no-underline transition-all duration-150 hover:bg-[#2a2a28] hover:no-underline active:scale-[0.98] dark:bg-[#f4f3ef] dark:text-[#111110] dark:hover:bg-[#e2e0d8]"
             >
               <span>Sign in</span>
-              <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" />
+              <ArrowRight
+                className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                weight="bold"
+                aria-hidden="true"
+              />
             </a>
             {offersRegister ? (
               <a
                 href="/auth/register"
-                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-colors hover:bg-white hover:no-underline dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
+                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-all duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
               >
                 Create account
               </a>
             ) : (
               <a
                 href="#under-the-hood"
-                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-colors hover:bg-white hover:no-underline dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
+                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-all duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
               >
                 See how it works
               </a>
@@ -134,7 +169,7 @@ function LandingPage() {
           </div>
 
           {/* Bottom-Anchored Real Console Recording with Peeking Daemon Buddy */}
-          <div className="mt-14 w-full sm:mt-16">
+          <div className="pd-hero-rise mt-14 w-full sm:mt-16" style={{ animationDelay: "130ms" }}>
             <HeroDemo activeTab={activeTab} />
           </div>
         </div>
@@ -145,22 +180,40 @@ function LandingPage() {
         {/* 3-Tab Demo Mode Switcher */}
         <section aria-label="platformd demos" className="flex justify-center px-4 pb-2 pt-10">
           <div
+            ref={tabListRef}
             role="tablist"
             aria-label="Console preview tabs"
-            className="inline-flex items-center justify-center gap-0.5 rounded-full border border-border/80 bg-surface-2 p-1 sm:gap-1"
+            className="relative inline-flex items-center justify-center gap-0.5 rounded-full border border-border/80 bg-surface-2 p-1 sm:gap-1"
           >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-1 left-0 rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-surface-3 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)] ${
+                pillStyle.ready
+                  ? "opacity-100 transition-[transform,width] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+                  : "opacity-0"
+              }`}
+              style={{
+                width: pillStyle.width,
+                transform: `translateX(${pillStyle.left}px)`,
+              }}
+            />
             {DEMO_TABS.map((tab) => {
               const selected = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-all duration-150 sm:px-4 sm:text-[13px] ${
+                  className={`relative z-10 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-150 sm:px-4 sm:text-[13px] ${
                     selected
-                      ? "bg-surface text-fg shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-surface-3 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                      ? pillStyle.ready
+                        ? "text-fg"
+                        : "bg-surface text-fg shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-surface-3 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
                       : "text-muted hover:text-fg"
                   }`}
                 >
@@ -184,8 +237,6 @@ function LandingPage() {
             <span>platformd</span>
           </a>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.08em] text-faint">
-            <span>Single-server platform</span>
-            <span aria-hidden="true">·</span>
             <a
               href={GITHUB_URL}
               target="_blank"
