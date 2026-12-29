@@ -24,6 +24,13 @@ pub(crate) fn viewer_shell(api: &Api, request: &Request) -> Response {
     gate_shell(api, request, Role::Viewer)
 }
 
+pub(crate) fn gate_not_found(api: &Api, request: &Request) -> Response {
+    match crate::handler::auth::require_page(api, request, Role::Viewer) {
+        Ok(_) => crate::handler::spa_shell_with_status(404),
+        Err(response) => response,
+    }
+}
+
 pub(crate) async fn api_bridge(
     api: Arc<Api>,
     request: HttpRequest,

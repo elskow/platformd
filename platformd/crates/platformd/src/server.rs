@@ -1,7 +1,7 @@
 use axum::{
     body::Body,
     extract::{Path, Request as HttpRequest, State},
-    http::{header, StatusCode},
+    http::{header, HeaderName, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::Response as HttpResponse,
     routing::{get, post},
@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::http::{api_bridge, error, gate_shell, named_route, route};
+use crate::handler::http::{api_bridge, error, gate_not_found, gate_shell, named_route, route};
 
 #[derive(Clone)]
 struct AppState {
@@ -23,6 +23,8 @@ struct AppState {
 }
 
 const MAX_SSE_CONNECTIONS: usize = 16;
+const ROBOTS_TXT: &str = "User-agent: *\nDisallow: /\n";
+const FAVICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0a0a0a"/><path d="M11 22V10h6.5a4 4 0 0 1 0 8H11" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>"##;
 
 pub async fn serve(api: Arc<Api>) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&api.config.paths.api_bind).await?;
@@ -58,6 +60,9 @@ pub fn app(api: Arc<Api>) -> Router {
         .merge(shell_routes())
         .merge(crate::handler::web_routes::routes())
         .merge(crate::handler::api_routes::routes())
+        .route("/robots.txt", get(robots))
+        .route("/favicon.svg", get(favicon_svg))
+        .route("/favicon.ico", get(favicon_ico))
         .route(
             "/assets/{name}",
             get(|Path(name): Path<String>| async move {
@@ -75,7 +80,57 @@ pub fn app(api: Arc<Api>) -> Router {
             }),
         )
         .fallback(console_route)
+        .layer(middleware::from_fn(console_headers))
         .with_state(api)
+}
+
+async fn console_headers(request: HttpRequest, next: Next) -> HttpResponse {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        ("x-robots-tag", "noindex, nofollow"),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "strict-origin-when-cross-origin"),
+        ("x-frame-options", "DENY"),
+        ("content-security-policy", "frame-ancestors 'none'"),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=()",
+        ),
+        ("strict-transport-security", "max-age=31536000"),
+    ] {
+        headers.insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        );
+    }
+    response
+}
+
+async fn robots() -> HttpResponse {
+    HttpResponse::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header(header::CACHE_CONTROL, "public, max-age=3600")
+        .body(Body::from(ROBOTS_TXT))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
+}
+
+async fn favicon_svg() -> HttpResponse {
+    HttpResponse::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "image/svg+xml")
+        .header(header::CACHE_CONTROL, "public, max-age=86400")
+        .body(Body::from(FAVICON_SVG))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
+}
+
+async fn favicon_ico() -> HttpResponse {
+    HttpResponse::builder()
+        .status(StatusCode::PERMANENT_REDIRECT)
+        .header(header::LOCATION, "/favicon.svg")
+        .body(Body::empty())
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
 }
 
 async fn console_route(State(api): State<Arc<Api>>, request: HttpRequest) -> HttpResponse {
@@ -93,10 +148,7 @@ async fn console_route(State(api): State<Arc<Api>>, request: HttpRequest) -> Htt
     {
         return error(StatusCode::NOT_FOUND, "not found");
     }
-    api_bridge(api, request, |api, request| {
-        gate_shell(api, request, Role::Viewer)
-    })
-    .await
+    api_bridge(api, request, gate_not_found).await
 }
 
 fn auth_page_routes() -> Router<Arc<Api>> {
@@ -130,8 +182,12 @@ fn shell_routes() -> Router<Arc<Api>> {
         "/dashboard",
         "/backups",
         "/apps",
+        "/spec",
+        "/projects",
+        "/projects/new",
         "/deployments/new",
         "/palette",
+        "/admin/github",
     ] {
         routes = routes.route(
             path,
@@ -145,7 +201,17 @@ fn shell_routes() -> Router<Arc<Api>> {
             ),
         );
     }
-    routes
+    routes.route(
+        "/projects/{name}",
+        get(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                api_bridge(api, request, |api, request| {
+                    gate_shell(api, request, Role::Viewer)
+                })
+                .await
+            },
+        ),
+    )
 }
 
 fn admin_routes() -> Router<Arc<Api>> {

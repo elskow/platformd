@@ -99,6 +99,7 @@ fn forbidden_page(current: &Session, needed: Role) -> Response {
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="robots" content="noindex,nofollow" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Access restricted - platformd</title>
     <script>try{{var t=localStorage.getItem("platformd-theme")||localStorage.getItem("theme");if(t==="light")document.documentElement.dataset.theme="light"}}catch(e){{}}</script>

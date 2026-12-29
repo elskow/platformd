@@ -53,8 +53,12 @@ pub(crate) fn safe_next(request: &Request, fallback: &str) -> String {
 }
 
 pub(crate) fn spa_shell() -> Response {
+    spa_shell_with_status(200)
+}
+
+pub(crate) fn spa_shell_with_status(status: u16) -> Response {
     Response {
-        status: 200,
+        status,
         content_type: "text/html; charset=utf-8",
         body: crate::views::assets::index().to_string(),
         headers: vec![("Cache-Control".into(), "no-cache".into())],

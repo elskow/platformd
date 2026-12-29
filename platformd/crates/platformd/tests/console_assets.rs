@@ -24,16 +24,67 @@ fn the_shell_is_served_at_the_root() {
             .any(|(name, value)| name == "Cache-Control" && value == "no-cache"),
         "the shell must revalidate"
     );
+    assert!(
+        response
+            .body
+            .contains(r#"<meta name="robots" content="noindex,nofollow" />"#),
+        "the private console shell must tell crawlers not to index it"
+    );
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "x-robots-tag" && value == "noindex, nofollow"),
+        "HTML and API responses must carry the crawler header"
+    );
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "x-content-type-options" && value == "nosniff"),
+        "responses must opt out of MIME sniffing"
+    );
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "content-security-policy"
+                && value == "frame-ancestors 'none'"),
+        "the console must not be frameable"
+    );
 }
 
 #[test]
 fn client_routes_all_serve_the_shell() {
     let api = api_with_owner(shared_home("platformd-console-test"));
-    for path in ["/apps", "/apps/shop-web", "/deployments/new"] {
+    for path in [
+        "/apps",
+        "/apps/shop-web",
+        "/spec",
+        "/projects",
+        "/projects/new",
+        "/projects/prospectus",
+        "/deployments/new",
+        "/admin/github",
+    ] {
         let response = support::call(&api, signed_in(&api, path));
         assert_eq!(response.status, 200, "{path}");
         assert!(response.body.contains("<div id=\"root\">"), "{path}");
     }
+}
+
+#[test]
+fn unknown_html_routes_return_a_real_404_shell() {
+    let api = api_with_owner(shared_home("platformd-console-test"));
+    let mut request = signed_in(&api, "/not-a-console-route");
+    request.headers.insert("accept".into(), "text/html".into());
+    let response = support::call(&api, request);
+    assert_eq!(response.status, 404);
+    assert!(response.body.contains("<div id=\"root\">"));
+    assert!(response
+        .headers
+        .iter()
+        .any(|(name, value)| name == "x-robots-tag" && value == "noindex, nofollow"));
 }
 
 #[test]
@@ -98,6 +149,41 @@ fn bare_asset_names_look_up_the_same_asset() {
     assert!(assets::get_name("").is_none());
     assert!(assets::get_name("nested/file.js").is_none());
     assert!(assets::get_name("../Cargo.toml").is_none());
+}
+
+#[test]
+fn auth_pages_are_not_indexed() {
+    let api = api_with_owner(shared_home("platformd-console-test"));
+    let response = support::call(&api, request("GET", "/auth/login"));
+    assert_eq!(response.status, 200);
+    assert!(response
+        .body
+        .contains(r#"<meta name="robots" content="noindex,nofollow" />"#));
+    assert!(response
+        .headers
+        .iter()
+        .any(|(name, value)| name == "x-robots-tag" && value == "noindex, nofollow"));
+}
+
+#[test]
+fn robots_and_favicons_are_served() {
+    let api = api_with_owner(shared_home("platformd-console-test"));
+    let robots = support::call(&api, request("GET", "/robots.txt"));
+    assert_eq!(robots.status, 200);
+    assert_eq!(robots.content_type, "text/plain; charset=utf-8");
+    assert_eq!(robots.body, "User-agent: *\nDisallow: /\n");
+
+    let svg = support::call(&api, request("GET", "/favicon.svg"));
+    assert_eq!(svg.status, 200);
+    assert_eq!(svg.content_type, "image/svg+xml");
+    assert!(svg.body.contains("<svg"));
+
+    let ico = support::call(&api, request("GET", "/favicon.ico"));
+    assert_eq!(ico.status, 308);
+    assert!(ico
+        .headers
+        .iter()
+        .any(|(name, value)| name == "Location" && value == "/favicon.svg"));
 }
 
 #[test]
