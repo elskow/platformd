@@ -33,7 +33,7 @@ const PRIMARY_NAV = [
 ] as const;
 
 const navLink =
-  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[14px]";
+  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-10 [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[13.5px]";
 
 const activeNavProps = {
   className: "bg-surface-2 font-medium text-fg hover:bg-surface-2",
@@ -205,7 +205,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
       >
         <BrandLink onClick={closeMenu} />
         <div className="flex items-center gap-2">
-          <ThemeToggle light={light} onToggle={toggle} className="size-9 rounded-control border border-border bg-surface" />
+          <CommandPalette compact className="size-9 rounded-control border border-border bg-surface text-fg" />
           <Button
             type="button"
             variant="default"
@@ -242,17 +242,13 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <div className="hidden px-4 pb-1 pt-3 [@media(max-width:820px)]:block">
-          <CommandPalette />
-        </div>
-
         {session.data ? (
-          <div className="px-3 pb-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pt-2">
+          <div className="px-3 pb-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pt-3">
             <NodeStatusCard onClick={closeMenu} />
           </div>
         ) : null}
 
-        <div className="flex-1 overflow-y-auto px-3 py-1.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3">
+        <div className="flex-1 overflow-y-auto px-3 py-1.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-2">
           <nav aria-label="Primary" className="flex flex-col gap-0.5">
             {PRIMARY_NAV.map((item) => (
               <Link
@@ -263,13 +259,13 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
                 activeOptions={{ exact: true }}
                 activeProps={activeNavProps}
               >
-                <span className="flex min-w-0 items-center gap-2.5 [@media(max-width:820px)]:flex-1 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between">
+                <span className="flex min-w-0 items-center gap-2.5">
                   <item.icon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.to === "/apps" && failedCount > 0 ? (
                   <span
-                    className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-red-border bg-red-soft px-1.5 font-mono text-[11px] font-medium tabular-nums text-red [@media(max-width:820px)]:ml-2"
+                    className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-red-border bg-red-soft px-1.5 font-mono text-[11px] font-medium tabular-nums text-red"
                     title={`${failedCount} failed`}
                   >
                     {failedCount}
@@ -287,7 +283,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
               {configItems.map((item) => (
                 <Link
                   key={item.to}
-                  className={`${navLink} [@media(max-width:820px)]:flex-row-reverse`}
+                  className={navLink}
                   to={item.to}
                   onClick={closeMenu}
                   activeOptions={{ exact: true }}
@@ -308,7 +304,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
               {accessItems.map((item) => (
                 <Link
                   key={item.to}
-                  className={`${navLink} [@media(max-width:820px)]:flex-row-reverse`}
+                  className={navLink}
                   to={item.to}
                   onClick={closeMenu}
                   activeOptions={{ exact: true }}
@@ -322,19 +318,24 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 border-t border-border px-3.5 py-2.5 [@media(max-width:820px)]:order-first [@media(max-width:820px)]:mt-0 [@media(max-width:820px)]:border-b [@media(max-width:820px)]:border-t-0 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3.5">
-          <div className="flex min-w-0 items-center gap-2 [@media(max-width:820px)]:flex-1 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between">
+        <div className="mt-auto flex items-center gap-2 border-t border-border px-3.5 py-2.5 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3">
+          <div className="flex min-w-0 items-center gap-2">
             <span
               className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2 [@media(max-width:820px)]:size-7 [@media(max-width:820px)]:text-[12px]"
               aria-hidden="true"
             >
               {session.data?.user.slice(0, 1).toUpperCase() ?? ""}
             </span>
-            <span className="truncate text-[13px] text-fg-2 [@media(max-width:820px)]:text-[14px] [@media(max-width:820px)]:font-medium [@media(max-width:820px)]:text-fg">
+            <span className="truncate text-[13px] text-fg-2 [@media(max-width:820px)]:font-medium [@media(max-width:820px)]:text-fg">
               {session.data?.user ?? ""}
             </span>
           </div>
-          <div className="ml-auto flex items-center [@media(max-width:820px)]:ml-0">
+          <div className="ml-auto flex items-center gap-1.5">
+            <ThemeToggle
+              light={light}
+              onToggle={toggle}
+              className="hidden size-9 rounded-control border border-border bg-surface hover:border-border-strong [@media(max-width:820px)]:inline-flex"
+            />
             <SignOutButton className="[@media(max-width:820px)]:size-9 [@media(max-width:820px)]:rounded-control [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border [@media(max-width:820px)]:bg-surface" />
           </div>
         </div>
@@ -342,7 +343,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
 
       {/* Right inset rounded application sheet */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [@media(max-width:820px)]:p-0">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sheet border border-border bg-surface [@media(max-width:820px)]:rounded-none [@media(max-width:820px)]:border-0">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sheet border border-border bg-surface [@media(max-width:820px)]:min-h-[calc(100dvh-3.5rem)] [@media(max-width:820px)]:rounded-none [@media(max-width:820px)]:border-0">
           <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 [@media(max-width:820px)]:hidden">
             <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-fg">
               <RouteIcon className="size-4 shrink-0 text-muted" aria-hidden="true" />

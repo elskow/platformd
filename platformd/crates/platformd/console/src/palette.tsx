@@ -4,8 +4,15 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 
 import { usePalette } from "./api/hooks";
 import type { PaletteRow } from "./api/client";
+import { cn } from "@/lib/utils";
 
-export function CommandPalette({ compact = false }: { compact?: boolean }) {
+export function CommandPalette({
+  compact = false,
+  className,
+}: {
+  compact?: boolean;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -74,7 +81,11 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
       {compact ? (
         <button
           type="button"
-          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg"
+          className={cn(
+            "grid size-7 shrink-0 cursor-pointer place-items-center border border-border bg-surface text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg",
+            !className?.includes("rounded-") && "rounded-full",
+            className,
+          )}
           aria-label="Search pages and apps"
           title={isMac ? "Search (⌘K)" : "Search (Ctrl+K)"}
           onClick={() => setOpen(true)}
@@ -84,7 +95,10 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
       ) : (
         <button
           type="button"
-          className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 text-[13px] text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg"
+          className={cn(
+            "flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 text-[13px] text-muted transition-colors duration-150 ease-quiet hover:border-border-strong hover:text-fg",
+            className,
+          )}
           aria-label="Search pages and apps"
           onClick={() => setOpen(true)}
         >
@@ -92,7 +106,7 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
             <MagnifyingGlass aria-hidden="true" className="size-4 shrink-0" />
             Search
           </span>
-          <kbd className="rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">
+          <kbd className="rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted [@media(max-width:820px)]:hidden">
             {isMac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>

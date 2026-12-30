@@ -42,30 +42,43 @@ export function DashboardPage() {
   return (
     <PageStack>
       <PageHead>
-        <div>
-          <h1>Dashboard</h1>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <h1>Dashboard</h1>
+            {canOperate ? (
+              <PageActions className="shrink-0 flex-nowrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  aria-label="Sync now"
+                  title="Sync now"
+                  className="shrink-0 sm:h-8 sm:px-3 sm:text-[13px] [@media(max-width:480px)]:px-2"
+                  disabled={reconcile.isPending}
+                  onClick={() => reconcile.mutate()}
+                >
+                  {reconcile.isPending ? (
+                    <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
+                  ) : (
+                    <ArrowsClockwise aria-hidden="true" />
+                  )}
+                  <span className="[@media(max-width:480px)]:sr-only">
+                    {reconcile.isPending ? "Syncing…" : "Sync now"}
+                  </span>
+                </Button>
+
+                <Button variant="primary" size="sm" className="sm:h-8 sm:px-3 sm:text-[13px]" asChild>
+                  <Link to="/deployments/new">
+                    <Plus aria-hidden="true" />
+                    <span className="[@media(max-width:480px)]:hidden">New deployment</span>
+                    <span className="hidden [@media(max-width:480px)]:inline">Deploy</span>
+                  </Link>
+                </Button>
+              </PageActions>
+            ) : null}
+          </div>
           <PageSub>Monitor your server and manage your running apps.</PageSub>
         </div>
-
-        {canOperate ? (
-          <PageActions>
-            <Button type="button" variant="default" disabled={reconcile.isPending} onClick={() => reconcile.mutate()}>
-              {reconcile.isPending ? (
-                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
-              ) : (
-                <ArrowsClockwise aria-hidden="true" />
-              )}
-              {reconcile.isPending ? "Syncing…" : "Sync now"}
-            </Button>
-
-            <Button variant="primary" asChild>
-              <Link to="/deployments/new">
-                <Plus aria-hidden="true" />
-                New deployment
-              </Link>
-            </Button>
-          </PageActions>
-        ) : null}
       </PageHead>
 
       <DashboardStats summary={summary} />

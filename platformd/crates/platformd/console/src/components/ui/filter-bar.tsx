@@ -2,6 +2,7 @@ import { MagnifyingGlass, X } from "@phosphor-icons/react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "./select";
 
 export function SearchInput({
   value,
@@ -60,6 +61,8 @@ export type SegmentedOption<T extends string | number | null> = {
   count?: number;
 };
 
+const NULL_SENTINEL = "__null__";
+
 export function SegmentedFilter<T extends string | number | null>({
   options,
   value,
@@ -68,6 +71,7 @@ export function SegmentedFilter<T extends string | number | null>({
   className,
   size = "default",
   stretch = false,
+  mobileSelectLabel,
 }: {
   options: readonly SegmentedOption<T>[];
   value: T;
@@ -76,8 +80,12 @@ export function SegmentedFilter<T extends string | number | null>({
   className?: string;
   size?: "default" | "sm";
   stretch?: boolean;
+  mobileSelectLabel?: string;
 }) {
-  return (
+  const activeOption = options.find((opt) => opt.id === value);
+  const encode = (id: T) => (id === null ? NULL_SENTINEL : String(id));
+
+  const segmented = (
     <div
       role="group"
       aria-label={ariaLabel}
@@ -85,6 +93,7 @@ export function SegmentedFilter<T extends string | number | null>({
         stretch ? "grid auto-cols-fr grid-flow-col" : "inline-flex",
         size === "sm" ? "h-7" : "h-8",
         "items-center rounded-control border border-border bg-surface-2/50 p-0.5",
+        mobileSelectLabel && "[@media(max-width:820px)]:hidden",
         className,
       )}
     >
@@ -119,6 +128,52 @@ export function SegmentedFilter<T extends string | number | null>({
         );
       })}
     </div>
+  );
+
+  if (!mobileSelectLabel) return segmented;
+
+  return (
+    <>
+      {segmented}
+      <div className="hidden min-w-0 [@media(max-width:820px)]:block [@media(max-width:820px)]:w-full">
+        <Select
+          value={encode(value)}
+          onValueChange={(raw) => {
+            const match = options.find((opt) => encode(opt.id) === raw);
+            if (match) onValueChange(match.id);
+          }}
+        >
+          <SelectTrigger
+            aria-label={ariaLabel}
+            className="h-8 w-full bg-surface text-[12.5px]"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <span className="shrink-0 text-faint">{mobileSelectLabel}:</span>
+              <span className="truncate font-medium text-fg">{activeOption?.label ?? ""}</span>
+              {typeof activeOption?.count === "number" ? (
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                  {activeOption.count}
+                </span>
+              ) : null}
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={encode(option.id)} value={encode(option.id)}>
+                <span className="flex items-center gap-2">
+                  <span>{option.label}</span>
+                  {typeof option.count === "number" ? (
+                    <span className="font-mono text-[11px] tabular-nums text-faint">
+                      {option.count}
+                    </span>
+                  ) : null}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </>
   );
 }
 

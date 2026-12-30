@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const BACKUP_GRID_ADMIN =
-  "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem_14.5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch";
+  "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem_14.5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3 [@media(max-width:820px)]:gap-y-1.5";
 
 export const BACKUP_GRID_READONLY =
-  "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch";
+  "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3 [@media(max-width:820px)]:gap-y-1.5";
 
 function formatHour(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
@@ -81,7 +81,7 @@ export function BackupPlanRow({
           </div>
         </div>
 
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2">
           {row.volumes.length === 0 ? (
             <span className="font-mono text-[12px] text-faint">No volumes</span>
           ) : (
@@ -94,7 +94,7 @@ export function BackupPlanRow({
           )}
         </div>
 
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[12px] tabular-nums">
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[12px] tabular-nums [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-1 [@media(max-width:820px)]:justify-self-end">
           <span className="text-fg-2">
             {row.archives}/{row.keep} kept
           </span>
@@ -115,7 +115,7 @@ export function BackupPlanRow({
         </div>
 
         {canOperate ? (
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap [@media(max-width:820px)]:justify-start [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border [@media(max-width:820px)]:pt-2">
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-3 [@media(max-width:820px)]:justify-end [@media(max-width:820px)]:pt-1">
             <Button variant="ghost" size="sm" asChild>
               <Link to="/apps/$name/edit" params={{ name: row.workload }} hash="backups">
                 <SlidersHorizontal aria-hidden="true" className="size-3.5" />

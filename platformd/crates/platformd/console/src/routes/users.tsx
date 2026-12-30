@@ -74,18 +74,26 @@ export function UsersPage() {
   return (
     <PageStack viewportFit>
       <PageHead className="shrink-0">
-        <div>
-          <h1>Users</h1>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <h1>Users</h1>
+            {canAct ? (
+              <PageActions className="shrink-0">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="sm:h-8 sm:px-3 sm:text-[13px]"
+                  onClick={() => setAdding(true)}
+                >
+                  <UserPlus aria-hidden="true" />
+                  Add user
+                </Button>
+              </PageActions>
+            ) : null}
+          </div>
           <PageSub>Manage console access, roles, and account credentials.</PageSub>
         </div>
-        {canAct ? (
-          <PageActions>
-            <Button type="button" variant="primary" onClick={() => setAdding(true)}>
-              <UserPlus aria-hidden="true" />
-              Add user
-            </Button>
-          </PageActions>
-        ) : null}
       </PageHead>
 
       {canAct ? (
@@ -117,6 +125,7 @@ export function UsersPage() {
               />
               <SegmentedFilter
                 ariaLabel="Filter by status"
+                mobileSelectLabel="Status"
                 options={filters}
                 value={filter}
                 onValueChange={setFilter}

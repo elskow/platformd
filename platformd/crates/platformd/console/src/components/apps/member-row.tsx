@@ -44,12 +44,12 @@ export function MemberRow({
 
   return (
     <li
-      className={`min-w-0 px-4 py-2.5 transition-colors duration-150 ease-quiet ${
+      className={`min-w-0 px-3.5 py-2.5 transition-colors duration-150 ease-quiet sm:px-4 ${
         checked ? "bg-surface-2/50" : "hover:bg-surface-2/40"
       }`}
     >
       <div
-        className={`grid min-w-0 items-center gap-x-4 gap-y-1.5 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3 ${
+        className={`grid min-w-0 items-center gap-x-4 gap-y-1.5 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3 [@media(max-width:820px)]:gap-y-1 ${
           canOperate
             ? "grid-cols-[minmax(0,1.4fr)_6.5rem_minmax(0,1fr)_6.5rem_11.5rem]"
             : "grid-cols-[minmax(0,1.4fr)_6.5rem_minmax(0,1fr)_6.5rem]"
@@ -91,7 +91,13 @@ export function MemberRow({
           <StatusDot lifecycle={app.lifecycle} />
         </div>
 
-        <div className="min-w-0 [@media(max-width:820px)]:col-start-1">
+        <div
+          className={`min-w-0 ${
+            app.kind === "web"
+              ? "[@media(max-width:820px)]:col-start-1 [@media(max-width:820px)]:row-start-2"
+              : "[@media(max-width:820px)]:hidden"
+          }`}
+        >
           {app.routed && app.url ? (
             <a
               className="inline-flex max-w-full items-center gap-1 font-mono text-[12px] text-fg-2 no-underline hover:text-fg hover:underline"
@@ -132,7 +138,13 @@ export function MemberRow({
           ) : null}
         </div>
 
-        <div className="min-w-0 whitespace-nowrap text-right [@media(max-width:820px)]:hidden">
+        <div
+          className={`min-w-0 whitespace-nowrap text-right ${
+            app.kind === "web"
+              ? "[@media(max-width:820px)]:hidden"
+              : "[@media(max-width:820px)]:col-start-1 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:text-left"
+          }`}
+        >
           {app.memory_mib != null && app.mem_limit_mib ? (
             <span
               title="Live container memory usage / limit"

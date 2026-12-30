@@ -49,7 +49,6 @@ export function UserListRow({
   const roleChanged = role !== user.role;
   const editable = canAct && !isSelf;
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
-  const mobileIndent = canAct ? "[@media(max-width:1024px)]:pl-10" : "[@media(max-width:820px)]:pl-10";
 
   return (
     <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
@@ -79,7 +78,7 @@ export function UserListRow({
           </div>
         </div>
 
-        <div className={`min-w-0 ${mobileIndent}`}>
+        <div className={`min-w-0 ${canAct ? "[@media(max-width:1024px)]:justify-self-end" : "[@media(max-width:820px)]:justify-self-end"}`}>
           {user.disabled ? (
             <StatusDot lifecycle="failed">Disabled</StatusDot>
           ) : (
@@ -87,7 +86,7 @@ export function UserListRow({
           )}
         </div>
 
-        <div className={`flex min-w-0 items-center gap-1.5 ${mobileIndent}`}>
+        <div className="flex min-w-0 items-center gap-1.5">
           {editable ? (
             <>
               <Select
@@ -160,7 +159,7 @@ export function UserListRow({
         </div>
 
         {canAct ? (
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap [@media(max-width:1024px)]:justify-start [@media(max-width:1024px)]:border-t [@media(max-width:1024px)]:border-border/60 [@media(max-width:1024px)]:pl-10 [@media(max-width:1024px)]:pt-2">
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
             {isSelf ? (
               <span className="font-mono text-[11px] text-faint">Current session</span>
             ) : (
@@ -177,7 +176,9 @@ export function UserListRow({
                   }}
                 >
                   <Key className="size-3.5" aria-hidden="true" />
-                  Reset password
+                  <span>
+                    Reset<span className="[@media(max-width:420px)]:hidden"> password</span>
+                  </span>
                 </Button>
                 <Button
                   type="button"

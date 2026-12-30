@@ -134,7 +134,7 @@ export function EnvPage({ name }: { name: string }) {
   const hasSyntaxWarning = analysis.invalidLine !== null || analysis.duplicateCount > 0;
 
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col">
+    <div className="flex min-h-[26rem] flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
       <PageHead className="mb-5">
         <div>
           <PageBreadcrumb
@@ -305,7 +305,7 @@ export function EnvPage({ name }: { name: string }) {
               ) : null}
 
               {/* Full-Height CodeMirror Viewport */}
-              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto">
+              <div className="relative flex min-h-[20rem] flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto [@media(min-width:821px)]:min-h-0">
                 <Suspense fallback={<Skeleton className="min-h-0 flex-1 rounded-none" />}>
                   <EnvEditor
                     ref={editorRef}

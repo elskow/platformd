@@ -118,9 +118,10 @@ export function AuditPage() {
         />
       ) : (
         <>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             <SearchInput
               id="audit-query"
+              className="w-full sm:w-auto sm:flex-1"
               value={query}
               onValueChange={setQuery}
               placeholder="Filter by actor, action, subject, or detail…"
@@ -128,9 +129,11 @@ export function AuditPage() {
             />
             <SegmentedFilter
               ariaLabel="Filter by outcome"
+              mobileSelectLabel="Outcome"
               options={filters}
               value={filter}
               onValueChange={setFilter}
+              className="shrink-0"
             />
           </div>
 
@@ -174,7 +177,7 @@ export function AuditPage() {
                 {entries.map((entry, index) => (
                   <li
                     key={`${entry.at}-${entry.actor}-${entry.action}-${entry.subject ?? ""}-${index}`}
-                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/40 ${
+                    className={`px-3.5 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/40 sm:px-4 sm:py-3 ${
                       entry.failed ? "bg-red-soft/40" : ""
                     }`}
                   >
@@ -189,7 +192,7 @@ export function AuditPage() {
                         <span className="truncate text-[13px] font-medium text-fg">{entry.actor}</span>
                       </div>
 
-                      <div className="min-w-0 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8.5">
+                      <div className="min-w-0 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8">
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           {entry.failed ? (
                             <StatusDot lifecycle="failed">

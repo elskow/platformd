@@ -153,7 +153,7 @@ export function DeploymentSection({
       className="min-w-0 scroll-mt-16 overflow-hidden rounded-card border border-border bg-surface"
     >
       <div
-        className={`flex min-w-0 items-center justify-between gap-3 bg-surface-2/35 px-4 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/70 ${
+        className={`flex min-w-0 items-center justify-between gap-3 bg-surface-2/35 px-3.5 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/70 sm:px-4 ${
           expanded ? "border-b border-border" : ""
         }`}
       >
@@ -212,7 +212,9 @@ export function DeploymentSection({
             </span>
 
             {repoMeta ? (
-              <span className="truncate font-mono text-[11.5px] text-muted">{repoMeta}</span>
+              <span className="hidden truncate font-mono text-[11.5px] text-muted sm:block">
+                {repoMeta}
+              </span>
             ) : null}
           </span>
         </button>

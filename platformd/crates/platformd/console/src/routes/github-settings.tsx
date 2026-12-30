@@ -218,7 +218,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           <div
             role="tablist"
             aria-label="GitHub sections"
-            className="flex items-center gap-5 border-b border-border"
+            className="sheet-scroll flex flex-nowrap items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
           >
             {(
               [

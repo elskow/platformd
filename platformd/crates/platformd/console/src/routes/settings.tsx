@@ -191,7 +191,7 @@ export function SettingsPage() {
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="flex flex-wrap items-center gap-5 border-b border-border"
+        className="sheet-scroll flex flex-nowrap items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
       >
         {tabs.map((item) => {
           const active = tab === item.id;

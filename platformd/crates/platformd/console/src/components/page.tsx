@@ -15,7 +15,7 @@ export function PageStack({
   return (
     <div
       className={cn(
-        "flex min-w-0 w-full flex-col gap-6",
+        "flex min-w-0 w-full flex-col gap-5 sm:gap-6",
         viewportFit &&
           "[@media(min-width:821px)]:max-h-[calc(100dvh-9.75rem)] [@media(min-width:821px)]:overflow-hidden",
         className,
@@ -32,7 +32,7 @@ export function PageHead({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-start justify-between gap-4",
+        "flex flex-wrap items-start justify-between gap-3 sm:gap-4",
         className,
       )}
       {...props}

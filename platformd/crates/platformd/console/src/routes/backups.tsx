@@ -129,6 +129,7 @@ export function BackupsPage() {
               />
               <SegmentedFilter
                 ariaLabel="Filter by run status"
+                mobileSelectLabel="Status"
                 options={filters}
                 value={filter}
                 onValueChange={setFilter}

@@ -29,7 +29,7 @@ export function RegistryRow({
           <span className="truncate font-mono text-[13px] font-medium text-fg">{host}</span>
         </div>
 
-        <div className="min-w-0 [@media(max-width:820px)]:pl-6">
+        <div className="min-w-0 [@media(max-width:820px)]:col-start-1 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-6">
           <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-muted">
             <ShieldCheck className="size-3.5 text-green" aria-hidden="true" />
             Stored locally
@@ -37,7 +37,7 @@ export function RegistryRow({
         </div>
 
         {canAct ? (
-          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap [@media(max-width:820px)]:justify-start [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border/60 [@media(max-width:820px)]:pl-6 [@media(max-width:820px)]:pt-2">
+          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-span-2 [@media(max-width:820px)]:row-start-1 [@media(max-width:820px)]:justify-end">
             {confirming ? (
               <>
                 <Button

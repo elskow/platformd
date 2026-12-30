@@ -62,9 +62,9 @@ export function AppsPage() {
 
   const statusFilters = useMemo(
     () => [
-      { id: "all" as const, label: "All apps", count: counts.all },
+      { id: "all" as const, label: "All", count: counts.all },
       { id: "running" as const, label: "Running", count: counts.running },
-      { id: "attention" as const, label: "Needs attention", count: counts.attention },
+      { id: "attention" as const, label: "Attention", count: counts.attention },
     ],
     [counts],
   );
@@ -162,15 +162,19 @@ export function AppsPage() {
       <PageHead>
         <div className="min-w-0">
           <h1>Apps</h1>
-          <PageSub>Manage container deployments, connected GitHub Nix repositories, routes, and secrets.</PageSub>
+          <PageSub className="hidden sm:block">
+            Manage container deployments, connected GitHub Nix repositories, routes, and secrets.
+          </PageSub>
         </div>
 
         {canOperate ? (
-          <PageActions className="w-full sm:w-auto">
+          <PageActions className="w-full flex-nowrap sm:w-auto">
             <Button
               type="button"
               variant="default"
-              className="flex-1 sm:flex-initial"
+              aria-label="Sync now"
+              title="Sync now"
+              className="shrink-0 [@media(max-width:480px)]:px-2.5"
               disabled={reconcile.isPending}
               onClick={() => {
                 reconcile.mutate(undefined, {
@@ -184,7 +188,9 @@ export function AppsPage() {
               ) : (
                 <ArrowsClockwise aria-hidden="true" />
               )}
-              {reconcile.isPending ? "Syncing…" : "Sync now"}
+              <span className="[@media(max-width:480px)]:sr-only">
+                {reconcile.isPending ? "Syncing…" : "Sync now"}
+              </span>
             </Button>
 
             <Button variant="default" className="flex-1 sm:flex-initial" asChild>
@@ -194,7 +200,7 @@ export function AppsPage() {
               </Link>
             </Button>
 
-            <Button variant="primary" className="w-full sm:w-auto" asChild>
+            <Button variant="primary" className="flex-1 sm:flex-initial" asChild>
               <Link to="/deployments/new">
                 <Plus aria-hidden="true" />
                 New deployment
@@ -207,6 +213,7 @@ export function AppsPage() {
       {!isEmpty ? (
         <section aria-label="Find apps" className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
           <SearchInput
+            className="w-full sm:w-auto sm:flex-1"
             value={query}
             onValueChange={setQuery}
             placeholder="Search deployments, repos, apps, or routes…"
@@ -214,23 +221,31 @@ export function AppsPage() {
             clearLabel="Clear search"
           />
 
-          {showSourceFilter ? (
-            <SegmentedFilter
-              ariaLabel="Filter by source"
-              options={SOURCE_FILTERS}
-              value={sourceFilter}
-              onValueChange={setSourceFilter}
-            />
-          ) : null}
+          <div
+            className={`grid w-full gap-2 [@media(min-width:821px)]:contents ${
+              showSourceFilter ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            {showSourceFilter ? (
+              <SegmentedFilter
+                ariaLabel="Filter by source"
+                mobileSelectLabel="Source"
+                options={SOURCE_FILTERS}
+                value={sourceFilter}
+                onValueChange={setSourceFilter}
+                className="shrink-0"
+              />
+            ) : null}
 
-          <SegmentedFilter
-            ariaLabel="Filter apps by status"
-            options={statusFilters}
-            value={filter}
-            onValueChange={setFilter}
-            stretch
-            className="w-full sm:inline-flex sm:w-auto sm:shrink-0"
-          />
+            <SegmentedFilter
+              ariaLabel="Filter apps by status"
+              mobileSelectLabel="Status"
+              options={statusFilters}
+              value={filter}
+              onValueChange={setFilter}
+              className="shrink-0"
+            />
+          </div>
         </section>
       ) : null}
 
@@ -287,7 +302,8 @@ export function AppsPage() {
                   title="Fleet capacity across all deployments and connected repositories"
                   className="font-mono text-[12px] tabular-nums text-faint"
                 >
-                  {counts.all} / {view.limits.max_apps} apps · {view.limits.budget_mib} MiB cap
+                  {counts.all} / {view.limits.max_apps} apps
+                  <span className="hidden sm:inline"> · {view.limits.budget_mib} MiB cap</span>
                 </span>
               ) : null
             }

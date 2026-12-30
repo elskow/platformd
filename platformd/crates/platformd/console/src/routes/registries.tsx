@@ -37,18 +37,26 @@ export function RegistriesPage() {
   return (
     <PageStack viewportFit>
       <PageHead className="shrink-0">
-        <div>
-          <h1>Registries</h1>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <h1>Registries</h1>
+            {canAct ? (
+              <PageActions className="shrink-0">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="sm:h-8 sm:px-3 sm:text-[13px]"
+                  onClick={() => setAdding(true)}
+                >
+                  <Plus aria-hidden="true" />
+                  Add registry
+                </Button>
+              </PageActions>
+            ) : null}
+          </div>
           <PageSub>Private container registry credentials stored locally on this node for image pulls.</PageSub>
         </div>
-        {canAct ? (
-          <PageActions>
-            <Button type="button" variant="primary" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" />
-              Add registry
-            </Button>
-          </PageActions>
-        ) : null}
       </PageHead>
 
       {canAct ? (
