@@ -29,13 +29,13 @@ export function MemberDisclosures({
   const hasAdvancedError = Boolean(errors.cpu || errors.idle_timeout || errors.cold_start_budget || errors.links);
 
   return (
-    <div className="flex flex-col divide-y divide-border rounded-control border border-border bg-surface-2/20">
+    <div className="flex flex-col divide-y divide-border rounded-control border border-border bg-surface-2/30">
       <div>
         <button
           type="button"
           aria-expanded={secretsOpen}
           onClick={() => setSecretsOpen((open) => !open)}
-          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium text-fg-2 hover:text-fg"
+          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[13px] font-medium text-fg-2 hover:text-fg"
         >
           <span>Environment secrets {member.env_text.trim() ? "(configured)" : "(optional)"}</span>
           {secretsOpen ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
@@ -63,7 +63,7 @@ export function MemberDisclosures({
           type="button"
           aria-expanded={storageOpen || hasStorageError}
           onClick={() => setStorageOpen((open) => !open)}
-          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium text-fg-2 hover:text-fg"
+          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[13px] font-medium text-fg-2 hover:text-fg"
         >
           <span>
             Storage &amp; backups{" "}
@@ -93,7 +93,7 @@ export function MemberDisclosures({
           type="button"
           aria-expanded={advancedOpen || hasAdvancedError}
           onClick={() => setAdvancedOpen((open) => !open)}
-          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium text-fg-2 hover:text-fg"
+          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[13px] font-medium text-fg-2 hover:text-fg"
         >
           <span>Resources, sleep timers &amp; links (optional)</span>
           {advancedOpen || hasAdvancedError ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
@@ -110,7 +110,7 @@ export function MemberDisclosures({
                 placeholder="0.25"
                 aria-invalid={errors.cpu ? true : undefined}
                 onChange={(event) => onChange({ cpu: event.target.value })}
-                className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+                className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
               />
               {errors.cpu ? <p className="m-0 text-[12px] text-red">{errors.cpu}</p> : null}
             </div>
@@ -125,7 +125,7 @@ export function MemberDisclosures({
                 placeholder="10m"
                 aria-invalid={errors.idle_timeout ? true : undefined}
                 onChange={(event) => onChange({ idle_timeout: event.target.value })}
-                className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+                className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
               />
               {errors.idle_timeout ? <p className="m-0 text-[12px] text-red">{errors.idle_timeout}</p> : null}
             </div>
@@ -140,7 +140,7 @@ export function MemberDisclosures({
                 placeholder="15s"
                 aria-invalid={errors.cold_start_budget ? true : undefined}
                 onChange={(event) => onChange({ cold_start_budget: event.target.value })}
-                className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+                className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
               />
               {errors.cold_start_budget ? <p className="m-0 text-[12px] text-red">{errors.cold_start_budget}</p> : null}
             </div>

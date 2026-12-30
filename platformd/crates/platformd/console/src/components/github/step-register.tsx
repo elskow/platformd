@@ -1,34 +1,40 @@
 import { ArrowRight, ArrowSquareOut, Check, Copy, Sparkle } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function StepRegister({
   callbackUrl,
+  webhookUrl,
   copied,
+  copiedWebhook,
   onCopy,
+  onCopyWebhook,
   onNext,
 }: {
   callbackUrl: string;
+  webhookUrl: string | null;
   copied: boolean;
+  copiedWebhook: boolean;
   onCopy: () => void;
+  onCopyWebhook: () => void;
   onNext: () => void;
 }) {
   return (
     <Card className="overflow-hidden">
-      <CardContent className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Sparkle aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 1 of 4 - Register a GitHub App</span>
-          </div>
-          <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface px-2 font-mono text-[11px] text-muted">
-            ~2 min
-          </span>
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <Sparkle aria-hidden="true" className="size-4 text-muted" />
+          <CardTitle>Step 1 of 4 - Register a GitHub App</CardTitle>
         </div>
-
-        <div className="flex flex-col gap-4 p-4">
-          <p className="m-0 text-[12.5px] leading-relaxed text-fg-2">
+        <Badge variant="neutral" className="bg-surface font-mono">
+          ~2 min
+        </Badge>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 p-4">
+          <p className="m-0 text-[13px] leading-relaxed text-fg-2">
             platformd authenticates as a GitHub App rather than a personal token so repository access stays scoped and
             auditable.
           </p>
@@ -68,20 +74,16 @@ export function StepRegister({
                 </p>
 
                 {callbackUrl ? (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-control border border-border bg-surface-2/60 px-3 py-1.5">
-                    <code className="truncate font-mono text-[11.5px] text-fg">{callbackUrl}</code>
-                    <button
-                      type="button"
-                      onClick={onCopy}
-                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:text-fg"
-                    >
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-control border border-border bg-surface-2/50 px-3 py-1.5">
+                    <code className="truncate font-mono text-[12px] text-fg">{callbackUrl}</code>
+                    <Button type="button" variant="default" size="xs" onClick={onCopy}>
                       {copied ? (
-                        <Check aria-hidden="true" className="size-3 text-green" />
+                        <Check aria-hidden="true" className="text-green" />
                       ) : (
-                        <Copy aria-hidden="true" className="size-3" />
+                        <Copy aria-hidden="true" />
                       )}
                       <span>{copied ? "Copied" : "Copy"}</span>
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
               </div>
@@ -92,16 +94,42 @@ export function StepRegister({
                 C
               </span>
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[13px] font-medium text-fg">Set permissions &amp; download private key</p>
+                <p className="m-0 text-[13px] font-medium text-fg">Configure webhooks, permissions &amp; private key</p>
                 <p className="m-0 mt-1 text-[12px] leading-relaxed text-muted">
-                  Uncheck <strong className="font-medium text-fg-2">Webhook → Active</strong>, then set{" "}
-                  <strong className="font-medium text-fg-2">Repository permissions</strong> to:
+                  Enable <strong className="font-medium text-fg-2">Webhook → Active</strong>, set content type to{" "}
+                  <code className="font-mono text-fg-2">application/json</code>, and subscribe to{" "}
+                  <strong className="font-medium text-fg-2">Push</strong> and{" "}
+                  <strong className="font-medium text-fg-2">Pull request</strong> events:
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2 font-mono text-[11.5px]">
-                  <span className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-fg">
+                {webhookUrl ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-control border border-border bg-surface-2/50 px-3 py-1.5">
+                    <code className="truncate font-mono text-[12px] text-fg">{webhookUrl}</code>
+                    <Button type="button" variant="default" size="xs" onClick={onCopyWebhook}>
+                      {copiedWebhook ? (
+                        <Check aria-hidden="true" className="text-green" />
+                      ) : (
+                        <Copy aria-hidden="true" />
+                      )}
+                      <span>{copiedWebhook ? "Copied" : "Copy"}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="m-0 mt-1.5 text-[12px] text-faint">
+                    Set <strong className="font-medium text-fg-2">Public URL</strong> in{" "}
+                    <Link to="/admin/settings" className="text-fg-2 underline underline-offset-2 hover:text-fg">
+                      Settings
+                    </Link>{" "}
+                    to display your public webhook URL here.
+                  </p>
+                )}
+                <p className="m-0 mt-2 text-[12px] leading-relaxed text-muted">
+                  Then set <strong className="font-medium text-fg-2">Repository permissions</strong> to:
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2 font-mono text-[11px]">
+                  <span className="rounded-code border border-border bg-surface-2 px-2 py-0.5 text-fg">
                     Contents: Read-only
                   </span>
-                  <span className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-fg">
+                  <span className="rounded-code border border-border bg-surface-2 px-2 py-0.5 text-fg">
                     Metadata: Read-only
                   </span>
                 </div>
@@ -114,16 +142,15 @@ export function StepRegister({
               </div>
             </li>
           </ol>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-3">
-          <span className="text-[12px] text-muted">Have your App ID, slug, and .pem key ready?</span>
-          <Button type="button" variant="primary" size="sm" onClick={onNext}>
-            Next: Enter credentials
-            <ArrowRight aria-hidden="true" />
-          </Button>
-        </div>
       </CardContent>
+
+      <CardFooter>
+        <span className="text-[12px] text-muted">Have your App ID, slug, and .pem key ready?</span>
+        <Button type="button" variant="primary" size="sm" onClick={onNext}>
+          Next: Enter credentials
+          <ArrowRight aria-hidden="true" />
+        </Button>
+      </CardFooter>
     </Card>
   );
 }

@@ -94,4 +94,46 @@ fn the_example_file_parses_and_matches_the_defaults() {
     assert_eq!(parsed.paths, defaults.paths);
     assert_eq!(parsed.api, defaults.api);
     assert_eq!(parsed.dns, defaults.dns);
+    assert_eq!(parsed.projects, defaults.projects);
+    assert_eq!(parsed.retention, defaults.retention);
+}
+
+#[test]
+fn build_and_retention_defaults_and_public_url_validation() {
+    let config = Config::parse("").expect("empty config");
+    assert_eq!(config.projects.build_timeout_secs, 900);
+    assert_eq!(config.projects.max_build_log_bytes, 1_048_576);
+    assert_eq!(config.projects.podman_bin, "podman");
+    assert_eq!(config.projects.build_max_jobs, 1);
+    assert_eq!(config.projects.build_cores, 2);
+    assert_eq!(config.projects.build_mem_mib, 1024);
+    assert_eq!(config.projects.build_cpu_percent, 150);
+    assert!(!config.projects.allow_ifd);
+    assert!(config.retention.nix);
+    assert_eq!(config.retention.nix_gc_interval_secs, 86_400);
+    assert_eq!(config.retention.nix_gc_max_mib, 0);
+    assert_eq!(config.api.public_url, None);
+
+    let trimmed = Config::parse("[api]\npublic_url = \"  https://platform.example.com///  \"\n")
+        .expect("valid url");
+    assert_eq!(
+        trimmed.api.public_url.as_deref(),
+        Some("https://platform.example.com")
+    );
+
+    for bad in [
+        "",
+        "platform.example.com",
+        "ftp://platform.example.com",
+        "https://platform.example.com/has space",
+    ] {
+        let error = Config::parse(&format!("[api]\npublic_url = \"{bad}\"\n"))
+            .expect_err("bad url must fail");
+        assert!(
+            error
+                .to_string()
+                .contains("api.public_url must be an http(s) URL"),
+            "{error}"
+        );
+    }
 }

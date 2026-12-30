@@ -13,6 +13,12 @@ pub struct ProjectContract {
     pub apps: BTreeMap<String, ContractApp>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct BuildSpec {
+    pub output: String,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ContractApp {
@@ -20,7 +26,10 @@ pub struct ContractApp {
     pub kind: Kind,
     #[serde(serialize_with = "serialize_profile")]
     pub profile: Profile,
-    pub image: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<BuildSpec>,
     #[serde(default)]
     pub port: Option<u16>,
     #[serde(default)]
@@ -57,14 +66,50 @@ impl ProjectContract {
                 got: self.apps.len(),
             });
         }
-        for component in self.apps.keys() {
+        for (component, app) in &self.apps {
             if !valid_component(component) {
                 return Err(ContractError::BadComponent {
                     component: component.clone(),
                 });
             }
+            match (&app.image, &app.build) {
+                (None, None) => {
+                    return Err(ContractError::MissingSource {
+                        component: component.clone(),
+                    });
+                }
+                (Some(_), Some(_)) => {
+                    return Err(ContractError::TwoSources {
+                        component: component.clone(),
+                    });
+                }
+                (None, Some(build)) => {
+                    if !valid_build_output(&build.output) {
+                        return Err(ContractError::BadBuildOutput {
+                            component: component.clone(),
+                            output: build.output.clone(),
+                        });
+                    }
+                }
+                (Some(_), None) => {}
+            }
         }
         Ok(())
+    }
+
+    pub fn has_builds(&self) -> bool {
+        self.apps.values().any(|app| app.build.is_some())
+    }
+
+    pub fn build_outputs(&self) -> Vec<(&str, &str)> {
+        self.apps
+            .iter()
+            .filter_map(|(component, app)| {
+                app.build
+                    .as_ref()
+                    .map(|build| (component.as_str(), build.output.as_str()))
+            })
+            .collect()
     }
 }
 
@@ -115,9 +160,33 @@ fn valid_component(raw: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
 }
 
+pub(super) fn valid_build_output(raw: &str) -> bool {
+    if raw.is_empty() || raw.len() > 200 {
+        return false;
+    }
+    let segments: Vec<&str> = raw.split('.').collect();
+    if !(1..=16).contains(&segments.len()) {
+        return false;
+    }
+    segments.into_iter().all(|segment| {
+        if segment == "{system}" {
+            return true;
+        }
+        let bytes = segment.as_bytes();
+        let Some(first) = bytes.first() else {
+            return false;
+        };
+        (1..=63).contains(&bytes.len())
+            && (first.is_ascii_alphanumeric() || *first == b'_')
+            && bytes[1..]
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'-'))
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::valid_component;
+    use super::{valid_build_output, valid_component};
 
     #[test]
     fn component_keys_follow_the_contract_pattern() {
@@ -128,5 +197,19 @@ mod tests {
         assert!(!valid_component(""));
         assert!(!valid_component("-web"));
         assert!(!valid_component(&"a".repeat(32)));
+    }
+
+    #[test]
+    fn build_output_paths_accept_attrpaths_and_system_placeholder() {
+        assert!(valid_build_output("packages.x86_64-linux.image"));
+        assert!(valid_build_output("packages.{system}.image"));
+        assert!(valid_build_output("_private.my-img_2"));
+        assert!(!valid_build_output(""));
+        assert!(!valid_build_output("packages..image"));
+        assert!(!valid_build_output("packages.-bad.image"));
+        assert!(!valid_build_output("packages.bad seg.image"));
+        assert!(!valid_build_output("packages.bad;rm.image"));
+        assert!(!valid_build_output("packages.{other}.image"));
+        assert!(!valid_build_output(&vec!["a"; 17].join(".")));
     }
 }

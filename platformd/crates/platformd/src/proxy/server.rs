@@ -2,8 +2,7 @@ use super::handle::{RequestGuard, RouteRuntime};
 use super::wake::{ensure_ready, Wake};
 use crate::context::Api;
 use bytes::Bytes;
-use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Full};
+use http_body_util::Full;
 use hyper::body::{Body, Frame, Incoming, SizeHint};
 use hyper::http::uri::{Parts as UriParts, PathAndQuery, Scheme};
 use hyper::service::service_fn;
@@ -20,7 +19,44 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
 type BoxError = Box<dyn Error + Send + Sync>;
-type ProxyBody = UnsyncBoxBody<Bytes, BoxError>;
+enum ProxyBody {
+    Incoming(GuardedBody),
+    Full(Full<Bytes>),
+}
+
+impl Body for ProxyBody {
+    type Data = Bytes;
+    type Error = BoxError;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+        match self.get_mut() {
+            ProxyBody::Incoming(body) => Pin::new(body).poll_frame(cx),
+            ProxyBody::Full(body) => match Pin::new(body).poll_frame(cx) {
+                Poll::Ready(Some(Ok(frame))) => Poll::Ready(Some(Ok(frame))),
+                Poll::Ready(Some(Err(never))) => match never {},
+                Poll::Ready(None) => Poll::Ready(None),
+                Poll::Pending => Poll::Pending,
+            },
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        match self {
+            ProxyBody::Incoming(body) => Body::is_end_stream(body),
+            ProxyBody::Full(body) => Body::is_end_stream(body),
+        }
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        match self {
+            ProxyBody::Incoming(body) => Body::size_hint(body),
+            ProxyBody::Full(body) => Body::size_hint(body),
+        }
+    }
+}
 
 pub(super) async fn run(api: Arc<Api>) {
     let mut listeners: BTreeMap<u16, (Arc<RouteRuntime>, JoinHandle<()>)> = BTreeMap::new();
@@ -264,7 +300,7 @@ fn guarded_response(
     }
     Response::from_parts(
         parts,
-        UnsyncBoxBody::new(GuardedBody {
+        ProxyBody::Incoming(GuardedBody {
             inner: body,
             _guard: guard,
         }),
@@ -308,9 +344,7 @@ fn clean_request_headers(headers: &mut hyper::HeaderMap, names: &[&str]) {
 }
 
 fn empty_body() -> ProxyBody {
-    UnsyncBoxBody::new(
-        Full::new(Bytes::new()).map_err(|never: Infallible| -> BoxError { match never {} }),
-    )
+    ProxyBody::Full(Full::new(Bytes::new()))
 }
 
 fn error_response(status: StatusCode, _guard: RequestGuard) -> Response<ProxyBody> {

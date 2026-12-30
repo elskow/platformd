@@ -6,6 +6,8 @@ export interface GithubSettings {
   slug: string | null;
   installation_id: number | null;
   install_url: string | null;
+  has_webhook_secret?: boolean;
+  webhook_url?: string | null;
 }
 
 export interface GithubStatus {
@@ -13,6 +15,8 @@ export interface GithubStatus {
   has_installation: boolean;
   installation_id: number | null;
   install_url: string | null;
+  has_webhook_secret?: boolean;
+  webhook_url?: string | null;
 }
 
 export interface GithubInstallation {
@@ -37,11 +41,15 @@ export function saveGithubSettings(fields: {
   app_id: number;
   slug: string;
   private_key?: string;
-}): Promise<{ saved: boolean }> {
-  return request<{ saved: boolean }>("/api/github/settings", {
-    method: "PUT",
-    body: JSON.stringify(fields),
-  });
+  webhook_secret?: string;
+}): Promise<{ saved: boolean; has_webhook_secret?: boolean; webhook_url?: string | null }> {
+  return request<{ saved: boolean; has_webhook_secret?: boolean; webhook_url?: string | null }>(
+    "/api/github/settings",
+    {
+      method: "PUT",
+      body: JSON.stringify(fields),
+    },
+  );
 }
 
 export function githubInstallations(): Promise<{ installations: GithubInstallation[] }> {

@@ -28,7 +28,7 @@ export function SourceStep({
   return (
     <Step index={2} title="Source" description="Choose the branch and directory to deploy." completed={completed}>
               <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-2/25 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-2/30 px-3 py-2">
                   <span className="font-mono text-[12px] font-medium text-fg">{repo}</span>
                 </div>
 

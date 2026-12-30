@@ -71,10 +71,15 @@ export function AppsPage() {
   );
 
   const hasLocalDeployments = useMemo(
-    () => (apps.data?.deployments.some((d) => !d.project) ?? false) || (apps.data?.ungrouped.length ?? 0) > 0,
+    () =>
+      (apps.data?.deployments.some((d) => !d.project) ?? false) ||
+      (apps.data?.ungrouped.length ?? 0) > 0,
     [apps.data],
   );
-  const hasProjects = useMemo(() => apps.data?.deployments.some((d) => Boolean(d.project)) ?? false, [apps.data]);
+  const hasProjects = useMemo(
+    () => apps.data?.deployments.some((d) => Boolean(d.project)) ?? false,
+    [apps.data],
+  );
   const showSourceFilter = hasLocalDeployments && hasProjects;
 
   const { filteredDeployments, filteredUngrouped } = useMemo(() => {
@@ -83,19 +88,20 @@ export function AppsPage() {
 
     const filteredDeployments = apps.data.deployments
       .map((deployment) => {
-        const isProject = Boolean(deployment.project);
-        if (sourceFilter === "local" && isProject) return null;
-        if (sourceFilter === "project" && !isProject) return null;
+        const isRepoBacked = Boolean(deployment.project);
+        if (sourceFilter === "local" && isRepoBacked) return null;
+        if (sourceFilter === "project" && !isRepoBacked) return null;
 
         const metaHay = `${deployment.name} ${deployment.project?.repo ?? ""} ${deployment.project?.branch ?? ""}`.toLowerCase();
         const cardMatches = search !== "" && metaHay.includes(search);
         const members = deployment.members.filter((app) => matchesApp(app, cardMatches ? "" : search, filter));
 
-        const projectNeedsAttention =
-          deployment.project?.state === "error" || deployment.project?.state === "stale";
-        if (deployment.members.length === 0 && isProject) {
+        const needsAttention =
+          deployment.project?.state === "error" ||
+          deployment.project?.state === "stale";
+        if (deployment.members.length === 0 && isRepoBacked) {
           const statusOk =
-            filter === "all" || (filter === "attention" && projectNeedsAttention);
+            filter === "all" || (filter === "attention" && needsAttention);
           if (!statusOk) return null;
           if (search !== "" && !cardMatches) return null;
           return deployment;
@@ -191,7 +197,7 @@ export function AppsPage() {
 
             <Button variant="primary" className="w-full sm:w-auto" asChild>
               <Link to="/deployments/new">
-                <Plus aria-hidden="true" weight="bold" />
+                <Plus aria-hidden="true" />
                 New deployment
               </Link>
             </Button>
@@ -253,7 +259,7 @@ export function AppsPage() {
               <>
                 <Button variant="primary" asChild>
                   <Link to="/deployments/new">
-                    <Plus aria-hidden="true" weight="bold" />
+                    <Plus aria-hidden="true" />
                     New deployment
                   </Link>
                 </Button>
@@ -306,7 +312,7 @@ export function AppsPage() {
         <section aria-label="Apps not assigned to a deployment" className="flex min-w-0 flex-col gap-3">
           <div className="min-w-0">
             <SectionHeader title="Not in a deployment" count={filteredUngrouped.length} />
-            <p className="m-0 text-[12.5px] leading-relaxed text-muted">
+            <p className="m-0 text-[13px] leading-relaxed text-muted">
               These apps run independently. Group them into a deployment to manage them together.
             </p>
           </div>

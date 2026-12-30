@@ -17,14 +17,14 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border-strong bg-surface px-2.5 py-1.5 text-[13px] text-fg [font:inherit] transition-colors duration-150 ease-quiet hover:border-fg-2/40 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-muted [&>span]:truncate",
+        "flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border-strong bg-bg px-2.5 py-1.5 text-[13px] text-fg [font:inherit] transition-colors duration-150 ease-quiet hover:border-fg-2/40 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-muted [&>span]:truncate",
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <CaretDown className="size-3.5 shrink-0 text-muted" weight="bold" aria-hidden="true" />
+        <CaretDown className="size-3 shrink-0 text-muted" weight="bold" aria-hidden="true" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -66,7 +66,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-pointer select-none items-center rounded-control py-1.5 pl-2.5 pr-8 text-[12.5px] text-fg outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 focus:bg-surface-2",
+        "relative flex w-full cursor-pointer select-none items-center rounded-control py-1.5 pl-2.5 pr-8 text-[13px] text-fg outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-45 focus:bg-surface-2",
         className,
       )}
       {...props}
@@ -74,7 +74,7 @@ function SelectItem({
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
       <span className="absolute right-2 flex size-3.5 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <Check className="size-3.5" weight="bold" aria-hidden="true" />
+          <Check className="size-3" weight="bold" aria-hidden="true" />
         </SelectPrimitive.ItemIndicator>
       </span>
     </SelectPrimitive.Item>

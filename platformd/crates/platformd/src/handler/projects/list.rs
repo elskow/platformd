@@ -36,13 +36,18 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
         .iter()
         .map(|source| row(api, &fleet, source))
         .collect();
-    let limits = api.config.policy.fleet;
-    let reserved = platform_domain::reserve(&fleet.projects, api.config.policy.projects);
+    let config = api.config();
+    let limits = config.policy.fleet;
+    let reserved = platform_domain::reserve(&fleet.projects, config.policy.projects);
     Ok(serde_json::json!({
         "projects": rows,
         "limits": {
             "budget_mib": limits.budget_mib,
             "max_apps": limits.max_apps.get(),
+        },
+        "default_quota": {
+            "mib": config.policy.projects.mib,
+            "apps": config.policy.projects.apps,
         },
         "local_headroom": {
             "mib": limits.budget_mib.saturating_sub(reserved.mib),
@@ -62,7 +67,8 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
     let evaluated_at = status
         .evaluated_at
         .or_else(|| cached.as_ref().map(|cached| cached.evaluated_at));
-    let quota = source.quota(api.config.policy.projects);
+    let config = api.config();
+    let quota = source.quota(config.policy.projects);
     let apps: Vec<_> = fleet
         .apps
         .iter()
@@ -81,7 +87,7 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
         .iter()
         .filter(|route| belongs(fleet, &route.name, source))
         .filter_map(|route| {
-            crate::handler::routes::host_for(route, &api.config.dns.suffix).map(|host| {
+            crate::handler::routes::host_for(route, &config.dns.suffix).map(|host| {
                 serde_json::json!({
                     "name": route.name.as_str(),
                     "host": host,
@@ -89,6 +95,8 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
             })
         })
         .collect();
+    let build = api.projects.build(&source.name);
+    let build = (build.state != crate::runtime::projects::BuildState::Idle).then_some(build);
     serde_json::json!({
         "name": source.name.as_str(),
         "repo": source.repo.as_str(),
@@ -101,6 +109,7 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
             "evaluated_at": evaluated_at,
             "last_error": status.last_error,
         },
+        "build": build,
         "apps": apps,
         "routed": routed,
     })

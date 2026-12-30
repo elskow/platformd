@@ -28,7 +28,7 @@ export function YamlPreviewCard({
           onClick={onCopy}
           disabled={preview.length === 0}
           title="Copy generated YAML block"
-          className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-transparent px-1.5 text-[11px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-control border border-transparent px-1.5 text-[11px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40"
         >
           {copied ? (
             <Check aria-hidden="true" className="size-3 text-green" />
@@ -39,7 +39,7 @@ export function YamlPreviewCard({
         </button>
       </CardHeader>
 
-      <div className="max-h-[22rem] overflow-y-auto bg-surface-2/45 py-2.5 font-mono text-[11px] leading-[1.7]">
+      <div className="max-h-[22rem] overflow-y-auto bg-surface-2/50 py-2.5 font-mono text-[11px] leading-[1.7]">
         {preview.map((item, idx) => (
           <div
             key={`${idx}-${item.line}`}

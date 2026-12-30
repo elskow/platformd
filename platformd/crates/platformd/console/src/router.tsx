@@ -23,6 +23,9 @@ const ProjectNewPage = lazy(() =>
 const RegistriesPage = lazy(() =>
   import("@/routes/registries").then((m) => ({ default: m.RegistriesPage })),
 );
+const SettingsPage = lazy(() =>
+  import("@/routes/settings").then((m) => ({ default: m.SettingsPage })),
+);
 const UsersPage = lazy(() => import("@/routes/users").then((m) => ({ default: m.UsersPage })));
 const SpecPage = lazy(() => import("@/routes/spec").then((m) => ({ default: m.SpecPage })));
 
@@ -142,6 +145,16 @@ const registriesRoute = createRoute({
   ),
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/settings",
+  component: () => (
+    <Lazy>
+      <SettingsPage />
+    </Lazy>
+  ),
+});
+
 const projectsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/projects",
@@ -214,6 +227,7 @@ const routeTree = rootRoute.addChildren([
   githubSettingsRoute,
   usersRoute,
   registriesRoute,
+  settingsRoute,
   auditRoute,
 ]);
 

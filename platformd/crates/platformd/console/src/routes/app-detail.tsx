@@ -33,9 +33,9 @@ const BANNER_TONE: Record<string, string> = {
   failed: "bg-red-soft/75",
   unconfigured: "bg-amber-soft/70",
   waking: "bg-amber-soft/70",
-  stopped: "bg-surface-2/45",
-  frozen: "bg-surface-2/45",
-  asleep: "bg-surface-2/45",
+  stopped: "bg-surface-2/50",
+  frozen: "bg-surface-2/50",
+  asleep: "bg-surface-2/50",
 };
 
 export function AppDetailPage({ name }: { name: string }) {
@@ -78,7 +78,7 @@ export function AppDetailPage({ name }: { name: string }) {
   }
 
   const data = app.data;
-  const bannerTone = BANNER_TONE[data.lifecycle] ?? "bg-surface-2/45";
+  const bannerTone = BANNER_TONE[data.lifecycle] ?? "bg-surface-2/50";
 
   return (
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-0 flex-col overflow-hidden">

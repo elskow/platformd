@@ -5,7 +5,7 @@ use axum::{
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
-const SHA: &str = "01_234_56789abcdef01_234_56789abcdef01_234_567";
+const SHA: &str = "2222222222222222222222222222222222222222";
 
 pub(crate) fn router() -> Router {
     Router::new()

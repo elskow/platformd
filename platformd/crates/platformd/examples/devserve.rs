@@ -110,9 +110,12 @@ fn main() {
     std::env::set_var("PLATFORMD_GITHUB_API", format!("http://{stub_addr}"));
 
     let config = format!(
-        "[paths]\nstate = \"state.json\"\n[dns]\nsuffix = \"helmyl.com\"\n[projects]\nnix_bin = \"{}\"\n",
-        seeded.nix_bin.display()
+        "# platformd devserve configuration (comments preserved by /admin/settings)\n[paths]\nstate = \"state.json\"\n[api]\npublic_url = \"https://platform.helmyl.com\"\n[dns]\nsuffix = \"helmyl.com\"\n[projects]\nnix_bin = \"{}\"\npodman_bin = \"{}\"\nbuild_timeout_secs = 30\n",
+        seeded.nix_bin.display(),
+        seeded.podman_bin.display(),
     );
+    let config_path = home.join("config.toml");
+    std::fs::write(&config_path, &config).expect("config.toml");
     let parsed_config = platformd::runtime::config::Config::parse(&config)
         .expect("devserve: seeded config must parse");
 
@@ -137,8 +140,9 @@ fn main() {
     std::fs::write(&history_path, history).expect("history.tbl");
     println!("seeded history.tbl ({} samples)", 48);
 
-    let api = Arc::new(Api::new(
+    let api = Arc::new(Api::new_with_config_path(
         parsed_config,
+        config_path,
         home.clone(),
         Arc::new(AtomicBool::new(false)),
         auth,
@@ -161,7 +165,7 @@ fn main() {
     .expect("prospectus-web env");
     println!("seeded prospectus-web.env (DATABASE_URL missing on purpose)");
 
-    let backups_root = api.home.join(&api.config.paths.backups);
+    let backups_root = api.backups_root();
     let archives = backups_root.join("shop-db");
     std::fs::create_dir_all(&archives).expect("archives dir");
     std::fs::write(archives.join("shop-db-2026-11-30.tar.gz"), []).expect("archive 1");
@@ -177,7 +181,7 @@ fn main() {
         "registry.internal",
         platformd::runtime::registry_auth::basic_auth("mirror", "mirror-token"),
     );
-    let registry_path = api.home.join(&api.config.paths.registry_auth);
+    let registry_path = api.registry_auth_path();
     if let Some(parent) = registry_path.parent() {
         std::fs::create_dir_all(parent).expect("registry dir");
     }

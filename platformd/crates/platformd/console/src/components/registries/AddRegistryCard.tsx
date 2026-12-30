@@ -42,7 +42,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
         );
       }}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Package className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium text-fg">Add registry</h2>
@@ -75,7 +75,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
               autoFocus
               value={host}
               onChange={(event) => setHost(event.target.value)}
-              className="h-8 bg-bg font-mono text-[12.5px]"
+              className="h-8 bg-bg font-mono text-[13px]"
             />
           </div>
 
@@ -89,7 +89,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
               autoComplete="off"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              className="h-8 bg-bg text-[12.5px]"
+              className="h-8 bg-bg text-[13px]"
             />
           </div>
 
@@ -104,7 +104,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="h-8 bg-bg text-[12.5px]"
+              className="h-8 bg-bg text-[13px]"
             />
           </div>
         </div>
@@ -119,7 +119,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
               className={`rounded-control border px-1.5 py-px font-mono text-[11px] transition-colors duration-120 ease-quiet ${
                 host.trim() === preset
                   ? "border-fg-2/40 bg-surface-2 text-fg"
-                  : "border-border bg-bg text-muted hover:bg-surface-2/60 hover:text-fg"
+                  : "border-border bg-bg text-muted hover:bg-surface-2/50 hover:text-fg"
               }`}
             >
               {preset}
@@ -138,7 +138,7 @@ export function AddRegistryCard({ onSaved, onCancel }: { onSaved: (host: string)
         </label>
 
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" className="h-8 text-[12px]" onClick={onCancel}>
+          <Button type="button" variant="ghost" size="default" onClick={onCancel}>
             Cancel
           </Button>
           <Button

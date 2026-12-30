@@ -55,7 +55,7 @@ export function RepositoryStep({
                 settingsConfigured ? (
                   <Link
                     to="/admin/github"
-                    className="inline-flex items-center gap-1 text-[11.5px] text-muted transition-colors hover:text-fg"
+                    className="inline-flex items-center gap-1 text-[12px] text-muted transition-colors hover:text-fg"
                   >
                     Manage
                     <ArrowSquareOut aria-hidden="true" className="size-3" />
@@ -124,7 +124,7 @@ export function RepositoryStep({
                       fieldError={fieldErrors.repo}
                     />
                   ) : (
-                    <div className="rounded-control border border-dashed border-border bg-surface-2/25 px-3.5 py-4 text-[12px] text-muted">
+                    <div className="rounded-control border border-dashed border-border bg-surface-2/30 px-3.5 py-4 text-[12px] text-muted">
                       Select a GitHub account to view its repositories.
                     </div>
                   )}

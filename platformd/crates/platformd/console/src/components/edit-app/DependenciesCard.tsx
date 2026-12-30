@@ -29,7 +29,7 @@ export function DependenciesCard({
           <Stack aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Dependencies &amp; Environment</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
               Edited
             </span>
           ) : null}
@@ -51,7 +51,7 @@ export function DependenciesCard({
 
         <label
           htmlFor="edit-env-file"
-          className="flex cursor-pointer items-center justify-between gap-3 rounded-control border border-border bg-surface-2/40 px-3.5 py-2.5 text-[12.5px] text-fg-2 transition-colors hover:bg-surface-2/70 select-none"
+          className="flex cursor-pointer items-center justify-between gap-3 rounded-control border border-border bg-surface-2/50 px-3.5 py-2.5 text-[13px] text-fg-2 transition-colors hover:bg-surface-2/50 select-none"
         >
           <div className="flex items-center gap-2.5">
             <Checkbox

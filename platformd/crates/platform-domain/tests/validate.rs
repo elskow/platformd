@@ -103,6 +103,17 @@ fn rejects_duplicate_names_and_ports() {
 }
 
 #[test]
+fn allows_duplicate_native_service_ports() {
+    let raw = format!(
+        "apps:\n  - name: db-one\n    kind: service\n    health: tcp\n    profile: generic\n    image: ghcr.io/x/db@sha256:{DIGEST}\n    port: 5432\n    mem: 128MiB\n  - name: db-two\n    kind: service\n    health: tcp\n    profile: generic\n    image: ghcr.io/x/db@sha256:{DIGEST}\n    port: 5432\n    mem: 128MiB\n"
+    );
+    let apps = load(&raw).expect("services may share the same internal container port");
+    assert_eq!(apps.len(), 2);
+    assert_eq!(apps[0].port.get(), 5432);
+    assert_eq!(apps[1].port.get(), 5432);
+}
+
+#[test]
 fn rejects_per_app_rule_violations() {
     for extra in [
         "    mem: 32MiB\n",

@@ -21,17 +21,17 @@ export function Step({
   children,
 }: StepProps) {
   return (
-    <section aria-disabled={disabled || undefined} className="rounded-card border border-border bg-surface">
+    <section aria-disabled={disabled || undefined} className="overflow-hidden rounded-card border border-border bg-surface">
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-t-lg border-b border-border px-4 py-3 ${
-          disabled ? "bg-surface-2/25" : "bg-surface-2/40"
+        className={`flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 ${
+          disabled ? "bg-surface-2/30" : "bg-surface-2/50"
         }`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={`grid size-6 shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold ${
               completed
-                ? "border border-green/40 bg-green-soft text-green"
+                ? "border border-green-border bg-green-soft text-green"
                 : disabled
                   ? "border border-border bg-surface text-muted"
                   : "bg-fg text-bg"
@@ -41,7 +41,7 @@ export function Step({
           </span>
 
           <div className="min-w-0">
-            <h2 className={`m-0 text-[13px] font-semibold leading-snug ${disabled ? "text-muted" : "text-fg"}`}>
+            <h2 className={`m-0 text-[14px] font-semibold leading-snug ${disabled ? "text-muted" : "text-fg"}`}>
               {title}
             </h2>
             {description ? <p className="m-0 mt-0.5 text-[12px] leading-snug text-muted">{description}</p> : null}
@@ -52,11 +52,11 @@ export function Step({
           {headerAction}
           {disabled ? (
             <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border bg-surface px-2 text-[11px] text-muted">
-              <Lock aria-hidden="true" className="size-2.5" />
+              <Lock aria-hidden="true" className="size-3" />
               Complete previous step
             </span>
           ) : completed ? (
-            <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2 text-[11px] font-medium text-fg">
+            <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green-border bg-green-soft px-2 text-[11px] font-medium text-fg">
               <span className="size-1.5 rounded-full bg-green" />
               Ready
             </span>
@@ -64,7 +64,7 @@ export function Step({
         </div>
       </div>
 
-      <div className={disabled ? "pointer-events-none select-none rounded-b-lg bg-surface-2/15 p-4" : "p-4"}>
+      <div className={disabled ? "pointer-events-none select-none bg-surface-2/30 p-4" : "p-4"}>
         {children}
       </div>
     </section>

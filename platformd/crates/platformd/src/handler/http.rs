@@ -148,7 +148,7 @@ fn to_dto(parts: &axum::http::request::Parts, body: &[u8], client_ip: Option<IpA
     }
 }
 
-fn into_http(response: Response) -> HttpResponse {
+pub(crate) fn into_http(response: Response) -> HttpResponse {
     let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let mut built = HttpResponse::builder()
         .status(status)

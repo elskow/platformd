@@ -38,16 +38,17 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
                 return Response::error(400, &format!("apps.yaml does not parse: {error}"))
             }
         };
+        let config = api.config();
         if let Err(error) = platform_domain::validate_fleet(
             &fleet,
-            api.config.policy.fleet,
-            api.config.policy.projects,
+            config.policy.fleet,
+            config.policy.projects,
         ) {
             return Response::error(400, &error.to_string());
         }
-        let reserved = platform_domain::reserve(&fleet.projects, api.config.policy.projects);
+        let reserved = platform_domain::reserve(&fleet.projects, config.policy.projects);
         let local_limits = match platform_domain::local_limits(
-            api.config.policy.fleet,
+            config.policy.fleet,
             reserved,
             fleet.apps.len(),
         ) {

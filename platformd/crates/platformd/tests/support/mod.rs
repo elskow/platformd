@@ -54,6 +54,7 @@ fn from_http(response: &axum::response::Response, body: &bytes::Bytes) -> Respon
         "text/plain; charset=utf-8" => "text/plain; charset=utf-8",
         "image/svg+xml" => "image/svg+xml",
         "font/woff2" => "font/woff2",
+        "text/event-stream" => "text/event-stream",
         _ => "application/octet-stream",
     };
     let headers = response

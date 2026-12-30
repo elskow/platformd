@@ -61,7 +61,7 @@ export function WizardFooter({
 
         <Button type="button" variant="primary" size="sm" disabled={!canContinue} onClick={onNext}>
           Continue
-          <CaretRight aria-hidden="true" weight="bold" />
+          <CaretRight aria-hidden="true" className="size-3" weight="bold" />
         </Button>
       </div>
     </div>

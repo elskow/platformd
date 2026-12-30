@@ -22,11 +22,11 @@ export function RegistryRow({
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
 
   return (
-    <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40">
+    <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
       <div className={rowGrid}>
         <div className="flex min-w-0 items-center gap-3">
           <span
-            className="grid size-7 shrink-0 place-items-center rounded-control border border-border bg-surface-2/60 text-muted"
+            className="grid size-7 shrink-0 place-items-center rounded-control border border-border bg-surface-2/50 text-muted"
             aria-hidden="true"
           >
             <Package className="size-3.5" />
@@ -35,7 +35,7 @@ export function RegistryRow({
         </div>
 
         <div className="min-w-0 [@media(max-width:820px)]:pl-10">
-          <span className="inline-flex h-6 items-center gap-1.5 rounded-control border border-border bg-surface-2/60 px-2 font-mono text-[11px] text-muted">
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-control border border-border bg-surface-2/50 px-2 font-mono text-[11px] text-muted">
             <ShieldCheck className="size-3 text-faint" aria-hidden="true" />
             Stored locally
           </span>

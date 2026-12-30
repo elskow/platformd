@@ -123,7 +123,7 @@ function Spark({
     };
   }, [cautionThreshold, series, unit]);
 
-  if (!chart.has_data) {
+  if (!chart.has_data || !geometry) {
     if (fallback) return <>{fallback}</>;
     return (
       <div className="flex h-28 items-center justify-center rounded-control border border-border bg-bg/60 px-4 text-center">
@@ -155,10 +155,10 @@ function Spark({
     if (target) onHoverAt(target.point.at);
   };
 
-  const renderPath = geometry?.path ?? chart.path;
-  const renderArea = geometry?.area ?? chart.area;
-  const minLabel = geometry ? formatPointValue(geometry.rawMin, unit) : `${chart.min_label}${unit}`;
-  const maxLabel = geometry ? formatPointValue(geometry.rawMax, unit) : `${chart.max_label}${unit}`;
+  const renderPath = geometry.path;
+  const renderArea = geometry.area;
+  const minLabel = formatPointValue(geometry.rawMin, unit);
+  const maxLabel = formatPointValue(geometry.rawMax, unit);
   const avgLabel = geometry ? formatPointValue(geometry.avg, unit) : null;
   const tooltipAlignRight = activeCoord ? activeCoord.x > VIEW_W * 0.62 : false;
 
@@ -168,7 +168,7 @@ function Spark({
         {geometry ? (
           <div
             aria-hidden="true"
-            className="flex h-28 w-9 shrink-0 flex-col justify-between py-0.5 text-right font-mono text-[10.5px] leading-none tabular-nums text-faint"
+            className="flex h-28 w-9 shrink-0 flex-col justify-between py-0.5 text-right font-mono text-[11px] leading-none tabular-nums text-faint"
           >
             <span>{formatAxisTick(geometry.max, unit)}</span>
             <span>{formatAxisTick(geometry.midVal, unit)}</span>
@@ -252,7 +252,7 @@ function Spark({
             <span
               aria-hidden="true"
               style={{ top: `${(geometry.thresholdY / VIEW_H) * 100}%` }}
-              className="pointer-events-none absolute right-0 -translate-y-full rounded-code bg-amber-soft px-1 py-px font-mono text-[10px] font-medium leading-none text-amber"
+              className="pointer-events-none absolute right-0 -translate-y-full rounded-code bg-amber-soft px-1 py-px font-mono text-[11px] font-medium leading-none text-amber"
             >
               {cautionThreshold}% caution
             </span>
@@ -283,7 +283,7 @@ function Spark({
                     <span className="font-mono text-[11px] text-muted">{activeCoord.point.detail}</span>
                   ) : null}
                 </div>
-                <div className="mt-0.5 font-mono text-[10.5px] text-faint">
+                <div className="mt-0.5 font-mono text-[11px] text-faint">
                   {timeAgo(activeCoord.point.at)} · {formatClock(activeCoord.point.at)}
                 </div>
               </div>
@@ -295,7 +295,7 @@ function Spark({
       {geometry?.startAt && geometry.midAt ? (
         <div
           aria-hidden="true"
-          className="mt-1.5 flex items-center justify-between pl-11 font-mono text-[10.5px] tabular-nums text-faint"
+          className="mt-1.5 flex items-center justify-between pl-11 font-mono text-[11px] tabular-nums text-faint"
         >
           <span>{formatShortClock(geometry.startAt)}</span>
           <span>{formatShortClock(geometry.midAt)}</span>
@@ -348,7 +348,16 @@ export function DashboardStats({ summary }: { summary: Summary }) {
         label="Memory usage"
         icon={Pulse}
         value={summary.memory_percent}
-        detail={
+        detail={(() => {
+          const usedUnit = summary.memory_used.split(" ")[1];
+          const totalUnit = summary.memory_total.split(" ")[1];
+          const base =
+            usedUnit && usedUnit === totalUnit
+              ? `${summary.memory_used.split(" ")[0]} / ${summary.memory_total}`
+              : `${summary.memory_used} / ${summary.memory_total}`;
+          return summary.swap_total ? `${base} · zram ${summary.swap_used?.replace(" ", "") ?? "0"}` : base;
+        })()}
+        detailTitle={
           summary.swap_total
             ? `${summary.memory_used} of ${summary.memory_total} · zram ${summary.swap_used ?? "0 MiB"} / ${summary.swap_total}`
             : `${summary.memory_used} of ${summary.memory_total}`
@@ -373,7 +382,7 @@ export function DashboardStats({ summary }: { summary: Summary }) {
         detail={
           summary.has_nginx
             ? `${summary.requests_window} requests · ${summary.window_minutes}`
-            : "Request data unavailable"
+            : "Nginx metrics off"
         }
       />
     </StatStrip>

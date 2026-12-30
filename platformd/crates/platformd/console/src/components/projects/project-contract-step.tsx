@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CheckCircle, CircleNotch, Eye, RocketLaunch, Stack, WarningCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsClockwise, CheckCircle, CircleNotch, Cube, Eye, Stack, WarningCircle } from "@phosphor-icons/react";
 
 import type { ProjectPreview } from "@/api/projects";
 import { FieldError, Hint } from "@/components/field";
@@ -11,6 +11,10 @@ export function ContractStep({
   name,
   quotaMib,
   quotaApps,
+  defaultQuotaMib = 256,
+  defaultQuotaApps = 4,
+  maxQuotaMib = 1024,
+  maxQuotaApps = 12,
   onName,
   onQuotaMib,
   onQuotaApps,
@@ -31,6 +35,10 @@ export function ContractStep({
   name: string;
   quotaMib: string;
   quotaApps: string;
+  defaultQuotaMib?: number;
+  defaultQuotaApps?: number;
+  maxQuotaMib?: number;
+  maxQuotaApps?: number;
   onName: (value: string) => void;
   onQuotaMib: (value: string) => void;
   onQuotaApps: (value: string) => void;
@@ -55,20 +63,20 @@ export function ContractStep({
     <section className="overflow-hidden rounded-card border border-border bg-surface">
       {/* Header */}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-6 shrink-0 place-items-center rounded-full bg-fg font-mono text-[11px] font-semibold text-bg">
             3
           </span>
 
           <div className="min-w-0">
-            <h2 className="m-0 text-[13px] font-semibold leading-snug text-fg">Review deployment</h2>
+            <h2 className="m-0 text-[14px] font-semibold leading-snug text-fg">Review deployment</h2>
             <p className="m-0 mt-0.5 text-[12px] leading-snug text-muted">Confirm the name and deployment limits.</p>
           </div>
         </div>
 
         {previewFresh ? (
-          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2 text-[11px] font-medium text-fg">
+          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green-border bg-green-soft px-2 text-[11px] font-medium text-fg">
             <CheckCircle aria-hidden="true" className="size-3" />
             Validated
           </span>
@@ -96,7 +104,7 @@ export function ContractStep({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={Boolean(fieldErrors.name)}
-              className="h-9.5 bg-bg font-mono text-[12.5px] disabled:bg-surface-2/40 aria-[invalid=true]:border-red"
+              className="h-9.5 bg-bg font-mono text-[13px] disabled:bg-surface-2/50 aria-[invalid=true]:border-red"
             />
 
             {fieldErrors.name ? (
@@ -111,23 +119,23 @@ export function ContractStep({
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="flex h-5 items-center justify-between gap-2">
               <Label htmlFor="project-quota-mib">Quota MiB</Label>
-              <span className="font-mono text-[11px] text-muted">32–1024</span>
+              <span className="font-mono text-[11px] text-muted">32–{maxQuotaMib}</span>
             </div>
 
             <Input
               id="project-quota-mib"
               type="number"
               min={32}
-              max={1024}
+              max={maxQuotaMib}
               value={quotaMib}
               disabled={disabled}
-              placeholder="256"
+              placeholder={String(defaultQuotaMib)}
               onChange={(event) => onQuotaMib(event.target.value)}
               aria-invalid={Boolean(fieldErrors.quota)}
-              className="h-9.5 bg-bg font-mono text-[12.5px] disabled:bg-surface-2/40 aria-[invalid=true]:border-red"
+              className="h-9.5 bg-bg font-mono text-[13px] disabled:bg-surface-2/50 aria-[invalid=true]:border-red"
             />
 
-            <Hint>Defaults to 256 MiB.</Hint>
+            <Hint>Defaults to {defaultQuotaMib} MiB.</Hint>
           </div>
 
           {/* App quota */}
@@ -135,23 +143,23 @@ export function ContractStep({
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="flex h-5 items-center justify-between gap-2">
               <Label htmlFor="project-quota-apps">Quota apps</Label>
-              <span className="font-mono text-[11px] text-muted">1–12</span>
+              <span className="font-mono text-[11px] text-muted">1–{maxQuotaApps}</span>
             </div>
 
             <Input
               id="project-quota-apps"
               type="number"
               min={1}
-              max={12}
+              max={maxQuotaApps}
               value={quotaApps}
               disabled={disabled}
-              placeholder="4"
+              placeholder={String(defaultQuotaApps)}
               onChange={(event) => onQuotaApps(event.target.value)}
               aria-invalid={Boolean(fieldErrors.quota)}
-              className="h-9.5 bg-bg font-mono text-[12.5px] disabled:bg-surface-2/40 aria-[invalid=true]:border-red"
+              className="h-9.5 bg-bg font-mono text-[13px] disabled:bg-surface-2/50 aria-[invalid=true]:border-red"
             />
 
-            <Hint>Defaults to 4 apps.</Hint>
+            <Hint>Defaults to {defaultQuotaApps} apps.</Hint>
           </div>
         </div>
 
@@ -161,7 +169,7 @@ export function ContractStep({
 
         {previewData ? (
           <div className="overflow-hidden rounded-card border border-border bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/45 px-3.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-3.5 py-2">
               <div className="flex items-center gap-2">
                 {previewData.errors.length > 0 ? (
                   <WarningCircle aria-hidden="true" className="size-3.5 text-red" />
@@ -173,7 +181,7 @@ export function ContractStep({
                   {previewData.errors.length > 0 ? "Contract evaluation failed" : "Derived contract"}
                 </span>
 
-                <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-fg-2">
+                <span className="rounded-control border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-fg-2">
                   {previewData.apps.length} {previewData.apps.length === 1 ? "app" : "apps"}
                 </span>
               </div>
@@ -196,14 +204,24 @@ export function ContractStep({
                     <div className="flex min-w-0 items-center gap-2">
                       <Stack aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
 
-                      <span className="truncate font-mono text-[12.5px] font-medium text-fg">{app.name}</span>
+                      <span className="truncate font-mono text-[13px] font-medium text-fg">{app.name}</span>
 
-                      <span className="shrink-0 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-fg-2">
+                      <span className="shrink-0 rounded-control border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-2">
                         {app.kind}
                       </span>
+
+                      {app.image === null ? (
+                        <span className="shrink-0 rounded-control border border-blue-border bg-blue-soft px-1.5 py-0.5 font-mono text-[11px] text-blue">
+                          nix build
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-control border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted">
+                          image
+                        </span>
+                      )}
                     </div>
 
-                    <span className="rounded border border-border bg-surface-2/60 px-2 py-0.5 font-mono text-[11.5px] font-medium tabular-nums text-fg">
+                    <span className="rounded-control border border-border bg-surface-2/50 px-2 py-0.5 font-mono text-[12px] font-medium tabular-nums text-fg">
                       :{app.port}
                     </span>
                   </li>
@@ -214,7 +232,7 @@ export function ContractStep({
             )}
 
             {previewData.errors.length > 0 ? (
-              <ul className="m-0 flex list-none flex-col gap-1 border-t border-red/25 bg-red/5 px-3.5 py-2.5 text-[12px] text-red">
+              <ul className="m-0 flex list-none flex-col gap-1 border-t border-red-border bg-red-soft px-3.5 py-2.5 text-[12px] text-red">
                 {previewData.errors.map((error) => (
                   <li key={error} className="flex items-start gap-2">
                     <WarningCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -231,7 +249,7 @@ export function ContractStep({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-3">
         <Button type="button" variant="ghost" size="sm" disabled={creating || previewing} onClick={onBack}>
-          <ArrowBackIcon />
+          <ArrowLeft aria-hidden="true" />
           Back
         </Button>
 
@@ -254,7 +272,7 @@ export function ContractStep({
             {creating || previewing ? (
               <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
             ) : (
-              <RocketLaunch aria-hidden="true" />
+              <Cube aria-hidden="true" />
             )}
 
             {creating ? "Creating…" : previewing ? "Checking…" : "Create deployment"}
@@ -262,23 +280,5 @@ export function ContractStep({
         </div>
       </div>
     </section>
-  );
-}
-
-function ArrowBackIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="m15 18-6-6 6-6" />
-      <path d="M20 12H9" />
-    </svg>
   );
 }

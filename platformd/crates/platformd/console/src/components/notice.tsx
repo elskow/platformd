@@ -11,7 +11,7 @@ export function Notice({
   children,
 }: {
   tone: "notice" | "error";
-  onDismiss: () => void;
+  onDismiss?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -19,7 +19,7 @@ export function Notice({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 rounded-card border px-4 py-3 text-[12.5px]",
+        "flex items-center justify-between gap-3 rounded-card border px-4 py-3 text-[13px]",
         failed
           ? "border-red-border bg-red-soft text-red"
           : "border-border bg-surface text-fg-2",
@@ -35,20 +35,22 @@ export function Notice({
         )}
         <span className="min-w-0 leading-relaxed">{children}</span>
       </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="iconSm"
-        data-close
-        aria-label="Dismiss"
-        className={cn(
-          "shrink-0",
-          failed ? "text-red hover:bg-red/10 hover:text-red" : "text-muted hover:text-fg",
-        )}
-        onClick={onDismiss}
-      >
-        <X aria-hidden="true" className="size-3.5" weight="bold" />
-      </Button>
+      {onDismiss ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="iconSm"
+          data-close
+          aria-label="Dismiss"
+          className={cn(
+            "shrink-0",
+            failed ? "text-red hover:bg-red/10 hover:text-red" : "text-muted hover:text-fg",
+          )}
+          onClick={onDismiss}
+        >
+          <X aria-hidden="true" className="size-3" weight="bold" />
+        </Button>
+      ) : null}
     </div>
   );
 }

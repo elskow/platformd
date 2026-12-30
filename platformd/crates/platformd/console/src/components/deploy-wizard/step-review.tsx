@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleNotch, Cube, PencilSimple, RocketLaunch, WarningCircle } from "@phosphor-icons/react";
+import { ArrowLeft, CircleNotch, Cube, PencilSimple, WarningCircle } from "@phosphor-icons/react";
 
 import type { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -36,11 +36,11 @@ export function StepReview({
 }) {
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Cube className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 font-mono text-[13px] font-medium text-fg">{deployment}</h2>
-          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[10.5px] tabular-nums text-muted">
+          <span className="inline-flex h-4.5 items-center rounded-full border border-border bg-bg px-2 font-mono text-[11px] tabular-nums text-muted">
             {filledCount} {filledCount === 1 ? "app" : "apps"}
           </span>
         </div>
@@ -49,7 +49,7 @@ export function StepReview({
 
       <div
         aria-hidden="true"
-        className={`${REVIEW_GRID} border-b border-border bg-surface-2/20 px-4 py-1.5 text-[11px] font-medium text-faint [@media(max-width:820px)]:hidden`}
+        className={`${REVIEW_GRID} border-b border-border bg-surface-2/30 px-4 py-1.5 text-[11px] font-medium text-faint [@media(max-width:820px)]:hidden`}
       >
         <span>App</span>
         <span>Kind</span>
@@ -72,30 +72,30 @@ export function StepReview({
           return (
             <li
               key={`${member.name}-${index}`}
-              className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40"
+              className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50"
             >
               <div className={REVIEW_GRID}>
                 <div className="min-w-0">
                   <span className="block truncate font-mono text-[13px] font-medium text-fg">{member.name}</span>
                   {member.command.trim() ? (
-                    <span title={member.command} className="block truncate font-mono text-[10.5px] text-faint">
+                    <span title={member.command} className="block truncate font-mono text-[11px] text-faint">
                       $ {member.command.trim()}
                     </span>
                   ) : null}
                 </div>
                 <div>
-                  <span className="inline-flex items-center rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
+                  <span className="inline-flex items-center rounded-control border border-border bg-surface-2/50 px-1.5 py-px font-mono text-[11px] text-muted">
                     {member.kind}
                   </span>
                 </div>
                 <span className="font-mono text-[12px] tabular-nums text-fg-2">{portLabel}</span>
                 <span
                   title={domain ? `https://${domain}` : "Internal only"}
-                  className="truncate font-mono text-[11.5px] text-fg-2"
+                  className="truncate font-mono text-[12px] text-fg-2"
                 >
                   {domain ?? <span className="text-faint">Internal</span>}
                 </span>
-                <span title={member.image} className="truncate font-mono text-[11.5px] text-muted">
+                <span title={member.image} className="truncate font-mono text-[12px] text-muted">
                   {displayImage || "No image set"}
                 </span>
                 <div className="flex justify-end [@media(max-width:820px)]:justify-start">
@@ -117,7 +117,7 @@ export function StepReview({
       </ul>
 
       {serverError || allProblems.length > 0 ? (
-        <div className="border-t border-border bg-surface-2/60 px-4 py-3" role="alert">
+        <div className="border-t border-border bg-surface-2/50 px-4 py-3" role="alert">
           {serverError ? (
             <p className="m-0 flex items-center gap-2 text-[12px] font-medium text-red">
               <WarningCircle className="size-3.5 shrink-0" aria-hidden="true" />
@@ -156,8 +156,8 @@ export function StepReview({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-8 gap-1.5 text-[12px] text-muted hover:text-fg"
+          size="default"
+          className="text-muted hover:text-fg"
           disabled={pending}
           onClick={onBack}
         >
@@ -168,15 +168,14 @@ export function StepReview({
         <Button
           type="button"
           variant="primary"
-          size="sm"
-          className="h-8 gap-1.5"
+          size="default"
           disabled={disabled}
           onClick={onDeploy}
         >
           {pending ? (
             <CircleNotch aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
           ) : (
-            <RocketLaunch aria-hidden="true" className="size-3.5" />
+            <Cube aria-hidden="true" className="size-3.5" />
           )}
           {pending ? pendingLabel : `Deploy ${filledCount} ${filledCount === 1 ? "app" : "apps"}`}
         </Button>

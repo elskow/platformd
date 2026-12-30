@@ -52,7 +52,7 @@ export function Attention({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="primary" asChild>
                 <Link to="/deployments/new">
-                  <Plus aria-hidden="true" weight="bold" />
+                  <Plus aria-hidden="true" />
                   New deployment
                 </Link>
               </Button>
@@ -83,7 +83,7 @@ export function Attention({
         <Button variant="ghost" size="sm" asChild>
           <Link to="/apps">
             View apps
-            <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" />
+            <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         </Button>
       </Card>
@@ -97,35 +97,45 @@ export function Attention({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>App</TableHead>
-              <TableHead>State</TableHead>
+              <TableHead className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap">
+                App
+              </TableHead>
+              <TableHead className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap">
+                State
+              </TableHead>
               <TableHead>Next step</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {projectIssues.map((issue) => (
               <TableRow key={`proj-${issue.name}`}>
-                <TableCell data-label="App">
+                <TableCell
+                  data-label="App"
+                  className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap"
+                >
                   <Link
                     to="/apps"
                     hash={`deploy-${issue.name}`}
-                    className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-fg no-underline hover:underline"
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[13px] font-medium text-fg no-underline hover:underline"
                   >
-                    <GitBranch aria-hidden="true" className="size-3.5 text-faint" />
+                    <GitBranch aria-hidden="true" className="size-3.5 shrink-0 text-faint" />
                     {issue.name}
                   </Link>
                 </TableCell>
-                <TableCell data-label="State">
+                <TableCell
+                  data-label="State"
+                  className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap"
+                >
                   <StatusDot lifecycle={issue.state === "error" ? "failed" : "partial"}>
                     {issue.state}
                   </StatusDot>
-                  <span className="mt-0.5 block font-mono text-[11.5px] text-muted">
+                  <span className="mt-0.5 block font-mono text-[12px] text-muted">
                     {issue.repo}@{issue.branch}
                   </span>
                 </TableCell>
                 <TableCell data-label="Next step" className="text-muted">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12.5px]">{issue.last_error || "Project sync failed."}</span>
+                    <span className="text-[13px]">{issue.last_error || "Project sync failed."}</span>
                     {canOperate ? (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Button variant="default" size="sm" asChild>
@@ -163,22 +173,28 @@ export function Attention({
               const isStarting = Boolean(row.deployment && startingDep === row.deployment);
               return (
                 <TableRow key={row.name}>
-                  <TableCell data-label="App">
+                  <TableCell
+                    data-label="App"
+                    className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap"
+                  >
                     <Link
                       to="/apps/$name"
                       params={{ name: row.name }}
-                      className="font-mono text-[12.5px] font-medium text-fg no-underline hover:underline"
+                      className="whitespace-nowrap font-mono text-[13px] font-medium text-fg no-underline hover:underline"
                     >
                       {row.name}
                     </Link>
                   </TableCell>
-                  <TableCell data-label="State">
+                  <TableCell
+                    data-label="State"
+                    className="[@media(min-width:821px)]:w-[1%] [@media(min-width:821px)]:whitespace-nowrap"
+                  >
                     <StatusDot lifecycle={row.lifecycle} />
                     {row.detail ? <span className="mt-0.5 block text-[12px] text-muted">{row.detail}</span> : null}
                   </TableCell>
                   <TableCell data-label="Next step" className="text-muted">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px]">{row.remedy}</span>
+                      <span className="text-[13px]">{row.remedy}</span>
                       {canOperate ? (
                         <div className="flex flex-wrap items-center gap-1.5">
                           {row.lifecycle === "stopped" && row.deployment ? (

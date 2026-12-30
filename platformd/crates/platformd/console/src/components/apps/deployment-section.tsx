@@ -7,14 +7,16 @@ import {
   Play,
   Stack,
   Stop,
+  TerminalWindow,
   Trash,
 } from "@phosphor-icons/react";
 
-import type { DeploymentCard } from "@/api/client";
+import type { BuildStatus, DeploymentCard } from "@/api/client";
 import { useDeploymentAction } from "@/api/hooks";
 import { useSyncProject } from "@/api/project-hooks";
 import { timeAgo } from "@/lib/time";
 import { Notice } from "@/components/notice";
+import { BuildLogPanel } from "@/components/projects/build-log-panel";
 import { PROJECT_STATE_HINTS, ProjectStateBadge } from "@/components/projects/project-state";
 import { RemoveProjectDialog } from "@/components/projects/remove-project-dialog";
 import { StatusDot } from "@/components/status-dot";
@@ -25,6 +27,59 @@ import { errorMessage } from "@/lib/errors";
 import { isAttention } from "./filters";
 import { MemberRow } from "./member-row";
 import { RemoveDeploymentDialog } from "./remove-deployment-dialog";
+
+function BuildChip({ build, onClick }: { build: BuildStatus; onClick?: () => void }) {
+  if (build.state === "idle") return null;
+  const label =
+    build.state === "building"
+      ? "building"
+      : build.state === "succeeded"
+        ? "built"
+        : "build failed";
+  const tone =
+    build.state === "building"
+      ? "border-amber-border bg-amber-soft text-amber"
+      : build.state === "succeeded"
+        ? "border-green-border bg-green-soft text-green"
+        : "border-red-border bg-red-soft text-red";
+  const className = `inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${tone}`;
+  if (onClick) {
+    return (
+      <span
+        role="button"
+        tabIndex={0}
+        title="Toggle build log"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            onClick();
+          }
+        }}
+        className={`${className} cursor-pointer transition-colors hover:border-border-strong`}
+      >
+        {build.state === "building" ? (
+          <CircleNotch aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />
+        ) : (
+          <TerminalWindow aria-hidden="true" className="size-3 shrink-0" />
+        )}
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className={className}>
+      {build.state === "building" ? (
+        <CircleNotch aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />
+      ) : null}
+      {label}
+    </span>
+  );
+}
 
 export function DeploymentSection({
   card,
@@ -38,6 +93,7 @@ export function DeploymentSection({
   targeted?: boolean;
 }) {
   const proj = card.project;
+  const activeBuild = proj?.build ?? null;
   const unhealthy =
     card.members.some((app) => isAttention(app.lifecycle)) ||
     proj?.state === "error" ||
@@ -46,6 +102,7 @@ export function DeploymentSection({
   const [expanded, setExpanded] = useState(defaultExpanded || targeted || unhealthy);
   const [removing, setRemoving] = useState(false);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const [showBuildLog, setShowBuildLog] = useState(activeBuild?.state === "building");
   const action = useDeploymentAction();
   const sync = useSyncProject();
   const toast = useToast();
@@ -54,12 +111,22 @@ export function DeploymentSection({
     if (targeted || defaultExpanded) setExpanded(true);
   }, [targeted, defaultExpanded]);
 
+  useEffect(() => {
+    if (activeBuild?.state === "building") {
+      setShowBuildLog(true);
+    }
+  }, [activeBuild?.state]);
+
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
   const pendingAction = action.isPending ? action.variables?.action : null;
   const asleep = card.state === "asleep" || card.state === "frozen";
 
   const contentId = `deploy-content-${card.name}`;
+  const streamUrl =
+    showBuildLog && activeBuild && activeBuild.state !== "idle"
+      ? `/api/projects/${encodeURIComponent(card.name)}/builds/${encodeURIComponent(activeBuild.id)}/logs/stream`
+      : null;
 
   return (
     <section
@@ -78,12 +145,12 @@ export function DeploymentSection({
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={() => setExpanded((value) => !value)}
-          className="-mx-2 flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-control px-2 py-1 text-left transition-colors duration-150 ease-quiet hover:bg-surface-3/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg"
+          className="-mx-2 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-left transition-colors duration-150 ease-quiet hover:bg-surface-3/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg"
         >
           <CaretDown
             aria-hidden="true"
             weight="bold"
-            className={`size-3.5 shrink-0 text-faint transition-transform duration-150 ease-quiet ${expanded ? "" : "-rotate-90"}`}
+            className={`size-3 shrink-0 text-faint transition-transform duration-150 ease-quiet ${expanded ? "" : "-rotate-90"}`}
           />
 
           {proj ? (
@@ -92,15 +159,33 @@ export function DeploymentSection({
             <Stack className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           )}
 
-          <span className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">{card.name}</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">
+              {card.name}
+            </span>
 
-          <StatusDot lifecycle={card.state} />
+            <StatusDot lifecycle={card.state} />
 
-          {proj ? <ProjectStateBadge state={proj.state} /> : null}
+            {proj ? <ProjectStateBadge state={proj.state} /> : null}
 
-          <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
-            {card.total > 0 ? `${card.healthy}/${card.total} up` : "0 apps"}
-          </Badge>
+            {activeBuild ? (
+              <BuildChip
+                build={activeBuild}
+                onClick={
+                  canOperate && activeBuild.state !== "idle"
+                    ? () => {
+                        setExpanded(true);
+                        setShowBuildLog((value) => !value);
+                      }
+                    : undefined
+                }
+              />
+            ) : null}
+
+            <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
+              {card.total > 0 ? `${card.healthy}/${card.total} up` : "0 apps"}
+            </Badge>
+          </span>
         </button>
 
         {canOperate ? (
@@ -113,7 +198,10 @@ export function DeploymentSection({
                 disabled={sync.isPending}
                 onClick={() =>
                   sync.mutate(card.name, {
-                    onSuccess: () => toast.success(`Sync queued for ${card.name}.`),
+                    onSuccess: () => {
+                      setExpanded(true);
+                      toast.success(`Sync queued for ${card.name}.`);
+                    },
                     onError: (error) => toast.error(errorMessage(error, `Could not sync ${card.name}.`)),
                   })
                 }
@@ -223,26 +311,50 @@ export function DeploymentSection({
       {expanded ? (
         <div id={contentId}>
           {proj ? (
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-2/25 px-4 py-2 font-mono text-[11.5px] text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-surface-2/30 px-4 py-2 font-mono text-[12px] text-muted">
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="truncate text-fg-2">{proj.repo}</span>
                 <span>@{proj.branch}</span>
                 {proj.path ? <span>/{proj.path}</span> : null}
                 {proj.commit ? <span className="text-faint">({proj.commit.slice(0, 7)})</span> : null}
+                {proj.build?.commit ? (
+                  <span className="text-faint">build {proj.build.commit.slice(0, 7)}</span>
+                ) : null}
               </span>
               <span className="flex shrink-0 items-center gap-3 text-[11px] tabular-nums text-faint">
                 <span>
                   Quota {proj.quota_mib} MiB · {proj.quota_apps} apps
                 </span>
                 <span>{proj.evaluated_at ? `Synced ${timeAgo(proj.evaluated_at)}` : "Never evaluated"}</span>
+                {canOperate && activeBuild && activeBuild.state !== "idle" ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="xs"
+                    className="font-sans"
+                    onClick={() => setShowBuildLog((value) => !value)}
+                  >
+                    <TerminalWindow aria-hidden="true" className="text-muted" />
+                    <span>{showBuildLog ? "Hide log" : "Build log"}</span>
+                  </Button>
+                ) : null}
               </span>
             </div>
           ) : null}
+
 
           {proj?.last_error && dismissedError !== proj.last_error ? (
             <div className="border-b border-border p-3 px-4">
               <Notice tone="error" onDismiss={() => setDismissedError(proj.last_error ?? null)}>
                 {proj.last_error}
+              </Notice>
+            </div>
+          ) : proj?.build?.state === "failed" &&
+            proj.build.error &&
+            dismissedError !== proj.build.error ? (
+            <div className="border-b border-border p-3 px-4">
+              <Notice tone="error" onDismiss={() => setDismissedError(proj.build?.error ?? null)}>
+                {proj.build.error}
               </Notice>
             </div>
           ) : proj?.state === "stale" ? (
@@ -251,8 +363,9 @@ export function DeploymentSection({
             </p>
           ) : null}
 
+
           {card.members.length === 0 && proj ? (
-            <p className="m-0 px-4 py-4 text-[12.5px] text-muted">
+            <p className="m-0 px-4 py-4 text-[13px] text-muted">
               {proj.state === "pending"
                 ? "Evaluating flake contract and resolving image digests…"
                 : "No apps active yet. Fix any repository issue above and click Sync."}
@@ -264,6 +377,10 @@ export function DeploymentSection({
               ))}
             </ul>
           )}
+
+          {canOperate ? (
+            <BuildLogPanel streamUrl={streamUrl} open={showBuildLog} />
+          ) : null}
         </div>
       ) : null}
 

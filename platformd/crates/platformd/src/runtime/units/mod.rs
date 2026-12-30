@@ -146,6 +146,9 @@ fn container_unit(
 
     unit.section("[Container]");
     unit.field("Image", app.image.as_str());
+    if app.image.is_local() {
+        unit.field("Pull", "never");
+    }
     unit.field("Network", NETWORK);
     unit.field("NetworkAlias", app.name.as_str());
     unit.field(
@@ -258,5 +261,33 @@ impl UnitWriter {
 
     fn finish(self) -> String {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_app(image: &str) -> App {
+        serde_yaml::from_str(&format!(
+            "name: prospectus-web\nprofile: go\nimage: {image}\nport: 8101\n"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn local_images_emit_pull_never_and_remote_digests_do_not() {
+        let hex = "a".repeat(64);
+        let local = render(&sample_app(&format!("localhost/platformd/prospectus-web:{hex}")), "rev1");
+        assert!(
+            local.container.contains(&format!(
+                "Image=localhost/platformd/prospectus-web:{hex}\nPull=never\n"
+            )),
+            "{}",
+            local.container
+        );
+
+        let remote = render(&sample_app(&format!("ghcr.io/acme/web@sha256:{hex}")), "rev1");
+        assert!(!remote.container.contains("Pull="), "{}", remote.container);
     }
 }

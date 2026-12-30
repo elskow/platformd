@@ -164,11 +164,11 @@ fn without_history_the_charts_say_so_instead_of_drawing() {
 }
 
 #[test]
-fn with_history_the_chart_is_a_real_path() {
+fn with_history_the_chart_carries_points() {
     let summary = summary_with(&history_with(12), None);
     assert!(summary.memory_chart.has_data);
-    assert!(summary.memory_chart.path.starts_with("M0.0,"));
-    assert!(summary.requests_chart.has_data);
+    assert_eq!(summary.memory_chart.points.len(), 12);
+    assert_eq!(summary.requests_chart.points.len(), 12);
 }
 
 #[test]
@@ -192,12 +192,13 @@ fn missing_nginx_status_is_reported_not_faked() {
 
 #[test]
 fn chart_rejects_a_single_sample() {
-    let chart = Chart::build(&history_with(1), Point::memory_percent, 600.0, 90.0);
+    let chart = Chart::build(&history_with(1), Point::memory_percent);
     assert!(!chart.has_data);
+    assert!(chart.points.is_empty());
 }
 
 #[test]
-fn axis_names_the_band_edges_not_the_full_range() {
+fn memory_chart_points_carry_samples_and_details() {
     let mut history = History::default();
     for tick in 0..6 {
         history.record(Point {
@@ -211,11 +212,43 @@ fn axis_names_the_band_edges_not_the_full_range() {
     }
     let summary = summary_with(&history, None);
     let chart = &summary.memory_chart;
+    assert_eq!(chart.points.len(), 6);
+    assert!(chart.has_data);
+    for point in &chart.points {
+        let detail = point.detail.as_deref().expect("memory point detail");
+        assert!(
+            detail.ends_with("MiB") || detail.ends_with("GiB"),
+            "memory detail names a unit: {detail}"
+        );
+    }
+    assert_eq!(chart.points[0].detail.as_deref(), Some("1.1 GiB"));
+}
+
+#[test]
+fn dashboard_summary_omits_unused_chart_geometry() {
+    let summary = summary_with(&history_with(180), None);
+    let body = serde_json::to_string(&summary).expect("summary serializes");
+    let value = serde_json::from_str::<serde_json::Value>(&body).expect("summary JSON");
+    for (name, chart) in [
+        ("memory_chart", &value["memory_chart"]),
+        ("requests_chart", &value["requests_chart"]),
+    ] {
+        assert_eq!(chart["has_data"], true, "{name} has_data");
+        assert_eq!(
+            chart["points"].as_array().map(Vec::len),
+            Some(180),
+            "{name} points"
+        );
+        for key in ["path", "area", "min_label", "max_label", "y_min", "y_max"] {
+            assert!(chart.get(key).is_none(), "{name} must not carry {key}");
+        }
+    }
     assert!(
-        chart.y_min < chart.y_max,
-        "a flat 0-100 axis hides the trend it is drawn from"
+        body.len() < 20_000,
+        "dashboard summary is {} bytes; expected < 20000",
+        body.len()
     );
-    assert_ne!(chart.max_label, "");
+    println!("dashboard_summary_bytes={}", body.len());
 }
 
 #[test]

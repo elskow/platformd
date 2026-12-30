@@ -145,7 +145,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastRecord; onDismiss: (id: s
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
       className={cn(
-        "toast-item pointer-events-auto flex w-full items-start gap-2.5 rounded-card border bg-surface px-3.5 py-3 text-[12.5px] text-fg shadow-pop",
+        "toast-item pointer-events-auto flex w-full items-start gap-2.5 rounded-card border bg-surface px-3.5 py-3 text-[13px] text-fg shadow-pop",
         failed ? "border-red-border" : success ? "border-green-border" : "border-border-strong",
       )}
     >
@@ -165,7 +165,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastRecord; onDismiss: (id: s
         onClick={() => onDismiss(toast.id)}
         className="-m-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-faint transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg sm:size-6"
       >
-        <X aria-hidden="true" className="size-3.5" weight="bold" />
+        <X aria-hidden="true" className="size-3" weight="bold" />
       </button>
     </div>
   );

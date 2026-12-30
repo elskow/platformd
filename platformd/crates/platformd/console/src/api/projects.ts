@@ -1,4 +1,4 @@
-import { request, type Kind } from "./client";
+import { request, type BuildStatus, type Kind } from "./client";
 
 export type ProjectState = "pending" | "ready" | "stale" | "error";
 
@@ -28,6 +28,7 @@ export interface ProjectRow {
   path: string;
   quota: ProjectQuota;
   status: ProjectStatus;
+  build: BuildStatus | null;
   apps: ProjectApp[];
   routed: { name: string; host: string }[];
 }
@@ -35,6 +36,7 @@ export interface ProjectRow {
 export interface ProjectsView {
   projects: ProjectRow[];
   limits: { budget_mib: number; max_apps: number };
+  default_quota?: ProjectQuota;
   local_headroom: ProjectQuota;
 }
 
@@ -45,8 +47,15 @@ export interface ProjectSource {
   path: string;
 }
 
+export interface ProjectPreviewApp {
+  name: string;
+  kind: Kind;
+  image: string | null;
+  port: number;
+}
+
 export interface ProjectPreview {
-  apps: ProjectApp[];
+  apps: ProjectPreviewApp[];
   errors: string[];
 }
 
@@ -87,3 +96,4 @@ export async function deleteProject(name: string): Promise<void> {
     body: JSON.stringify({ confirm: name }),
   });
 }
+

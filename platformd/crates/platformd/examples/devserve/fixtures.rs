@@ -1,9 +1,10 @@
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-pub(crate) const SHA: &str = "01_234_56789abcdef01_234_56789abcdef01_234_567";
-pub(crate) const CONTRACT: &str = r#"{"version":1,"apps":{"web":{"profile":"go","image":"ghcr.io/acme/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","links":["db"],"health_path":"/healthz","env":["DATABASE_URL"]},"db":{"kind":"service","health":"tcp","profile":"generic","mem":"128MiB","image":"docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","port":5443}}}"#;
-pub(crate) const METADATA: &str = r#"{"locked":{"rev":"01_234_56789abcdef01_234_56789abcdef01_234_567","narHash":"sha256-devnar"}}"#;
+pub(crate) const OLD_SHA: &str = "1111111111111111111111111111111111111111";
+pub(crate) const CONTRACT: &str = r#"{"version":1,"apps":{"web":{"profile":"go","build":{"output":"packages.{system}.image"},"links":["db"],"health_path":"/healthz","env":["DATABASE_URL"]},"db":{"kind":"service","health":"tcp","profile":"generic","mem":"128MiB","image":"docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","port":5442}}}"#;
+pub(crate) const METADATA: &str = r#"{"locked":{"rev":"2222222222222222222222222222222222222222","narHash":"sha256-devnar"}}"#;
+const IMAGE_HEX: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 pub(crate) const APPS_YAML: &str = r"apps:
 - name: shop-web
@@ -151,8 +152,13 @@ oYEjuKMrC5U6+KhLSnXZl3aIxUiJaYEtoQ/MtOUeO3lW6zK67bMFSQ==
 
 pub(crate) struct Seeded {
     pub(crate) nix_bin: PathBuf,
+    pub(crate) podman_bin: PathBuf,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear seed sequence for devserve fixtures"
+)]
 pub(crate) fn seed(home: &Path) -> Seeded {
     let now = platformd::unix_now();
     let cache = home.join("projects");
@@ -161,12 +167,12 @@ pub(crate) fn seed(home: &Path) -> Seeded {
     write(
         &cache,
         "prospectus.json",
-        cache_json(PROSPECTUS_APPS, SHA, now),
+        cache_json(PROSPECTUS_APPS, OLD_SHA, now),
     );
     write(
         &cache,
         "prospectus.status.json",
-        status_json(SHA, None, now),
+        status_json(OLD_SHA, None, now),
     );
     write(
         &cache,
@@ -197,6 +203,7 @@ pub(crate) fn seed(home: &Path) -> Seeded {
         status_json("3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c", None, now),
     );
 
+
     let settings = home.join(".config/platformd");
     std::fs::create_dir_all(&settings).expect("github settings dir");
     std::fs::write(
@@ -206,26 +213,79 @@ pub(crate) fn seed(home: &Path) -> Seeded {
             "slug": "platformd-dev",
             "private_key_pem": DEV_KEY,
             "installation_id": 424_242,
+            "webhook_secret": "dev-webhook-secret",
         })
         .to_string(),
     )
     .expect("github settings");
 
+    let store_dir = home.join("nix-store");
+    std::fs::create_dir_all(&store_dir).expect("nix store dir");
+    let archive = store_dir.join("prospectus-web.tar");
+
     let nix = home.join("fake-nix.sh");
-    std::fs::write(
-        &nix,
-        format!(
-            "#!/bin/sh\ncase \"$1\" in\n  flake) printf '%s' '{METADATA}' ;;\n  eval) printf '%s' '{CONTRACT}' ;;\n  *) exit 1 ;;\nesac\n"
-        ),
-    )
-    .expect("fake nix");
+    let nix_script = format!(
+        "#!/bin/sh\n\
+printf '%s\\n' \"$*\" >> '{home}/nix.log'\n\
+case \"$1\" in\n\
+  flake) printf '%s' '{METADATA}' ;;\n\
+  eval) printf '%s' '{CONTRACT}' ;;\n\
+  build)\n\
+    out=''\n\
+    prev=''\n\
+    for arg in \"$@\"; do\n\
+      if [ \"$prev\" = '--out-link' ]; then out=\"$arg\"; fi\n\
+      prev=\"$arg\"\n\
+    done\n\
+    printf 'evaluating flake...\\n' >&2\n\
+    sleep 0.25\n\
+    printf 'building /nix/store/demo-web-image.drv\\n' >&2\n\
+    sleep 0.25\n\
+    printf 'copying path to image archive\\n' >&2\n\
+    sleep 0.25\n\
+    printf 'fake-tarball' > '{archive}'\n\
+    if [ -n \"$out\" ]; then ln -sf '{archive}' \"$out\"; fi\n\
+    printf '%s\\n' '{archive}'\n\
+    ;;\n\
+  store) exit 0 ;;\n\
+  *) exit 1 ;;\n\
+esac\n",
+        home = home.display(),
+        archive = archive.display(),
+    );
+    std::fs::write(&nix, nix_script).expect("fake nix");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&nix, std::fs::Permissions::from_mode(0o755)).expect("nix mode");
     }
 
-    Seeded { nix_bin: nix }
+    let podman = home.join("fake-podman.sh");
+    let podman_script = format!(
+        "#!/bin/sh\n\
+printf '%s\\n' \"$*\" >> '{home}/podman.log'\n\
+case \"$1\" in\n\
+  load) printf 'Loaded image: localhost/platformd/prospectus-web:built\\n' ;;\n\
+  image)\n\
+    if [ \"$2\" = 'inspect' ]; then printf '%s\\n' '{IMAGE_HEX}'; else exit 1; fi\n\
+    ;;\n\
+  tag|untag) exit 0 ;;\n\
+  *) exit 0 ;;\n\
+esac\n",
+        home = home.display(),
+    );
+    std::fs::write(&podman, podman_script).expect("fake podman");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755))
+            .expect("podman mode");
+    }
+
+    Seeded {
+        nix_bin: nix,
+        podman_bin: podman,
+    }
 }
 
 fn write(root: &Path, name: &str, body: String) {

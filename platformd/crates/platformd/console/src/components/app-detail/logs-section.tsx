@@ -140,12 +140,12 @@ export function LogsSection({
 
             {app.logs_visible ? (
               paused ? (
-                <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
+                <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/50 px-2 text-[11px] text-muted">
                   <span className="size-1.5 rounded-full bg-faint" />
                   Paused
                 </span>
               ) : (
-                <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
+                <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/50 px-2 text-[11px] text-muted">
                   <span className="size-1.5 rounded-full bg-green" />
                   {sseConnected ? "Live · SSE" : "Live"}
                 </span>
@@ -202,7 +202,7 @@ export function LogsSection({
                 aria-pressed={lineWrapping}
                 disabled={!hasLogs}
                 title="Toggle line wrapping"
-                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] transition-colors disabled:pointer-events-none disabled:opacity-45 ${
+                className={`inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] transition-colors disabled:pointer-events-none disabled:opacity-45 ${
                   lineWrapping
                     ? "border-border bg-surface-2 text-fg"
                     : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
@@ -217,7 +217,7 @@ export function LogsSection({
                 onClick={copyLogs}
                 disabled={!hasLogs}
                 title="Copy visible log lines"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-45"
+                className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-45"
               >
                 {copied ? (
                   <Check aria-hidden="true" className="size-3.5 text-green" />
@@ -234,7 +234,7 @@ export function LogsSection({
                 type="button"
                 aria-pressed={paused}
                 onClick={onToggle}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] font-medium text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
+                className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] font-medium text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
               >
                 {paused ? (
                   <Play aria-hidden="true" className="size-3.5" />
@@ -317,7 +317,7 @@ export function LogsSection({
           </div>
         ) : (
           <div
-            className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain bg-surface-2/35 py-2"
+            className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain bg-surface-2/30 py-2"
           >
             <div className="min-w-full font-mono text-[12px] leading-[1.6]">
               {visibleLogs.map((line, index) => (
@@ -346,7 +346,7 @@ export function LogsSection({
 
         {/* Fixed footer */}
         {app.logs_visible ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
             <span>
               {filter.trim()
                 ? `Showing ${visibleLogs.length} of ${activeLogs.length} buffered lines`

@@ -178,7 +178,7 @@ export function EnvPage({ name }: { name: string }) {
               {save.isPending ? (
                 <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" weight="bold" />
+                <Check aria-hidden="true" />
               )}
               {save.isPending ? "Saving…" : "Save secrets"}
             </Button>
@@ -227,8 +227,8 @@ export function EnvPage({ name }: { name: string }) {
               />
 
               {requiredEnv.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface-2/35 px-4 py-2">
-                  <span className="mr-0.5 text-[11.5px] font-medium text-muted">Required</span>
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface-2/30 px-4 py-2">
+                  <span className="mr-0.5 text-[12px] font-medium text-muted">Required</span>
                   {requiredEnv.map((key) => {
                     const missing = missingEnv.has(key);
                     return (
@@ -258,7 +258,7 @@ export function EnvPage({ name }: { name: string }) {
                         className="h-6 px-2 text-[11px]"
                         onClick={insertMissingKeys}
                       >
-                        <Plus aria-hidden="true" weight="bold" className="size-3" />
+                        <Plus aria-hidden="true" className="size-3" />
                         Insert missing
                       </Button>
                     ) : null}
@@ -268,10 +268,10 @@ export function EnvPage({ name }: { name: string }) {
 
               {/* Integrated Key Jump Sub-Bar */}
               {analysis.entries.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/30 px-4 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="mr-0.5 text-[11.5px] font-medium text-muted">Keys</span>
-                    <span className="mr-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface px-1.5 font-mono text-[10.5px] text-muted">
+                    <span className="mr-0.5 text-[12px] font-medium text-muted">Keys</span>
+                    <span className="mr-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface px-1.5 font-mono text-[11px] text-muted">
                       {analysis.entries.length}
                     </span>
                     {analysis.entries.map((entry) => {
@@ -286,7 +286,7 @@ export function EnvPage({ name }: { name: string }) {
                               ? `Duplicate key ${entry.key} on line ${entry.line}`
                               : `Jump to ${entry.key} (line ${entry.line})`
                           }
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-code border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-code border px-2 py-0.5 font-mono text-[12px] transition-colors ${
                             entry.duplicate
                               ? "border-amber-border bg-amber-soft text-amber"
                               : isActive
@@ -295,7 +295,7 @@ export function EnvPage({ name }: { name: string }) {
                           }`}
                         >
                           <span>{entry.key}</span>
-                          <span className="text-[10.5px] opacity-65">:{entry.line}</span>
+                          <span className="text-[11px] opacity-65">:{entry.line}</span>
                         </button>
                       );
                     })}
@@ -321,7 +321,7 @@ export function EnvPage({ name }: { name: string }) {
               </div>
 
               {/* Status Footer Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
                 <span>
                   {analysis.invalidLine !== null ? (
                     <span className="text-amber">
@@ -361,7 +361,7 @@ export function EnvPage({ name }: { name: string }) {
                       ) : null}
                       <span className="inline-flex items-center gap-1.5">
                         <span>Save</span>
-                        <kbd className="inline-flex h-5 items-center rounded border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] text-muted">
+                        <kbd className="inline-flex h-5 items-center rounded-code border border-border bg-surface-2 px-1.5 font-mono text-[11px] text-muted">
                           {isMac ? "⌘ + S" : "Ctrl+S"}
                         </kbd>
                       </span>

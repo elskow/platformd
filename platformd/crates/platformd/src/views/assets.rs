@@ -4,19 +4,27 @@ const INDEX: &str = include_str!("../../console/dist/index.html");
 const AUTH: &str = include_str!("../../console/dist/auth.html");
 const LANDING: &str = include_str!("../../console/dist/landing.html");
 
+#[derive(Clone, Copy, Debug)]
+struct AssetEntry {
+    name: &'static str,
+    body: &'static [u8],
+    gzip: Option<&'static [u8]>,
+}
+
 include!(concat!(env!("OUT_DIR"), "/console_files.rs"));
 
-static BY_NAME: LazyLock<std::collections::HashMap<&'static str, &'static [u8]>> =
-    LazyLock::new(|| FILES.iter().copied().collect());
+static BY_NAME: LazyLock<std::collections::HashMap<&'static str, AssetEntry>> =
+    LazyLock::new(|| FILES.iter().map(|entry| (entry.name, *entry)).collect());
 
 #[derive(Debug)]
 pub struct Asset {
     pub body: &'static [u8],
+    pub gzip: Option<&'static [u8]>,
     pub content_type: &'static str,
 }
 
 pub fn paths() -> impl Iterator<Item = &'static str> {
-    FILES.iter().map(|(name, _)| *name)
+    FILES.iter().map(|entry| entry.name)
 }
 
 pub fn get(path: &str) -> Option<Asset> {
@@ -27,8 +35,9 @@ pub fn get_name(name: &str) -> Option<Asset> {
     if name.is_empty() || name.contains("..") || name.contains('/') {
         return None;
     }
-    BY_NAME.get(name).map(|body| Asset {
-        body,
+    BY_NAME.get(name).map(|asset| Asset {
+        body: asset.body,
+        gzip: asset.gzip,
         content_type: content_type(name),
     })
 }

@@ -53,7 +53,7 @@ export function WizardStepperBar<T extends number>({
             className={cn(
               "relative flex items-center gap-3 px-4 py-3 text-left transition-colors duration-150 ease-quiet",
               active
-                ? "bg-surface-2/80 text-fg"
+                ? "bg-surface-2 text-fg"
                 : unlocked
                   ? "cursor-pointer bg-surface text-fg-2 hover:bg-surface-2/50"
                   : "cursor-not-allowed bg-surface-2/30 text-muted",
@@ -87,7 +87,7 @@ export function WizardStepperBar<T extends number>({
             <span className="min-w-0 flex-1">
               <span
                 className={cn(
-                  "block truncate text-[12.5px] leading-tight",
+                  "block truncate text-[13px] leading-tight",
                   active ? "font-semibold text-fg" : unlocked ? "font-medium text-fg-2" : "font-medium text-muted",
                 )}
               >

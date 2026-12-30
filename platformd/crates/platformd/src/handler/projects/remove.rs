@@ -63,13 +63,14 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
             });
             matches_local || matches_other_project
         });
-        if let Err(error) = validate_with(document.apps.clone(), api.config.policy.fleet) {
+        let config = api.config();
+        if let Err(error) = validate_with(document.apps.clone(), config.policy.fleet) {
             return Response::error(409, &error.to_string());
         }
         if let Err(error) = validate_fleet(
             &document,
-            api.config.policy.fleet,
-            api.config.policy.projects,
+            config.policy.fleet,
+            config.policy.projects,
         ) {
             return Response::error(409, &error.to_string());
         }

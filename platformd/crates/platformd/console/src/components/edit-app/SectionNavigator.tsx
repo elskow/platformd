@@ -21,7 +21,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
         {isWeb ? (
           <a
             href="#section-route"
-            className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
+            className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/50"
           >
             <span className="flex items-center gap-2 font-medium text-fg-2">
               <Globe aria-hidden="true" className="size-3.5 text-muted" />
@@ -33,7 +33,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
 
         <a
           href="#section-runtime"
-          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/50"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
             <Cpu aria-hidden="true" className="size-3.5 text-muted" />
@@ -47,7 +47,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
 
         <a
           href="#section-health"
-          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/50"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
             <Pulse aria-hidden="true" className="size-3.5 text-muted" />
@@ -61,7 +61,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
 
         <a
           href="#section-storage"
-          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/50"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
             <HardDrive aria-hidden="true" className="size-3.5 text-muted" />
@@ -76,7 +76,7 @@ export function SectionNavigator({ current, sectionDirty }: { current: AppForm; 
 
         <a
           href="#section-deps"
-          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/55"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] transition-colors hover:bg-surface-2/50"
         >
           <span className="flex items-center gap-2 font-medium text-fg-2">
             <Stack aria-hidden="true" className="size-3.5 text-muted" />

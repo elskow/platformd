@@ -5,7 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[12.5px] font-medium no-underline transition-[color,background-color,border-color,transform] duration-150 ease-quiet active:scale-[0.98] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[13px] font-medium no-underline transition-[color,background-color,border-color,transform] duration-150 ease-quiet active:scale-[0.98] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -23,8 +23,9 @@ const buttonVariants = cva(
           "border-0 bg-transparent p-0 text-muted hover:bg-transparent hover:text-fg hover:underline active:scale-100",
       },
       size: {
-        default: "h-8 px-3 text-[12.5px] [@media(max-width:820px)]:min-h-10",
+        default: "h-8 px-3 text-[13px] [&_svg]:size-3.5 [@media(max-width:820px)]:min-h-10",
         sm: "h-7 px-2.5 text-[12px] [&_svg]:size-3.5 [@media(max-width:820px)]:min-h-10",
+        xs: "h-6.5 px-2 text-[11px] [&_svg]:size-3 [@media(max-width:820px)]:min-h-9",
         lg: "h-9 px-3.5 text-[13px] [@media(max-width:820px)]:min-h-10",
         icon: "size-8 p-0 [@media(max-width:820px)]:min-h-10 [@media(max-width:820px)]:min-w-10",
         iconSm: "size-7 p-0 [&_svg]:size-3.5 [@media(max-width:820px)]:min-h-9 [@media(max-width:820px)]:min-w-9",

@@ -43,7 +43,7 @@ export function UserListRow({
   const mobileIndent = canAct ? "[@media(max-width:1024px)]:pl-10" : "[@media(max-width:820px)]:pl-10";
 
   return (
-    <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/40">
+    <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
       <div className={rowGrid}>
         <div className="flex min-w-0 items-center gap-3">
           <span
@@ -142,7 +142,7 @@ export function UserListRow({
           ) : (
             <span
               title={isSelf ? "You cannot change your own role." : undefined}
-              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2/60 px-2.5 font-mono text-[12px] text-fg-2"
+              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2/50 px-2.5 font-mono text-[12px] text-fg-2"
             >
               <Shield className="size-3 text-faint" aria-hidden="true" />
               {user.role}
@@ -215,7 +215,7 @@ export function UserListRow({
 
       {resetOpen && editable ? (
         <form
-          className="mt-3 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-2/40 p-2.5"
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-2/50 p-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             if (password.length === 0 || passwordAction.isPending) return;

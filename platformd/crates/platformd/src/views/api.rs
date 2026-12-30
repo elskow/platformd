@@ -1,4 +1,4 @@
-use crate::runtime::projects::{Fleet, ProjectState, Projects};
+use crate::runtime::projects::{BuildRecord, BuildState, Fleet, ProjectState, Projects};
 use crate::runtime::workloads::health::deployment_status;
 use crate::runtime::workloads::State;
 use crate::views::apps::{app_row, AppRow};
@@ -19,6 +19,7 @@ pub(crate) struct ProjectSummary {
     pub last_error: Option<String>,
     pub quota_mib: u32,
     pub quota_apps: usize,
+    pub build: Option<BuildRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -78,6 +79,8 @@ fn project_summary(
         .evaluated_at
         .or_else(|| cached.as_ref().map(|item| item.evaluated_at));
     let quota = source.quota(defaults);
+    let build_record = projects.build(&source.name);
+    let build = (build_record.state != BuildState::Idle).then_some(build_record);
     ProjectSummary {
         repo: source.repo.to_string(),
         branch: source.branch.clone(),
@@ -88,6 +91,7 @@ fn project_summary(
         last_error: status.last_error,
         quota_mib: quota.mib,
         quota_apps: quota.apps,
+        build,
     }
 }
 
@@ -108,7 +112,10 @@ pub(crate) fn view_apps(
     for source in &fleet.projects {
         let name = source.name.to_string();
         members.entry(name.clone()).or_default();
-        projects_by_name.insert(name, project_summary(source, fleet, projects, defaults));
+        projects_by_name.insert(
+            name,
+            project_summary(source, fleet, projects, defaults),
+        );
     }
 
     for app in &fleet.apps {
@@ -143,10 +150,14 @@ pub(crate) fn view_apps(
                     .collect::<Vec<_>>(),
             );
             let card_state = if members.is_empty() {
-                match project.as_ref().map(|summary| summary.state) {
-                    Some(ProjectState::Error) => "failed",
-                    Some(ProjectState::Pending) => "waking",
-                    _ => status.state.as_str(),
+                if let Some(summary) = &project {
+                    match summary.state {
+                        ProjectState::Error => "failed",
+                        ProjectState::Pending => "waking",
+                        _ => status.state.as_str(),
+                    }
+                } else {
+                    status.state.as_str()
                 }
             } else {
                 status.state.as_str()

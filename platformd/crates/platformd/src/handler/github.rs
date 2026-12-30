@@ -6,7 +6,7 @@ use crate::handler::http::{api_bridge, route};
 use crate::runtime::projects::{Github, GithubError, GithubSettings};
 use crate::transport::{Request, Response};
 use axum::extract::{Request as HttpRequest, State};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::Router;
 use platform_domain::RepoSlug;
 use std::sync::Arc;
@@ -19,6 +19,8 @@ struct SettingsBody {
     slug: String,
     #[serde(default)]
     private_key: String,
+    #[serde(default)]
+    webhook_secret: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -33,11 +35,30 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
     let router = route!(router, get, "/api/github/installations", installations_get);
     let router = route!(router, put, "/api/github/installation", installation_put);
     let router = route!(router, get, "/api/github/repos", repos_get);
-    route!(router, get, "/api/github/branches", branches_get)
+    let router = route!(router, get, "/api/github/branches", branches_get);
+    router.route(
+        "/api/github/webhook",
+        post(crate::handler::github_webhook::webhook),
+    )
+}
+
+fn webhook_url(api: &Api) -> Option<String> {
+    api.config()
+        .api
+        .public_url
+        .map(|base| format!("{base}/api/github/webhook"))
+}
+
+fn has_webhook_secret(settings: &GithubSettings) -> bool {
+    settings
+        .webhook_secret
+        .as_deref()
+        .is_some_and(|secret| !secret.is_empty())
 }
 
 fn status_get(api: &Api, request: &Request) -> Response {
     with_session(request, api, Role::Operator, |api, _| {
+        let url = webhook_url(api);
         match api.projects.settings() {
             Ok(Some(settings)) => Response::json(
                 200,
@@ -46,6 +67,8 @@ fn status_get(api: &Api, request: &Request) -> Response {
                     "has_installation": settings.installation_id.is_some(),
                     "installation_id": settings.installation_id,
                     "install_url": Github::install_url(&settings),
+                    "has_webhook_secret": has_webhook_secret(&settings),
+                    "webhook_url": url,
                 })
                 .to_string(),
             ),
@@ -56,6 +79,8 @@ fn status_get(api: &Api, request: &Request) -> Response {
                     "has_installation": false,
                     "installation_id": null,
                     "install_url": null,
+                    "has_webhook_secret": false,
+                    "webhook_url": url,
                 })
                 .to_string(),
             ),
@@ -66,6 +91,7 @@ fn status_get(api: &Api, request: &Request) -> Response {
 
 fn settings_get(api: &Api, request: &Request) -> Response {
     with_session(request, api, Role::Owner, |api, _| {
+        let url = webhook_url(api);
         match api.projects.settings() {
             Ok(Some(settings)) => Response::json(
                 200,
@@ -75,6 +101,8 @@ fn settings_get(api: &Api, request: &Request) -> Response {
                     "slug": settings.slug,
                     "installation_id": settings.installation_id,
                     "install_url": Github::install_url(&settings),
+                    "has_webhook_secret": has_webhook_secret(&settings),
+                    "webhook_url": url,
                 })
                 .to_string(),
             ),
@@ -86,6 +114,8 @@ fn settings_get(api: &Api, request: &Request) -> Response {
                     "slug": null,
                     "installation_id": null,
                     "install_url": null,
+                    "has_webhook_secret": false,
+                    "webhook_url": url,
                 })
                 .to_string(),
             ),
@@ -139,6 +169,21 @@ fn settings_put(api: &Api, request: &Request) -> Response {
             }
             body.private_key
         };
+        let trimmed_secret = body.webhook_secret.trim();
+        let webhook_secret = if trimmed_secret.is_empty() {
+            existing
+                .as_ref()
+                .and_then(|prev| prev.webhook_secret.clone())
+        } else {
+            let valid = (8..=256).contains(&trimmed_secret.len())
+                && !trimmed_secret
+                    .bytes()
+                    .any(|byte| byte < 0x20 || byte == 0x7f);
+            if !valid {
+                return Response::error(400, "webhook secret must be 8-256 printable bytes");
+            }
+            Some(trimmed_secret.to_string())
+        };
         let installation_id = existing.and_then(|settings| {
             (settings.app_id == body.app_id)
                 .then_some(settings.installation_id)
@@ -149,6 +194,7 @@ fn settings_put(api: &Api, request: &Request) -> Response {
             slug,
             private_key_pem: key_pem,
             installation_id,
+            webhook_secret,
         };
         if let Err(message) = api.projects.save_settings(&settings) {
             return Response::error(500, &message);
@@ -160,7 +206,15 @@ fn settings_put(api: &Api, request: &Request) -> Response {
             &settings.slug,
             Some(&settings.app_id.to_string()),
         );
-        Response::json(200, serde_json::json!({ "saved": true }).to_string())
+        Response::json(
+            200,
+            serde_json::json!({
+                "saved": true,
+                "has_webhook_secret": has_webhook_secret(&settings),
+                "webhook_url": webhook_url(api),
+            })
+            .to_string(),
+        )
     })
 }
 

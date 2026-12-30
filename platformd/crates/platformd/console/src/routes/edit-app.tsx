@@ -83,7 +83,7 @@ export function EditAppPage({ name }: { name: string }) {
               {saving ? (
                 <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" weight="bold" />
+                <Check aria-hidden="true" />
               )}
               {resolving ? "Resolving digest…" : save.isPending ? "Saving…" : "Save changes"}
             </Button>

@@ -967,9 +967,11 @@ name = "platformd"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "aws-lc-rs",
  "axum",
  "base64",
  "bytes",
+ "flate2",
  "futures-core",
  "http-body-util",
  "hyper",
@@ -985,6 +987,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+ "toml_edit",
  "tower",
  "ureq",
  "zbus",
@@ -1456,6 +1459,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

@@ -174,7 +174,7 @@ function AuthPage() {
 
           {error ? (
             <div
-              className="mb-4 flex items-start gap-2 rounded-card border border-red-border bg-red-soft px-3.5 py-2.5 text-[12.5px] text-red"
+              className="mb-4 flex items-start gap-2 rounded-card border border-red-border bg-red-soft px-3.5 py-2.5 text-[13px] text-red"
               role="alert"
             >
               <WarningCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -184,7 +184,7 @@ function AuthPage() {
 
           <form method="post" action={endpoint} onSubmit={submit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="username" className="text-[12.5px] font-medium text-fg-2">
+              <Label htmlFor="username" className="text-[13px] font-medium text-fg-2">
                 Username
               </Label>
               <Input
@@ -204,12 +204,12 @@ function AuthPage() {
                 className="h-9 rounded-control bg-surface px-3 text-[13px]"
               />
               {copy.confirm ? (
-                <p className="m-0 text-[11.5px] text-muted">3–32 characters: lowercase letters, digits, ., -, or _</p>
+                <p className="m-0 text-[12px] text-muted">3–32 characters: lowercase letters, digits, ., -, or _</p>
               ) : null}
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password" className="text-[12.5px] font-medium text-fg-2">
+              <Label htmlFor="password" className="text-[13px] font-medium text-fg-2">
                 Password
               </Label>
               <div className="relative">
@@ -244,12 +244,12 @@ function AuthPage() {
                   )}
                 </button>
               </div>
-              {copy.confirm ? <p className="m-0 text-[11.5px] text-muted">At least 10 characters.</p> : null}
+              {copy.confirm ? <p className="m-0 text-[12px] text-muted">At least 10 characters.</p> : null}
             </div>
 
             {copy.confirm ? (
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="confirm" className="text-[12.5px] font-medium text-fg-2">
+                <Label htmlFor="confirm" className="text-[13px] font-medium text-fg-2">
                   Confirm password
                 </Label>
                 <Input
@@ -280,12 +280,12 @@ function AuthPage() {
             >
               {pending ? <CircleNotch className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
               <span>{copy.submit}</span>
-              {!pending ? <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" /> : null}
+              {!pending ? <ArrowRight className="size-3.5" aria-hidden="true" /> : null}
             </Button>
           </form>
 
           {mode === "login" && offersRegister ? (
-            <p className="mt-5 text-center text-[12.5px] text-muted">
+            <p className="mt-5 text-center text-[13px] text-muted">
               Don&apos;t have an account?{" "}
               <a className="font-medium text-fg underline underline-offset-4 hover:text-fg-2" href="/auth/register">
                 Create one
@@ -294,7 +294,7 @@ function AuthPage() {
           ) : null}
 
           {mode === "register" ? (
-            <p className="mt-5 text-center text-[12.5px] text-muted">
+            <p className="mt-5 text-center text-[13px] text-muted">
               Already have an account?{" "}
               <a className="font-medium text-fg underline underline-offset-4 hover:text-fg-2" href="/auth/login">
                 Sign in
@@ -314,7 +314,7 @@ function AuthPage() {
           >
             <span
               role="tooltip"
-              className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 inline-flex -translate-x-1/2 translate-y-1 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 py-1 text-[11.5px] font-medium text-fg opacity-0 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none"
+              className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 inline-flex -translate-x-1/2 translate-y-1 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-fg opacity-0 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none"
             >
               <span>See the source</span>
               <ArrowUpRight className="size-3" aria-hidden="true" />

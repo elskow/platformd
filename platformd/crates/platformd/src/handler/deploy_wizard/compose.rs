@@ -42,7 +42,7 @@ pub fn import(api: &Api, request: &Request) -> Response {
             deployment,
             &used_ports,
             &existing_names,
-            &api.config.dns.suffix,
+            &api.config().dns.suffix,
             BATCH_CAP,
         );
         Response::json(200, serde_json::to_string(&result).unwrap_or_default())

@@ -15,6 +15,14 @@ pub enum ContractError {
     },
     #[error("{component}: {message}")]
     BadImage { component: String, message: String },
+    #[error("{component}: declare either image or build")]
+    MissingSource { component: String },
+    #[error("{component}: declare image or build, not both")]
+    TwoSources { component: String },
+    #[error("{component}: invalid build output {output:?}")]
+    BadBuildOutput { component: String, output: String },
+    #[error("{component}: build image has not been resolved")]
+    MissingImage { component: String },
     #[error("{component}: links to unknown component {link:?}")]
     BadLink { component: String, link: String },
     #[error("{component}: service and job components must declare port")]

@@ -94,6 +94,10 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
     router
         .route("/api/projects/{name}", get(one).delete(delete_project))
         .route("/api/projects/{name}/sync", post(sync))
+        .route(
+            "/api/projects/{name}/builds/{build_id}/logs/stream",
+            get(crate::handler::sse::project_build_logs_stream),
+        )
 }
 
 fn field_error(field: &str, message: &str) -> Response {

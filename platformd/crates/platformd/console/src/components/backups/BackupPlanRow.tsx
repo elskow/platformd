@@ -109,7 +109,7 @@ export function BackupPlanRow({
   const lastRunDate = row.last_run === null ? null : new Date(row.last_run * 1000);
 
   return (
-    <li className="px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/45">
+    <li className="px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50">
       <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.15fr)_minmax(11rem,auto)_auto] items-center gap-x-4 gap-y-2.5 [@media(max-width:820px)]:flex [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:items-stretch">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

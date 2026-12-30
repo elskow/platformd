@@ -50,12 +50,13 @@ fn update_app_in(
     let mut app = app;
     app.env = existing.env.clone();
     upsert(&mut apps, app);
+    let config = api.config();
     write_spec(
         spec,
         &apps,
         &fleet,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        config.policy.fleet,
+        config.policy.projects,
     )?;
     audit_record(api, actor, "updated app", name, None);
     reconcile_in_background(api);
@@ -132,12 +133,13 @@ fn delete_app_in(
     }
     let mut updated_fleet = fleet;
     updated_fleet.routes.retain(|route| route.name != target);
+    let config = api.config();
     write_spec(
         spec,
         &apps,
         &updated_fleet,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        config.policy.fleet,
+        config.policy.projects,
     )?;
     let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), std::slice::from_ref(&target));
     audit_record(api, actor, "deleted app", name, None);
@@ -211,9 +213,13 @@ fn delete_deployment_in(
         return Err(EditError::NotDeclared(format!("deployment {name}")));
     }
     for member in &members {
-        if let Some(crate::runtime::projects::Origin::Project(project)) = merged.origins.get(member)
-        {
-            return Err(super::project_owned_error(member.as_str(), project));
+        if let Some(origin) = merged.origins.get(member) {
+            match origin {
+                crate::runtime::projects::Origin::Project(project) => {
+                    return Err(super::project_owned_error(member.as_str(), project));
+                }
+                crate::runtime::projects::Origin::Local => {}
+            }
         }
     }
     let mut apps = fleet.apps.clone();
@@ -222,12 +228,13 @@ fn delete_deployment_in(
     updated_fleet
         .routes
         .retain(|route| !members.contains(&route.name));
+    let config = api.config();
     write_spec(
         spec,
         &apps,
         &updated_fleet,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        config.policy.fleet,
+        config.policy.projects,
     )?;
     let _ = crate::runtime::Ports::remove(&api.ports_tbl_path(), &members);
     audit_record(
@@ -306,13 +313,14 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
         let mut apps = fleet.apps.clone();
         if let Some(app) = apps.iter_mut().find(|a| a.name == parsed_name) {
             if app.env_file.is_none() {
+                let config = api.config();
                 app.env_file = Some(format!("{name}.env"));
                 write_spec(
                     &spec,
                     &apps,
                     &fleet,
-                    api.config.policy.fleet,
-                    api.config.policy.projects,
+                    config.policy.fleet,
+                    config.policy.projects,
                 )
                 .map_err(|e| e.to_string())?;
             }
@@ -328,7 +336,7 @@ pub fn write_secrets(api: &Api, actor: &str, name: &str, content: &str) -> Resul
         Some(&format!("{}", path.display())),
     );
     let mut restarted = false;
-    if api.config.manage_systemd {
+    if api.config().manage_systemd {
         if let Ok(app_name) = platform_domain::Name::new(name) {
             use crate::runtime::activation::Activation;
             let node = crate::runtime::activation::Systemd;

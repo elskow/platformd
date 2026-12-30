@@ -24,7 +24,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
   const wantsRetry = isAttention(app.lifecycle);
 
   return (
-    <li className="min-w-0 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/45">
+    <li className="min-w-0 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50">
       <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(7rem,0.7fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -78,7 +78,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               type="button"
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 font-mono text-[11.5px]"
+              className="h-6 px-1.5 font-mono text-[12px]"
               disabled={enableRoute.isPending}
               title="Assign the default domain route so nginx forwards public traffic to this app."
               onClick={() =>

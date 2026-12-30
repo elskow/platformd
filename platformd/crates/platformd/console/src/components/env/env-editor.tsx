@@ -174,5 +174,5 @@ export const EnvEditor = forwardRef<EnvEditorHandle, EnvEditorProps>(function En
     applying.current = false;
   }, [value]);
 
-  return <div ref={host} className="min-h-0 flex-1 overflow-hidden bg-surface-2/40" />;
+  return <div ref={host} className="min-h-0 flex-1 overflow-hidden bg-surface-2/50" />;
 });

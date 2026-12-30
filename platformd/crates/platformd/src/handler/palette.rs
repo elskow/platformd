@@ -1,7 +1,7 @@
 use crate::context::Api;
 use crate::transport::Request;
 
-const MAX_ROWS: usize = 12;
+const MAX_ROWS: usize = 14;
 const MAX_WORKLOADS_EMPTY_QUERY: usize = 8;
 
 pub fn search(api: &Api, current: &crate::context::Session, request: &Request) -> String {
@@ -47,6 +47,7 @@ fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) 
         ("Backups", crate::handler::urls::BACKUPS, true),
         ("apps.yaml", "/spec", account.can_operate()),
         ("GitHub App", "/admin/github", administer),
+        ("Settings", "/admin/settings", administer),
         ("Users", crate::handler::urls::USERS, administer),
         ("Registries", crate::handler::urls::REGISTRIES, administer),
         ("Audit log", crate::handler::urls::AUDIT, administer),

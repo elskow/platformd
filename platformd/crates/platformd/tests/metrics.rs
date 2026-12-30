@@ -1,5 +1,11 @@
-use platformd::runtime::metrics::{parse_nginx_status, read_load, read_memory, Nginx};
+use platformd::runtime::metrics::{parse_nginx_status, read_load, read_memory, Nginx, NginxClient};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 #[test]
 fn parses_meminfo() {
@@ -49,6 +55,90 @@ fn parses_nginx_status() {
 #[test]
 fn rejects_truncated_nginx_status() {
     assert!(parse_nginx_status("Active connections: 3\n").is_none());
+}
+
+fn nginx_response(active: u64) -> Vec<u8> {
+    let body = format!(
+        "Active connections: {active} \nserver accepts handled requests\n 1287 1287 14559 \nReading: 0 Writing: 1 Waiting: 2 \n"
+    );
+    let mut response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+        body.len()
+    );
+    response.push_str(&body);
+    response.into_bytes()
+}
+
+fn read_request(stream: &mut TcpStream) -> bool {
+    let mut raw = Vec::new();
+    let mut chunk = [0_u8; 256];
+    loop {
+        let Ok(read) = stream.read(&mut chunk) else {
+            return false;
+        };
+        if read == 0 {
+            return false;
+        }
+        raw.extend_from_slice(&chunk[..read]);
+        if raw.windows(4).any(|window| window == b"\r\n\r\n") {
+            return true;
+        }
+    }
+}
+
+#[test]
+fn nginx_client_reuses_and_recovers_keep_alive_connections() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let address = listener.local_addr().expect("addr").to_string();
+    let accepts = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&accepts);
+    let server = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut connections = 0;
+        while connections < 2 && Instant::now() < deadline {
+            let mut stream = match listener.accept() {
+                Ok((stream, _)) => {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                    connections += 1;
+                    stream
+                }
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+                Err(_) => break,
+            };
+            stream.set_nonblocking(false).expect("blocking");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .expect("timeout");
+            let requests = if connections == 1 { 2 } else { 1 };
+            for index in 0..requests {
+                if !read_request(&mut stream) {
+                    break;
+                }
+                if stream.write_all(&nginx_response(3 + index)).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+
+    let mut client = NginxClient::new();
+    let first = client.fetch(&address).expect("first fetch");
+    assert_eq!(first.active, 3);
+    let second = client.fetch(&address).expect("reused fetch");
+    assert_eq!(second.active, 4);
+    let third = client.fetch(&address).expect("recovered fetch");
+    assert_eq!(third.active, 3);
+    drop(client);
+    server.join().expect("server");
+    assert_eq!(
+        accepts.load(Ordering::SeqCst),
+        2,
+        "the first connection should serve two requests"
+    );
 }
 
 #[test]

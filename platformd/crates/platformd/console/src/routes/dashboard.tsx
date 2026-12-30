@@ -60,7 +60,7 @@ export function DashboardPage() {
 
             <Button variant="primary" asChild>
               <Link to="/deployments/new">
-                <Plus aria-hidden="true" weight="bold" />
+                <Plus aria-hidden="true" />
                 New deployment
               </Link>
             </Button>
@@ -82,7 +82,7 @@ export function DashboardPage() {
 
           <Card>
             <CardContent>
-              <p className="m-0 text-[12.5px] leading-relaxed text-muted">
+              <p className="m-0 text-[13px] leading-relaxed text-muted">
                 These apps are running on your server but aren&apos;t managed by the platform. Add them to{" "}
                 <code className="font-mono text-fg-2">apps.yaml</code> to manage them here, or stop and remove them
                 directly on the server.

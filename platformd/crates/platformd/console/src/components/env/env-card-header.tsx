@@ -46,7 +46,7 @@ export function EnvCardHeader({
         </span>
 
         {!canOperate ? (
-          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
+          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/50 px-2 text-[11px] text-muted">
             <Lock aria-hidden="true" className="size-3 text-faint" />
             Read-only
           </span>
@@ -56,7 +56,7 @@ export function EnvCardHeader({
             Unsaved changes
           </span>
         ) : (
-          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/70 px-2 text-[11px] text-muted">
+          <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-border bg-surface-2/50 px-2 text-[11px] text-muted">
             <span className="size-1.5 rounded-full bg-green" />
             Synced with disk
           </span>
@@ -76,7 +76,7 @@ export function EnvCardHeader({
           onClick={onToggleMasked}
           aria-pressed={masked}
           title={masked ? "Reveal all secret values" : "Mask values on inactive lines while editing"}
-          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] transition-colors ${
+          className={`inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] transition-colors ${
             masked
               ? "border-border bg-surface-2 text-fg"
               : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
@@ -95,7 +95,7 @@ export function EnvCardHeader({
           onClick={onCopy}
           aria-label="Copy secrets file contents"
           title="Copy raw KEY=value contents"
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-transparent px-2 text-[11.5px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
+          className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {copied ? (
             <Check aria-hidden="true" className="size-3.5 text-green" />
@@ -110,7 +110,7 @@ export function EnvCardHeader({
           onClick={onToggleLineWrapping}
           aria-pressed={lineWrapping}
           title="Toggle soft line wrapping"
-          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] transition-colors ${
+          className={`inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] transition-colors ${
             lineWrapping
               ? "border-border bg-surface-2 text-fg"
               : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
@@ -125,7 +125,7 @@ export function EnvCardHeader({
           onClick={onToggleExpanded}
           aria-pressed={isExpanded}
           title={isExpanded ? "Exit focus mode (Esc)" : "Expand editor"}
-          className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
+          className="inline-flex size-7 items-center justify-center rounded-control border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
         >
           {isExpanded ? (
             <ArrowsInSimple aria-hidden="true" className="size-3.5" />

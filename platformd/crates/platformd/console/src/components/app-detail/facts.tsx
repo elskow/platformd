@@ -28,7 +28,7 @@ export function Facts({ app }: { app: AppDetail }) {
         </dt>
         <dd className="m-0 mt-1.5 min-w-0 truncate text-[13px]">
           {app.deployment ? (
-            <Button variant="link" size="link" asChild className="font-mono text-[12.5px]">
+            <Button variant="link" size="link" asChild className="font-mono text-[13px]">
               <Link to="/apps" hash={`deploy-${app.deployment}`}>
                 {app.deployment}
               </Link>
@@ -57,7 +57,7 @@ export function Facts({ app }: { app: AppDetail }) {
               <ArrowSquareOut aria-hidden="true" className="size-3 shrink-0 text-muted" />
             </a>
           ) : (
-            <span className="text-[12.5px] text-muted">No route for {app.kind} apps</span>
+            <span className="text-[13px] text-muted">No route for {app.kind} apps</span>
           )}
         </dd>
       </div>
@@ -69,7 +69,7 @@ export function Facts({ app }: { app: AppDetail }) {
         <dd className="m-0 mt-1.5 flex min-w-0 items-center gap-1.5">
           <code
             title={app.image}
-            className="min-w-0 truncate rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11.5px] text-fg-2"
+            className="min-w-0 truncate rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-fg-2"
           >
             {shortImage}
           </code>
@@ -78,7 +78,7 @@ export function Facts({ app }: { app: AppDetail }) {
             onClick={copyImage}
             aria-label={hasDigest ? "Copy full image reference with digest" : "Copy image reference"}
             title={hasDigest ? "Copy full image reference with digest" : "Copy image reference"}
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-control border border-transparent text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
           >
             {copiedImage ? (
               <Check aria-hidden="true" className="size-3.5 text-green" />
@@ -94,7 +94,7 @@ export function Facts({ app }: { app: AppDetail }) {
           <HardDrive aria-hidden="true" className="size-3.5 text-faint" />
           Backup
         </dt>
-        <dd className="m-0 mt-1.5 min-w-0 truncate text-[12.5px]">
+        <dd className="m-0 mt-1.5 min-w-0 truncate text-[13px]">
           {app.has_backup ? (
             <span className="text-fg-2">{app.backup_label}</span>
           ) : (

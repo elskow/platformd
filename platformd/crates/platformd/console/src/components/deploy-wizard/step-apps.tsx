@@ -71,7 +71,7 @@ export function StepApps({
 }) {
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div
             role="group"
@@ -123,7 +123,7 @@ export function StepApps({
                     className={`inline-flex h-8 items-center rounded-control border transition-colors duration-120 ease-quiet ${
                       selected
                         ? "border-border bg-bg text-fg"
-                        : "border-transparent bg-transparent text-muted hover:bg-surface-2/70 hover:text-fg"
+                        : "border-transparent bg-transparent text-muted hover:bg-surface-2/50 hover:text-fg"
                     }`}
                   >
                     <button
@@ -148,7 +148,7 @@ export function StepApps({
                         type="button"
                         aria-label={`Remove ${tabLabel}`}
                         onClick={() => onRemove(index)}
-                        className="mr-1 grid size-5 cursor-pointer place-items-center rounded text-faint transition-colors hover:bg-surface-2 hover:text-red"
+                        className="mr-1 grid size-5 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:bg-surface-2 hover:text-red"
                       >
                         <X className="size-3.5" aria-hidden="true" />
                       </button>
@@ -162,7 +162,7 @@ export function StepApps({
 
         {mode === "form" ? (
           <div className="flex items-center gap-2.5">
-            <span className="font-mono text-[11.5px] tabular-nums text-faint">
+            <span className="font-mono text-[12px] tabular-nums text-faint">
               {rows.length}/{maxMembers}
             </span>
             {rows.length < maxMembers ? (
@@ -179,7 +179,7 @@ export function StepApps({
             ) : null}
           </div>
         ) : (
-          <span className="font-mono text-[11.5px] text-faint">
+          <span className="font-mono text-[12px] text-faint">
             Paste Compose YAML · max {maxMembers} services
           </span>
         )}
@@ -232,7 +232,7 @@ export function StepApps({
       )}
 
       {mode === "form" && memberProblems.length > 0 ? (
-        <div className="border-t border-border bg-surface-2/60 px-4 py-2.5" role="alert">
+        <div className="border-t border-border bg-surface-2/50 px-4 py-2.5" role="alert">
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12px] text-red">
             {memberProblems.map(([key, message]) => (
               <li key={key}>{message}</li>

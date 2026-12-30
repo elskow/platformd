@@ -40,8 +40,10 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const [appId, setAppId] = useState("");
   const [slug, setSlug] = useState("");
   const [privateKey, setPrivateKey] = useState("");
+  const [webhookSecret, setWebhookSecret] = useState("");
   const [chosen, setChosen] = useState<number | null>(null);
   const [copiedCallback, setCopiedCallback] = useState(false);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -52,6 +54,8 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
   const configured = settings.data?.configured ?? false;
   const installUrl = settings.data?.install_url ?? null;
+  const webhookUrl = settings.data?.webhook_url ?? null;
+  const hasWebhookSecret = settings.data?.has_webhook_secret ?? false;
   const currentInstallations = installations.data?.installations ?? [];
 
   useEffect(() => {
@@ -131,7 +135,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-28 w-full sm:col-span-2" />
             </div>
-            <div className="flex justify-end border-t border-border bg-surface-2/35 px-4 py-3">
+            <div className="flex justify-end border-t border-border bg-surface-2/30 px-4 py-3">
               <Skeleton className="h-8 w-24" />
             </div>
           </div>
@@ -182,15 +186,18 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const saveForm = () => {
     if (!ready || save.isPending) return;
 
+    const trimmedSecret = webhookSecret.trim();
     save.mutate(
       {
         app_id: parsedAppId,
         slug: trimmedSlug,
         ...(trimmedKey ? { private_key: privateKey } : {}),
+        ...(trimmedSecret ? { webhook_secret: trimmedSecret } : {}),
       },
       {
         onSuccess: () => {
           setPrivateKey("");
+          setWebhookSecret("");
           toast.success("GitHub App credentials saved.");
           setStep(currentInstallations.length > 0 ? 4 : 3);
         },
@@ -208,6 +215,18 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
       setCopiedCallback(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedCallback(false), 1600);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
+  const handleCopyWebhook = async () => {
+    if (!webhookUrl) return;
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopiedWebhook(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedWebhook(false), 1600);
     } catch {
       // Ignore clipboard failures in restricted contexts
     }
@@ -251,7 +270,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
         {activeInstallation ? (
           <PageActions>
-            <Badge variant="green" className="h-7 px-2.5 font-mono text-[11.5px]">
+            <Badge variant="green" className="h-7 px-2.5 font-mono text-[11px]">
               <span className="size-1.5 rounded-full bg-current" />
               {activeInstallation.account}
             </Badge>
@@ -269,8 +288,11 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
       {step === 1 ? (
         <StepRegister
           callbackUrl={callbackUrl}
+          webhookUrl={webhookUrl}
           copied={copiedCallback}
+          copiedWebhook={copiedWebhook}
           onCopy={() => void handleCopyCallback()}
+          onCopyWebhook={() => void handleCopyWebhook()}
           onNext={() => setStep(2)}
         />
       ) : null}
@@ -280,9 +302,11 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           settingsPending={settings.isPending}
           loadError={settingsError}
           configured={configured}
+          hasWebhookSecret={hasWebhookSecret}
           appId={appId}
           slug={slug}
           privateKey={privateKey}
+          webhookSecret={webhookSecret}
           validAppId={validAppId}
           hasPemWarning={hasPemWarning}
           ready={ready}
@@ -290,6 +314,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           onAppId={setAppId}
           onSlug={setSlug}
           onKey={setPrivateKey}
+          onWebhookSecret={setWebhookSecret}
           onSave={saveForm}
           onBack={() => setStep(1)}
         />

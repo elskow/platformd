@@ -6,6 +6,7 @@ import {
   Package,
   Plus,
   Scroll,
+  SlidersHorizontal,
   SquaresFour,
   Users,
   type Icon,
@@ -107,6 +108,9 @@ export function resolveRouteChrome(pathname: string): { icon: Icon; label: strin
   }
   if (pathname.startsWith("/admin/registries")) {
     return { icon: Package, label: "Registries" };
+  }
+  if (pathname.startsWith("/admin/settings")) {
+    return { icon: SlidersHorizontal, label: "Settings" };
   }
   if (pathname.startsWith("/admin/users")) {
     return { icon: Users, label: "Users" };

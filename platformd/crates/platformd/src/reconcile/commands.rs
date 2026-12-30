@@ -19,7 +19,7 @@ pub fn spawn(api: &crate::context::Api) {
 impl Reconcile {
     pub fn for_api(api: &crate::context::Api) -> Self {
         Reconcile {
-            config: api.config.clone(),
+            config: api.shared_config(),
             dirs: api.dirs.clone(),
             dry_run: false,
             store: Arc::clone(&api.store),
@@ -64,18 +64,19 @@ impl Reconcile {
         let yaml = self.spec_file().read()?;
         let revision = spec_file::revision(&yaml);
         let spec = platform_domain::parse_fleet(&yaml)?;
+        let config = self.current_config();
         let fleet = match self.projects.as_ref() {
             Some(projects) if !self.dry_run => {
                 projects.poll(crate::unix_now());
-                projects.merge(spec, self.config.policy.fleet, self.config.policy.projects)?
+                projects.merge(spec, config.policy.fleet, config.policy.projects)?
             }
-            _ => merge::local_only(spec, self.config.policy.fleet, self.config.policy.projects)?,
+            _ => merge::local_only(spec, config.policy.fleet, config.policy.projects)?,
         };
         Ok(Sources { revision, fleet })
     }
 
     pub fn retry(&self, name: &platform_domain::Name) -> Result<bool, TickError> {
-        if self.config.manage_systemd {
+        if self.current_config().manage_systemd {
             let _ = NODE.reset_failed(name);
         }
         let report = self.tick()?;
@@ -96,14 +97,14 @@ impl Reconcile {
         if restored.is_empty() {
             return Err(format!("last-good directory for {name} is empty"));
         }
-        if self.config.manage_systemd {
+        if self.current_config().manage_systemd {
             let _ = NODE.daemon_reload();
         }
         Ok(restored)
     }
 
     pub fn refresh_status(&self) -> Result<Vec<crate::runtime::workloads::Transition>, TickError> {
-        if !self.config.manage_systemd {
+        if !self.current_config().manage_systemd {
             return Ok(Vec::new());
         }
         let (observed, snapshot) = self.store.update(self.state_path_ref(), |state| {

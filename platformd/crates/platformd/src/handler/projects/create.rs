@@ -30,16 +30,17 @@ pub(super) fn create(api: &Api, request: &Request) -> Response {
         };
         let name = source.name.clone();
         document.projects.push(source);
+        let config = api.config();
         if let Err(error) = validate_fleet(
             &document,
-            api.config.policy.fleet,
-            api.config.policy.projects,
+            config.policy.fleet,
+            config.policy.projects,
         ) {
             return crate::handler::project_error(&error);
         }
-        let reserved = platform_domain::reserve(&document.projects, api.config.policy.projects);
+        let reserved = platform_domain::reserve(&document.projects, config.policy.projects);
         let local_limits = match platform_domain::local_limits(
-            api.config.policy.fleet,
+            config.policy.fleet,
             reserved,
             document.apps.len(),
         ) {

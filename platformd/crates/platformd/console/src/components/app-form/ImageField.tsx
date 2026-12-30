@@ -47,7 +47,7 @@ export function ImageField({
           Image
         </Label>
         {pinned ? (
-          <span className="inline-flex items-center gap-1 font-mono text-[11.5px] text-green">
+          <span className="inline-flex items-center gap-1 font-mono text-[12px] text-green">
             <Lock className="size-3" aria-hidden="true" />
             sha256 pinned
           </span>
@@ -69,7 +69,7 @@ export function ImageField({
             setResolveNote(null);
             onChange(event.target.value);
           }}
-          className="h-8 min-w-60 flex-1 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+          className="h-8 min-w-60 flex-1 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
         />
         {canPin ? (
           <Button

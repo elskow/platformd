@@ -31,7 +31,7 @@ export function ActivityCharts({ summary }: { summary: Summary }) {
     <div className="flex flex-col gap-3 rounded-control border border-border bg-bg/60 p-4">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-medium text-fg-2">Live capacity</span>
-        <span className="font-mono text-[11.5px] tabular-nums text-muted">
+        <span className="font-mono text-[12px] tabular-nums text-muted">
           {summary.memory_used} / {summary.memory_total}
         </span>
       </div>
@@ -45,7 +45,7 @@ export function ActivityCharts({ summary }: { summary: Summary }) {
           style={{ width: `${Math.min(100, Math.max(0, summary.memory_bar_percent))}%` }}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
         <span>{summary.swap_total ? `zram ${summary.swap_used ?? "0 MiB"} / ${summary.swap_total}` : "No swap active"}</span>
         <span className="text-faint">Trend curve appears after 2 readings.</span>
       </div>
@@ -91,7 +91,7 @@ export function ActivityCharts({ summary }: { summary: Summary }) {
                 <h2 className="m-0 text-[13px] font-semibold text-fg">Memory usage</h2>
                 <Badge variant={mem.tone}>{mem.label}</Badge>
               </div>
-              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-muted">
+              <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
                 {summary.memory_percent} · {summary.memory_used} / {summary.memory_total}
               </span>
             </div>
@@ -121,7 +121,7 @@ export function ActivityCharts({ summary }: { summary: Summary }) {
                 <h2 className="m-0 text-[13px] font-semibold text-fg">Incoming requests</h2>
                 <Badge variant={traffic.tone}>{traffic.label}</Badge>
               </div>
-              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-muted">
+              <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted">
                 {summary.has_nginx ? `${summary.requests_window} req · ${summary.window_minutes}` : "Nginx off"}
               </span>
             </div>

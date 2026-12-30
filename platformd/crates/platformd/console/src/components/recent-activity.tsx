@@ -27,7 +27,7 @@ export function RecentActivity() {
     <section aria-label="Recent activity">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="m-0 text-[13.5px] font-semibold tracking-[-0.015em] text-fg">Recent activity</h2>
+          <h2 className="m-0 text-[14px] font-semibold tracking-[-0.015em] text-fg">Recent activity</h2>
           <Badge variant="neutral" className="font-mono tabular-nums">
             {entries.length}
           </Badge>
@@ -35,7 +35,7 @@ export function RecentActivity() {
         <Button variant="ghost" size="sm" asChild>
           <Link to="/admin/audit">
             View all
-            <ArrowRight className="size-3.5" weight="bold" aria-hidden="true" />
+            <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         </Button>
       </div>
@@ -45,7 +45,7 @@ export function RecentActivity() {
           {entries.map((entry, index) => (
             <li
               key={`${entry.at}-${entry.actor}-${entry.action}-${index}`}
-              className="flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50"
+              className="flex items-center justify-between gap-3 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/30"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span
@@ -54,13 +54,13 @@ export function RecentActivity() {
                 >
                   {entry.actor.slice(0, 1).toUpperCase()}
                 </span>
-                <span className="shrink-0 text-[12.5px] font-medium text-fg">{entry.actor}</span>
+                <span className="shrink-0 text-[13px] font-medium text-fg">{entry.actor}</span>
                 {entry.failed ? (
                   <StatusDot lifecycle="failed">
-                    <span className="text-[12.5px] text-red">{entry.action}</span>
+                    <span className="text-[13px] text-red">{entry.action}</span>
                   </StatusDot>
                 ) : (
-                  <span className="shrink-0 text-[12.5px] text-muted">{entry.action}</span>
+                  <span className="shrink-0 text-[13px] text-muted">{entry.action}</span>
                 )}
                 {entry.subject ? (
                   <span className="max-w-full truncate rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg-2">

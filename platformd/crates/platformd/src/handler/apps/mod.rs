@@ -88,7 +88,9 @@ fn mutate(
             Some(&outcome.notice),
             None,
         )),
-        Err(error @ EditError::ManagedByProject { .. }) => Response::error(409, &error.to_string()),
+        Err(error @ EditError::ManagedByProject { .. }) => {
+            Response::error(409, &error.to_string())
+        }
         Err(error) => edit_error_response(&target, &error),
     }
 }
@@ -133,10 +135,11 @@ pub(crate) fn parse_fleet(raw: &str) -> Result<FleetSpec, EditError> {
 pub(crate) fn project_owned(api: &Api, name: &str) -> Option<String> {
     let name = platform_domain::Name::new(name).ok()?;
     let fleet = api.fleet().ok()?;
-    match fleet.origins.get(&name) {
-        Some(crate::runtime::projects::Origin::Project(project)) => Some(project.clone()),
-        _ => None,
-    }
+    fleet
+        .origins
+        .get(&name)
+        .and_then(crate::runtime::projects::Origin::project_name)
+        .map(str::to_string)
 }
 
 pub(crate) fn project_owned_error(name: &str, project: &str) -> EditError {

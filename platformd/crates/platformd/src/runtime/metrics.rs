@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Memory {
@@ -184,21 +187,146 @@ pub fn parse_nginx_status(raw: &str) -> Option<Nginx> {
     })
 }
 
+const NGINX_TIMEOUT: Duration = Duration::from_millis(500);
+const NGINX_RESPONSE_LIMIT: usize = 8192;
+const NGINX_REQUEST: &[u8] =
+    b"GET /nginx_status HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n";
+
+#[derive(Debug, Default)]
+pub struct NginxClient {
+    connection: Option<NginxConnection>,
+}
+
+#[derive(Debug)]
+struct NginxConnection {
+    address: String,
+    stream: TcpStream,
+}
+
+impl NginxClient {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn fetch(&mut self, address: &str) -> Option<Nginx> {
+        if self
+            .connection
+            .as_ref()
+            .is_some_and(|connection| connection.address != address)
+        {
+            self.connection = None;
+        }
+        if let Some(mut connection) = self.connection.take() {
+            if let Some((status, reusable)) = exchange(&mut connection.stream) {
+                if reusable {
+                    self.connection = Some(connection);
+                }
+                return Some(status);
+            }
+        }
+        let addr = address.to_socket_addrs().ok()?.next()?;
+        let mut stream = TcpStream::connect_timeout(&addr, NGINX_TIMEOUT).ok()?;
+        let _ = stream.set_nodelay(true);
+        stream.set_read_timeout(Some(NGINX_TIMEOUT)).ok()?;
+        stream.set_write_timeout(Some(NGINX_TIMEOUT)).ok()?;
+        let (status, reusable) = exchange(&mut stream)?;
+        if reusable {
+            self.connection = Some(NginxConnection {
+                address: address.to_string(),
+                stream,
+            });
+        }
+        Some(status)
+    }
+}
+
 pub fn fetch_nginx_status(address: &str) -> Option<Nginx> {
-    use std::io::{Read, Write};
-    use std::net::{TcpStream, ToSocketAddrs};
-    let timeout = std::time::Duration::from_millis(500);
-    let addr = address.to_socket_addrs().ok()?.next()?;
-    let mut stream = TcpStream::connect_timeout(&addr, timeout).ok()?;
-    stream.set_read_timeout(Some(timeout)).ok()?;
-    stream.set_write_timeout(Some(timeout)).ok()?;
-    stream
-        .write_all(b"GET /nginx_status HTTP/1.0\r\nHost: localhost\r\n\r\n")
-        .ok()?;
-    let mut raw = String::new();
-    stream.take(8192).read_to_string(&mut raw).ok()?;
-    let body = raw.split("\r\n\r\n").nth(1).unwrap_or(&raw);
-    parse_nginx_status(body)
+    NginxClient::new().fetch(address)
+}
+
+fn exchange(stream: &mut TcpStream) -> Option<(Nginx, bool)> {
+    stream.write_all(NGINX_REQUEST).ok()?;
+    let mut raw = Vec::with_capacity(512);
+    let mut chunk = [0_u8; 512];
+    let header_end = loop {
+        if raw.len() > NGINX_RESPONSE_LIMIT {
+            return None;
+        }
+        if let Some(position) = raw.windows(4).position(|window| window == b"\r\n\r\n") {
+            break position;
+        }
+        let read = stream.read(&mut chunk).ok()?;
+        if read == 0 {
+            return None;
+        }
+        raw.extend_from_slice(&chunk[..read]);
+    };
+    let header = std::str::from_utf8(&raw[..header_end]).ok()?;
+    let mut lines = header.split("\r\n");
+    let status_line = lines.next()?;
+    let mut status_parts = status_line.split_whitespace();
+    let version = status_parts.next()?;
+    if status_parts.next()? != "200" {
+        return None;
+    }
+    let mut content_length = None;
+    let mut keep_alive = version != "HTTP/1.0";
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            content_length = value.parse::<usize>().ok();
+        } else if name.eq_ignore_ascii_case("connection") {
+            for token in value.split(',') {
+                let token = token.trim();
+                if token.eq_ignore_ascii_case("close") {
+                    keep_alive = false;
+                } else if token.eq_ignore_ascii_case("keep-alive") {
+                    keep_alive = true;
+                }
+            }
+        }
+    }
+    let body_start = header_end + 4;
+    let body = if let Some(length) = content_length {
+        if length > NGINX_RESPONSE_LIMIT {
+            return None;
+        }
+        let mut body = raw[body_start..].to_vec();
+        while body.len() < length {
+            let read = stream.read(&mut chunk).ok()?;
+            if read == 0 {
+                return None;
+            }
+            body.extend_from_slice(&chunk[..read]);
+        }
+        if body.len() != length {
+            return None;
+        }
+        body
+    } else {
+        keep_alive = false;
+        let mut body = raw[body_start..].to_vec();
+        if body.len() > NGINX_RESPONSE_LIMIT {
+            return None;
+        }
+        loop {
+            let read = stream.read(&mut chunk).ok()?;
+            if read == 0 {
+                break;
+            }
+            if body.len() + read > NGINX_RESPONSE_LIMIT {
+                return None;
+            }
+            body.extend_from_slice(&chunk[..read]);
+        }
+        body
+    };
+    let status = parse_nginx_status(std::str::from_utf8(&body).ok()?)?;
+    Some((status, keep_alive))
 }
 
 fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {

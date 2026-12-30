@@ -74,7 +74,7 @@ export function UsersPage() {
               variant={adding ? "default" : "primary"}
               onClick={() => setAdding((open) => !open)}
             >
-              {adding ? <X aria-hidden="true" weight="bold" /> : <UserPlus aria-hidden="true" />}
+              {adding ? <X aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
               {adding ? "Close" : "Add user"}
             </Button>
           </PageActions>
@@ -168,7 +168,7 @@ export function UsersPage() {
 
               <div
                 aria-hidden="true"
-                className={`${rowGrid} border-b border-border bg-surface-2/25 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint ${
+                className={`${rowGrid} border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint ${
                   canAct ? "[@media(max-width:1024px)]:hidden" : "[@media(max-width:820px)]:hidden"
                 }`}
               >

@@ -147,12 +147,13 @@ pub fn create_deployment_with_routes(
     let names: Vec<String> = batch.iter().map(|(_, app)| app.name.to_string()).collect();
     let mut apps = fleet.apps.clone();
     apps.extend(batch.iter().map(|(_, app)| app.clone()));
+    let config = api.config();
     if let Err(error) = write_spec(
         &spec,
         &apps,
         &fleet,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        config.policy.fleet,
+        config.policy.projects,
     ) {
         return Err(vec![("form".to_string(), error.to_string())]);
     }

@@ -41,7 +41,7 @@ export function LinkPicker({
         placeholder="shop-db, cache"
         aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+        className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
       />
       {candidates.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -54,7 +54,7 @@ export function LinkPicker({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => toggle(name)}
-                className={`cursor-pointer rounded-control border px-2 py-0.5 font-mono text-[11.5px] transition-colors duration-120 ease-quiet ${
+                className={`cursor-pointer rounded-control border px-2 py-0.5 font-mono text-[12px] transition-colors duration-120 ease-quiet ${
                   selected
                     ? "border-accent bg-accent text-accent-fg"
                     : "border-border bg-bg text-muted hover:border-border-strong hover:text-fg"

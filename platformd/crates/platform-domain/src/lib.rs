@@ -1,6 +1,7 @@
 pub mod compose;
 pub mod declared_port;
 pub mod deployment;
+pub mod image;
 pub mod kind;
 pub mod lifecycle;
 pub mod port;
@@ -10,7 +11,6 @@ pub mod unit_status;
 
 mod app;
 mod host;
-mod image;
 mod name;
 mod profile;
 mod quantity;

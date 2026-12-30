@@ -124,7 +124,7 @@ export function NotFound() {
         </div>
 
         <h1 className="m-0 mt-2 text-[19px] font-semibold tracking-[-0.025em] text-fg">Route not found on this node</h1>
-        <p className="m-0 mt-1 text-center text-[12.5px] text-muted">
+        <p className="m-0 mt-1 text-center text-[13px] text-muted">
           The console router could not resolve the requested path.
         </p>
 
@@ -133,7 +133,7 @@ export function NotFound() {
           onClick={() => inputRef.current?.focus()}
           className="mt-6 w-full overflow-hidden rounded-card border border-border bg-surface"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-3.5 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2">
               <TerminalWindow className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
               <span className="truncate font-mono text-[12px] font-medium text-fg-2">{host}</span>
@@ -203,7 +203,7 @@ export function NotFound() {
               event.preventDefault();
               runCommand(command);
             }}
-            className="flex items-center gap-2 border-t border-border bg-surface-2/25 px-4 py-2"
+            className="flex items-center gap-2 border-t border-border bg-surface-2/30 px-4 py-2"
           >
             <span className="select-none font-mono text-[12px] text-faint" aria-hidden="true">
               $

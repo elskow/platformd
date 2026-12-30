@@ -150,7 +150,7 @@ export function BranchPathFields({
             disabled={disabled || loading}
             onClick={() => setOpen((prev) => !prev)}
             onKeyDown={handleKeyDown}
-            className={`flex h-9.5 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2/40 disabled:text-muted ${
+            className={`flex h-9.5 w-full items-center justify-between gap-2 rounded-control border bg-bg px-3 text-left text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-2/50 disabled:text-muted ${
               fieldErrors.branch
                 ? "border-red"
                 : open
@@ -161,7 +161,7 @@ export function BranchPathFields({
             <span className="flex min-w-0 items-center gap-2">
               <GitBranch aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
               {branch ? (
-                <span className="truncate font-mono text-[12.5px] font-medium text-fg">{branch}</span>
+                <span className="truncate font-mono text-[13px] font-medium text-fg">{branch}</span>
               ) : (
                 <span className="truncate text-muted">
                   {disabled ? "Select a repository first" : loading ? "Loading branches…" : "Select a branch…"}
@@ -233,7 +233,7 @@ export function BranchPathFields({
                           aria-selected={isSelected}
                           onMouseEnter={() => setHighlightIndex(idx)}
                           onClick={() => selectBranch(item)}
-                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 font-mono text-[12.5px] transition-colors ${
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-control px-3 py-2 font-mono text-[13px] transition-colors ${
                             isHighlighted ? "bg-surface-2 text-fg" : "text-fg-2"
                           }`}
                         >
@@ -269,7 +269,7 @@ export function BranchPathFields({
           placeholder="deploy"
           aria-invalid={fieldErrors.path ? true : undefined}
           onChange={(event) => onPathChange(event.target.value)}
-          className="h-9.5 bg-bg font-mono text-[12.5px] disabled:bg-surface-2/40 aria-[invalid=true]:border-red"
+          className="h-9.5 bg-bg font-mono text-[13px] disabled:bg-surface-2/50 aria-[invalid=true]:border-red"
         />
 
         {fieldErrors.path ? (

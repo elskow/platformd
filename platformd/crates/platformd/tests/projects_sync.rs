@@ -133,6 +133,7 @@ fn settings() -> GithubSettings {
         slug: "platformd-test".to_string(),
         private_key_pem: TEST_KEY.to_string(),
         installation_id: Some(1),
+        webhook_secret: None,
     }
 }
 

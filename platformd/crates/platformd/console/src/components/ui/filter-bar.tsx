@@ -36,7 +36,7 @@ export function SearchInput({
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
         className={cn(
-          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[12.5px] text-fg transition-colors duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg",
+          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[13px] text-fg transition-colors duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg",
           inputClassName,
         )}
       />
@@ -84,7 +84,7 @@ export function SegmentedFilter<T extends string | number | null>({
       className={cn(
         stretch ? "grid auto-cols-fr grid-flow-col" : "inline-flex",
         size === "sm" ? "h-7" : "h-8",
-        "items-center rounded-control border border-border bg-surface-2/70 p-0.5",
+        "items-center rounded-control border border-border bg-surface-2/50 p-0.5",
         className,
       )}
     >
@@ -138,15 +138,15 @@ export function NoMatchesState({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-surface px-6 py-10 text-center",
+        "flex min-w-0 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-bg/50 px-6 py-10 text-center",
         className,
       )}
     >
-      <p className="m-0 text-[13px] font-semibold text-fg">{title}</p>
-      <p className="m-0 mt-1 max-w-sm text-[12.5px] leading-relaxed text-muted">{hint}</p>
+      <p className="m-0 text-[14px] font-semibold text-fg">{title}</p>
+      <p className="m-0 mt-1 max-w-sm text-[12px] leading-relaxed text-muted">{hint}</p>
       {onClear ? (
         <Button type="button" variant="default" size="sm" className="mt-4" onClick={onClear}>
-          <X aria-hidden="true" weight="bold" />
+          <X aria-hidden="true" className="size-3" weight="bold" />
           {clearLabel}
         </Button>
       ) : null}

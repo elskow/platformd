@@ -72,11 +72,12 @@ impl DetailView {
             crate::runtime::projects::Origin::Project(project) => Some(project.clone()),
             crate::runtime::projects::Origin::Local => None,
         };
+        let suffix = api.config().dns.suffix;
         let mut row = crate::views::apps::app_row(
             app,
             state.workloads.get(name),
             has_lastgood,
-            &api.config.dns.suffix,
+            &suffix,
             &origin,
             &fleet.routes,
         );
@@ -104,7 +105,7 @@ impl DetailView {
 
     pub fn to_json(&self) -> String {
         let row = &self.row;
-        serde_json::json!({
+        let body = serde_json::json!({
             "name": row.name,
             "kind": row.kind,
             "lifecycle": row.lifecycle,
@@ -128,8 +129,8 @@ impl DetailView {
             "has_lastgood": row.has_lastgood,
             "logs_visible": self.logs_visible,
             "logs": self.logs,
-        })
-        .to_string()
+        });
+        body.to_string()
     }
 }
 

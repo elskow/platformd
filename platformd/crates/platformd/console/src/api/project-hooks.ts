@@ -17,6 +17,7 @@ import {
   project,
   projects,
   syncProject,
+  type ProjectRow,
   type ProjectSource,
 } from "./projects";
 import { deleteRoute, routes, setRoute } from "./routes";
@@ -58,8 +59,21 @@ function invalidateGithub(queryClient: QueryClient) {
   ]);
 }
 
+function rowIsBuilding(row: ProjectRow): boolean {
+  return row.build?.state === "building";
+}
+
 export function useProjects() {
-  return useQuery({ queryKey: projectKeys.projects, queryFn: projects, retry: false });
+  return useQuery({
+    queryKey: projectKeys.projects,
+    queryFn: projects,
+    retry: false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return 30_000;
+      return data.projects.some(rowIsBuilding) ? 5_000 : 30_000;
+    },
+  });
 }
 
 export function useProject(name: string) {
@@ -67,6 +81,11 @@ export function useProject(name: string) {
     queryKey: projectKeys.project(name),
     queryFn: () => project(name),
     retry: false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return 30_000;
+      return rowIsBuilding(data) ? 5_000 : 30_000;
+    },
   });
 }
 
@@ -150,6 +169,7 @@ export function useDeleteProject() {
   });
 }
 
+
 export function useSetRoute() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -169,8 +189,12 @@ export function useDeleteRoute() {
 export function useSaveGithubSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (fields: { app_id: number; slug: string; private_key?: string }) =>
-      saveGithubSettings(fields),
+    mutationFn: (fields: {
+      app_id: number;
+      slug: string;
+      private_key?: string;
+      webhook_secret?: string;
+    }) => saveGithubSettings(fields),
     onSuccess: () => invalidateGithub(queryClient),
   });
 }

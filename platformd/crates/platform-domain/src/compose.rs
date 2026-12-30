@@ -155,7 +155,11 @@ pub fn import_compose(
         deploy_prefix,
         dns_suffix,
         name_map,
-        reserved_ports: used_ports.iter().copied().collect(),
+        reserved_ports: used_ports
+            .iter()
+            .copied()
+            .filter(|port| SOCKET_RANGE.contains(port))
+            .collect(),
         seen_hosts: BTreeSet::new(),
         warnings,
         errors,
@@ -351,7 +355,8 @@ fn allocate_member_port(
     parsed_ports: &[(Option<u16>, u16)],
     ctx: &mut ImportContext<'_>,
 ) -> (String, String, u16, String) {
-    if !parsed_ports.is_empty() {
+    let datastore = infer_port_from_image(image).is_some();
+    if !parsed_ports.is_empty() && !datastore {
         let (first_pub, first_target) = parsed_ports[0];
         if parsed_ports.len() > 1 {
             ctx.warnings.push(ImportNotice::for_service(
@@ -402,7 +407,9 @@ fn allocate_member_port(
 
     let kind = if restart == "no" { "job" } else { "service" };
     let health = if kind == "job" { "none" } else { "tcp" };
-    let inferred = first_expose_port(mapping_get(svc_map, "expose"))
+    let mapped_port = parsed_ports.first().map(|&(_, target)| target);
+    let inferred = mapped_port
+        .or_else(|| first_expose_port(mapping_get(svc_map, "expose")))
         .or_else(|| env_port(mapping_get(svc_map, "environment")))
         .or_else(|| infer_port_from_image(image));
     let base_port = if let Some(p) = inferred {
@@ -414,23 +421,15 @@ fn allocate_member_port(
         ));
         8080
     };
-    let native = if let Some(free) = next_free_native(base_port, &ctx.reserved_ports) {
-        if free != base_port {
-            ctx.warnings.push(ImportNotice::for_service(
-                svc_key,
-                format!("Port {base_port} was already used; assigned {free}"),
-            ));
-        }
-        free
-    } else {
-        ctx.errors.push(ImportNotice::for_service(
+    if let Some((Some(published), target)) = parsed_ports.first() {
+        ctx.warnings.push(ImportNotice::for_service(
             svc_key,
-            "no free native ports available",
+            format!(
+                "Ignored host port {published}; service listens on container port {target}"
+            ),
         ));
-        base_port
-    };
-    ctx.reserved_ports.insert(native);
-    (kind.to_string(), health.to_string(), native, String::new())
+    }
+    (kind.to_string(), health.to_string(), base_port, String::new())
 }
 
 fn resolve_health(
@@ -674,24 +673,6 @@ fn format_port_pair(published: Option<u16>, target: u16) -> String {
 
 fn next_free_managed(reserved: &BTreeSet<u16>) -> Option<u16> {
     SOCKET_RANGE.clone().find(|p| !reserved.contains(p))
-}
-
-fn next_free_native(preferred: u16, reserved: &BTreeSet<u16>) -> Option<u16> {
-    let start = if preferred == 0 || SOCKET_RANGE.contains(&preferred) {
-        9000
-    } else {
-        preferred
-    };
-    if !reserved.contains(&start) && !SOCKET_RANGE.contains(&start) {
-        return Some(start);
-    }
-    for offset in 1u16..=u16::MAX {
-        let candidate = start.wrapping_add(offset);
-        if candidate > 0 && !SOCKET_RANGE.contains(&candidate) && !reserved.contains(&candidate) {
-            return Some(candidate);
-        }
-    }
-    None
 }
 
 fn first_expose_port(value: Option<&Value>) -> Option<u16> {

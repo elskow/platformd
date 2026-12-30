@@ -71,7 +71,7 @@ export function DeleteAppDialog({
             onChange={(event) => setTyped(event.target.value)}
             spellCheck={false}
             autoComplete="off"
-            className="h-8 bg-bg font-mono text-[12.5px]"
+            className="h-8 bg-bg font-mono text-[13px]"
           />
         </Field>
         {error ? <FieldError className="mt-2">{error}</FieldError> : null}

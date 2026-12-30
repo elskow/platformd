@@ -82,7 +82,7 @@ export function MemberCard({
             placeholder="shop-web"
             aria-invalid={errors.name ? true : undefined}
             onChange={(event) => onChange({ name: event.target.value.trim().toLowerCase() })}
-            className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+            className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
           />
           {errors.name ? <p className="m-0 text-[12px] text-red">{errors.name}</p> : null}
         </div>
@@ -92,7 +92,7 @@ export function MemberCard({
             Kind
           </Label>
           <Select value={member.kind} onValueChange={onKindChange}>
-            <SelectTrigger id={`member-${index}-kind`} className="h-8 w-full bg-bg text-[12.5px]">
+            <SelectTrigger id={`member-${index}-kind`} className="h-8 w-full bg-bg text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -117,7 +117,7 @@ export function MemberCard({
             placeholder={member.kind === "web" ? "8100" : "5432"}
             aria-invalid={errors.port ? true : undefined}
             onChange={(event) => onChange({ port: event.target.value })}
-            className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+            className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
           />
           {errors.port ? (
             <p className="m-0 text-[12px] text-red">{errors.port}</p>
@@ -151,12 +151,12 @@ export function MemberCard({
               }
               aria-invalid={errors.target_port ? true : undefined}
               onChange={(event) => onChange({ target_port: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
             />
             {errors.target_port ? (
               <p className="m-0 text-[12px] text-red">{errors.target_port}</p>
             ) : (
-              <p className="m-0 text-[11.5px] text-muted">Optional fixed port inside container</p>
+              <p className="m-0 text-[12px] text-muted">Optional fixed port inside container</p>
             )}
           </div>
         ) : null}
@@ -173,17 +173,17 @@ export function MemberCard({
             placeholder="Optional override, e.g. redis-server --appendonly yes"
             aria-invalid={errors.command ? true : undefined}
             onChange={(event) => onChange({ command: event.target.value })}
-            className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+            className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
           />
           {errors.command ? <p className="m-0 text-[12px] text-red">{errors.command}</p> : null}
         </div>
       </div>
 
       {member.kind === "web" ? (
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control border border-border bg-surface-2/30 px-3 py-2 [@media(max-width:720px)]:grid-cols-1">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-control border border-border bg-surface-2/30 px-3 py-2 [@media(max-width:820px)]:grid-cols-1">
           <label
             htmlFor={`member-${index}-route-toggle`}
-            className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-fg-2 select-none"
+            className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-fg-2 select-none"
           >
             <Checkbox
               id={`member-${index}-route-toggle`}
@@ -215,7 +215,7 @@ export function MemberCard({
             Profile
           </Label>
           <Select value={member.profile} onValueChange={onProfileChange}>
-            <SelectTrigger id={`member-${index}-profile`} className="h-8 w-full bg-bg text-[12.5px]">
+            <SelectTrigger id={`member-${index}-profile`} className="h-8 w-full bg-bg text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -236,7 +236,7 @@ export function MemberCard({
             <Label htmlFor={`member-${index}-mem`} className="text-[12px] font-medium text-fg-2">
               Memory
             </Label>
-            {floor ? <span className="font-mono text-[11.5px] tabular-nums text-faint">min {floor} MiB</span> : null}
+            {floor ? <span className="font-mono text-[12px] tabular-nums text-faint">min {floor} MiB</span> : null}
           </div>
           <Input
             id={`member-${index}-mem`}
@@ -244,7 +244,7 @@ export function MemberCard({
             placeholder={floor ? `${floor}MiB` : "256MiB"}
             aria-invalid={errors.mem ? true : undefined}
             onChange={(event) => onChange({ mem: event.target.value })}
-            className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+            className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
           />
           {errors.mem ? <p className="m-0 text-[12px] text-red">{errors.mem}</p> : null}
         </div>
@@ -258,7 +258,7 @@ export function MemberCard({
             disabled={allowedHealths.length === 1}
             onValueChange={(health) => onChange({ health })}
           >
-            <SelectTrigger id={`member-${index}-health`} className="h-8 w-full bg-bg text-[12.5px]">
+            <SelectTrigger id={`member-${index}-health`} className="h-8 w-full bg-bg text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -283,7 +283,7 @@ export function MemberCard({
               placeholder="/healthz"
               aria-invalid={errors.health_path ? true : undefined}
               onChange={(event) => onChange({ health_path: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
             />
             {errors.health_path ? <p className="m-0 text-[12px] text-red">{errors.health_path}</p> : null}
           </div>

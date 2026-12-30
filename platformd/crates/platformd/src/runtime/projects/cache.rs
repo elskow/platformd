@@ -1,6 +1,6 @@
 use platform_domain::{App, Name};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -29,8 +29,17 @@ impl CachedProject {
                 .apps
                 .get_mut(component)
                 .ok_or_else(|| format!("cached contract has no component {component}"))?;
-            app.image.clone_from(image);
+            app.image = Some(image.clone());
+            app.build = None;
         }
+        for (component, app) in &contract.apps {
+            if app.image.is_none() || app.build.is_some() {
+                return Err(format!(
+                    "cached contract has unresolved build component {component}"
+                ));
+            }
+        }
+        contract.validate().map_err(|error| error.to_string())?;
         Ok(contract)
     }
 }
@@ -193,6 +202,32 @@ impl Cache {
             .collect()
     }
 
+    pub fn published_images(&self) -> BTreeSet<String> {
+        let mut images = BTreeSet::new();
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return images;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(std::ffi::OsStr::to_str) else {
+                continue;
+            };
+            let is_json = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+            if !is_json || name.ends_with(".status.json") {
+                continue;
+            }
+            if let Ok(Some((_, cached))) = read_file_json::<CachedProject>(&path) {
+                images.extend(cached.pinned_images.into_values());
+            }
+        }
+        images
+    }
+
     pub fn remove(&self, name: &Name) -> Result<(), String> {
         for path in [self.cache_path(name), self.status_path(name)] {
             match std::fs::remove_file(&path) {
@@ -277,7 +312,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn fingerprint(path: &Path) -> Fingerprint {
+pub(super) fn fingerprint(path: &Path) -> Fingerprint {
     std::fs::metadata(path).map_or((0, 0), |metadata| fingerprint_of(&metadata))
 }
 

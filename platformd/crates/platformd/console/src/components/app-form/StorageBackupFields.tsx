@@ -58,7 +58,7 @@ export function StorageBackupFields({
             {volumes.map((volume, index) => (
               <div
                 key={index}
-                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] items-center gap-2 [@media(max-width:720px)]:grid-cols-1"
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] items-center gap-2 [@media(max-width:820px)]:grid-cols-1"
               >
                 <Input
                   aria-label={`Volume ${index + 1} name`}
@@ -71,7 +71,7 @@ export function StorageBackupFields({
                       volumes.map((v, at) => (at === index ? { ...v, name: event.target.value } : v)),
                     )
                   }
-                  className="h-8 bg-bg font-mono text-[12.5px]"
+                  className="h-8 bg-bg font-mono text-[13px]"
                 />
                 <Input
                   aria-label={`Volume ${index + 1} mount path`}
@@ -84,7 +84,7 @@ export function StorageBackupFields({
                       volumes.map((v, at) => (at === index ? { ...v, path: event.target.value } : v)),
                     )
                   }
-                  className="h-8 bg-bg font-mono text-[12.5px]"
+                  className="h-8 bg-bg font-mono text-[13px]"
                 />
                 <Button
                   type="button"
@@ -140,7 +140,7 @@ export function StorageBackupFields({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 [@media(max-width:720px)]:grid-cols-1">
+        <div className="grid grid-cols-2 gap-4 [@media(max-width:820px)]:grid-cols-1">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${idPrefix}-backup-hour`} className="text-[12px] font-medium text-fg-2">
               Hour (0–23 UTC)
@@ -152,7 +152,7 @@ export function StorageBackupFields({
               value={backupHour}
               aria-invalid={hourError ? true : undefined}
               onChange={(event) => onBackupChange({ backup_hour: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
             />
             {hourError ? (
               <p className="m-0 text-[12px] text-red" role="alert">
@@ -172,7 +172,7 @@ export function StorageBackupFields({
               value={backupKeep}
               aria-invalid={keepError ? true : undefined}
               onChange={(event) => onBackupChange({ backup_keep: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] tabular-nums aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
             />
             {keepError ? (
               <p className="m-0 text-[12px] text-red" role="alert">

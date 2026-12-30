@@ -36,13 +36,13 @@ export function HealthSleepCard({
           <Pulse aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Health &amp; Sleep / Wake</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
               Edited
             </span>
           ) : null}
         </div>
 
-        <span className="inline-flex h-6 items-center rounded-md border border-border bg-surface-2/70 px-2 font-mono text-[11.5px] text-muted">
+        <span className="inline-flex h-6 items-center rounded-control border border-border bg-surface-2/50 px-2 font-mono text-[12px] text-muted">
           {probeSummary}
           {current.idle_timeout ? ` · ${current.idle_timeout} idle` : ""}
         </span>
@@ -62,12 +62,12 @@ export function HealthSleepCard({
               ) : null}
             </div>
             <Select value={current.health} disabled={healthLocked} onValueChange={(health) => onPatch({ health })}>
-              <SelectTrigger id="edit-health" className="h-8 w-full bg-bg font-mono text-[12.5px]">
+              <SelectTrigger id="edit-health" className="h-8 w-full bg-bg font-mono text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {allowedHealths.map((health) => (
-                  <SelectItem key={health} value={health} className="font-mono text-[12.5px]">
+                  <SelectItem key={health} value={health} className="font-mono text-[13px]">
                     {health}
                   </SelectItem>
                 ))}
@@ -99,7 +99,7 @@ export function HealthSleepCard({
                 spellCheck={false}
                 aria-invalid={fieldErrors.health_path ? true : undefined}
                 onChange={(event) => onPatch({ health_path: event.target.value })}
-                className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+                className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
               />
               <div className="flex flex-wrap items-center gap-1 pt-0.5">
                 {HEALTH_PATH_PRESETS.map((preset) => {
@@ -109,7 +109,7 @@ export function HealthSleepCard({
                       key={preset}
                       type="button"
                       onClick={() => onPatch({ health_path: preset })}
-                      className={`inline-flex h-5 items-center rounded border px-1.5 font-mono text-[11px] transition-colors ${
+                      className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
                         isActive
                           ? "border-fg-2/40 bg-surface-2 text-fg"
                           : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"
@@ -126,7 +126,7 @@ export function HealthSleepCard({
         </div>
 
         {/* Row 2: Scale-to-Zero Sleep & Wake */}
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 bg-surface-2/20 p-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 bg-surface-2/30 p-4 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="edit-idle-timeout">Idle timeout</Label>
@@ -138,7 +138,7 @@ export function HealthSleepCard({
               spellCheck={false}
               aria-invalid={fieldErrors.idle_timeout ? true : undefined}
               onChange={(event) => onPatch({ idle_timeout: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
             />
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               {IDLE_TIMEOUT_PRESETS.map((preset) => {
@@ -148,7 +148,7 @@ export function HealthSleepCard({
                     key={preset}
                     type="button"
                     onClick={() => onPatch({ idle_timeout: preset })}
-                    className={`inline-flex h-5 items-center rounded border px-1.5 font-mono text-[11px] transition-colors ${
+                    className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
                       isActive
                         ? "border-fg-2/40 bg-surface-2 text-fg"
                         : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"
@@ -177,7 +177,7 @@ export function HealthSleepCard({
               spellCheck={false}
               aria-invalid={fieldErrors.cold_start_budget ? true : undefined}
               onChange={(event) => onPatch({ cold_start_budget: event.target.value })}
-              className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+              className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
             />
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               {COLD_START_PRESETS.map((preset) => {
@@ -187,7 +187,7 @@ export function HealthSleepCard({
                     key={preset}
                     type="button"
                     onClick={() => onPatch({ cold_start_budget: preset })}
-                    className={`inline-flex h-5 items-center rounded border px-1.5 font-mono text-[11px] transition-colors ${
+                    className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
                       isActive
                         ? "border-fg-2/40 bg-surface-2 text-fg"
                         : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"

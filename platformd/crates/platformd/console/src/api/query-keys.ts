@@ -9,6 +9,7 @@ export const keys = {
   appForm: (name: string) => ["app-form", name] as const,
   backups: ["backups"] as const,
   registries: ["registries"] as const,
+  settings: ["settings"] as const,
   audit: ["audit"] as const,
   apps: ["apps"] as const,
   app: (name: string) => ["apps", name] as const,

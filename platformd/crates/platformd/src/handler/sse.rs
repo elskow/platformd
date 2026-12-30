@@ -234,3 +234,135 @@ pub(crate) async fn logs_stream(
     });
     into_sse_response(rx)
 }
+
+pub(crate) async fn project_build_logs_stream(
+    State(api): State<Arc<Api>>,
+    Path((raw_name, build_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> HttpResponse {
+    let Ok(name) = platform_domain::Name::new(&raw_name) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({ "error": "invalid project name" })),
+        )
+            .into_response();
+    };
+    build_stream_response(
+        api,
+        headers,
+        crate::runtime::projects::BuildKey::Project(name),
+        build_id,
+    )
+    .await
+}
+
+fn done_event(record: &crate::runtime::projects::BuildRecord) -> Option<Event> {
+    let state = match record.state {
+        crate::runtime::projects::BuildState::Succeeded => "succeeded",
+        crate::runtime::projects::BuildState::Failed => "failed",
+        crate::runtime::projects::BuildState::Idle
+        | crate::runtime::projects::BuildState::Building => return None,
+    };
+    Event::default()
+        .event("done")
+        .json_data(serde_json::json!({
+            "state": state,
+            "error": record.error,
+        }))
+        .ok()
+}
+
+pub(crate) async fn build_stream_response(
+    api: Arc<Api>,
+    headers: HeaderMap,
+    key: crate::runtime::projects::BuildKey,
+    build_id: String,
+) -> HttpResponse {
+    let session_id = match check_session(Arc::clone(&api), &headers, Role::Operator).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let sub = {
+        let api = Arc::clone(&api);
+        let id = build_id.clone();
+        match tokio::task::spawn_blocking(move || api.projects.subscribe_build(&key, &id)).await {
+            Ok(Some(sub)) => sub,
+            Ok(None) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    axum::Json(serde_json::json!({ "error": "build not found" })),
+                )
+                    .into_response();
+            }
+            Err(_) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    axum::Json(serde_json::json!({ "error": "failed to open build log" })),
+                )
+                    .into_response();
+            }
+        }
+    };
+    let mut shutdown = api.subscribe_shutdown();
+    let (tx, rx) = mpsc::channel(64);
+    tokio::spawn(async move {
+        if *shutdown.borrow() {
+            return;
+        }
+        let mut last_seq: Option<u64> = None;
+        for (seq, line) in sub.lines {
+            last_seq = Some(seq);
+            let payload = serde_json::json!({ "seq": seq, "line": line });
+            if let Ok(event) = Event::default().event("log").json_data(payload) {
+                if tx.send(event).await.is_err() {
+                    return;
+                }
+            }
+        }
+        if let Some(done) = done_event(&sub.record) {
+            let _ = tx.send(done).await;
+            return;
+        }
+        let Some(mut live) = sub.live else {
+            return;
+        };
+        let mut revalidate = tokio::time::interval(Duration::from_secs(REVALIDATE_SECS));
+        revalidate.tick().await;
+        loop {
+            tokio::select! {
+                () = tx.closed() => break,
+                _ = shutdown.changed() => break,
+                _ = revalidate.tick() => {
+                    if !session_still_valid(&api, &session_id, Role::Operator) {
+                        break;
+                    }
+                }
+                received = live.recv() => match received {
+                    Ok(crate::runtime::projects::BuildEvent::Line { seq, line }) => {
+                        if last_seq.is_some_and(|prev| seq <= prev) {
+                            continue;
+                        }
+                        last_seq = Some(seq);
+                        let payload = serde_json::json!({ "seq": seq, "line": line });
+                        if let Ok(event) = Event::default().event("log").json_data(payload) {
+                            if tx.send(event).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Ok(crate::runtime::projects::BuildEvent::Done(record)) => {
+                        if let Some(done) = done_event(&record) {
+                            let _ = tx.send(done).await;
+                        }
+                        break;
+                    }
+                    Err(
+                        tokio::sync::broadcast::error::RecvError::Lagged(_)
+                        | tokio::sync::broadcast::error::RecvError::Closed,
+                    ) => break,
+                }
+            }
+        }
+    });
+    into_sse_response(rx)
+}

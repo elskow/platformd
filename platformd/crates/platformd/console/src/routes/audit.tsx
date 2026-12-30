@@ -186,7 +186,7 @@ export function AuditPage() {
                 {entries.map((entry, index) => (
                   <li
                     key={`${entry.at}-${entry.actor}-${entry.action}-${entry.subject ?? ""}-${index}`}
-                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/45 ${
+                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50 ${
                       entry.failed ? "bg-red-soft/50" : ""
                     }`}
                   >
@@ -201,13 +201,13 @@ export function AuditPage() {
 
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="text-[12.5px] font-medium text-fg">{entry.actor}</span>
+                            <span className="text-[13px] font-medium text-fg">{entry.actor}</span>
                             {entry.failed ? (
                               <StatusDot lifecycle="failed">
-                                <span className="text-[12.5px] font-medium text-red">{entry.action}</span>
+                                <span className="text-[13px] font-medium text-red">{entry.action}</span>
                               </StatusDot>
                             ) : (
-                              <span className="text-[12.5px] text-muted">{entry.action}</span>
+                              <span className="text-[13px] text-muted">{entry.action}</span>
                             )}
                             {entry.subject ? (
                               <span className="max-w-full truncate rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg-2">

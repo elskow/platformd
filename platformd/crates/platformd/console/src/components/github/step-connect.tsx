@@ -3,8 +3,9 @@ import { ArrowLeft, ArrowRight, ArrowSquareOut, Check, CheckCircle, CircleNotch,
 
 import type { GithubInstallation } from "@/api/github";
 import { FieldError } from "@/components/field";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function StepConnect({
@@ -32,31 +33,29 @@ export function StepConnect({
 }) {
   return (
     <Card className="overflow-hidden">
-      <CardContent className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <CheckCircle aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 4 of 4 - Choose Active Account</span>
-          </div>
-
-          {installUrl ? (
-            <a
-              href={installUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg"
-            >
-              <span>Add another account</span>
-              <ArrowSquareOut aria-hidden="true" className="size-3" />
-            </a>
-          ) : null}
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <CheckCircle aria-hidden="true" className="size-4 text-muted" />
+          <CardTitle>Step 4 of 4 - Choose Active Account</CardTitle>
         </div>
 
-        <div className="flex flex-col gap-4 p-4">
+        {installUrl ? (
+          <a
+            href={installUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg"
+          >
+            <span>Add another account</span>
+            <ArrowSquareOut aria-hidden="true" className="size-3" />
+          </a>
+        ) : null}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 p-4">
           {pending ? (
             <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading installed GitHub accounts">
               <span className="sr-only">Loading installed GitHub accounts</span>
-              <div className="flex items-center gap-2 py-1 text-[12.5px] text-fg-2">
+              <div className="flex items-center gap-2 py-1 text-[13px] text-fg-2">
                 <CircleNotch className="size-4 motion-safe:animate-spin" aria-hidden="true" />
                 Loading installed GitHub accounts…
               </div>
@@ -79,7 +78,7 @@ export function StepConnect({
           ) : error ? (
             <FieldError>{error}</FieldError>
           ) : installations.length === 0 ? (
-            <div className="flex flex-col gap-3 rounded-control border border-border bg-surface-2/35 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-control border border-border bg-surface-2/30 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="m-0 text-[13px] font-medium text-fg">No accounts installed yet</p>
                 <p className="m-0 mt-0.5 text-[12px] text-muted">
@@ -93,7 +92,7 @@ export function StepConnect({
             </div>
           ) : (
             <>
-              <p className="m-0 text-[12.5px] text-fg-2">
+              <p className="m-0 text-[13px] text-fg-2">
                 Pick the GitHub account or organization used when syncing new projects:
               </p>
 
@@ -107,13 +106,13 @@ export function StepConnect({
                       key={installation.id}
                       className={`flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border px-4 py-3 transition-colors ${
                         selected
-                          ? "border-border-strong bg-surface-2/75"
-                          : "border-border bg-surface hover:border-border-strong hover:bg-surface-2/35"
+                          ? "border-border-strong bg-surface-2"
+                          : "border-border bg-surface hover:border-border-strong hover:bg-surface-2/30"
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div
-                          className={`grid size-8.5 shrink-0 place-items-center rounded-full border font-mono text-xs font-semibold ${
+                          className={`grid size-8.5 shrink-0 place-items-center rounded-full border font-mono text-[12px] font-semibold ${
                             selected
                               ? "border-border-strong bg-surface text-fg"
                               : "border-border bg-surface-2 text-fg-2"
@@ -125,11 +124,7 @@ export function StepConnect({
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="m-0 truncate text-[13px] font-medium text-fg">{installation.account}</p>
-                            {selected ? (
-                              <span className="inline-flex h-4.5 items-center rounded-full border border-green/35 bg-green-soft px-1.5 text-[10.5px] font-medium text-fg">
-                                Active
-                              </span>
-                            ) : null}
+                            {selected ? <Badge variant="green">Active</Badge> : null}
                           </div>
                           <p className="m-0 mt-0.5 font-mono text-[11px] text-muted">Installation #{installation.id}</p>
                         </div>
@@ -156,31 +151,30 @@ export function StepConnect({
             </>
           )}
 
-          <div className="flex items-start gap-2.5 rounded-control border border-border bg-surface-2/40 px-3.5 py-2.5 text-[12px] text-fg-2">
+          <div className="flex items-start gap-2.5 rounded-control border border-border bg-surface-2/50 px-3.5 py-2.5 text-[12px] text-fg-2">
             <Warning className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <p className="m-0 leading-relaxed">
               Changing the active installation applies to future project syncs and does not modify existing project
               configurations.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-3">
-          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-            <ArrowLeft aria-hidden="true" />
-            Back to install
-          </Button>
-
-          {active ? (
-            <Button variant="primary" size="sm" asChild>
-              <Link to="/apps">
-                Done - Go to Apps
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          ) : null}
-        </div>
       </CardContent>
+
+      <CardFooter>
+        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft aria-hidden="true" />
+          Back to install
+        </Button>
+
+        {active ? (
+          <Button variant="primary" size="sm" asChild>
+            <Link to="/apps">
+              Done - Go to Apps
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : null}
+      </CardFooter>
     </Card>
   );
 }

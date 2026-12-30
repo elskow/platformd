@@ -11,6 +11,18 @@ export type Lifecycle =
 
 export type DeploymentState = "running" | "frozen" | "asleep" | "partial" | "stopped" | "failed" | "waking";
 
+export type BuildState = "idle" | "building" | "succeeded" | "failed";
+
+export interface BuildStatus {
+  id: string;
+  state: BuildState;
+  commit?: string | null;
+  started_at: number;
+  finished_at: number;
+  error?: string | null;
+}
+
+
 export interface AppRow {
   name: string;
   kind: Kind;
@@ -40,6 +52,7 @@ export interface ProjectSummary {
   last_error?: string | null;
   quota_mib: number;
   quota_apps: number;
+  build: BuildStatus | null;
 }
 
 export interface DeploymentCard {
@@ -66,14 +79,8 @@ export interface ChartPoint {
 }
 
 export interface Chart {
-  path: string;
-  area: string;
-  min_label: string;
-  max_label: string;
   has_data: boolean;
-  y_min?: number;
-  y_max?: number;
-  points?: ChartPoint[];
+  points: ChartPoint[];
 }
 
 export interface Summary {

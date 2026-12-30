@@ -171,7 +171,7 @@ export function RepoPicker({
           <span className="flex min-w-0 items-center gap-2.5">
             <FolderSimple aria-hidden="true" className="size-4 shrink-0 text-muted" />
             {parsedSelected ? (
-              <span className="truncate font-mono text-[12.5px]">
+              <span className="truncate font-mono text-[13px]">
                 <span className="text-muted">{parsedSelected.owner}</span>
                 <span className="font-semibold text-fg">{parsedSelected.name}</span>
               </span>
@@ -184,7 +184,7 @@ export function RepoPicker({
 
           <span className="flex shrink-0 items-center gap-2">
             {selectedRepo?.default_branch ? (
-              <span className="hidden items-center gap-1 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-fg-2 sm:inline-flex">
+              <span className="hidden items-center gap-1 rounded-control border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-2 sm:inline-flex">
                 <GitBranch aria-hidden="true" className="size-2.5 text-muted" />
                 {selectedRepo.default_branch}
               </span>
@@ -222,10 +222,10 @@ export function RepoPicker({
                 key={item.full_name}
                 type="button"
                 onClick={() => selectRepo(item.full_name)}
-                className={`inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] transition-colors ${
+                className={`inline-flex h-6 items-center gap-1.5 rounded-control border px-2 font-mono text-[11px] transition-colors ${
                   isSelected
                     ? "border-border-strong bg-surface-2 font-semibold text-fg"
-                    : "border-border bg-surface-2/45 text-fg-2 hover:border-border-strong hover:bg-surface-2 hover:text-fg"
+                    : "border-border bg-surface-2/50 text-fg-2 hover:border-border-strong hover:bg-surface-2 hover:text-fg"
                 }`}
               >
                 {isSelected ? <Check aria-hidden="true" className="size-3 text-green" /> : null}
@@ -269,7 +269,7 @@ export function RepoPicker({
                   aria-label="Filter repositories"
                   placeholder="Type to filter by owner or repository name…"
                   onChange={(event) => onFilterChange(event.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg placeholder:text-muted focus:outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-fg placeholder:text-muted focus:outline-none"
                 />
                 {filter ? (
                   <button
@@ -278,13 +278,13 @@ export function RepoPicker({
                       onFilterChange("");
                       searchInputRef.current?.focus();
                     }}
-                    className="inline-flex h-5.5 items-center gap-1 rounded border border-border bg-surface px-1.5 text-[11px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:text-fg"
+                    className="inline-flex h-5.5 items-center gap-1 rounded-control border border-border bg-surface px-1.5 text-[11px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:text-fg"
                   >
                     <X aria-hidden="true" className="size-3" />
                     <span>Clear</span>
                   </button>
                 ) : null}
-                <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-muted">
+                <span className="shrink-0 rounded-control bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted">
                   {filtered.length} of {repos.length}
                 </span>
               </div>
@@ -342,7 +342,7 @@ export function RepoPicker({
                         aria-selected={isSelected}
                         onMouseEnter={() => setHighlightIndex(idx)}
                         onClick={() => selectRepo(item.full_name)}
-                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-[12.5px] transition-colors ${
+                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-control px-3 py-2 text-[13px] transition-colors ${
                           isHighlighted ? "bg-surface-2 text-fg" : "text-fg-2"
                         }`}
                       >
@@ -359,13 +359,13 @@ export function RepoPicker({
 
                         <div className="flex shrink-0 items-center gap-2">
                           {item.private !== undefined ? (
-                            <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10.5px] text-fg-2">
+                            <span className="rounded-control border border-border bg-surface px-1.5 py-0.5 text-[11px] text-fg-2">
                               {item.private ? "Private" : "Public"}
                             </span>
                           ) : null}
 
                           {item.default_branch ? (
-                            <span className="hidden items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-muted sm:inline-flex">
+                            <span className="hidden items-center gap-1 rounded-control border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted sm:inline-flex">
                               <GitBranch aria-hidden="true" className="size-2.5" />
                               {item.default_branch}
                             </span>

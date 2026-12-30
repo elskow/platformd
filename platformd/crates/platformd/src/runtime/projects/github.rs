@@ -24,6 +24,8 @@ pub struct GithubSettings {
     pub private_key_pem: String,
     #[serde(default)]
     pub installation_id: Option<u64>,
+    #[serde(default)]
+    pub webhook_secret: Option<String>,
 }
 
 impl std::fmt::Debug for GithubSettings {
@@ -33,6 +35,10 @@ impl std::fmt::Debug for GithubSettings {
             .field("slug", &self.slug)
             .field("private_key_pem", &"<redacted>")
             .field("installation_id", &self.installation_id)
+            .field(
+                "webhook_secret",
+                &self.webhook_secret.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }

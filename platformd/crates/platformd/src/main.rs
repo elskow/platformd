@@ -70,7 +70,7 @@ fn main() {
         std::process::exit(platformd::runtime::wait_ready::run(&args[1..]));
     }
     if args.first().is_some_and(|arg| arg == "routes") {
-        let config = load_config_from(extract_config_path(&args));
+        let (config, _) = load_config_from(extract_config_path(&args));
         let code = platformd::cli::run(&args, &config, &home()).unwrap_or_else(|| {
             eprintln!("platformd: usage: platformd routes adopt [--check]");
             1
@@ -97,10 +97,10 @@ fn main() {
         std::process::exit(run_check());
     }
 
-    let config = load_config_from(flags.config_path);
+    let (config, config_path) = load_config_from(flags.config_path);
 
     if flags.daemon {
-        run_daemon(&config);
+        run_daemon(&config, &config_path);
     } else {
         let reconcile = if flags.dry_run {
             Reconcile::dry_run(config, home())
@@ -174,7 +174,7 @@ fn run_check() -> i32 {
     clippy::too_many_lines,
     reason = "the daemon's start-up sequence: preflight, auth, the api thread, then the tick loop"
 )]
-fn run_daemon(config: &Config) {
+fn run_daemon(config: &Config, config_path: &Path) {
     let dirs = platformd::runtime::Dirs::new(&home(), &config.paths);
     let preflight = platformd::runtime::preflight::check_all();
     if !preflight.is_healthy() {
@@ -240,8 +240,9 @@ fn run_daemon(config: &Config) {
         let _ = auth.sessions.store(&dirs.sessions);
     }
 
-    let api = Api::new(
+    let api = Api::new_with_config_path(
         config.clone(),
+        config_path.to_path_buf(),
         dirs.home.clone(),
         Arc::clone(&shutdown),
         auth,
@@ -304,7 +305,6 @@ fn run_daemon(config: &Config) {
         api_handle.notify_state();
         tick_count += 1;
         sample(
-            config,
             api_handle.as_ref(),
             &history_path,
             &mut last_requests,
@@ -391,15 +391,9 @@ enum HistoryMode {
     MemoryOnly,
 }
 
-fn sample(
-    config: &Config,
-    api: &Api,
-    history_path: &Path,
-    last_requests: &mut u64,
-    mode: HistoryMode,
-) {
+fn sample(api: &Api, history_path: &Path, last_requests: &mut u64, mode: HistoryMode) {
     let mut sample = platformd::runtime::metrics::read();
-    sample.nginx = platformd::runtime::metrics::fetch_nginx_status(&config.paths.nginx_status);
+    sample.nginx = api.nginx_metrics();
     let now = platformd::unix_now();
     let point = platformd::history::sample_point(&sample, *last_requests, now);
     if let Some(nginx) = sample.nginx {
@@ -460,10 +454,10 @@ fn extract_config_path(args: &[String]) -> Option<PathBuf> {
     None
 }
 
-fn load_config_from(configured: Option<PathBuf>) -> Config {
+fn load_config_from(configured: Option<PathBuf>) -> (Config, PathBuf) {
     let path = configured.unwrap_or_else(|| home().join(".config/platformd/config.toml"));
     match Config::load(&path) {
-        Ok(config) => config,
+        Ok(config) => (config, path),
         Err(e) => fail(&e.to_string()),
     }
 }

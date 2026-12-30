@@ -50,6 +50,7 @@ export function useEventStream(enabled = true) {
         timer = null;
         void queryClient.invalidateQueries({ queryKey: keys.apps, exact: true });
         void queryClient.invalidateQueries({ queryKey: keys.dashboard });
+        void queryClient.invalidateQueries({ queryKey: keys.settings });
       }, 250);
     };
     source.addEventListener("state", onState);
@@ -69,8 +70,10 @@ export function useApps() {
       const data = query.state.data;
       if (!data) return 30_000;
       const busy =
-        data.deployments.some((d) =>
-          d.members.some((m) => m.pending || m.lifecycle === "waking"),
+        data.deployments.some(
+          (d) =>
+            d.project?.build?.state === "building" ||
+            d.members.some((m) => m.pending || m.lifecycle === "waking"),
         ) || data.ungrouped.some((m) => m.pending || m.lifecycle === "waking");
       return busy ? 5_000 : 30_000;
     },

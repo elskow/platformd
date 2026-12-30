@@ -112,7 +112,7 @@ export function PageBreadcrumb({
 export function PageSub({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <p
-      className={cn("mb-0 mt-1 text-[13px] leading-relaxed text-muted", className)}
+      className={cn("mb-0 mt-1 max-w-[65ch] text-[13px] leading-relaxed text-muted", className)}
       {...props}
     />
   );
@@ -155,9 +155,9 @@ export function EmptyState({
       )}
     >
       {icon ? <span className="mb-2.5 flex justify-center text-faint">{icon}</span> : null}
-      <p className="m-0 text-[13.5px] font-semibold text-fg">{title}</p>
+      <p className="m-0 text-[14px] font-semibold text-fg">{title}</p>
       {hint ? (
-        <p className="mx-auto mb-0 mt-1.5 max-w-[34rem] text-[12.5px] leading-relaxed text-muted">
+        <p className="mx-auto mb-0 mt-1.5 max-w-[34rem] text-[12px] leading-relaxed text-muted">
           {hint}
         </p>
       ) : null}

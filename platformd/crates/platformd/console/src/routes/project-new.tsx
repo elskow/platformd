@@ -11,6 +11,7 @@ import {
   useGithubRepos,
   useGithubStatus,
   usePreviewProject,
+  useProjects,
 } from "@/api/project-hooks";
 import { useSession } from "@/api/hooks";
 import { NAME_RE } from "@/lib/app-rules";
@@ -28,6 +29,7 @@ export function ProjectNewPage() {
   const session = useSession();
   const canOperate = session.data?.can_operate ?? false;
   const status = useGithubStatus(canOperate);
+  const projectsQuery = useProjects();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -351,6 +353,10 @@ export function ProjectNewPage() {
           name={name}
           quotaMib={quotaMib}
           quotaApps={quotaApps}
+          defaultQuotaMib={projectsQuery.data?.default_quota?.mib ?? 256}
+          defaultQuotaApps={projectsQuery.data?.default_quota?.apps ?? 4}
+          maxQuotaMib={projectsQuery.data?.limits.budget_mib ?? 1024}
+          maxQuotaApps={projectsQuery.data?.limits.max_apps ?? 12}
           onName={(value) => {
             setName(value);
             setNameTouched(true);

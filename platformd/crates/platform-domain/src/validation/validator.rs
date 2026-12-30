@@ -63,8 +63,10 @@ impl SpecValidator {
         if !self.names.insert(app.name.to_string()) {
             return Err(Violation::DuplicateName(app.name.to_string()));
         }
-        if !self.ports.insert(app.port.get()) {
-            return Err(Violation::DuplicatePort(app.port.get()));
+        if let Some(port) = app.port.managed() {
+            if !self.ports.insert(port.get()) {
+                return Err(Violation::DuplicatePort(port.get()));
+            }
         }
         check(app)?;
         let app_cost = app.mem.mib_value().saturating_add(app.kind.overhead_mib());

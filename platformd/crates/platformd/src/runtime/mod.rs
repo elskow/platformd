@@ -14,6 +14,7 @@ pub mod preflight;
 pub mod projects;
 pub mod registry_auth;
 pub mod retention;
+pub mod settings;
 
 pub mod snapshot;
 pub mod spec;

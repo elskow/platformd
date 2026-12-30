@@ -21,8 +21,8 @@ pub(super) fn preview(api: &Api, request: &Request) -> Response {
                         serde_json::json!({
                             "name": app.name.as_str(),
                             "kind": app.kind.label(),
-                            "port": app.port.get(),
-                            "image": app.image.as_str(),
+                            "port": app.port,
+                            "image": app.image,
                         })
                     })
                     .collect();

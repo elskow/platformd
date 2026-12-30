@@ -203,14 +203,14 @@ export function ComposeEditor({
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/25 px-4 py-2">
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/30 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
           <span>Next free ports:</span>
           {freePorts.length > 0 ? (
             freePorts.map((port) => (
               <span
                 key={port}
-                className="rounded border border-border bg-bg px-1.5 py-px font-mono text-[11px] tabular-nums text-fg-2"
+                className="rounded-code border border-border bg-bg px-1.5 py-px font-mono text-[11px] tabular-nums text-fg-2"
               >
                 {port}
               </span>
@@ -236,7 +236,7 @@ export function ComposeEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 gap-1 border border-border bg-bg px-2 text-[11.5px]"
+            className="h-7 gap-1 border border-border bg-bg px-2 text-[12px]"
             onClick={() => fileRef.current?.click()}
           >
             <UploadSimple className="size-3" aria-hidden="true" />
@@ -246,7 +246,7 @@ export function ComposeEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 gap-1 border border-border bg-bg px-2 text-[11.5px]"
+            className="h-7 gap-1 border border-border bg-bg px-2 text-[12px]"
             onClick={() => onChange(buildExampleYaml(deployment, freePorts[0] ?? 8100, dnsSuffix))}
           >
             <FileCode className="size-3" aria-hidden="true" />

@@ -48,7 +48,7 @@ export function RegistriesPage() {
               variant={adding ? "default" : "primary"}
               onClick={() => setAdding((open) => !open)}
             >
-              {adding ? <X aria-hidden="true" weight="bold" /> : <Plus aria-hidden="true" weight="bold" />}
+              {adding ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
               {adding ? "Close" : "Add registry"}
             </Button>
           </PageActions>
@@ -80,7 +80,7 @@ export function RegistriesPage() {
           action={
             canAct && !adding ? (
               <Button type="button" variant="primary" onClick={() => setAdding(true)}>
-                <Plus aria-hidden="true" weight="bold" />
+                <Plus aria-hidden="true" />
                 Add registry
               </Button>
             ) : undefined
@@ -119,7 +119,7 @@ export function RegistriesPage() {
 
               <div
                 aria-hidden="true"
-                className={`${rowGrid} border-b border-border bg-surface-2/25 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
+                className={`${rowGrid} border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
               >
                 <span>Host</span>
                 <span>Credentials</span>

@@ -1,5 +1,6 @@
 use crate::runtime::config::Retention;
 use crate::runtime::install::InstallDirs;
+use crate::runtime::projects::Projects;
 use crate::runtime::workloads::State;
 use platform_domain::Name;
 use std::collections::BTreeSet;
@@ -26,6 +27,7 @@ pub fn cleanup(
     live: &[Name],
     state: &mut State,
     runtime: Runtime,
+    projects: Option<&Projects>,
 ) -> Cleanup {
     let mut cleanup = Cleanup::default();
     let live_names: BTreeSet<&str> = live.iter().map(Name::as_str).collect();
@@ -46,7 +48,7 @@ pub fn cleanup(
         });
     }
     if settings.images && runtime == Runtime::Managed {
-        match prune_images(dirs, &retired_images) {
+        match prune_images(dirs, &retired_images, projects) {
             Ok(0) => {}
             Ok(removed) => {
                 cleanup.images_removed = removed;
@@ -237,13 +239,13 @@ fn referenced_volumes(dirs: &InstallDirs) -> BTreeSet<String> {
 }
 
 fn remove_container(name: &str) -> Result<bool, String> {
-    let podman = podman()?;
+    let podman = podman("podman")?;
     let output = run(&podman, &["rm", "-f", &format!("systemd-app-{name}")])?;
     Ok(output.status.success())
 }
 
 fn remove_volume(name: &str) -> Result<bool, String> {
-    let podman = podman()?;
+    let podman = podman("podman")?;
     let output = run(&podman, &["volume", "rm", "--", name])?;
     if output.status.success() {
         return Ok(true);
@@ -255,10 +257,18 @@ fn remove_volume(name: &str) -> Result<bool, String> {
     Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
-fn prune_images(dirs: &InstallDirs, retired_images: &[String]) -> Result<usize, String> {
-    let podman = podman()?;
+fn prune_images(
+    dirs: &InstallDirs,
+    retired_images: &[String],
+    projects: Option<&Projects>,
+) -> Result<usize, String> {
+    let _publish_guard = projects.map(Projects::lock_publish);
+    let podman = podman(projects.map_or("podman", Projects::podman_bin))?;
     let mut references = unit_images(dirs);
     references.extend(container_images(&podman)?);
+    if let Some(projects) = projects {
+        references.extend(projects.published_images());
+    }
     let mut managed: BTreeSet<String> = references.iter().map(|image| repository(image)).collect();
     for image in retired_images {
         managed.insert(repository(image));
@@ -309,15 +319,16 @@ fn prunable(
             Some((parts.next()?, parts.next()?, parts.next()?))
         })
         .collect();
+    let is_managed = |repository: &str| {
+        managed.contains(repository) || repository.starts_with(platform_domain::image::LOCAL_PREFIX)
+    };
     let outside: BTreeSet<&str> = rows
         .iter()
-        .filter(|(_, tag, repository)| *tag != "<none>" && !managed.contains(*repository))
+        .filter(|(_, tag, repository)| *tag != "<none>" && !is_managed(repository))
         .map(|(id, _, _)| *id)
         .collect();
     rows.iter()
-        .filter(|(id, _, repo)| {
-            managed.contains(*repo) && !outside.contains(id) && !keep.contains(*id)
-        })
+        .filter(|(id, _, repo)| is_managed(repo) && !outside.contains(id) && !keep.contains(*id))
         .map(|(id, _, _)| (*id).to_string())
         .collect()
 }
@@ -409,8 +420,8 @@ fn run(podman: &Path, args: &[&str]) -> Result<Output, String> {
         .map_err(|error| format!("cannot run podman: {error}"))
 }
 
-fn podman() -> Result<PathBuf, String> {
-    crate::runtime::preflight::resolve("podman")
+fn podman(bin: &str) -> Result<PathBuf, String> {
+    crate::runtime::preflight::resolve(bin)
         .ok_or_else(|| "podman is not installed; cannot prune runtime data".to_string())
 }
 
@@ -421,14 +432,14 @@ mod tests {
     #[test]
     fn managed_or_untagged_images_outside_the_keep_set_are_prunable() {
         let keep = BTreeSet::from(["current".to_string()]);
-        let listing = "current|<none>|ghcr.io/x/app\nold|<none>|ghcr.io/x/app\nbase|docker.io/library/alpine:3|docker.io/library/alpine\nold|<none>|ghcr.io/x/app\nmulti|<none>|ghcr.io/x/app\nmulti|ghcr.io/x/app:1|ghcr.io/x/app\n";
+        let listing = "current|<none>|ghcr.io/x/app\nold|<none>|ghcr.io/x/app\nbase|docker.io/library/alpine:3|docker.io/library/alpine\nold|<none>|ghcr.io/x/app\nmulti|<none>|ghcr.io/x/app\nmulti|ghcr.io/x/app:1|ghcr.io/x/app\norphan|abc|localhost/platformd/p9-dead00-web\n";
         assert_eq!(
             prunable(
                 listing,
                 &keep,
                 &BTreeSet::from(["ghcr.io/x/app".to_string()])
             ),
-            BTreeSet::from(["old".to_string(), "multi".to_string()])
+            BTreeSet::from(["old".to_string(), "multi".to_string(), "orphan".to_string()])
         );
     }
 }

@@ -1,7 +1,7 @@
 use axum::{
     body::Body,
     extract::{Path, Request as HttpRequest, State},
-    http::{header, HeaderName, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::Response as HttpResponse,
     routing::{get, post},
@@ -29,8 +29,9 @@ const ROBOTS_TXT: &str = "User-agent: *\nDisallow: /\n";
 const FAVICON_SVG: &str = include_str!("../console/public/favicon.svg");
 
 pub async fn serve(api: Arc<Api>) -> std::io::Result<()> {
-    let listener = tokio::net::TcpListener::bind(&api.config.paths.api_bind).await?;
-    if api.config.manage_systemd {
+    let config = api.config();
+    let listener = tokio::net::TcpListener::bind(&config.paths.api_bind).await?;
+    if config.manage_systemd {
         crate::proxy::spawn(Arc::clone(&api));
     }
     serve_on(listener, api).await
@@ -67,16 +68,26 @@ pub fn app(api: Arc<Api>) -> Router {
         .route("/favicon.ico", get(favicon_ico))
         .route(
             "/assets/{name}",
-            get(|Path(name): Path<String>| async move {
+            get(|Path(name): Path<String>, headers: HeaderMap| async move {
                 match crate::views::assets::get_name(&name) {
-                    Some(asset) => HttpResponse::builder()
-                        .status(StatusCode::OK)
-                        .header(header::CONTENT_TYPE, asset.content_type)
-                        .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
-                        .body(Body::from(asset.body))
-                        .unwrap_or_else(|_| {
-                            error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response")
-                        }),
+                    Some(asset) => {
+                        let gzip = asset.gzip.filter(|_| accepts_gzip(&headers));
+                        let mut builder = HttpResponse::builder()
+                            .status(StatusCode::OK)
+                            .header(header::CONTENT_TYPE, asset.content_type)
+                            .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable");
+                        if asset.gzip.is_some() {
+                            builder = builder.header(header::VARY, "accept-encoding");
+                        }
+                        if gzip.is_some() {
+                            builder = builder.header(header::CONTENT_ENCODING, "gzip");
+                        }
+                        builder
+                            .body(Body::from(gzip.unwrap_or(asset.body)))
+                            .unwrap_or_else(|_| {
+                                error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response")
+                            })
+                    }
                     None => error(StatusCode::NOT_FOUND, "not found"),
                 }
             }),
@@ -84,6 +95,36 @@ pub fn app(api: Arc<Api>) -> Router {
         .fallback(console_route)
         .layer(middleware::from_fn(console_headers))
         .with_state(api)
+}
+
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let mut gzip = None;
+    let mut wildcard = None;
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        let Ok(value) = value.to_str() else {
+            continue;
+        };
+        for entry in value.split(',') {
+            let mut parts = entry.split(';');
+            let coding = parts.next().unwrap_or_default().trim();
+            let quality = parts
+                .find_map(|part| {
+                    let (name, value) = part.trim().split_once('=')?;
+                    if name.trim().eq_ignore_ascii_case("q") {
+                        value.trim().parse::<f32>().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(1.0);
+            if coding.eq_ignore_ascii_case("gzip") {
+                gzip = Some(quality > 0.0);
+            } else if coding == "*" {
+                wildcard = Some(quality > 0.0);
+            }
+        }
+    }
+    gzip.or(wildcard).unwrap_or(false)
 }
 
 async fn console_headers(request: HttpRequest, next: Next) -> HttpResponse {
@@ -250,6 +291,7 @@ fn admin_routes() -> Router<Arc<Api>> {
             post(route!(post, registries::remove)),
         )
         .route("/admin/audit", get(route!(get, crate::handler::page)))
+        .route("/admin/settings", get(route!(get, crate::handler::page)))
 }
 
 fn admit_slot(live: &Arc<AtomicUsize>, cap: usize) -> Option<Slot> {
@@ -287,7 +329,7 @@ async fn admit(State(state): State<AppState>, request: HttpRequest, next: Next) 
         };
         return HttpResponse::from_parts(parts, Body::from_stream(stream));
     }
-    let cap = state.api.config.policy.api.max_connections.get();
+    let cap = state.api.config().policy.api.max_connections.get();
     let Some(slot) = admit_slot(&state.live, cap) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "too many connections");
     };

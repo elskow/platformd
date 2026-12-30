@@ -1,9 +1,10 @@
 import { useRef } from "react";
-import { ArrowLeft, ArrowRight, Check, CircleNotch, FileLock, Key, ShieldCheck, UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CircleNotch, FileLock, Key, ShieldCheck, UploadSimple } from "@phosphor-icons/react";
 
 import { FieldError, Hint } from "@/components/field";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,9 +14,11 @@ export function StepCredentials({
   settingsPending,
   loadError,
   configured,
+  hasWebhookSecret,
   appId,
   slug,
   privateKey,
+  webhookSecret,
   validAppId,
   hasPemWarning,
   ready,
@@ -23,15 +26,18 @@ export function StepCredentials({
   onAppId,
   onSlug,
   onKey,
+  onWebhookSecret,
   onSave,
   onBack,
 }: {
   settingsPending: boolean;
   loadError: string | null;
   configured: boolean;
+  hasWebhookSecret: boolean;
   appId: string;
   slug: string;
   privateKey: string;
+  webhookSecret: string;
   validAppId: boolean;
   hasPemWarning: boolean;
   ready: boolean;
@@ -39,6 +45,7 @@ export function StepCredentials({
   onAppId: (value: string) => void;
   onSlug: (value: string) => void;
   onKey: (value: string) => void;
+  onWebhookSecret: (value: string) => void;
   onSave: () => void;
   onBack: () => void;
 }) {
@@ -57,19 +64,19 @@ export function StepCredentials({
 
   return (
     <Card className="overflow-hidden">
-      <CardContent className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Key aria-hidden="true" className="size-4 text-muted" />
-            <span className="text-[13px] font-semibold text-fg">Step 2 of 4 - Enter App Credentials</span>
-          </div>
-          {configured ? (
-            <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-green/35 bg-green-soft px-2 text-[11px] font-medium text-fg">
-              <span className="size-1.5 rounded-full bg-green" />
-              Saved
-            </span>
-          ) : null}
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <Key aria-hidden="true" className="size-4 text-muted" />
+          <CardTitle>Step 2 of 4 - Enter App Credentials</CardTitle>
         </div>
+        {configured ? (
+          <Badge variant="green">
+            <span className="size-1.5 rounded-full bg-green" />
+            Saved
+          </Badge>
+        ) : null}
+      </CardHeader>
+      <CardContent className="p-0">
 
         {settingsPending ? (
           <div
@@ -124,7 +131,7 @@ export function StepCredentials({
                     placeholder="123456"
                     aria-invalid={trimmedAppId !== "" && !validAppId ? true : undefined}
                     onChange={(event) => onAppId(event.target.value)}
-                    className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+                    className="font-mono aria-[invalid=true]:border-red"
                   />
                   {trimmedAppId !== "" && !validAppId ? (
                     <FieldError>App ID must be a positive integer.</FieldError>
@@ -147,7 +154,7 @@ export function StepCredentials({
                     spellCheck={false}
                     placeholder="platformd"
                     onChange={(event) => onSlug(event.target.value)}
-                    className="h-8 bg-bg font-mono text-[12.5px]"
+                    className="font-mono"
                   />
                   <Hint>The URL identifier of your GitHub App.</Hint>
                 </div>
@@ -158,10 +165,10 @@ export function StepCredentials({
                   <div className="flex items-center gap-2">
                     <Label htmlFor="github-private-key">Private key (.pem)</Label>
                     {configured ? (
-                      <span className="inline-flex h-5 items-center gap-1 rounded border border-green/35 bg-green-soft px-1.5 font-mono text-[10.5px] font-medium text-fg">
-                        <FileLock aria-hidden="true" className="size-3 text-green" />
+                      <Badge variant="green" className="font-mono">
+                        <FileLock aria-hidden="true" className="size-3" />
                         Key on disk
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
 
@@ -173,14 +180,10 @@ export function StepCredentials({
                       className="sr-only"
                       onChange={(event) => void handlePemFile(event)}
                     />
-                    <button
-                      type="button"
-                      onClick={() => pemInputRef.current?.click()}
-                      className="inline-flex h-6.5 items-center gap-1.5 rounded border border-border bg-surface px-2.5 text-[11.5px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg"
-                    >
-                      <UploadSimple aria-hidden="true" className="size-3 text-muted" />
-                      <span>UploadSimple .pem file</span>
-                    </button>
+                    <Button type="button" variant="default" size="xs" onClick={() => pemInputRef.current?.click()}>
+                      <UploadSimple aria-hidden="true" className="text-muted" />
+                      <span>Upload .pem file</span>
+                    </Button>
                   </div>
                 </div>
 
@@ -197,7 +200,7 @@ export function StepCredentials({
                       : "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----"
                   }
                   onChange={(event) => onKey(event.target.value)}
-                  className="min-h-[6.5rem] resize-y bg-bg font-mono text-[12px] leading-[1.55] aria-[invalid=true]:border-red"
+                  className="min-h-[6.5rem] resize-y font-mono text-[12px] leading-[1.55] aria-[invalid=true]:border-red"
                 />
 
                 {hasPemWarning ? (
@@ -207,29 +210,55 @@ export function StepCredentials({
                   </FieldError>
                 ) : null}
 
-                <div className="flex items-center gap-2 rounded-control border border-border bg-surface-2/40 px-3 py-2 text-[12px] text-fg-2">
+                <div className="flex items-center gap-2 rounded-control border border-border bg-surface-2/50 px-3 py-2 text-[12px] text-fg-2">
                   <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
                   <span>Stored on disk with owner-only permissions (0600) and never returned by the API.</span>
                 </div>
               </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex h-6 items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="github-webhook-secret">Webhook secret</Label>
+                    {hasWebhookSecret ? (
+                      <Badge variant="green" className="font-mono">
+                        <FileLock aria-hidden="true" className="size-3" />
+                        Configured
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <span className="font-mono text-[11px] text-muted">8–256 chars</span>
+                </div>
+                <Input
+                  id="github-webhook-secret"
+                  type="password"
+                  value={webhookSecret}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  placeholder={
+                    hasWebhookSecret
+                      ? "Leave blank to keep the current secret"
+                      : "Shared secret configured in GitHub App webhook settings"
+                  }
+                  onChange={(event) => onWebhookSecret(event.target.value)}
+                  className="font-mono"
+                />
+                <Hint>Used to verify X-Hub-Signature-256 on incoming Push and Pull request webhooks.</Hint>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-3">
+            <CardFooter>
               <Button type="button" variant="ghost" size="sm" onClick={onBack}>
                 <ArrowLeft aria-hidden="true" />
                 Back to guide
               </Button>
 
               <Button type="submit" variant="primary" size="sm" disabled={!ready || saving}>
-                {saving ? (
-                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
-                ) : (
-                  <Check aria-hidden="true" />
-                )}
+                {saving ? <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" /> : null}
                 {saving ? "Saving…" : "Save & continue"}
                 {!saving ? <ArrowRight aria-hidden="true" /> : null}
               </Button>
-            </div>
+            </CardFooter>
           </form>
         )}
       </CardContent>

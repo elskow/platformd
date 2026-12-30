@@ -11,6 +11,22 @@ const DEFAULT_MEM_MIB: u32 = 64;
 const DEFAULT_IDLE_SECS: u64 = 600;
 const DEFAULT_COLD_START_SECS: u64 = 15;
 const DEFAULT_HEALTH_PATH: &str = "/healthz";
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewApp {
+    pub name: Name,
+    pub kind: Kind,
+    pub port: u16,
+    pub image: Option<String>,
+}
+
+struct PlannedApp {
+    full: String,
+    name: Name,
+    kind: Kind,
+    port: DeclaredPort,
+    links: Vec<Name>,
+    required_env: Vec<String>,
+}
 
 pub fn convert(
     project: &ProjectSource,
@@ -24,21 +40,48 @@ pub fn convert(
     Ok(apps)
 }
 
-fn convert_one(
+pub fn preview(
+    project: &ProjectSource,
+    contract: &ProjectContract,
+    ports: &mut PortAllocator<'_>,
+) -> Result<Vec<PreviewApp>, ContractError> {
+    let mut apps = Vec::with_capacity(contract.apps.len());
+    for (component, declared) in &contract.apps {
+        let planned = plan_one(project, contract, component, declared, ports)?;
+        let image = match declared.image.as_deref() {
+            Some(raw) => Some(
+                Image::new(raw)
+                    .map_err(|error| ContractError::BadImage {
+                        component: component.clone(),
+                        message: error.to_string(),
+                    })?
+                    .as_str()
+                    .to_string(),
+            ),
+            None => None,
+        };
+        apps.push(PreviewApp {
+            name: planned.name,
+            kind: planned.kind,
+            port: planned.port.get(),
+            image,
+        });
+    }
+    Ok(apps)
+}
+
+
+fn plan_one(
     project: &ProjectSource,
     contract: &ProjectContract,
     component: &str,
     declared: &ContractApp,
     ports: &mut PortAllocator<'_>,
-) -> Result<App, ContractError> {
+) -> Result<PlannedApp, ContractError> {
     let full = format!("{}-{component}", project.name);
     let name = Name::new(full.clone()).map_err(|source| ContractError::BadName {
         component: full.clone(),
         source,
-    })?;
-    let image = Image::new(declared.image.clone()).map_err(|error| ContractError::BadImage {
-        component: component.to_string(),
-        message: error.to_string(),
     })?;
     let mut links = Vec::with_capacity(declared.links.len());
     let mut link_env = Vec::with_capacity(declared.links.len());
@@ -96,17 +139,49 @@ fn convert_one(
             })?
         }
     };
-    Ok(App {
+    Ok(PlannedApp {
+        full,
         name,
         kind,
+        port,
+        links,
+        required_env,
+    })
+}
+
+fn convert_one(
+    project: &ProjectSource,
+    contract: &ProjectContract,
+    component: &str,
+    declared: &ContractApp,
+    ports: &mut PortAllocator<'_>,
+) -> Result<App, ContractError> {
+    let planned = plan_one(project, contract, component, declared, ports)?;
+    let raw_image = declared
+        .image
+        .as_deref()
+        .ok_or_else(|| ContractError::MissingImage {
+            component: component.to_string(),
+        })?;
+    let image = Image::new(raw_image).map_err(|error| ContractError::BadImage {
+        component: component.to_string(),
+        message: error.to_string(),
+    })?;
+    let volumes = declared.volumes.clone();
+    let backup = declared.backup.clone();
+    Ok(App {
+        name: planned.name,
+        kind: planned.kind,
         profile: declared.profile,
         image,
-        port,
+        port: planned.port,
         target_port: None,
         command: Vec::new(),
         deployment: Some(project.name.clone()),
-        links,
-        health: declared.health.unwrap_or_else(|| default_health(kind)),
+        links: planned.links,
+        health: declared
+            .health
+            .unwrap_or_else(|| default_health(planned.kind)),
         mem: declared.mem.unwrap_or_else(|| Mem::mib(DEFAULT_MEM_MIB)),
         cpu: declared.cpu.unwrap_or(DEFAULT_CPU),
         idle_timeout: declared
@@ -120,10 +195,10 @@ fn convert_one(
             .clone()
             .unwrap_or_else(|| DEFAULT_HEALTH_PATH.to_string()),
         env: BTreeMap::new(),
-        required_env,
-        env_file: declared.secrets.then(|| format!("{full}.env")),
-        volumes: declared.volumes.clone(),
-        backup: declared.backup.clone(),
+        required_env: planned.required_env,
+        env_file: declared.secrets.then(|| format!("{}.env", planned.full)),
+        volumes,
+        backup,
     })
 }
 

@@ -15,7 +15,7 @@ export function ProjectNewSkeleton() {
         <Skeleton className="h-4 w-20" />
       </div>
       <div className="overflow-hidden rounded-card border border-border bg-surface">
-        <div className="border-b border-border bg-surface-2/40 px-4 py-3">
+        <div className="border-b border-border bg-surface-2/50 px-4 py-3">
           <Skeleton className="h-4 w-40" />
         </div>
         <div className="grid gap-4 p-4 sm:grid-cols-2">

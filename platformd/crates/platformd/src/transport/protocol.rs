@@ -14,9 +14,12 @@ pub struct Request {
 
 impl Request {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .get(&name.to_ascii_lowercase())
-            .map(String::as_str)
+        if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            let lowered = name.to_ascii_lowercase();
+            self.headers.get(&lowered).map(String::as_str)
+        } else {
+            self.headers.get(name).map(String::as_str)
+        }
     }
 
     pub fn wants_json(&self) -> bool {

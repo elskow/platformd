@@ -114,7 +114,7 @@ export function RoutePanel({
         </p>
 
         {!canOperate ? (
-          <p className="m-0 mt-1 text-[11.5px] text-muted">Read-only: managing routes requires the operator role.</p>
+          <p className="m-0 mt-1 text-[12px] text-muted">Read-only: managing routes requires the operator role.</p>
         ) : null}
 
         {routes.isError ? (
@@ -140,20 +140,20 @@ export function RoutePanel({
                 className="grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.5fr)_auto] sm:items-end"
               >
                 <div className="min-w-0">
-                  <div className="truncate font-mono text-[12.5px] text-fg">{name}</div>
+                  <div className="truncate font-mono text-[13px] text-fg">{name}</div>
                   {route?.configured ? (
                     <a
                       href={route.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex max-w-full items-center gap-1 text-[11.5px] text-muted no-underline hover:text-fg hover:underline"
+                      className="inline-flex max-w-full items-center gap-1 text-[12px] text-muted no-underline hover:text-fg hover:underline"
                     >
                       <LinkSimple aria-hidden="true" className="size-3 shrink-0" />
                       <span className="truncate">{route.host}</span>
                       <ArrowSquareOut aria-hidden="true" className="size-3 shrink-0" />
                     </a>
                   ) : (
-                    <span className="text-[11.5px] text-faint">Not routed</span>
+                    <span className="text-[12px] text-faint">Not routed</span>
                   )}
                 </div>
 

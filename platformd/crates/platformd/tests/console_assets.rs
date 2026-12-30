@@ -121,6 +121,61 @@ fn built_assets_are_served_and_immutable() {
 }
 
 #[test]
+fn compressible_assets_are_gzip_encoded_when_accepted() {
+    let name = assets::paths()
+        .find(|name| {
+            assets::get_name(name)
+                .is_some_and(|asset| asset.gzip.is_some_and(|gzip| !gzip.is_empty()))
+        })
+        .expect("a compressible asset");
+    let api = api_with_owner(shared_home("platformd-console-test"));
+    let mut gzip_request = request("GET", &format!("/assets/{name}"));
+    gzip_request
+        .headers
+        .insert("accept-encoding".into(), "gzip, br".into());
+    let response = support::call(&api, gzip_request);
+    assert_eq!(response.status, 200);
+    assert!(
+        response.headers.iter().any(|(header, value)| header
+            .eq_ignore_ascii_case("content-encoding")
+            && value == "gzip"),
+        "accepted gzip assets should be precompressed"
+    );
+    assert!(
+        response.headers.iter().any(|(header, value)| {
+            header.eq_ignore_ascii_case("vary")
+                && value
+                    .split(',')
+                    .any(|part| part.trim().eq_ignore_ascii_case("accept-encoding"))
+        }),
+        "negotiated responses must vary on Accept-Encoding"
+    );
+
+    let identity = support::call(&api, request("GET", &format!("/assets/{name}")));
+    assert_eq!(identity.status, 200);
+    assert!(
+        !identity
+            .headers
+            .iter()
+            .any(|(header, _)| header.eq_ignore_ascii_case("content-encoding")),
+        "clients without gzip support get the original asset"
+    );
+
+    let mut refused = request("GET", &format!("/assets/{name}"));
+    refused
+        .headers
+        .insert("accept-encoding".into(), "gzip;q=0, identity".into());
+    let refused = support::call(&api, refused);
+    assert!(
+        !refused
+            .headers
+            .iter()
+            .any(|(header, _)| header.eq_ignore_ascii_case("content-encoding")),
+        "q=0 disables gzip"
+    );
+}
+
+#[test]
 fn unknown_assets_are_not_the_shell() {
     let response = support::call(
         &api_with_owner(shared_home("platformd-console-test")),
@@ -145,6 +200,7 @@ fn bare_asset_names_look_up_the_same_asset() {
     let by_path = assets::get(&format!("/assets/{name}")).expect("asset by path");
     let by_name = assets::get_name(name).expect("asset by name");
     assert_eq!(by_name.body, by_path.body);
+    assert_eq!(by_name.gzip, by_path.gzip);
     assert_eq!(by_name.content_type, by_path.content_type);
     assert!(assets::get_name("").is_none());
     assert!(assets::get_name("nested/file.js").is_none());

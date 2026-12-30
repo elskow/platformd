@@ -16,8 +16,10 @@ pub(super) fn group_api(api: &Api, request: &Request, actor: &str) -> Response {
     if let Ok(fleet) = api.fleet() {
         for value in &body.apps {
             if let Ok(name) = Name::new(value.as_str()) {
-                if let Some(crate::runtime::projects::Origin::Project(project)) =
-                    fleet.origins.get(&name)
+                if let Some(project) = fleet
+                    .origins
+                    .get(&name)
+                    .and_then(crate::runtime::projects::Origin::project_name)
                 {
                     let error = super::apps::project_owned_error(value, project);
                     return Response::error(409, &error.to_string());
@@ -58,30 +60,52 @@ pub(super) fn detail_api(
     }
 }
 
+#[derive(serde::Serialize)]
+struct DashboardResponse<'a> {
+    summary: crate::views::Summary,
+    attention: Vec<crate::views::WorkloadRow>,
+    attention_total: usize,
+    project_issues: Vec<ProjectIssue<'a>>,
+    unmanaged: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct ProjectIssue<'a> {
+    name: &'a str,
+    repo: &'a str,
+    branch: &'a str,
+    state: &'static str,
+    last_error: Option<String>,
+}
+
 pub(super) fn dashboard_api(api: &Api) -> Response {
     let state = match api.store.load_shared(api.state_path_ref()) {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
     let mine = crate::views::Dashboard::build(&state);
-    let history = api.history.read().map_or_else(
-        |_| crate::history::History::default(),
-        |guard| guard.clone(),
-    );
     let mut metrics = crate::runtime::metrics::read();
-    metrics.nginx = crate::runtime::metrics::fetch_nginx_status(api.nginx_status());
-    let summary = crate::views::summarise(
-        &state,
-        &history,
-        metrics.nginx,
-        metrics.memory,
-        metrics.load,
-        metrics.uptime,
-    );
-    let unmanaged = crate::handler::actions::declared_names(api).map_or_default(|names| {
+    metrics.nginx = api.nginx_metrics();
+    let render = |history: &crate::history::History| {
+        crate::views::summarise(
+            &state,
+            history,
+            metrics.nginx,
+            metrics.memory,
+            metrics.load,
+            metrics.uptime,
+        )
+    };
+    let summary = match api.history.read() {
+        Ok(history) => render(&history),
+        Err(_) => render(&crate::history::History::default()),
+    };
+    let fleet = api.fleet().ok();
+    let unmanaged = fleet.as_ref().map_or_default(|fleet| {
+        let names: Vec<Name> = fleet.apps.iter().map(|app| app.name.clone()).collect();
         crate::runtime::install::unmanaged_units(&api.install_dirs(), &names)
     });
-    let project_issues: Vec<_> = api.fleet().map_or_default(|fleet| {
+    let project_issues: Vec<_> = fleet.as_ref().map_or_default(|fleet| {
         fleet
             .projects
             .iter()
@@ -96,27 +120,31 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
                 if status.last_error.is_none() && !is_stale {
                     return None;
                 }
-                Some(serde_json::json!({
-                    "name": source.name.as_str(),
-                    "repo": source.repo.as_str(),
-                    "branch": source.branch,
-                    "state": if status.last_error.is_some() { "error" } else { "stale" },
-                    "last_error": status.last_error.or(stale_reason),
-                }))
+                Some(ProjectIssue {
+                    name: source.name.as_str(),
+                    repo: source.repo.as_str(),
+                    branch: &source.branch,
+                    state: if status.last_error.is_some() {
+                        "error"
+                    } else {
+                        "stale"
+                    },
+                    last_error: status.last_error.or(stale_reason),
+                })
             })
             .collect()
     });
-    Response::json(
-        200,
-        serde_json::json!({
-            "summary": summary,
-            "attention": mine.attention,
-            "attention_total": mine.attention_total,
-            "project_issues": project_issues,
-            "unmanaged": unmanaged,
-        })
-        .to_string(),
-    )
+    let response = DashboardResponse {
+        summary,
+        attention: mine.attention,
+        attention_total: mine.attention_total,
+        project_issues,
+        unmanaged,
+    };
+    match serde_json::to_string(&response) {
+        Ok(body) => Response::json(200, body),
+        Err(error) => Response::server_error(error),
+    }
 }
 
 pub(super) fn users_api(api: &Api) -> Response {
@@ -273,13 +301,14 @@ pub(super) fn console_apps(api: &Api) -> Response {
         Ok(fleet) => fleet,
         Err(message) => return Response::error(500, &message),
     };
+    let config = api.config();
     let mut view = crate::views::api::view_apps(
         &fleet,
         &api.projects,
         &state,
-        &api.config.dns.suffix,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        &config.dns.suffix,
+        config.policy.fleet,
+        config.policy.projects,
     );
     let attach = |row: &mut crate::views::apps::AppRow| {
         if matches!(

@@ -22,7 +22,7 @@ export function StorageCard({
           <HardDrive aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Storage &amp; Backups</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[10.5px] font-medium text-amber">
+            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
               Edited
             </span>
           ) : null}

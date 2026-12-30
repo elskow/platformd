@@ -2,6 +2,7 @@ use crate::runtime::backup;
 use crate::runtime::config::Retention;
 use crate::runtime::helper::{ApplyOutcome, HelperClient};
 use crate::runtime::install::InstallDirs;
+use crate::runtime::projects::{Fleet, Projects};
 use crate::runtime::retention;
 use crate::runtime::snapshot;
 use crate::runtime::workloads::{State, StateError, StateStore};
@@ -22,6 +23,7 @@ pub(super) struct PostApply<'a> {
     pub live_names: &'a [Name],
     pub routes: &'a [Route],
     pub applied_routes: &'a Mutex<Option<Vec<Route>>>,
+    pub projects: Option<&'a Projects>,
     pub should_cleanup: bool,
     pub now: u64,
 }
@@ -61,6 +63,7 @@ pub(super) fn run_post_apply(
             } else {
                 retention::Runtime::FilesOnly
             },
+            ctx.projects,
         );
         let removed_retired: Vec<String> = base_state
             .retired
@@ -140,6 +143,15 @@ fn apply_routes_if_changed(
         *guard = Some(routes.to_vec());
     }
     outcome
+}
+
+pub(super) fn plan_routes(
+    desired: &DesiredState,
+    fleet: &Fleet,
+    suffix: &str,
+) -> Result<(Vec<Route>, Vec<String>), platform_domain::route::RouteError> {
+    let routes = platform_domain::route::build(desired, &fleet.routes, suffix)?;
+    Ok((routes, Vec::new()))
 }
 
 pub(super) fn revision_for<'a>(

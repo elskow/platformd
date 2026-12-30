@@ -130,6 +130,50 @@ services:
 }
 
 #[test]
+fn ignores_published_datastore_ports_and_allows_duplicate_service_ports() {
+    let yaml = r#"
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "15432:5432"
+  cache:
+    image: redis:7-alpine
+    ports:
+      - "16379:6379"
+  worker-a:
+    image: ghcr.io/acme/worker:1
+    expose:
+      - "9090"
+  worker-b:
+    image: ghcr.io/acme/worker:1
+    environment:
+      PORT: "9090"
+"#;
+    let result = import_compose(yaml, "stack", &[], &[], "helmyl.com", 10);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let by_name = |name: &str| {
+        result
+            .members
+            .iter()
+            .find(|member| member.name == format!("stack-{name}"))
+            .unwrap()
+    };
+    let db = by_name("db");
+    assert_eq!(db.kind, "service");
+    assert_eq!(db.port, "5432");
+    assert_eq!(db.target_port, "");
+    assert!(result
+        .warnings
+        .iter()
+        .any(|notice| notice.message.contains("Ignored host port 15432")));
+    assert_eq!(by_name("cache").kind, "service");
+    assert_eq!(by_name("cache").port, "6379");
+    assert_eq!(by_name("worker-a").port, "9090");
+    assert_eq!(by_name("worker-b").port, "9090");
+}
+
+#[test]
 fn enforces_max_members_cap() {
     let yaml = r"
 services:

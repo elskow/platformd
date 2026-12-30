@@ -40,6 +40,21 @@ max_contract_bytes = 1048576
 nix_bin = "nix"
 default_quota_mib = 256
 default_quota_apps = 4
+# build_timeout_secs = 900
+# max_build_log_bytes = 1048576
+# podman_bin = "podman"
+# build_max_jobs = 1
+# build_cores = 2
+# build_mem_mib = 1024
+# build_cpu_percent = 150
+# allow_ifd = false
+
+# [retention]
+# images = true
+# data = true
+# nix = true
+# nix_gc_interval_secs = 86400
+# nix_gc_max_mib = 0
 
 [policy.fleet]
 # Components one spec may declare, and the memory it may commit.
@@ -65,6 +80,7 @@ secure_cookies = false
 # Allow self-service signup. Off means an owner creates every account.
 allow_registration = false
 # session_ttl_secs = 604800
+# public_url = "https://platform.example.com"
 
 [dns]
 # Workloads answer on <name>.<suffix>. Must be a zone you control.

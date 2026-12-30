@@ -436,5 +436,6 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
     );
     let router = crate::handler::projects::router(router);
     let router = crate::handler::routes::router(router);
+    let router = crate::handler::settings::router(router);
     crate::handler::github::router(router)
 }

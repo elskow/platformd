@@ -92,7 +92,7 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
             <MagnifyingGlass aria-hidden="true" className="size-4 shrink-0" />
             Search
           </span>
-          <kbd className="rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-muted">
+          <kbd className="rounded-code border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">
             {isMac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>
@@ -133,7 +133,7 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
                     id={`palette-row-${index}`}
                     role="option"
                     aria-selected={index === active}
-                    className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-fg transition-colors duration-150 ease-quiet aria-selected:bg-surface-2"
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-control border-0 bg-transparent px-2.5 py-2 text-left text-[13px] text-fg transition-colors duration-150 ease-quiet aria-selected:bg-surface-2"
                     onMouseEnter={() => setActive(index)}
                     onClick={() => go(row)}
                   >

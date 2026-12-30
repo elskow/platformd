@@ -95,6 +95,15 @@ fn route(name: &str, host: Option<&str>) -> RouteSource {
     }
 }
 
+fn merge_test(
+    spec: FleetSpec,
+    cache: &Cache,
+    limits: Limits,
+    quota: platform_domain::QuotaDefaults,
+) -> Result<platformd::runtime::projects::Fleet, MergeError> {
+    merge(spec, cache, limits, quota)
+}
+
 #[test]
 fn merges_local_and_project_apps() {
     let root = home("merge");
@@ -107,7 +116,7 @@ fn merges_local_and_project_apps() {
         ],
         None,
     );
-    let fleet = merge(
+    let fleet = merge_test(
         spec(
             apps(&[("go-hello", 8100, "web")]),
             vec![project("prospectus", 512, 3)],
@@ -144,10 +153,42 @@ fn merges_local_and_project_apps() {
 }
 
 #[test]
+fn projects_and_local_services_may_share_native_ports() {
+    let root = home("native-ports");
+    cached(
+        &root,
+        "prospectus",
+        &[
+            ("prospectus-web", 8120, "web"),
+            ("prospectus-db", 5432, "service"),
+        ],
+        None,
+    );
+    let fleet = merge_test(
+        spec(
+            apps(&[
+                ("go-hello", 8100, "web"),
+                ("local-db", 5432, "service"),
+            ]),
+            vec![project("prospectus", 256, 3)],
+            vec![],
+        ),
+        &Cache::new(root),
+        limits(24, 1536),
+        platform_domain::QuotaDefaults::default(),
+    )
+    .expect("merge");
+
+    assert_eq!(fleet.apps.len(), 4);
+    assert_eq!(fleet.stale, Vec::new());
+    assert_eq!(fleet.errors, Vec::<String>::new());
+}
+
+#[test]
 fn corrupt_cache_keeps_local_apps_running() {
     let root = home("corrupt");
     cached(&root, "prospectus", &[], Some("apps: ["));
-    let fleet = merge(
+    let fleet = merge_test(
         spec(
             apps(&[("go-hello", 8100, "web")]),
             vec![project("prospectus", 128, 3)],
@@ -177,7 +218,7 @@ fn project_quota_is_enforced_per_project() {
         ],
         None,
     );
-    let fleet = merge(
+    let fleet = merge_test(
         spec(
             apps(&[("go-hello", 8100, "web")]),
             vec![project("prospectus", 128, 1)],
@@ -203,7 +244,7 @@ fn name_clash_skips_only_the_project() {
         &[("prospectus-web", 8120, "web")],
         None,
     );
-    let fleet = merge(
+    let fleet = merge_test(
         spec(
             apps(&[("prospectus-web", 8100, "web")]),
             vec![project("prospectus", 256, 3)],
@@ -228,7 +269,7 @@ fn name_clash_skips_only_the_project() {
 #[test]
 fn missing_cache_reports_not_synced() {
     let root = home("pending");
-    let fleet = merge(
+    let fleet = merge_test(
         spec(vec![], vec![project("prospectus", 128, 3)], vec![]),
         &Cache::new(root),
         limits(24, 1536),
@@ -244,7 +285,7 @@ fn missing_cache_reports_not_synced() {
 #[test]
 fn route_without_an_app_is_dropped() {
     let root = home("route");
-    let fleet = merge(
+    let fleet = merge_test(
         spec(
             apps(&[("go-hello", 8100, "web")]),
             vec![project("prospectus", 128, 3)],
@@ -268,7 +309,7 @@ fn route_without_an_app_is_dropped() {
 fn local_pool_excludes_reserved_quota() {
     let root = home("pool");
     let reserved = platform_domain::QuotaDefaults { mib: 256, apps: 4 };
-    let fits = merge(
+    let fits = merge_test(
         spec(vec![], vec![project("prospectus", 256, 4)], vec![]),
         &Cache::new(root.clone()),
         limits(24, 768),
@@ -277,7 +318,7 @@ fn local_pool_excludes_reserved_quota() {
     .expect("merge");
     assert!(fits.errors[0].contains("not synced yet"));
 
-    let over = merge(
+    let over = merge_test(
         spec(vec![], vec![project("prospectus", 400, 30)], vec![]),
         &Cache::new(root),
         limits(24, 1536),

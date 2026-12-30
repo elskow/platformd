@@ -17,7 +17,7 @@ use platform_domain::{Lifecycle, Name, Route};
 use report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(super) struct Sources {
     revision: String,
@@ -29,7 +29,7 @@ const NOOP: Noop = Noop;
 
 #[derive(Debug)]
 pub struct Reconcile {
-    config: Config,
+    config: Arc<RwLock<Config>>,
     dirs: Dirs,
     dry_run: bool,
     store: Arc<StateStore>,
@@ -44,7 +44,7 @@ impl Reconcile {
         let home = home.into();
         Reconcile {
             dirs: Dirs::new(&home, &config.paths),
-            config,
+            config: Arc::new(RwLock::new(config)),
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: None,
@@ -62,7 +62,7 @@ impl Reconcile {
         let home = home.into();
         Reconcile {
             dirs: Dirs::new(&home, &config.paths),
-            config,
+            config: Arc::new(RwLock::new(config)),
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: Some(projects),
@@ -70,6 +70,13 @@ impl Reconcile {
             serial: Arc::new(Mutex::new(())),
             proxy: None,
         }
+    }
+
+    pub(super) fn current_config(&self) -> Config {
+        self.config
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub fn dry_run(config: Config, home: impl Into<PathBuf>) -> Self {
@@ -110,19 +117,16 @@ impl Reconcile {
             .serial
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let config = self.current_config();
         let sources = trace.step("git", || self.sources())?;
         let desired = trace.step("spec", || {
             let desired = crate::runtime::load_fleet(&sources.fleet, &self.dirs.env_files);
             crate::runtime::registry_auth::ensure_secure(&self.dirs.registry_auth)?;
             Ok::<_, TickError>(desired)
         })?;
-        let routes = trace.step("plan", || {
-            let routes = platform_domain::route::build(
-                &desired,
-                &sources.fleet.routes,
-                &self.config.dns.suffix,
-            )?;
-            Ok::<_, TickError>(routes)
+        let (routes, route_warnings) = trace.step("plan", || {
+            maintenance::plan_routes(&desired, &sources.fleet, &config.dns.suffix)
+                .map_err(TickError::from)
         })?;
 
         if self.dry_run {
@@ -138,6 +142,7 @@ impl Reconcile {
                         routes.len(),
                     );
                     report.project_errors.clone_from(&sources.fleet.errors);
+                report.project_errors.extend(route_warnings.iter().cloned());
                     report.stale_projects = sources
                         .fleet
                         .stale
@@ -169,10 +174,10 @@ impl Reconcile {
             let now = crate::unix_now();
             let mut slice_changed = false;
             let mut slice_err = None;
-            if self.config.manage_systemd {
+            if config.manage_systemd {
                 match install_fleet_slice(
                     &dirs,
-                    self.config.policy.fleet.budget_mib,
+                    config.policy.fleet.budget_mib,
                     &sources.revision,
                 ) {
                     Ok((_, changed)) => slice_changed = changed,
@@ -208,6 +213,7 @@ impl Reconcile {
                     report.activation_errors.push(err);
                 }
                 report.project_errors.clone_from(&sources.fleet.errors);
+                report.project_errors.extend(route_warnings.iter().cloned());
                 report.stale_projects = sources
                     .fleet
                     .stale
@@ -216,7 +222,7 @@ impl Reconcile {
                     .collect();
 
                 let mut touched = slice_changed;
-                let node: &dyn Activation = if self.config.manage_systemd {
+                let node: &dyn Activation = if config.manage_systemd {
                     &NODE
                 } else {
                     &NOOP
@@ -300,7 +306,7 @@ impl Reconcile {
                     }
                 }
 
-                if self.config.manage_systemd {
+                if config.manage_systemd {
                     let deployed: Vec<platform_domain::App> = desired.deployed().cloned().collect();
                     let groups = platform_domain::deployment::groups(&deployed);
                     let revisions: BTreeMap<String, String> = groups
@@ -357,7 +363,7 @@ impl Reconcile {
                     );
                 }
 
-                if self.config.manage_systemd {
+                if config.manage_systemd {
                     if let Some(proxy) = &self.proxy {
                         for (name, last_active, busy) in proxy.activity() {
                             if let Some(workload) = state.workloads.get_mut(&name) {
@@ -380,7 +386,7 @@ impl Reconcile {
                         &desired,
                         &mut *state,
                         now,
-                        self.config.policy.sleep.warm_after_secs.get().as_secs(),
+                        config.policy.sleep.warm_after_secs.get().as_secs(),
                         self.proxy.as_ref(),
                     );
                     report.transitions.extend(warmed.transitions);
@@ -397,7 +403,7 @@ impl Reconcile {
                         node,
                         &desired,
                         &mut *state,
-                        self.config.policy.fleet.budget_mib,
+                        config.policy.fleet.budget_mib,
                         now,
                     );
                     report.transitions.extend(evicted.transitions);
@@ -422,7 +428,7 @@ impl Reconcile {
             }
             let (mut report, touched, had_retired, post_state, state_changed) = update_result?;
 
-            if self.config.manage_systemd {
+            if config.manage_systemd {
                 crate::runtime::workloads::reclaim_frozen(&NODE, &report.transitions);
                 if let Some(proxy) = &self.proxy {
                     proxy.set_routes(crate::proxy::routes_for(&desired));
@@ -446,12 +452,13 @@ impl Reconcile {
                     helper_socket: &self.dirs.helper_socket,
                     backups_dir: &self.dirs.backups,
                     dirs: &dirs,
-                    retention: self.config.retention,
-                    manage_systemd: self.config.manage_systemd,
+                    retention: config.retention,
+                    manage_systemd: config.manage_systemd,
                     desired: &desired,
                     live_names: &live_names,
                     routes: &routes,
                     applied_routes: &self.applied_routes,
+                    projects: self.projects.as_deref(),
                     should_cleanup,
                     now,
                 },
@@ -478,6 +485,6 @@ impl Reconcile {
     }
 
     fn spec_file(&self) -> SpecFile {
-        SpecFile::open(&self.config, &self.dirs.home)
+        SpecFile::open(&self.current_config(), &self.dirs.home)
     }
 }

@@ -44,6 +44,7 @@ export function StatCell({
   label,
   value,
   detail,
+  detailTitle,
   icon: IconComp,
   tone = "default",
   meter,
@@ -51,6 +52,7 @@ export function StatCell({
   label: string;
   value: ReactNode;
   detail: ReactNode;
+  detailTitle?: string;
   icon: Icon;
   tone?: "default" | "danger";
   meter?: {
@@ -59,7 +61,7 @@ export function StatCell({
   };
 }) {
   return (
-    <section className="flex min-w-0 flex-col justify-between bg-surface p-4 transition-colors duration-150 ease-quiet hover:bg-surface-2/45 sm:p-5">
+    <section className="flex min-w-0 flex-col justify-between bg-surface p-4 transition-colors duration-150 ease-quiet hover:bg-surface-2/30 sm:p-5">
       <div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] font-medium text-muted">{label}</span>
@@ -78,7 +80,9 @@ export function StatCell({
           {value}
         </div>
 
-        <div className="mt-2 min-h-4 truncate text-[12px] text-muted">{detail}</div>
+        <div className="mt-2 min-h-4 truncate text-[12px] text-muted" title={detailTitle}>
+          {detail}
+        </div>
       </div>
 
       {meter ? <Meter percent={meter.percent} label={meter.label} /> : null}

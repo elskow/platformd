@@ -54,7 +54,7 @@ pub(crate) fn act(
         format!("deployment {} {name}", action.as_systemctl()),
         crate::unix_now(),
     );
-    let controlled = if api.config.manage_systemd {
+    let controlled = if api.config().manage_systemd {
         crate::runtime::workloads::control_deployment(&node, name, &members, action, &mut trace)
             .map_err(|e| e.to_string())
     } else {

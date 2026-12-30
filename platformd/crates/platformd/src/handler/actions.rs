@@ -118,9 +118,3 @@ pub(crate) fn backup_now(api: &Api, request: &Request, name: &str) -> Response {
 pub(crate) fn declared_apps(api: &Api) -> Option<Vec<App>> {
     api.fleet().ok().map(|fleet| fleet.apps.clone())
 }
-
-pub(crate) fn declared_names(api: &Api) -> Option<Vec<Name>> {
-    api.fleet()
-        .ok()
-        .map(|fleet| fleet.apps.iter().map(|app| app.name.clone()).collect())
-}

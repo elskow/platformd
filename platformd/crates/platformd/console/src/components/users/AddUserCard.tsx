@@ -35,7 +35,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
         );
       }}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <UserPlus className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium text-fg">Add user</h2>
@@ -67,7 +67,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
             placeholder="alice"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            className="h-8 bg-bg text-[12.5px]"
+            className="h-8 bg-bg text-[13px]"
           />
           <p className="m-0 text-[12px] text-muted">3–32 chars (a–z, 0–9, ., -, _)</p>
         </div>
@@ -83,7 +83,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
             placeholder="Temporary password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="h-8 bg-bg text-[12.5px]"
+            className="h-8 bg-bg text-[13px]"
           />
           <p className="m-0 text-[12px] text-muted">At least 10 characters.</p>
         </div>
@@ -94,7 +94,7 @@ export function AddUserCard({ onCreated, onCancel }: { onCreated: (username: str
           New accounts start as <span className="font-mono text-fg-2">viewer</span> and can be promoted below.
         </p>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" className="h-8 text-[12px]" onClick={onCancel}>
+          <Button type="button" variant="ghost" size="default" onClick={onCancel}>
             Cancel
           </Button>
           <Button

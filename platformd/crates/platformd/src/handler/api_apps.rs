@@ -77,7 +77,7 @@ pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
                 "kinds": ["web", "service", "job"],
                 "healths": ["http", "tcp", "none"],
                 "max_members": crate::handler::deploy_wizard::BATCH_CAP,
-                "dns_suffix": api.config.dns.suffix,
+                "dns_suffix": api.config().dns.suffix,
                 "used_ports": context.used_ports,
                 "existing_apps": context.existing_apps,
                 "existing_deployments": context.existing_deployments,

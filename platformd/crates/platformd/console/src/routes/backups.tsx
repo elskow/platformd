@@ -88,7 +88,7 @@ export function BackupsPage() {
             <Button variant="primary" asChild>
               <Link to="/apps">
                 Open apps
-                <ArrowRight aria-hidden="true" weight="bold" className="size-3.5" />
+                <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </Button>
           }

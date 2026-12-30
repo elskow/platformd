@@ -25,7 +25,7 @@ export function StepName({
         if (nameValid) onContinue();
       }}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Stack className="size-3.5 text-faint" aria-hidden="true" />
           <h2 className="m-0 text-[13px] font-medium tracking-[-0.01em] text-fg">Deployment</h2>
@@ -33,12 +33,12 @@ export function StepName({
             slug
           </span>
         </div>
-        <span className="font-mono text-[11.5px] text-faint">3–32 chars · a–z, 0–9, -</span>
+        <span className="font-mono text-[12px] text-faint">3–32 chars · a–z, 0–9, -</span>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] items-start gap-x-6 gap-y-2 p-4 [@media(max-width:820px)]:grid-cols-1">
         <div className="flex flex-col gap-0.5 pt-1 [@media(max-width:820px)]:pt-0">
-          <Label htmlFor="deployment-name" className="text-[12.5px] font-medium text-fg">
+          <Label htmlFor="deployment-name" className="text-[13px] font-medium text-fg">
             Deployment name
           </Label>
           <span className="text-[12px] text-muted">
@@ -55,7 +55,7 @@ export function StepName({
             placeholder="storefront"
             aria-invalid={deployment.length > 0 && !nameValid ? true : undefined}
             onChange={(event) => onDeploymentChange(event.target.value.trim().toLowerCase())}
-            className="h-8 bg-bg font-mono text-[12.5px] aria-[invalid=true]:border-red"
+            className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
           />
           {existingDeployments.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -65,7 +65,7 @@ export function StepName({
                   key={name}
                   type="button"
                   onClick={() => onDeploymentChange(name)}
-                  className={`cursor-pointer rounded-control border px-2 py-0.5 font-mono text-[11.5px] transition-colors duration-120 ease-quiet ${
+                  className={`cursor-pointer rounded-control border px-2 py-0.5 font-mono text-[12px] transition-colors duration-120 ease-quiet ${
                     deployment === name
                       ? "border-accent bg-accent text-accent-fg"
                       : "border-border bg-bg text-muted hover:border-border-strong hover:text-fg"
@@ -86,10 +86,10 @@ export function StepName({
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-border bg-surface-2/30 px-4 py-2.5">
-        <span className="font-mono text-[11.5px] text-faint">
+        <span className="font-mono text-[12px] text-faint">
           {nameValid ? `deploy/${deployment}` : "3–32 chars"}
         </span>
-        <Button type="submit" variant="primary" size="sm" className="h-8 gap-1.5" disabled={!nameValid}>
+        <Button type="submit" variant="primary" size="default" disabled={!nameValid}>
           Continue
           <ArrowRight aria-hidden="true" className="size-3.5" />
         </Button>

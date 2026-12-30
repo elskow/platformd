@@ -1,4 +1,4 @@
-use crate::runtime::projects::{merge, Fleet, ProjectKey, Projects};
+use crate::runtime::projects::{merge, Fleet, FleetStateKey, Projects};
 use crate::runtime::spec_file::SpecFile;
 use platform_domain::{FleetSpec, Limits, Name, QuotaDefaults};
 use std::sync::{Arc, Mutex};
@@ -8,7 +8,9 @@ type Cache = Mutex<Option<(FleetKey, Vec<Name>, Result<Arc<Fleet>, String>)>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FleetKey {
     spec: SpecKey,
-    projects: Vec<ProjectKey>,
+    state: FleetStateKey,
+    limits: Limits,
+    quota: QuotaDefaults,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +76,11 @@ impl FleetCache {
         };
         if let Ok(cache) = self.cache.lock() {
             if let Some((cached, project_names, outcome)) = cache.as_ref() {
-                if cached.spec == spec_key && cached.projects == projects.keys(project_names) {
+                if cached.spec == spec_key
+                    && cached.limits == limits
+                    && cached.quota == quota
+                    && cached.state == projects.fleet_keys(project_names)
+                {
                     return outcome.clone();
                 }
             }
@@ -108,7 +114,9 @@ impl FleetCache {
         });
         let key = FleetKey {
             spec: file_key,
-            projects: projects.keys(&names),
+            state: projects.fleet_keys(&names),
+            limits,
+            quota,
         };
         let outcome = match parsed {
             Err(message) => Err(message),

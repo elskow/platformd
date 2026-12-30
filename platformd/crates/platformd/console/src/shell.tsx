@@ -9,6 +9,7 @@ import {
   Package,
   Scroll,
   SignOut,
+  SlidersHorizontal,
   SquaresFour,
   Users,
   X,
@@ -32,7 +33,7 @@ const PRIMARY_NAV = [
 ] as const;
 
 const navLink =
-  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2/75 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[15px]";
+  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:justify-between [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[14px]";
 
 const activeNavProps = {
   className: "bg-surface-2 font-medium text-fg hover:bg-surface-2",
@@ -75,7 +76,7 @@ function SignOutButton({ className = "" }: { className?: string }) {
 function BrandLink({ onClick }: { onClick?: () => void }) {
   return (
     <Link
-      className="group flex items-center gap-2 text-[13.5px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
+      className="group flex items-center gap-2 text-[14px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
       to="/"
       onClick={onClick}
     >
@@ -91,24 +92,22 @@ function NodeStatusCard({ onClick }: { onClick?: () => void }) {
 
   const dotClass = !summary
     ? "bg-faint"
-    : summary.failed > 0
+    : summary.memory_bar_percent >= 90
       ? "bg-red"
-      : summary.unconfigured > 0 || summary.memory_bar_percent >= 80
+      : summary.memory_bar_percent >= 80
         ? "bg-amber"
         : "bg-green";
 
   const title = !summary
     ? "View node health"
-    : summary.failed > 0
-      ? `${summary.failed} failed · ${summary.memory_used} of ${summary.memory_total} RAM used`
-      : `Node healthy · ${summary.memory_used} of ${summary.memory_total} RAM used`;
+    : `${summary.memory_used} of ${summary.memory_total} RAM used (${summary.memory_percent})`;
 
   return (
     <Link
       to="/"
       onClick={onClick}
       title={title}
-      className="flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-[12.5px] text-fg no-underline transition-colors duration-150 ease-quiet hover:border-border-strong hover:no-underline"
+      className="flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-[13px] text-fg no-underline transition-colors duration-150 ease-quiet hover:border-border-strong hover:no-underline"
     >
       <span className="flex min-w-0 items-center gap-2 text-muted">
         <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
@@ -131,6 +130,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
 function ShellLayout({ children }: { children: React.ReactNode }) {
   const session = useSession();
+  const dashboard = useDashboard();
+  const failedCount = dashboard.data?.summary?.failed ?? 0;
   useEventStream(Boolean(session.data));
   const slots = useSheetHeaderSlots();
   const { light, toggle } = useTheme();
@@ -149,6 +150,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
       ? [
           { to: "/admin/github", label: "GitHub", icon: GitBranch },
           { to: "/admin/registries", label: "Registries", icon: Package },
+          { to: "/admin/settings", label: "Settings", icon: SlidersHorizontal },
         ]
       : []),
   ];
@@ -189,6 +191,12 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="fixed inset-0 grid grid-cols-[236px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden bg-bg [@media(max-width:820px)]:static [@media(max-width:820px)]:flex [@media(max-width:820px)]:min-h-screen [@media(max-width:820px)]:flex-col [@media(max-width:820px)]:overflow-visible">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:border focus:border-border-strong focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:font-medium focus:text-fg focus:shadow-pop"
+      >
+        Skip to content
+      </a>
       {/* Mobile top bar */}
       <header
         className={`sticky top-0 z-40 hidden h-14 shrink-0 items-center justify-between border-b border-border px-4 [@media(max-width:820px)]:flex ${
@@ -208,7 +216,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            {menuOpen ? <X className="size-4" weight="bold" aria-hidden="true" /> : <List className="size-4" aria-hidden="true" />}
+            {menuOpen ? <X className="size-4" aria-hidden="true" /> : <List className="size-4" aria-hidden="true" />}
           </Button>
         </div>
       </header>
@@ -255,21 +263,31 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
                 activeOptions={{ exact: true }}
                 activeProps={activeNavProps}
               >
-                <item.icon aria-hidden="true" className="size-4 shrink-0" />
-                {item.label}
+                <span className="flex min-w-0 items-center gap-2.5 [@media(max-width:820px)]:flex-1 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between">
+                  <item.icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.to === "/apps" && failedCount > 0 ? (
+                  <span
+                    className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-red-border bg-red-soft px-1.5 font-mono text-[11px] font-medium tabular-nums text-red [@media(max-width:820px)]:ml-2"
+                    title={`${failedCount} failed`}
+                  >
+                    {failedCount}
+                  </span>
+                ) : null}
               </Link>
             ))}
           </nav>
 
           {configItems.length > 0 ? (
-            <nav aria-label="Config" className="mt-3 flex flex-col gap-0.5 border-t border-border/80 pt-3">
+            <nav aria-label="Config" className="mt-3 flex flex-col gap-0.5 border-t border-border pt-3">
               <div className="px-2.5 pb-1 text-[11px] font-medium text-faint [@media(max-width:820px)]:px-3">
                 Config
               </div>
               {configItems.map((item) => (
                 <Link
                   key={item.to}
-                  className={navLink}
+                  className={`${navLink} [@media(max-width:820px)]:flex-row-reverse`}
                   to={item.to}
                   onClick={closeMenu}
                   activeOptions={{ exact: true }}
@@ -283,14 +301,14 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
           ) : null}
 
           {accessItems.length > 0 ? (
-            <nav aria-label="Access" className="mt-3 flex flex-col gap-0.5 border-t border-border/80 pt-3">
+            <nav aria-label="Access" className="mt-3 flex flex-col gap-0.5 border-t border-border pt-3">
               <div className="px-2.5 pb-1 text-[11px] font-medium text-faint [@media(max-width:820px)]:px-3">
                 Access
               </div>
               {accessItems.map((item) => (
                 <Link
                   key={item.to}
-                  className={navLink}
+                  className={`${navLink} [@media(max-width:820px)]:flex-row-reverse`}
                   to={item.to}
                   onClick={closeMenu}
                   activeOptions={{ exact: true }}
@@ -304,7 +322,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
           ) : null}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 border-t border-border/70 px-3.5 py-2.5 [@media(max-width:820px)]:order-first [@media(max-width:820px)]:mt-0 [@media(max-width:820px)]:border-b [@media(max-width:820px)]:border-t-0 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3.5">
+        <div className="mt-auto flex items-center gap-2 border-t border-border px-3.5 py-2.5 [@media(max-width:820px)]:order-first [@media(max-width:820px)]:mt-0 [@media(max-width:820px)]:border-b [@media(max-width:820px)]:border-t-0 [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:py-3.5">
           <div className="flex min-w-0 items-center gap-2 [@media(max-width:820px)]:flex-1 [@media(max-width:820px)]:flex-row-reverse [@media(max-width:820px)]:justify-between">
             <span
               className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2 [@media(max-width:820px)]:size-7 [@media(max-width:820px)]:text-[12px]"
@@ -312,7 +330,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
             >
               {session.data?.user.slice(0, 1).toUpperCase() ?? ""}
             </span>
-            <span className="truncate text-[12.5px] text-fg-2 [@media(max-width:820px)]:text-[14px] [@media(max-width:820px)]:font-medium [@media(max-width:820px)]:text-fg">
+            <span className="truncate text-[13px] text-fg-2 [@media(max-width:820px)]:text-[14px] [@media(max-width:820px)]:font-medium [@media(max-width:820px)]:text-fg">
               {session.data?.user ?? ""}
             </span>
           </div>
@@ -334,7 +352,11 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
             <div ref={slots?.setActionsSlot} className="flex shrink-0 items-center gap-2" />
           </div>
 
-          <main className="sheet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-14 pt-6 sm:px-8 sm:pt-7 [@media(max-width:820px)]:overflow-visible [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-12 [@media(max-width:820px)]:pt-5">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="sheet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-14 pt-6 focus:outline-none sm:px-8 sm:pt-7 [@media(max-width:820px)]:overflow-visible [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-12 [@media(max-width:820px)]:pt-5"
+          >
             <div className="mx-auto w-full max-w-[1160px]">{children}</div>
           </main>
         </div>

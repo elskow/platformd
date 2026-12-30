@@ -27,6 +27,7 @@ pub struct ApiConfig {
     pub secure_cookies: bool,
     pub allow_registration: bool,
     pub session_ttl_secs: Option<u64>,
+    pub public_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -64,6 +65,14 @@ pub struct ProjectSettings {
     pub nix_bin: String,
     pub default_quota_mib: u32,
     pub default_quota_apps: usize,
+    pub build_timeout_secs: u64,
+    pub max_build_log_bytes: usize,
+    pub podman_bin: String,
+    pub build_max_jobs: usize,
+    pub build_cores: usize,
+    pub build_mem_mib: u32,
+    pub build_cpu_percent: u32,
+    pub allow_ifd: bool,
 }
 
 impl Default for ProjectSettings {
@@ -75,6 +84,14 @@ impl Default for ProjectSettings {
             nix_bin: "nix".into(),
             default_quota_mib: 256,
             default_quota_apps: 4,
+            build_timeout_secs: 900,
+            max_build_log_bytes: 1_048_576,
+            podman_bin: "podman".into(),
+            build_max_jobs: 1,
+            build_cores: 2,
+            build_mem_mib: 1024,
+            build_cpu_percent: 150,
+            allow_ifd: false,
         }
     }
 }
@@ -84,6 +101,9 @@ impl Default for ProjectSettings {
 pub struct Retention {
     pub images: bool,
     pub data: bool,
+    pub nix: bool,
+    pub nix_gc_interval_secs: u64,
+    pub nix_gc_max_mib: u64,
 }
 
 impl Default for Retention {
@@ -91,6 +111,9 @@ impl Default for Retention {
         Retention {
             images: true,
             data: true,
+            nix: true,
+            nix_gc_interval_secs: 86_400,
+            nix_gc_max_mib: 0,
         }
     }
 }
@@ -176,6 +199,19 @@ impl Config {
                 mib: config.projects.default_quota_mib,
                 apps: config.projects.default_quota_apps,
             };
+        }
+        if let Some(raw_url) = config.api.public_url.take() {
+            let trimmed = raw_url.trim().trim_end_matches('/');
+            let valid = !trimmed.is_empty()
+                && (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+                && trimmed.len() <= 512
+                && !trimmed.bytes().any(|b| b.is_ascii_whitespace());
+            if !valid {
+                return Err(ConfigError::Toml(
+                    "api.public_url must be an http(s) URL".into(),
+                ));
+            }
+            config.api.public_url = Some(trimmed.to_string());
         }
         Ok(config)
     }

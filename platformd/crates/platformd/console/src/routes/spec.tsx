@@ -211,7 +211,7 @@ export function SpecPage() {
               {save.isPending ? (
                 <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" weight="bold" />
+                <Check aria-hidden="true" />
               )}
               {save.isPending ? "Saving…" : "Save apps.yaml"}
             </Button>
@@ -286,7 +286,7 @@ export function SpecPage() {
               </div>
 
               {/* Status Footer Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[11.5px] text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
                 <span>
                   {dirty
                     ? "Validation runs across the entire schema before atomic replacement."
@@ -313,7 +313,7 @@ export function SpecPage() {
                   ) : null}
                   <span className="inline-flex items-center gap-1.5">
                     <span>Save</span>
-                    <kbd className="inline-flex h-5 items-center rounded border border-border bg-surface-2 px-1.5 font-mono text-[10.5px] text-muted">
+                    <kbd className="inline-flex h-5 items-center rounded-code border border-border bg-surface-2 px-1.5 font-mono text-[11px] text-muted">
                       {isMac ? "⌘ + S" : "Ctrl+S"}
                     </kbd>
                   </span>

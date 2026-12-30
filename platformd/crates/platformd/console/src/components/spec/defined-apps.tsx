@@ -11,10 +11,10 @@ interface DefinedAppsProps {
 
 export function DefinedApps({ entries, activeAppName, onJump }: DefinedAppsProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/35 px-4 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/30 px-4 py-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-0.5 text-[11.5px] font-medium text-muted">Apps</span>
-        <span className="mr-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface px-1.5 font-mono text-[10.5px] text-muted">
+        <span className="mr-0.5 text-[12px] font-medium text-muted">Apps</span>
+        <span className="mr-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-border bg-surface px-1.5 font-mono text-[11px] text-muted">
           {entries.length}
         </span>
         {entries.map((entry) => {
@@ -24,7 +24,7 @@ export function DefinedApps({ entries, activeAppName, onJump }: DefinedAppsProps
               key={`${entry.name}-${entry.line}`}
               type="button"
               onClick={() => onJump(entry.line)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-control border px-2 py-0.5 font-mono text-[12px] transition-colors ${
                 isActive
                   ? "border-fg/30 bg-surface text-fg"
                   : "border-border/80 bg-surface/60 text-muted hover:border-fg/20 hover:bg-surface hover:text-fg"
@@ -32,7 +32,7 @@ export function DefinedApps({ entries, activeAppName, onJump }: DefinedAppsProps
               title={`Jump to ${entry.name} (line ${entry.line})`}
             >
               <span>{entry.name}</span>
-              <span className="text-[10.5px] opacity-65">:{entry.line}</span>
+              <span className="text-[11px] opacity-65">:{entry.line}</span>
             </button>
           );
         })}

@@ -34,7 +34,7 @@ function UngroupedRow({
   return (
     <li
       className={`min-w-0 px-3 py-3 transition-colors duration-120 ease-quiet sm:px-4 ${
-        checked ? "bg-surface-2/50" : "hover:bg-surface-2/40"
+        checked ? "bg-surface-2/50" : "hover:bg-surface-2/50"
       }`}
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1.4fr)_minmax(6.5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
@@ -60,7 +60,7 @@ function UngroupedRow({
                 {app.name}
               </Link>
 
-              <span className="shrink-0 rounded-control border border-border bg-surface-2/60 px-1.5 py-px font-mono text-[11px] text-muted">
+              <span className="shrink-0 rounded-control border border-border bg-surface-2/50 px-1.5 py-px font-mono text-[11px] text-muted">
                 {app.kind}
               </span>
 
@@ -208,7 +208,7 @@ export function GroupForm({
     >
       {/* Selection toolbar */}
       {canOperate ? (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-3 py-2.5 sm:px-4">
           <label className="flex min-w-0 cursor-pointer select-none items-center gap-2.5 text-[12px] text-muted">
             <Checkbox
               aria-label="Select all ungrouped apps"
@@ -266,7 +266,7 @@ export function GroupForm({
               placeholder="deployment-name"
               value={deployment}
               onChange={(event) => setDeployment(event.target.value.trim().toLowerCase())}
-              className="h-9 w-full min-w-0 bg-bg font-mono text-[12.5px] sm:max-w-[16rem]"
+              className="h-9 w-full min-w-0 bg-bg font-mono text-[13px] sm:max-w-[16rem]"
             />
 
             <Button

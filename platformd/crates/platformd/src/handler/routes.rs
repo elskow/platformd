@@ -43,11 +43,12 @@ fn list(api: &Api, request: &Request) -> Response {
             Ok(fleet) => fleet,
             Err(message) => return Response::error(400, &message),
         };
+        let suffix = api.config().dns.suffix;
         let rows: Vec<_> = fleet
             .routes
             .iter()
             .filter_map(|route| {
-                host_for(route, &api.config.dns.suffix).map(|host| {
+                host_for(route, &suffix).map(|host| {
                     serde_json::json!({
                         "name": route.name.as_str(),
                         "host": host,
@@ -78,6 +79,7 @@ fn set(api: &Api, request: &Request, raw_name: &str) -> Response {
         let Some(app) = fleet.apps.iter().find(|app| app.name == name) else {
             return Response::error(400, &format!("{name} is not a declared app"));
         };
+
         if !app.kind.serves_traffic() {
             return Response::error(
                 400,
@@ -163,11 +165,8 @@ fn apply_route_change(
             Some(detail)
         }
     };
-    validate_fleet(
-        &document,
-        api.config.policy.fleet,
-        api.config.policy.projects,
-    )
+    let config = api.config();
+    validate_fleet(&document, config.policy.fleet, config.policy.projects)
     .map_err(|error| crate::handler::project_error(&error))?;
     spec.write(&render_fleet(
         &document.apps,
@@ -200,10 +199,11 @@ fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
         if let Some(index) = document.routes.iter().position(|route| route.name == name) {
             document.routes.remove(index);
         }
+        let config = api.config();
         if let Err(error) = validate_fleet(
             &document,
-            api.config.policy.fleet,
-            api.config.policy.projects,
+            config.policy.fleet,
+            config.policy.projects,
         ) {
             return crate::handler::project_error(&error);
         }

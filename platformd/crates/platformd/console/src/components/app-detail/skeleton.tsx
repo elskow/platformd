@@ -36,10 +36,10 @@ export function AppDetailSkeleton({ name }: { name: string }) {
               <Skeleton className="h-7 w-16" />
             </div>
           </div>
-          <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-[0.4rem] px-4 pb-4 pt-1 [@media(max-width:720px)]:grid-cols-1 [@media(max-width:720px)]:gap-y-[0.15rem]">
+          <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-[0.4rem] px-4 pb-4 pt-1 [@media(max-width:820px)]:grid-cols-1 [@media(max-width:820px)]:gap-y-[0.15rem]">
             {FACTS.map((fact, index) => (
               <Fragment key={fact}>
-                <dt className="self-center text-[11px] uppercase tracking-[0.06em] text-muted [@media(max-width:720px)]:pt-1.5">
+                <dt className="self-center text-[11px] uppercase tracking-[0.06em] text-muted [@media(max-width:820px)]:pt-1.5">
                   {fact}
                 </dt>
                 <dd className="m-0 min-w-0">

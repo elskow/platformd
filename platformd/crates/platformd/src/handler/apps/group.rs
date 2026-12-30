@@ -57,9 +57,10 @@ pub fn move_apps(
     for value in selected {
         let name = platform_domain::Name::new(value.clone())
             .map_err(|_| "Select at least one app to group.".to_string())?;
-        if let Some(crate::runtime::projects::Origin::Project(project)) = merged_origins
+        if let Some(project) = merged_origins
             .as_ref()
             .and_then(|origins| origins.get(&name))
+            .and_then(crate::runtime::projects::Origin::project_name)
         {
             return Err(super::project_owned_error(value, project).to_string());
         }
@@ -71,12 +72,13 @@ pub fn move_apps(
 
     assign_deployment(&mut apps, &names, &target);
 
+    let config = api.config();
     write_spec(
         &spec,
         &apps,
         &fleet,
-        api.config.policy.fleet,
-        api.config.policy.projects,
+        config.policy.fleet,
+        config.policy.projects,
     )
     .map_err(|error| error.to_string())?;
 

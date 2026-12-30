@@ -1,4 +1,4 @@
-use crate::runtime::config::ProjectSettings;
+use crate::runtime::config::{Config, ProjectSettings};
 use platform_domain::RepoSlug;
 use std::ffi::OsStr;
 use std::io::Read as _;
@@ -9,10 +9,27 @@ use std::time::Duration;
 
 use super::contract::ProjectContract;
 
-const CHILD_PATH: &str =
+pub(super) const CHILD_PATH: &str =
     "/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin";
 const STDERR_CAP: u64 = 65_536;
 static CONF_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CgroupMode {
+    Disabled,
+    SystemdUser,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct BuildLimits {
+    pub timeout: Duration,
+    pub max_jobs: usize,
+    pub cores: usize,
+    pub mem_mib: u32,
+    pub cpu_percent: u32,
+    pub allow_ifd: bool,
+    pub cgroup: CgroupMode,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedContract {
@@ -21,11 +38,12 @@ pub struct ResolvedContract {
     pub nar_hash: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Nix {
-    binary: PathBuf,
+    pub(super) binary: PathBuf,
     timeout: Duration,
     max_contract_bytes: usize,
+    pub(super) build_limits: BuildLimits,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -42,12 +60,18 @@ pub enum NixError {
     BadMetadata,
     #[error("{0}")]
     InvalidContract(String),
+    #[error("nix build timed out")]
+    BuildTimeout,
+    #[error("nix build exited {code}")]
+    BuildFailed { code: i32 },
+    #[error("build output: {0}")]
+    BadBuildOutput(String),
 }
 
-struct TempNixConf(PathBuf);
+pub(super) struct TempNixConf(pub(super) PathBuf);
 
 impl TempNixConf {
-    fn create(token: Option<&str>) -> Result<Self, NixError> {
+    pub(super) fn create(token: Option<&str>) -> Result<Self, NixError> {
         let dir = std::env::temp_dir();
         let serial = CONF_SERIAL.fetch_add(1, Ordering::Relaxed);
         let path = dir.join(format!(
@@ -77,7 +101,26 @@ impl Nix {
             binary: PathBuf::from(&settings.nix_bin),
             timeout: Duration::from_secs(settings.nix_timeout_secs),
             max_contract_bytes: settings.max_contract_bytes,
+            build_limits: BuildLimits {
+                timeout: Duration::from_secs(settings.build_timeout_secs.max(1)),
+                max_jobs: settings.build_max_jobs.max(1),
+                cores: settings.build_cores.max(1),
+                mem_mib: settings.build_mem_mib,
+                cpu_percent: settings.build_cpu_percent,
+                allow_ifd: settings.allow_ifd,
+                cgroup: CgroupMode::Disabled,
+            },
         }
+    }
+
+    pub fn from_app_config(config: &Config) -> Self {
+        let mut nix = Self::from_config(&config.projects);
+        let wants_cgroup = config.manage_systemd
+            && (config.projects.build_mem_mib > 0 || config.projects.build_cpu_percent > 0);
+        if wants_cgroup {
+            nix.build_limits.cgroup = CgroupMode::SystemdUser;
+        }
+        nix
     }
 
     pub fn resolve(
@@ -180,7 +223,7 @@ impl Nix {
             .map_err(|_| NixError::InvalidContract("nix output was not valid UTF-8".to_string()))
     }
 
-    fn locate_nix(&self) -> Result<PathBuf, NixError> {
+    pub(super) fn locate_nix(&self) -> Result<PathBuf, NixError> {
         let raw = self.binary.as_os_str();
         let text = raw.to_string_lossy();
         if text.contains('/') {
@@ -198,7 +241,7 @@ impl Nix {
 }
 
 #[cfg(unix)]
-fn kill_process_group(child: &mut std::process::Child) {
+pub(super) fn kill_process_group(child: &mut std::process::Child) {
     if let Ok(pid) = i32::try_from(child.id()) {
         extern "C" {
             fn kill(pid: i32, sig: i32) -> i32;
@@ -212,18 +255,18 @@ fn kill_process_group(child: &mut std::process::Child) {
 }
 
 #[cfg(not(unix))]
-fn kill_process_group(child: &mut std::process::Child) {
+pub(super) fn kill_process_group(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
-fn redact(text: &str, token: Option<&str>) -> String {
+pub(super) fn redact(text: &str, token: Option<&str>) -> String {
     match token {
         Some(secret) if !secret.is_empty() => text.replace(secret, "<redacted>"),
         _ => text.to_string(),
     }
 }
 
-fn reference(repo: &RepoSlug, path: &str, commit: &str) -> String {
+pub(super) fn reference(repo: &RepoSlug, path: &str, commit: &str) -> String {
     let mut reference = format!("github:{}/{commit}", repo.as_str());
     if !path.is_empty() {
         reference.push_str("?dir=");
@@ -269,7 +312,7 @@ fn eval_args(reference: &str) -> Vec<String> {
     ]
 }
 
-fn nix_config(token: Option<&str>) -> String {
+pub(super) fn nix_config(token: Option<&str>) -> String {
     let mut config = String::from("experimental-features = nix-command flakes\n");
     if let Some(token) = token {
         config.push_str("access-tokens = github.com=");
@@ -279,7 +322,7 @@ fn nix_config(token: Option<&str>) -> String {
     config
 }
 
-fn locate_timeout() -> Result<PathBuf, NixError> {
+pub(super) fn locate_timeout() -> Result<PathBuf, NixError> {
     let parent = std::env::var("PATH").unwrap_or_default();
     let search = if parent.is_empty() {
         CHILD_PATH.to_string()

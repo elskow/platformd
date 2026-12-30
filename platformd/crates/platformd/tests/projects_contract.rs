@@ -17,7 +17,8 @@ fn component(profile: Profile, image: String) -> ContractApp {
     ContractApp {
         kind: Kind::Web,
         profile,
-        image,
+        image: Some(image),
+        build: None,
         port: None,
         health: None,
         mem: None,
@@ -343,8 +344,8 @@ fn pin_contract_rewrites_every_component() {
         ("worker", component(Profile::Generic, raw.to_string())),
     ]);
     pin_contract(&mut spec, &File::default(), PinMode::Cached).expect("test value");
-    assert_eq!(spec.apps["web"].image, seeded);
-    assert_eq!(spec.apps["worker"].image, seeded);
+    assert_eq!(spec.apps["web"].image.as_deref(), Some(seeded.as_str()));
+    assert_eq!(spec.apps["worker"].image.as_deref(), Some(seeded.as_str()));
     assert_eq!(calls.get(), 1);
 }
 
@@ -377,4 +378,76 @@ fn contract_validation_checks_version_and_component_count() {
             component: "Web".to_string(),
         })
     );
+}
+
+#[test]
+fn build_contract_enforces_xor_and_resolves_through_cached_project() {
+    use platformd::runtime::projects::{convert::preview, BuildSpec, CachedProject};
+    use std::collections::BTreeMap;
+
+    let mut missing = component(Profile::Go, pinned("r/a"));
+    missing.image = None;
+    missing.build = None;
+    assert_eq!(
+        contract(vec![("web", missing)]).validate(),
+        Err(ContractError::MissingSource {
+            component: "web".to_string(),
+        })
+    );
+
+    let mut both = component(Profile::Go, pinned("r/a"));
+    both.build = Some(BuildSpec {
+        output: "packages.x86_64-linux.image".to_string(),
+    });
+    assert_eq!(
+        contract(vec![("web", both)]).validate(),
+        Err(ContractError::TwoSources {
+            component: "web".to_string(),
+        })
+    );
+
+    let mut bad_out = component(Profile::Go, pinned("r/a"));
+    bad_out.image = None;
+    bad_out.build = Some(BuildSpec {
+        output: "packages.-bad.image".to_string(),
+    });
+    assert!(matches!(
+        contract(vec![("web", bad_out)]).validate(),
+        Err(ContractError::BadBuildOutput { .. })
+    ));
+
+    let mut build_app = component(Profile::Go, pinned("r/a"));
+    build_app.image = None;
+    build_app.build = Some(BuildSpec {
+        output: "packages.{system}.image".to_string(),
+    });
+    let raw_contract = contract(vec![("web", build_app)]);
+    raw_contract.validate().expect("valid build contract");
+
+    let empty = ledger("build-convert", &[]);
+    let mut allocator = PortAllocator::new(&empty, []);
+    assert_eq!(
+        convert(&project(), &raw_contract, &mut allocator),
+        Err(ContractError::MissingImage {
+            component: "web".to_string(),
+        })
+    );
+
+    let mut allocator = PortAllocator::new(&empty, []);
+    let preview_apps = preview(&project(), &raw_contract, &mut allocator).expect("preview");
+    assert_eq!(preview_apps.len(), 1);
+    assert_eq!(preview_apps[0].image, None);
+
+    let local = format!("localhost/platformd/prospectus-web:{}", "b".repeat(64));
+    let cached = CachedProject {
+        contract: serde_json::to_value(&raw_contract).expect("serialize"),
+        pinned_images: BTreeMap::from([("web".to_string(), local.clone())]),
+        apps_yaml: String::new(),
+        commit: "0123456789abcdef0123456789abcdef01234567".to_string(),
+        nar_hash: None,
+        evaluated_at: 1,
+    };
+    let resolved = cached.contract().expect("resolved contract validates");
+    assert_eq!(resolved.apps["web"].image.as_deref(), Some(local.as_str()));
+    assert_eq!(resolved.apps["web"].build, None);
 }
