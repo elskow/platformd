@@ -27,7 +27,7 @@ export interface AppRow {
   name: string;
   kind: Kind;
   lifecycle: Lifecycle;
-  port: number;
+  port: number | null;
   mem_limit_mib?: number;
   memory_mib?: number | null;
   oom_kills?: number | null;
@@ -42,6 +42,13 @@ export interface AppRow {
   pending: boolean;
 }
 
+export interface ComponentOverrides {
+  mem?: string | null;
+  cpu?: number | null;
+  idle_timeout?: string | null;
+  cold_start_budget?: string | null;
+}
+
 export interface ProjectSummary {
   repo: string;
   branch: string;
@@ -52,6 +59,7 @@ export interface ProjectSummary {
   last_error?: string | null;
   quota_mib: number;
   quota_apps: number;
+  components?: Record<string, ComponentOverrides>;
   build: BuildStatus | null;
 }
 
@@ -145,10 +153,8 @@ export interface AppForm {
   health: string;
   links: string;
   deployment: string;
-  profile: string;
   image: string;
   port: string;
-  target_port?: string;
   command?: string;
   mem: string;
   cpu: string;
@@ -192,12 +198,10 @@ export interface ExistingAppInfo {
 
 export interface DeployForm {
   blank: Record<string, string>;
-  profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
   healths: string[];
   max_members: number;
   dns_suffix?: string;
-  used_ports: number[];
   existing_apps: ExistingAppInfo[];
   existing_deployments: string[];
 }
@@ -233,7 +237,7 @@ export interface AppDetail {
   lifecycle: Lifecycle;
   detail: string;
   remedy: string;
-  port: number;
+  port: number | null;
   mem_limit_mib?: number;
   memory_mib?: number | null;
   oom_kills?: number | null;
@@ -271,10 +275,8 @@ export interface ImportedMember {
   kind: string;
   health: string;
   links: string;
-  profile: string;
   image: string;
   port: string;
-  target_port: string;
   command: string;
   mem: string;
   cpu: string;

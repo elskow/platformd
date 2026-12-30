@@ -51,7 +51,6 @@ pub struct Projects {
     pub(super) publish_lock: Arc<Mutex<()>>,
     pub(super) github_path: PathBuf,
     pub(super) registry_auth: PathBuf,
-    pub(super) ports_tbl: PathBuf,
     pub(super) home: PathBuf,
     pub(super) spec: SpecFile,
     queue: Mutex<BTreeSet<Job>>,
@@ -102,7 +101,7 @@ impl Projects {
             retention: config.retention,
         };
         let projects = Arc::new(Projects {
-            cache: Cache::new(root.clone()),
+            cache: Cache::new(root),
             github,
             runtime: RwLock::new(rt),
             nix_bin: config.projects.nix_bin.clone(),
@@ -113,7 +112,6 @@ impl Projects {
             publish_lock: Arc::new(Mutex::new(())),
             github_path: dirs.github.clone(),
             registry_auth: dirs.registry_auth.clone(),
-            ports_tbl: dirs.ports_tbl.clone(),
             home: dirs.home.clone(),
             spec: SpecFile::open(config, &dirs.home),
             queue: Mutex::new(BTreeSet::new()),
@@ -324,6 +322,10 @@ impl Projects {
 
     pub fn evaluate(&self, source: &ProjectSource) -> Result<Vec<PreviewApp>, Vec<String>> {
         self.evaluate_inner(source).map_err(|message| vec![message])
+    }
+
+    pub fn reapply_overrides(&self, name: &Name) -> Result<(), String> {
+        self.reapply_overrides_inner(name)
     }
 
     pub fn settings(&self) -> Result<Option<GithubSettings>, String> {

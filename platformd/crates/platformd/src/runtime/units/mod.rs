@@ -1,4 +1,4 @@
-use platform_domain::{App, Health, Kind, Mem};
+use platform_domain::{App, Health, Kind, Mem, Port};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -60,7 +60,8 @@ pub fn render(app: &App, revision: &str) -> Units {
 }
 
 pub fn render_with_env(app: &App, revision: &str, env_dir: &str) -> Units {
-    render_with_links(app, revision, env_dir, &BTreeMap::new())
+    let slot = app.exposes_route().then(|| Port::new(8100).expect("valid default slot"));
+    render_with_links(app, revision, env_dir, &BTreeMap::new(), &BTreeMap::new(), slot)
 }
 
 pub fn render_with_links(
@@ -68,17 +69,25 @@ pub fn render_with_links(
     revision: &str,
     env_dir: &str,
     service_ports: &BTreeMap<&str, u16>,
+    link_ports: &BTreeMap<&str, u16>,
+    host_slot: Option<Port>,
 ) -> Units {
     let header = header(revision);
     Units {
-        container: container_unit(app, &header, env_dir, service_ports),
+        container: container_unit(app, &header, env_dir, service_ports, link_ports, host_slot),
     }
 }
 
 pub fn service_ports<'a>(apps: impl IntoIterator<Item = &'a App>) -> BTreeMap<&'a str, u16> {
     apps.into_iter()
         .filter(|app| app.kind == Kind::Service && app.health != Health::None)
-        .map(|app| (app.name.as_str(), app.port.container()))
+        .filter_map(|app| app.port.map(|port| (app.name.as_str(), port)))
+        .collect()
+}
+
+pub fn link_ports<'a>(apps: impl IntoIterator<Item = &'a App>) -> BTreeMap<&'a str, u16> {
+    apps.into_iter()
+        .filter_map(|app| app.container_port().map(|port| (app.name.as_str(), port)))
         .collect()
 }
 
@@ -114,6 +123,8 @@ fn container_unit(
     header: &str,
     env_dir: &str,
     service_ports: &BTreeMap<&str, u16>,
+    link_ports: &BTreeMap<&str, u16>,
+    host_slot: Option<Port>,
 ) -> String {
     let mut unit = UnitWriter::new();
     unit.push(header.trim_end());
@@ -155,17 +166,21 @@ fn container_unit(
         "PodmanArgs",
         "--sysctl=net.ipv4.ip_unprivileged_port_start=0",
     );
-    let host_port = app.port.container();
-    let container_port = if app.exposes_route() {
-        app.target_port.unwrap_or(host_port)
-    } else {
-        host_port
-    };
     if app.exposes_route() {
-        unit.field(
-            "PublishPort",
-            &format!("127.0.0.1:{host_port}:{container_port}"),
-        );
+        let container_port = app
+            .container_port()
+            .unwrap_or(platform_domain::DEFAULT_WEB_PORT);
+        if let Some(slot) = host_slot {
+            unit.field(
+                "PublishPort",
+                &format!("127.0.0.1:{}:{container_port}", slot.container()),
+            );
+        }
+        unit.environment("PORT", &container_port.to_string());
+    } else if app.kind == Kind::Service {
+        if let Some(port) = app.port {
+            unit.environment("PORT", &port.to_string());
+        }
     }
     if !app.command.is_empty() {
         unit.field(
@@ -173,12 +188,15 @@ fn container_unit(
             &platform_domain::join_command(&app.command).replace('%', "%%"),
         );
     }
-    unit.environment("PORT", &container_port.to_string());
     if app.kind.auto_sleeps() {
         unit.environment("SERVICE_URL", app.name.as_str());
     }
-    for (key, target) in app.link_env() {
-        unit.environment(&format!("{key}_HOST"), &target);
+    for link in &app.links {
+        let key = app.link_env_key(link);
+        unit.environment(&format!("{key}_HOST"), link.as_str());
+        if let Some(port) = link_ports.get(link.as_str()) {
+            unit.environment(&format!("{key}_PORT"), &port.to_string());
+        }
     }
     if app.env_file.is_some() {
         unit.field(
@@ -269,10 +287,7 @@ mod tests {
     use super::*;
 
     fn sample_app(image: &str) -> App {
-        serde_yaml::from_str(&format!(
-            "name: prospectus-web\nprofile: go\nimage: {image}\nport: 8101\n"
-        ))
-        .unwrap()
+        serde_yaml::from_str(&format!("name: prospectus-web\nimage: {image}\n")).unwrap()
     }
 
     #[test]

@@ -66,9 +66,14 @@ export function StepReview({
             member.kind === "web" && member.expose_route
               ? member.route_host.trim() || (dnsSuffix ? `${member.name}.${dnsSuffix}` : member.name)
               : null;
-          const portLabel = member.target_port.trim()
-            ? `:${member.port}→${member.target_port.trim()}`
-            : `:${member.port}`;
+          const portLabel =
+            member.kind === "job"
+              ? "—"
+              : member.port.trim()
+                ? `:${member.port.trim()}`
+                : member.kind === "web"
+                  ? ":8080"
+                  : "—";
           return (
             <li
               key={`${member.name}-${index}`}

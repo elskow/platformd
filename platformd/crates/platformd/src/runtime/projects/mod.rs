@@ -10,7 +10,6 @@ pub mod merge;
 mod nix;
 mod nix_build;
 mod nix_gc;
-pub mod ports;
 mod sync;
 pub(crate) mod webhook;
 
@@ -28,7 +27,6 @@ pub use merge::{Fleet, MergeError, Origin, Stale};
 pub use nix::{Nix, NixError, ResolvedContract};
 pub use nix_build::{expand_build_output, expand_build_output_for, host_system, BuiltArchive};
 pub use nix_gc::{NixGcRecord, NixGcReport, NixGcStatus, NixGcView};
-pub use ports::PortAllocator;
 pub use sync::{ChangeHook, FleetStateKey, ProjectChange, Projects};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

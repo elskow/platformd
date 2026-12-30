@@ -1,7 +1,6 @@
-use crate::app::{join_command, split_command, Volume};
+use crate::app::{join_command, split_command, Volume, DEFAULT_MEM_MIB, DEFAULT_WEB_PORT};
 use crate::host::Host;
 use crate::name::Name;
-use crate::port::SOCKET_RANGE;
 use serde::{Deserialize, Serialize};
 use serde_yaml::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,10 +37,8 @@ pub struct ImportedMember {
     pub kind: String,
     pub health: String,
     pub links: String,
-    pub profile: String,
     pub image: String,
     pub port: String,
-    pub target_port: String,
     pub command: String,
     pub mem: String,
     pub cpu: String,
@@ -81,7 +78,6 @@ struct ImportContext<'a> {
     deploy_prefix: String,
     dns_suffix: &'a str,
     name_map: BTreeMap<String, String>,
-    reserved_ports: BTreeSet<u16>,
     seen_hosts: BTreeSet<String>,
     warnings: Vec<ImportNotice>,
     errors: Vec<ImportNotice>,
@@ -90,7 +86,6 @@ struct ImportContext<'a> {
 pub fn import_compose(
     yaml: &str,
     deployment: &str,
-    used_ports: &[u16],
     existing_names: &[String],
     dns_suffix: &str,
     max_members: usize,
@@ -155,11 +150,6 @@ pub fn import_compose(
         deploy_prefix,
         dns_suffix,
         name_map,
-        reserved_ports: used_ports
-            .iter()
-            .copied()
-            .filter(|port| SOCKET_RANGE.contains(port))
-            .collect(),
         seen_hosts: BTreeSet::new(),
         warnings,
         errors,
@@ -281,7 +271,7 @@ fn parse_service_member(
 
     let restart = mapping_str(svc_map, "restart").unwrap_or("").to_lowercase();
     let parsed_ports = parse_ports(mapping_get(svc_map, "ports"), svc_key, &mut ctx.warnings);
-    let (kind, mut health, port, target_port) =
+    let (kind, mut health, port) =
         allocate_member_port(svc_key, svc_map, &image, &restart, &parsed_ports, ctx);
 
     let health_path = resolve_health(svc_key, svc_map, &kind, &mut health, &mut ctx.warnings);
@@ -305,7 +295,7 @@ fn parse_service_member(
         svc_key,
         &mut ctx.warnings,
     );
-    let (profile, default_mem) = infer_profile_and_mem(&image);
+    let default_mem = infer_default_mem(&image);
     let (mem, cpu) = parse_limits(
         mapping_get(svc_map, "deploy"),
         default_mem,
@@ -330,10 +320,8 @@ fn parse_service_member(
         kind,
         health,
         links,
-        profile: profile.to_string(),
         image,
-        port: port.to_string(),
-        target_port,
+        port,
         command,
         mem,
         cpu,
@@ -354,7 +342,7 @@ fn allocate_member_port(
     restart: &str,
     parsed_ports: &[(Option<u16>, u16)],
     ctx: &mut ImportContext<'_>,
-) -> (String, String, u16, String) {
+) -> (String, String, String) {
     let datastore = infer_port_from_image(image).is_some();
     if !parsed_ports.is_empty() && !datastore {
         let (first_pub, first_target) = parsed_ports[0];
@@ -368,68 +356,47 @@ fn allocate_member_port(
                 ),
             ));
         }
-        let managed = match first_pub {
-            Some(p) if SOCKET_RANGE.contains(&p) && !ctx.reserved_ports.contains(&p) => p,
-            _ => {
-                if let Some(free) = next_free_managed(&ctx.reserved_ports) {
-                    free
-                } else {
-                    ctx.errors.push(ImportNotice::for_service(
-                        svc_key,
-                        "no free managed ports left in 8100-8199",
-                    ));
-                    8100
-                }
-            }
-        };
-        ctx.reserved_ports.insert(managed);
-        let mapped_target = if first_target == managed + 1000 {
-            String::new()
-        } else {
-            first_target.to_string()
-        };
-        if first_pub != Some(managed) || !mapped_target.is_empty() {
+        if first_pub.is_some() {
             ctx.warnings.push(ImportNotice::for_service(
                 svc_key,
                 format!(
-                    "Mapped ports {} to managed port {managed} -> container port {first_target}",
+                    "Ignored host port in '{}'; platformd assigns proxy ports automatically",
                     format_port_pair(first_pub, first_target)
                 ),
             ));
         }
-        return (
-            "web".to_string(),
-            "http".to_string(),
-            managed,
-            mapped_target,
-        );
+        let container_port = if first_target == DEFAULT_WEB_PORT {
+            String::new()
+        } else {
+            first_target.to_string()
+        };
+        return ("web".to_string(), "http".to_string(), container_port);
     }
 
     let kind = if restart == "no" { "job" } else { "service" };
-    let health = if kind == "job" { "none" } else { "tcp" };
+    if kind == "job" {
+        if let Some((Some(published), target)) = parsed_ports.first() {
+            ctx.warnings.push(ImportNotice::for_service(
+                svc_key,
+                format!("Ignored port {published}:{target}; job workloads do not declare a port"),
+            ));
+        }
+        return ("job".to_string(), "none".to_string(), String::new());
+    }
     let mapped_port = parsed_ports.first().map(|&(_, target)| target);
     let inferred = mapped_port
         .or_else(|| first_expose_port(mapping_get(svc_map, "expose")))
         .or_else(|| env_port(mapping_get(svc_map, "environment")))
         .or_else(|| infer_port_from_image(image));
-    let base_port = if let Some(p) = inferred {
-        p
-    } else {
-        ctx.warnings.push(ImportNotice::for_service(
-            svc_key,
-            "Could not infer service port; defaulted to 8080",
-        ));
-        8080
-    };
+    let health = if inferred.is_some() { "tcp" } else { "none" };
     if let Some((Some(published), target)) = parsed_ports.first() {
         ctx.warnings.push(ImportNotice::for_service(
             svc_key,
-            format!(
-                "Ignored host port {published}; service listens on container port {target}"
-            ),
+            format!("Ignored host port {published}; service listens on container port {target}"),
         ));
     }
-    (kind.to_string(), health.to_string(), base_port, String::new())
+    let port_str = inferred.map_or_else(String::new, |p| p.to_string());
+    ("service".to_string(), health.to_string(), port_str)
 }
 
 fn resolve_health(
@@ -671,10 +638,6 @@ fn format_port_pair(published: Option<u16>, target: u16) -> String {
     }
 }
 
-fn next_free_managed(reserved: &BTreeSet<u16>) -> Option<u16> {
-    SOCKET_RANGE.clone().find(|p| !reserved.contains(p))
-}
-
 fn first_expose_port(value: Option<&Value>) -> Option<u16> {
     value
         .and_then(Value::as_sequence)?
@@ -730,16 +693,18 @@ fn infer_port_from_image(image: &str) -> Option<u16> {
     }
 }
 
-fn infer_profile_and_mem(image: &str) -> (&'static str, u32) {
+fn infer_default_mem(image: &str) -> u32 {
     let lower = image.to_ascii_lowercase();
     if lower.contains("postgres")
         || lower.contains("mysql")
         || lower.contains("mariadb")
         || lower.contains("mongo")
+        || lower.contains("elasticsearch")
+        || lower.contains("clickhouse")
     {
-        ("generic", 256)
+        256
     } else {
-        ("generic", 128)
+        DEFAULT_MEM_MIB
     }
 }
 
@@ -1087,12 +1052,12 @@ fn parse_limits(
             };
             if let Some(raw) = mem_text {
                 if let Some(parsed) = parse_compose_mem(&raw) {
-                    let clamped = parsed.max(128);
+                    let clamped = parsed.max(32);
                     if clamped != parsed {
                         warnings.push(ImportNotice::for_service(
                             svc_key,
                             format!(
-                                "Raised memory limit from {parsed}MiB to generic profile floor 128MiB"
+                                "Raised memory limit from {parsed}MiB to minimum floor 32MiB"
                             ),
                         ));
                     }

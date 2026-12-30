@@ -64,7 +64,9 @@ function UngroupedRow({
                 {app.kind}
               </span>
 
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
+              {app.port ? (
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
+              ) : null}
             </div>
 
             {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}

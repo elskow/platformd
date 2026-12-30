@@ -13,13 +13,11 @@ fn apps_yaml() -> String {
     format!(
         "apps:\n\
         \x20 - name: e2e-web\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 8101\n\
         \x20 - name: e2e-db\n\
         \x20   kind: service\n\
         \x20   health: tcp\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 5432\n"
     )

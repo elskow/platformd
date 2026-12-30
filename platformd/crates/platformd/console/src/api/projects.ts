@@ -1,4 +1,4 @@
-import { request, type BuildStatus, type Kind } from "./client";
+import { request, type BuildStatus, type ComponentOverrides, type Kind } from "./client";
 
 export type ProjectState = "pending" | "ready" | "stale" | "error";
 
@@ -11,7 +11,7 @@ export interface ProjectApp {
   name: string;
   kind: Kind;
   image: string;
-  port: number;
+  port: number | null;
 }
 
 export interface ProjectStatus {
@@ -27,6 +27,7 @@ export interface ProjectRow {
   branch: string;
   path: string;
   quota: ProjectQuota;
+  components?: Record<string, ComponentOverrides>;
   status: ProjectStatus;
   build: BuildStatus | null;
   apps: ProjectApp[];
@@ -49,14 +50,25 @@ export interface ProjectSource {
 
 export interface ProjectPreviewApp {
   name: string;
+  component: string;
   kind: Kind;
   image: string | null;
-  port: number;
+  port: number | null;
+  mem: string;
+  cpu: number;
 }
 
 export interface ProjectPreview {
   apps: ProjectPreviewApp[];
   errors: string[];
+}
+
+export interface ProjectUpdateBody {
+  branch?: string;
+  path?: string;
+  quota_mib?: number;
+  quota_apps?: number;
+  components?: Record<string, ComponentOverrides>;
 }
 
 export function projects(): Promise<ProjectsView> {
@@ -75,12 +87,29 @@ export function previewProject(source: ProjectSource): Promise<ProjectPreview> {
 }
 
 export function createProject(
-  source: ProjectSource & { quota_mib?: number; quota_apps?: number },
+  source: ProjectSource & {
+    quota_mib?: number;
+    quota_apps?: number;
+    components?: Record<string, ComponentOverrides>;
+  },
 ): Promise<{ created: string }> {
   return request<{ created: string }>("/api/projects", {
     method: "POST",
     body: JSON.stringify(source),
   });
+}
+
+export function updateProject(
+  name: string,
+  body: ProjectUpdateBody,
+): Promise<{ updated: string }> {
+  return request<{ updated: string }>(
+    `/api/projects/${encodeURIComponent(name)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(body),
+    },
+  );
 }
 
 export function syncProject(name: string): Promise<{ accepted: boolean }> {

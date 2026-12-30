@@ -152,7 +152,7 @@ fn contract_json() -> String {
     let web = "a".repeat(64);
     let db = "b".repeat(64);
     format!(
-        "{{\"version\":1,\"apps\":{{\"web\":{{\"profile\":\"go\",\"image\":\"ghcr.io/acme/web@sha256:{web}\",\"links\":[\"db\"],\"secrets\":true,\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"profile\":\"generic\",\"image\":\"docker.io/library/postgres@sha256:{db}\",\"port\":5432,\"mem\":\"128MiB\"}}}}}}"
+        "{{\"version\":1,\"apps\":{{\"web\":{{\"image\":\"ghcr.io/acme/web@sha256:{web}\",\"links\":[\"db\"],\"secrets\":true,\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"image\":\"docker.io/library/postgres@sha256:{db}\",\"port\":5432}}}}}}"
     )
 }
 

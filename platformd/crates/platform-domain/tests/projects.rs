@@ -7,9 +7,7 @@ use std::fmt::Write;
 
 const FLEET: &str = "apps:
 - name: shop-web
-  profile: go
   image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  port: 8101
 projects:
 - name: prospectus
   repo: acme/prospectus
@@ -17,6 +15,10 @@ projects:
   path: deploy
   quota_mib: 128
   quota_apps: 3
+  components:
+    web:
+      mem: 128MiB
+      cpu: 0.5
 routes:
 - name: shop-web
   host: shop.helmyl.com
@@ -24,9 +26,7 @@ routes:
 
 const APP: &str = "apps:
 - name: shop-web
-  profile: go
   image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  port: 8101
 ";
 
 fn with_projects(projects: &str) -> String {
@@ -95,7 +95,6 @@ fn a_project_may_not_reuse_a_local_app_name() {
 fn a_project_may_not_reuse_a_local_deployment_name() {
     let raw = "apps:
 - name: shop-db
-  profile: generic
   image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   port: 9001
   deployment: shop

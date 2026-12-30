@@ -4,10 +4,9 @@ use std::collections::BTreeMap;
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-fn app(name: &str, kind: &str, port: u16) -> App {
-    let yaml = format!(
-        "name: {name}\nkind: {kind}\nprofile: generic\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: {port}\n"
-    );
+fn app(name: &str, kind: &str, port: Option<u16>) -> App {
+    let port_line = port.map_or_else(String::new, |p| format!("port: {p}\n"));
+    let yaml = format!("name: {name}\nkind: {kind}\nimage: ghcr.io/x/a@sha256:{DIGEST}\n{port_line}");
     serde_yaml::from_str(&yaml).expect("fixture app")
 }
 
@@ -25,72 +24,91 @@ fn table(entries: &[(&str, u16)]) -> Ports {
 }
 
 #[test]
-fn a_new_managed_port_is_claimed() {
-    let entries = table(&[])
-        .enforce(&[app("go-hello", "web", 8101)])
-        .expect("no conflict");
+fn a_new_web_app_is_assigned_an_internal_slot() {
+    let mut ports = table(&[]);
+    let entries = ports
+        .assign(&[app("go-hello", "web", None)])
+        .expect("slot assigned");
     assert_eq!(
         entries,
         vec![(
             Name::new("go-hello").expect("valid"),
-            Port::new(8101).expect("managed")
+            Port::new(8100).expect("managed")
         )]
+    );
+    assert_eq!(
+        ports.recorded(&Name::new("go-hello").unwrap()),
+        Some(Port::new(8100).unwrap())
     );
 }
 
 #[test]
 fn an_already_recorded_port_is_stable() {
-    let entries = table(&[("go-hello", 8101)])
-        .enforce(&[app("go-hello", "web", 8101)])
+    let mut ports = table(&[("go-hello", 8101)]);
+    let entries = ports
+        .assign(&[app("go-hello", "web", Some(3000))])
+        .expect("no conflict");
+    assert_eq!(entries, Vec::new());
+    assert_eq!(
+        ports.recorded(&Name::new("go-hello").unwrap()),
+        Some(Port::new(8101).unwrap())
+    );
+}
+
+#[test]
+fn assign_skips_used_slots_and_persists_new_ones() {
+    let mut ports = table(&[("go-hello", 8100), ("py-web", 8101)]);
+    let entries = ports
+        .assign(&[
+            app("go-hello", "web", None),
+            app("py-web", "web", None),
+            app("rust-web", "web", Some(4000)),
+        ])
+        .expect("assigned");
+    assert_eq!(
+        entries,
+        vec![(
+            Name::new("rust-web").expect("valid"),
+            Port::new(8102).expect("managed")
+        )]
+    );
+}
+
+#[test]
+fn preview_assign_does_not_mutate_the_ledger() {
+    let ports = table(&[("go-hello", 8100)]);
+    let preview = ports
+        .preview_assign(&[app("new-web", "web", None)])
+        .expect("preview");
+    assert_eq!(
+        preview.recorded(&Name::new("new-web").unwrap()),
+        Some(Port::new(8101).unwrap())
+    );
+    assert_eq!(ports.recorded(&Name::new("new-web").unwrap()), None);
+}
+
+#[test]
+fn services_and_jobs_stay_out_of_the_ledger() {
+    let mut ports = table(&[]);
+    let entries = ports
+        .assign(&[app("shop-db", "service", Some(5432)), app("nightly", "job", None)])
         .expect("no conflict");
     assert_eq!(entries, Vec::new());
 }
 
 #[test]
-fn a_changed_port_is_reported() {
-    let error = table(&[("go-hello", 8101)])
-        .enforce(&[app("go-hello", "web", 8103)])
-        .expect_err("ports for life");
-    assert_eq!(
-        error,
-        PortConflict::PortChanged {
-            name: Name::new("go-hello").expect("valid"),
-            recorded: 8101,
-            requested: 8103,
-        }
-    );
-    assert_eq!(
-        error.to_string(),
-        "port for life: go-hello was assigned 8101, spec says 8103"
-    );
-}
-
-#[test]
-fn a_taken_port_names_the_owner() {
-    let error = table(&[("go-hello", 8101)])
-        .enforce(&[app("intruder", "web", 8101)])
-        .expect_err("port already owned");
-    assert_eq!(
-        error,
-        PortConflict::PortTaken {
-            port: 8101,
-            owner: Name::new("go-hello").expect("valid"),
-        }
-    );
-    assert_eq!(error.to_string(), "port 8101 already belongs to go-hello");
-}
-
-#[test]
-fn native_ports_stay_out_of_the_ledger() {
-    let entries = table(&[])
-        .enforce(&[app("shop-db", "service", 5432)])
-        .expect("no conflict");
-    assert_eq!(entries, Vec::new());
-}
-
-#[test]
-fn the_ledger_keeps_every_name_to_port_mapping() {
-    let ports = table(&[("go-hello", 8101), ("py-worker", 8102)]);
-    let apps = [app("go-hello", "web", 8101), app("py-worker", "web", 8102)];
-    assert_eq!(ports.enforce(&apps).expect("no conflict"), Vec::new());
+fn pool_exhaustion_is_reported() {
+    let full: BTreeMap<Name, Port> = (8100..=8199)
+        .map(|slot| {
+            (
+                Name::new(format!("app-{slot}")).unwrap(),
+                Port::new(slot).unwrap(),
+            )
+        })
+        .collect();
+    let mut ports: Ports = full.into();
+    let err = ports
+        .assign(&[app("overflow", "web", None)])
+        .expect_err("pool full");
+    assert_eq!(err, PortConflict::PoolExhausted);
 }

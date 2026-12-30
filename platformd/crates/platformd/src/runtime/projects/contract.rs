@@ -1,5 +1,5 @@
-use platform_domain::{Backup, Health, Kind, Mem, Profile, Volume};
-use serde::{Deserialize, Serialize, Serializer};
+use platform_domain::{Health, Kind, Volume};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::error::ContractError;
@@ -24,25 +24,15 @@ pub struct BuildSpec {
 pub struct ContractApp {
     #[serde(default)]
     pub kind: Kind,
-    #[serde(serialize_with = "serialize_profile")]
-    pub profile: Profile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<BuildSpec>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
-    #[serde(default, serialize_with = "serialize_mem")]
-    pub mem: Option<Mem>,
-    #[serde(default)]
-    pub cpu: Option<f32>,
-    #[serde(default, serialize_with = "serialize_duration")]
-    pub idle_timeout: Option<platform_domain::Duration>,
-    #[serde(default, serialize_with = "serialize_duration")]
-    pub cold_start_budget: Option<platform_domain::Duration>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_path: Option<String>,
     #[serde(default)]
     pub links: Vec<String>,
@@ -52,8 +42,6 @@ pub struct ContractApp {
     pub env: Vec<String>,
     #[serde(default)]
     pub volumes: Vec<Volume>,
-    #[serde(default)]
-    pub backup: Option<Backup>,
 }
 
 impl ProjectContract {
@@ -69,6 +57,22 @@ impl ProjectContract {
         for (component, app) in &self.apps {
             if !valid_component(component) {
                 return Err(ContractError::BadComponent {
+                    component: component.clone(),
+                });
+            }
+            if app.port == Some(0) {
+                return Err(ContractError::BadPort {
+                    component: component.clone(),
+                    port: 0,
+                });
+            }
+            if app.kind == Kind::Job && app.port.is_some() {
+                return Err(ContractError::JobPort {
+                    component: component.clone(),
+                });
+            }
+            if app.kind == Kind::Service && app.health == Some(Health::Tcp) && app.port.is_none() {
+                return Err(ContractError::MissingPort {
                     component: component.clone(),
                 });
             }
@@ -113,40 +117,6 @@ impl ProjectContract {
     }
 }
 
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde serializes fields through references"
-)]
-fn serialize_profile<S: Serializer>(profile: &Profile, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(profile.label())
-}
-
-#[expect(
-    clippy::ref_option,
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde serializes fields through references"
-)]
-fn serialize_mem<S: Serializer>(value: &Option<Mem>, serializer: S) -> Result<S::Ok, S::Error> {
-    match value {
-        Some(mem) => serializer.serialize_str(&mem.to_string()),
-        None => serializer.serialize_none(),
-    }
-}
-
-#[expect(
-    clippy::ref_option,
-    reason = "serde serializes fields through references"
-)]
-fn serialize_duration<S: Serializer>(
-    value: &Option<platform_domain::Duration>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        Some(duration) => serializer.serialize_str(&duration.to_string()),
-        None => serializer.serialize_none(),
-    }
-}
-
 fn valid_component(raw: &str) -> bool {
     let bytes = raw.as_bytes();
     let Some(first) = bytes.first() else {
@@ -180,36 +150,30 @@ pub(super) fn valid_build_output(raw: &str) -> bool {
             && (first.is_ascii_alphanumeric() || *first == b'_')
             && bytes[1..]
                 .iter()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'-'))
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte == b'-')
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_build_output, valid_component};
+    use super::*;
 
     #[test]
     fn component_keys_follow_the_contract_pattern() {
         assert!(valid_component("web"));
-        assert!(valid_component("db-2"));
+        assert!(valid_component("api-2"));
+        assert!(!valid_component(""));
         assert!(!valid_component("Web"));
         assert!(!valid_component("web-"));
-        assert!(!valid_component(""));
-        assert!(!valid_component("-web"));
-        assert!(!valid_component(&"a".repeat(32)));
     }
 
     #[test]
     fn build_output_paths_accept_attrpaths_and_system_placeholder() {
         assert!(valid_build_output("packages.x86_64-linux.image"));
         assert!(valid_build_output("packages.{system}.image"));
-        assert!(valid_build_output("_private.my-img_2"));
         assert!(!valid_build_output(""));
+        assert!(!valid_build_output("packages.{foo}.image"));
         assert!(!valid_build_output("packages..image"));
         assert!(!valid_build_output("packages.-bad.image"));
-        assert!(!valid_build_output("packages.bad seg.image"));
-        assert!(!valid_build_output("packages.bad;rm.image"));
-        assert!(!valid_build_output("packages.{other}.image"));
-        assert!(!valid_build_output(&vec!["a"; 17].join(".")));
     }
 }

@@ -1,7 +1,7 @@
 use crate::handler::form::{violation_code, violation_field, FieldError, FormErrors};
 use platform_domain::{
-    check_app_all, parse, App, Backup, DeclaredPort, Duration, Health, Image, Kind, Mem, Name,
-    Profile, Volume,
+    check_app_all, default_health, parse, App, Backup, Duration, Health, Image, Kind, Mem, Name,
+    Volume, DEFAULT_MEM_MIB, MIN_MEM_MIB,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -12,10 +12,8 @@ pub struct AppForm {
     pub health: String,
     pub links: String,
     pub deployment: String,
-    pub profile: String,
     pub image: String,
     pub port: String,
-    pub target_port: String,
     pub command: String,
     pub mem: String,
     pub cpu: String,
@@ -34,6 +32,7 @@ pub struct VolumeForm {
     pub name: String,
     pub path: String,
 }
+
 pub fn env_has_values(text: &str) -> bool {
     text.lines().any(|line| {
         let line = line.trim();
@@ -72,9 +71,8 @@ impl AppForm {
             health: "http".into(),
             links: String::new(),
             deployment: String::new(),
-            profile: "go".into(),
             port: String::new(),
-            mem: "64MiB".into(),
+            mem: format!("{DEFAULT_MEM_MIB}MiB"),
             cpu: "0.25".into(),
             idle_timeout: "10m".into(),
             cold_start_budget: "15s".into(),
@@ -107,10 +105,8 @@ impl AppForm {
                 .collect::<Vec<_>>()
                 .join(", "),
             deployment: app.deployment_name().unwrap_or_default().into(),
-            profile: app.profile.label().into(),
             image: app.image.as_str().into(),
-            port: app.port.get().to_string(),
-            target_port: app.target_port.map_or_default(|p| p.to_string()),
+            port: app.port.map_or_default(|p| p.to_string()),
             command: platform_domain::join_command(&app.command),
             mem: app.mem.to_string(),
             cpu: app.cpu.to_string(),
@@ -150,30 +146,8 @@ impl AppForm {
             }
         };
 
-        let profile = if let Some(profile) = Profile::ALL
-            .iter()
-            .find(|candidate| candidate.label() == self.profile)
-            .copied()
-        {
-            Some(profile)
-        } else {
-            errors.push(FieldError {
-                field: "profile".to_string(),
-                code: "format",
-                message: format!(
-                    "profile must be one of: {}",
-                    Profile::ALL
-                        .iter()
-                        .map(|candidate| candidate.label())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            });
-            None
-        };
-
         let kind = match self.kind.as_str() {
-            "web" => Some(Kind::Web),
+            "web" | "" => Some(Kind::Web),
             "service" => Some(Kind::Service),
             "job" => Some(Kind::Job),
             other => {
@@ -186,7 +160,31 @@ impl AppForm {
             }
         };
 
-        let health = match self.health.as_str() {
+        let port = match self.port.trim() {
+            "" => None,
+            raw => match raw.parse::<u16>() {
+                Ok(0) => {
+                    errors.push(FieldError {
+                        field: "port".to_string(),
+                        code: "range",
+                        message: "port must be 1-65535".to_string(),
+                    });
+                    None
+                }
+                Ok(p) => Some(p),
+                Err(_) => {
+                    errors.push(FieldError {
+                        field: "port".to_string(),
+                        code: "format",
+                        message: format!("port must be a number, got {:?}", self.port),
+                    });
+                    None
+                }
+            },
+        };
+
+        let health = match self.health.trim() {
+            "" => kind.map(|k| default_health(k, port)),
             "http" => Some(Health::Http),
             "tcp" => Some(Health::Tcp),
             "none" => Some(Health::None),
@@ -211,42 +209,6 @@ impl AppForm {
             }
         }
 
-        let declared = if let Ok(port) = self.port.trim().parse::<u16>() {
-            match DeclaredPort::new(port) {
-                Ok(declared) => match kind.as_ref() {
-                    Some(kind) if !declared.fits(*kind) => {
-                        errors.push(FieldError {
-                            field: "port".to_string(),
-                            code: "port_kind",
-                            message: format!(
-                                "port {port} does not suit a {} app: {}",
-                                kind.label(),
-                                declared.range_hint(*kind)
-                            ),
-                        });
-                        None
-                    }
-                    _ => Some(declared),
-                },
-                Err(error) => {
-                    errors.push(FieldError {
-                        field: "port".to_string(),
-                        code: "range",
-                        message: error.to_string(),
-                    });
-                    None
-                }
-            }
-        } else {
-            errors.push(FieldError {
-                field: "port".to_string(),
-                code: required_if_blank(&self.port, "format"),
-                message: format!("port must be a number, got {:?}", self.port),
-            });
-            None
-        };
-
-        let target_port = crate::handler::form::parse_target_port(&self.target_port, &mut errors);
         let command = crate::handler::form::parse_command_args(&self.command, &mut errors);
 
         let image = if self.image.trim().is_empty() {
@@ -306,15 +268,19 @@ impl AppForm {
             }
         };
 
-        let mem = match Mem::parse(self.mem.trim()) {
-            Ok(mem) => Some(mem),
-            Err(error) => {
-                errors.push(FieldError {
-                    field: "mem".to_string(),
-                    code: required_if_blank(&self.mem, "format"),
-                    message: error.to_string(),
-                });
-                None
+        let mem = if self.mem.trim().is_empty() {
+            Some(Mem::mib(DEFAULT_MEM_MIB))
+        } else {
+            match Mem::parse(self.mem.trim()) {
+                Ok(mem) => Some(mem),
+                Err(error) => {
+                    errors.push(FieldError {
+                        field: "mem".to_string(),
+                        code: "format",
+                        message: error.to_string(),
+                    });
+                    None
+                }
             }
         };
 
@@ -331,27 +297,35 @@ impl AppForm {
             None
         };
 
-        let idle_timeout = match Duration::parse(self.idle_timeout.trim()) {
-            Ok(idle_timeout) => Some(idle_timeout),
-            Err(error) => {
-                errors.push(FieldError {
-                    field: "idle_timeout".to_string(),
-                    code: required_if_blank(&self.idle_timeout, "format"),
-                    message: error.to_string(),
-                });
-                None
+        let idle_timeout = if self.idle_timeout.trim().is_empty() {
+            Some(Duration::secs(600))
+        } else {
+            match Duration::parse(self.idle_timeout.trim()) {
+                Ok(idle_timeout) => Some(idle_timeout),
+                Err(error) => {
+                    errors.push(FieldError {
+                        field: "idle_timeout".to_string(),
+                        code: "format",
+                        message: error.to_string(),
+                    });
+                    None
+                }
             }
         };
 
-        let cold_start_budget = match Duration::parse(self.cold_start_budget.trim()) {
-            Ok(cold_start_budget) => Some(cold_start_budget),
-            Err(error) => {
-                errors.push(FieldError {
-                    field: "cold_start_budget".to_string(),
-                    code: required_if_blank(&self.cold_start_budget, "format"),
-                    message: error.to_string(),
-                });
-                None
+        let cold_start_budget = if self.cold_start_budget.trim().is_empty() {
+            Some(Duration::secs(15))
+        } else {
+            match Duration::parse(self.cold_start_budget.trim()) {
+                Ok(cold_start_budget) => Some(cold_start_budget),
+                Err(error) => {
+                    errors.push(FieldError {
+                        field: "cold_start_budget".to_string(),
+                        code: "format",
+                        message: error.to_string(),
+                    });
+                    None
+                }
             }
         };
 
@@ -391,18 +365,12 @@ impl AppForm {
             })
             .collect();
 
-        if let (Some(profile), Some(mem)) = (profile, mem) {
-            let floor = profile.mem_floor_mib();
-            if mem.mib_value() < floor {
+        if let Some(mem) = mem {
+            if mem.mib_value() < MIN_MEM_MIB {
                 errors.push(FieldError {
                     field: "mem".to_string(),
                     code: "range",
-                    message: format!(
-                        "memory {} is below the {}MiB floor for {} profile",
-                        mem,
-                        floor,
-                        profile.label()
-                    ),
+                    message: format!("memory {mem} is below the {MIN_MEM_MIB}MiB minimum floor"),
                 });
             }
         }
@@ -411,22 +379,27 @@ impl AppForm {
             return Err(errors);
         }
 
+        let health_path = if self.health_path.trim().is_empty() {
+            "/healthz".to_string()
+        } else {
+            self.health_path.trim().to_string()
+        };
+
         let app = App {
             name: name.expect("decode was clean"),
             kind: kind.expect("decode was clean"),
             health: health.expect("decode was clean"),
             links,
+            link_aliases: std::collections::BTreeMap::new(),
             deployment,
-            profile: profile.expect("decode was clean"),
             image: image.expect("decode was clean"),
-            port: declared.expect("decode was clean"),
-            target_port,
+            port,
             command,
             mem: mem.expect("decode was clean"),
             cpu: cpu.expect("decode was clean"),
             idle_timeout: idle_timeout.expect("decode was clean"),
             cold_start_budget: cold_start_budget.expect("decode was clean"),
-            health_path: self.health_path.trim().to_string(),
+            health_path,
             env: std::collections::BTreeMap::new(),
             required_env: Vec::new(),
             env_file: if self.env_file {

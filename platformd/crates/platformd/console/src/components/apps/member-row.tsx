@@ -40,7 +40,9 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               {app.kind}
             </span>
 
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
+            {app.port ? (
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
+            ) : null}
             {app.memory_mib != null && app.mem_limit_mib ? (
               <span
                 title="Live container memory usage / limit"

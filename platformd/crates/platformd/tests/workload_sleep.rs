@@ -17,7 +17,6 @@ fn desired() -> DesiredState {
         "apps:\n\
          \x20 - name: shop-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
          \x20   port: 8101\n\
          \x20   idle_timeout: 10m\n\
@@ -25,14 +24,12 @@ fn desired() -> DesiredState {
          \x20   links: [shop-db]\n\
          \x20 - name: shop-db\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/db@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
          \x20   port: 5432\n\
          \x20   idle_timeout: 10m\n\
          \x20   deployment: shop\n\
          \x20 - name: shop-cache\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/cache@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n\
          \x20   port: 6379\n\
          \x20   idle_timeout: 10m\n\
@@ -47,21 +44,18 @@ fn chained() -> DesiredState {
         "apps:\n\
          \x20 - name: shop-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
          \x20   port: 8101\n\
          \x20   idle_timeout: 10m\n\
          \x20   links: [shop-db]\n\
          \x20 - name: shop-db\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/db@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
          \x20   port: 5432\n\
          \x20   idle_timeout: 10m\n\
          \x20   links: [shop-cache]\n\
          \x20 - name: shop-cache\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/cache@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n\
          \x20   port: 6379\n\
          \x20   idle_timeout: 10m\n",
@@ -75,7 +69,6 @@ fn deployed_chain() -> DesiredState {
         "apps:\n\
          \x20 - name: shop-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
          \x20   port: 8101\n\
          \x20   idle_timeout: 10m\n\
@@ -83,7 +76,6 @@ fn deployed_chain() -> DesiredState {
          \x20   links: [shop-db]\n\
          \x20 - name: shop-db\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/db@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
          \x20   port: 5432\n\
          \x20   idle_timeout: 10m\n\
@@ -91,7 +83,6 @@ fn deployed_chain() -> DesiredState {
          \x20   links: [shop-cache]\n\
          \x20 - name: shop-cache\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/cache@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n\
          \x20   port: 6379\n\
          \x20   idle_timeout: 10m\n\
@@ -106,7 +97,6 @@ fn external_dependent() -> DesiredState {
         "apps:\n\
          \x20 - name: shop-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
          \x20   port: 8101\n\
          \x20   idle_timeout: 10m\n\
@@ -114,14 +104,12 @@ fn external_dependent() -> DesiredState {
          \x20   links: [shop-db]\n\
          \x20 - name: shop-db\n\
          \x20   kind: service\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/db@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
          \x20   port: 5432\n\
          \x20   idle_timeout: 10m\n\
          \x20   deployment: shop\n\
          \x20 - name: other-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/other@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n\
          \x20   port: 8102\n\
          \x20   idle_timeout: 10m\n\

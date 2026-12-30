@@ -5,7 +5,7 @@ use crate::handler::auth::require_page_csrf;
 use crate::handler::form::FormErrors;
 use crate::runtime::spec_file::SpecFile;
 use crate::transport::{Request, Response};
-use platform_domain::{removal_blocker, remove_app, retains_port, upsert, RemovalBlocker};
+use platform_domain::{removal_blocker, remove_app, upsert, RemovalBlocker};
 
 use super::{
     audit_record, mutate, parse_fleet, reconcile_in_background, write_spec, EditError, Outcome,
@@ -44,11 +44,9 @@ fn update_app_in(
     let Some(existing) = apps.iter().find(|a| a.name.as_str() == name) else {
         return Err(EditError::NotDeclared(name.to_string()));
     };
-    if !retains_port(existing, &app.port) {
-        return Err(EditError::PortUnsupported);
-    }
     let mut app = app;
     app.env = existing.env.clone();
+    app.link_aliases = existing.link_aliases.clone();
     upsert(&mut apps, app);
     let config = api.config();
     write_spec(
@@ -79,12 +77,9 @@ pub fn update(api: &Api, request: &Request, name: &str) -> Response {
             });
         }
         let fleet = parse_fleet(raw)?;
-        let Some(existing) = fleet.apps.iter().find(|a| a.name.as_str() == name) else {
+        let Some(_existing) = fleet.apps.iter().find(|a| a.name.as_str() == name) else {
             return Err(EditError::NotDeclared(name.to_string()));
         };
-        if !retains_port(existing, &app.port) {
-            return Err(EditError::PortUnsupported);
-        }
         save_env(api, name, request)?;
         update_app_in(api, &current.account.username, name, &form, spec, raw)?;
         Ok(Outcome {
@@ -128,7 +123,7 @@ fn delete_app_in(
             })
         }
     }
-    if !remove_app(&mut apps, &target) {
+    if remove_app(&mut apps, &target).is_none() {
         return Err(EditError::NotDeclared(name.to_string()));
     }
     let mut updated_fleet = fleet;

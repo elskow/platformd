@@ -2,6 +2,7 @@ mod create;
 mod list;
 mod preview;
 mod remove;
+mod update;
 
 use crate::auth::Role;
 use crate::context::Api;
@@ -13,7 +14,8 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use platform_domain::{Name, ProjectSource, RepoSlug};
+use platform_domain::{ComponentOverrides, Name, ProjectSource, RepoSlug};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(serde::Deserialize)]
@@ -27,6 +29,8 @@ pub(super) struct ProjectBody {
     pub quota_mib: Option<u32>,
     #[serde(default)]
     pub quota_apps: Option<usize>,
+    #[serde(default)]
+    pub components: BTreeMap<String, ComponentOverrides>,
 }
 
 impl ProjectBody {
@@ -39,6 +43,12 @@ impl ProjectBody {
             Ok(repo) => repo,
             Err(error) => return Err(crate::handler::project_error(&error)),
         };
+        let components = self
+            .components
+            .iter()
+            .filter(|(_, overrides)| !overrides.is_empty())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         let source = ProjectSource {
             name,
             repo,
@@ -46,6 +56,7 @@ impl ProjectBody {
             path: self.path.trim().to_string(),
             quota_mib: self.quota_mib,
             quota_apps: self.quota_apps,
+            components,
         };
         if let Err(error) = source.validate() {
             return Err(crate::handler::project_error(&error));
@@ -64,6 +75,13 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
         })
         .await
     };
+    let update_project =
+        |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
+            api_bridge(api, request, move |api, request| {
+                update::update(api, request, &name)
+            })
+            .await
+        };
     let sync = |State(api): State<Arc<Api>>, Path(name): Path<String>, request: HttpRequest| async move {
         api_bridge(api, request, move |api, request| {
             with_session(request, api, Role::Operator, |api, _| {
@@ -92,7 +110,10 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
             .await
         };
     router
-        .route("/api/projects/{name}", get(one).delete(delete_project))
+        .route(
+            "/api/projects/{name}",
+            get(one).put(update_project).delete(delete_project),
+        )
         .route("/api/projects/{name}/sync", post(sync))
         .route(
             "/api/projects/{name}/builds/{build_id}/logs/stream",
@@ -101,6 +122,6 @@ pub(crate) fn router(router: Router<Arc<Api>>) -> Router<Arc<Api>> {
 }
 
 fn field_error(field: &str, message: &str) -> Response {
-    let fields = std::collections::BTreeMap::from([(field.to_string(), message.to_string())]);
+    let fields = BTreeMap::from([(field.to_string(), message.to_string())]);
     Response::error_with_fields(400, message, &fields)
 }

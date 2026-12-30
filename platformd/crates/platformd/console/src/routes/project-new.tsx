@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Warning } from "@phosphor-icons/react";
 
-import { ApiError } from "@/api/client";
+import { ApiError, type ComponentOverrides } from "@/api/client";
 import type { ProjectSource } from "@/api/projects";
 import {
   useCreateProject,
@@ -42,6 +42,7 @@ export function ProjectNewPage() {
   const [nameTouched, setNameTouched] = useState(false);
   const [quotaMib, setQuotaMib] = useState("");
   const [quotaApps, setQuotaApps] = useState("");
+  const [componentLimits, setComponentLimits] = useState<Record<string, { mem: string; cpu: string }>>({});
   const [repoFilter, setRepoFilter] = useState("");
   const [previewedSignature, setPreviewedSignature] = useState<string | null>(null);
 
@@ -152,11 +153,21 @@ export function ProjectNewPage() {
   const submitCreate = (parsedMib?: number, parsedApps?: number) => {
     if (!source) return;
 
+    const components: Record<string, ComponentOverrides> = {};
+    for (const [comp, val] of Object.entries(componentLimits)) {
+      const entry: ComponentOverrides = {};
+      if (val.mem.trim()) entry.mem = val.mem.trim();
+      const cpu = Number(val.cpu.trim());
+      if (val.cpu.trim() && Number.isFinite(cpu) && cpu > 0) entry.cpu = cpu;
+      if (entry.mem || entry.cpu !== undefined) components[comp] = entry;
+    }
+
     create.mutate(
       {
         ...source,
         ...(parsedMib === undefined ? {} : { quota_mib: parsedMib }),
         ...(parsedApps === undefined ? {} : { quota_apps: parsedApps }),
+        ...(Object.keys(components).length > 0 ? { components } : {}),
       },
       {
         onSuccess: (result) => {
@@ -357,6 +368,16 @@ export function ProjectNewPage() {
           defaultQuotaApps={projectsQuery.data?.default_quota?.apps ?? 4}
           maxQuotaMib={projectsQuery.data?.limits.budget_mib ?? 1024}
           maxQuotaApps={projectsQuery.data?.limits.max_apps ?? 12}
+          componentLimits={componentLimits}
+          onComponentLimit={(component, patch) => {
+            setComponentLimits((prev) => ({
+              ...prev,
+              [component]: {
+                ...(prev[component] ?? { mem: "128MiB", cpu: "0.25" }),
+                ...patch,
+              },
+            }));
+          }}
           onName={(value) => {
             setName(value);
             setNameTouched(true);

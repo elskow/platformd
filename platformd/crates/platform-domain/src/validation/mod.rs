@@ -4,7 +4,7 @@ pub(crate) mod violation;
 
 use rules::{
     backup, cold_start_budget, command, cpu_limits, env_vars, health_matches_kind, health_path,
-    idle_timeout, mem_floor, no_secrets_in_env, port_matches_kind, target_port, volumes,
+    idle_timeout, mem_floor, no_secrets_in_env, port_valid, volumes,
 };
 pub(crate) use violation::Violation;
 
@@ -16,9 +16,8 @@ use std::collections::BTreeMap;
 
 type AppRule = fn(&App) -> Result<(), Violation>;
 
-const APP_RULES: [AppRule; 13] = [
-    port_matches_kind,
-    target_port,
+const APP_RULES: [AppRule; 12] = [
+    port_valid,
     command,
     health_matches_kind,
     mem_floor,

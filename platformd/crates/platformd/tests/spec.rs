@@ -7,7 +7,7 @@ const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 fn yaml(extra: &str) -> String {
     format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n{extra}"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n{extra}"
     )
 }
 
@@ -95,7 +95,7 @@ fn a_workload_without_an_env_file_is_ready() {
 #[test]
 fn load_with_uses_the_given_budget() {
     let spec = format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: 8101\n    mem: 512MiB\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: 8101\n    mem: 512MiB\n"
     );
     let tmp = temp_dir("budget");
     let tight = Limits {

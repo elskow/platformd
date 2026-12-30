@@ -13,14 +13,14 @@ fn dirs(tag: &str) -> InstallDirs {
 
 fn app() -> App {
     serde_yaml::from_str(
-        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
+        "name: shop-web\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
     )
     .expect("app")
 }
 
 fn app_with_env_file() -> App {
     serde_yaml::from_str(
-        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nenv_file: shop-web.env\n",
+        "name: shop-web\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nenv_file: shop-web.env\n",
     )
     .expect("app")
 }
@@ -50,11 +50,19 @@ fn configured_env_root_reaches_installed_units() {
 fn linked_install_writes_the_provider_readiness_gate() {
     let dirs = dirs("linked-gate");
     let app: App = serde_yaml::from_str(
-        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nlinks: [shop-db]\n",
+        "name: shop-web\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nlinks: [shop-db]\n",
     )
     .expect("app");
     let ports = BTreeMap::from([("shop-db", 5432)]);
-    let paths = install_with_links(&app, &dirs, "c0ffee", &ports).expect("install");
+    let paths = install_with_links(
+        &app,
+        &dirs,
+        "c0ffee",
+        &ports,
+        &ports,
+        Some(platform_domain::Port::new(8100).unwrap()),
+    )
+    .expect("install");
     let unit = std::fs::read_to_string(paths.container).expect("container unit");
     assert!(
         unit.contains(

@@ -15,7 +15,6 @@ pub enum EditError {
         from: String,
         to: String,
     },
-    PortUnsupported,
     ManagedByProject {
         name: String,
         project: String,
@@ -59,10 +58,6 @@ impl fmt::Display for EditError {
                 f,
                 "renaming {from} to {to} is not supported; delete and recreate instead"
             ),
-
-            EditError::PortUnsupported => {
-                write!(f, "A port cannot be changed after an app is created.")
-            }
 
             EditError::ManagedByProject { name, project } => write!(
                 f,

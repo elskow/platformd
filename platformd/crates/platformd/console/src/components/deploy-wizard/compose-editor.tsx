@@ -7,11 +7,11 @@ import { EditorView, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import { FileCode, UploadSimple, WarningCircle } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import type { ImportNotice } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { createComposeCompletionSource, nextFreeManagedPorts } from "./compose-completions";
+import { createComposeCompletionSource } from "./compose-completions";
 
 const highlight = HighlightStyle.define([
   { tag: [tags.propertyName, tags.definition(tags.propertyName)], color: "var(--color-blue)" },
@@ -82,7 +82,7 @@ const theme = EditorView.theme({
   },
 });
 
-function buildExampleYaml(deployment: string, port: number, dnsSuffix: string): string {
+function buildExampleYaml(deployment: string, dnsSuffix: string): string {
   const host = dnsSuffix ? `${deployment || "app"}.${dnsSuffix}` : `${deployment || "app"}.example.com`;
   return `services:
   db:
@@ -96,7 +96,7 @@ function buildExampleYaml(deployment: string, port: number, dnsSuffix: string): 
   web:
     image: nginx:alpine
     ports:
-      - "${port}:80"
+      - "80"
     depends_on:
       - db
     environment:
@@ -110,14 +110,12 @@ export function ComposeEditor({
   value,
   deployment,
   dnsSuffix,
-  usedPorts,
   errors,
   onChange,
 }: {
   value: string;
   deployment: string;
   dnsSuffix: string;
-  usedPorts: number[];
   errors: ImportNotice[];
   onChange: (next: string) => void;
 }) {
@@ -127,26 +125,21 @@ export function ComposeEditor({
   const applying = useRef(false);
 
   const changeRef = useRef(onChange);
-  const portsRef = useRef(usedPorts);
   const suffixRef = useRef(dnsSuffix);
   const deployRef = useRef(deployment);
   const initialValue = useRef(value);
 
   useEffect(() => {
     changeRef.current = onChange;
-    portsRef.current = usedPorts;
     suffixRef.current = dnsSuffix;
     deployRef.current = deployment;
-  }, [onChange, usedPorts, dnsSuffix, deployment]);
-
-  const freePorts = useMemo(() => nextFreeManagedPorts(usedPorts, value, 4), [usedPorts, value]);
+  }, [onChange, dnsSuffix, deployment]);
 
   useEffect(() => {
     const parent = hostRef.current;
     if (!parent) return;
 
     const source = createComposeCompletionSource(
-      () => portsRef.current,
       () => suffixRef.current,
       () => deployRef.current,
     );
@@ -205,19 +198,7 @@ export function ComposeEditor({
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/30 px-4 py-2">
         <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-          <span>Next free ports:</span>
-          {freePorts.length > 0 ? (
-            freePorts.map((port) => (
-              <span
-                key={port}
-                className="rounded-code border border-border bg-bg px-1.5 py-px font-mono text-[11px] tabular-nums text-fg-2"
-              >
-                {port}
-              </span>
-            ))
-          ) : (
-            <span className="text-red">none left in 8100–8199</span>
-          )}
+          <span>Proxy ports are assigned automatically</span>
           <span className="ml-1 hidden text-faint sm:inline">· Press Ctrl+Space for autocomplete</span>
         </div>
 
@@ -247,7 +228,7 @@ export function ComposeEditor({
             variant="ghost"
             size="sm"
             className="h-7 gap-1 border border-border bg-bg px-2 text-[12px]"
-            onClick={() => onChange(buildExampleYaml(deployment, freePorts[0] ?? 8100, dnsSuffix))}
+            onClick={() => onChange(buildExampleYaml(deployment, dnsSuffix))}
           >
             <FileCode className="size-3" aria-hidden="true" />
             Load example

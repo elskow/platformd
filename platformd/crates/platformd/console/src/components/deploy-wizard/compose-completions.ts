@@ -82,7 +82,7 @@ function currentServiceName(docText: string, lineNumber: number): string {
 
 const SERVICE_KEYS: Completion[] = [
   { label: "image:", type: "property", detail: "pre-built container image" },
-  { label: "ports:", type: "property", detail: "expose as web app (8100-8199)" },
+  { label: "ports:", type: "property", detail: "container port (proxy port is automatic)" },
   { label: "command:", type: "property", detail: "override container command" },
   { label: "environment:", type: "property", detail: "env vars (saved to Secrets)" },
   { label: "depends_on:", type: "property", detail: "link startup order & readiness" },
@@ -96,7 +96,6 @@ const SERVICE_KEYS: Completion[] = [
 ];
 
 export function createComposeCompletionSource(
-  getUsedPorts: () => number[],
   getDnsSuffix: () => string,
   getDeployment: () => string,
 ) {
@@ -109,18 +108,11 @@ export function createComposeCompletionSource(
     if (section === "ports") {
       const word = context.matchBefore(/[\w"':.-]*/);
       if (!word && !context.explicit) return null;
-      const free = nextFreeManagedPorts(getUsedPorts(), docText, 4);
-      const options: Completion[] = [];
-      for (const port of free) {
-        for (const containerPort of [80, 3000, 8080, 5000]) {
-          options.push({
-            label: `"${port}:${containerPort}"`,
-            type: "constant",
-            detail: `free managed port ${port} -> :${containerPort}`,
-            boost: containerPort === 3000 || containerPort === 80 ? 2 : 1,
-          });
-        }
-      }
+      const options: Completion[] = [80, 3000, 8080, 5000].map((containerPort) => ({
+        label: `"${containerPort}"`,
+        type: "constant",
+        detail: `container port :${containerPort}`,
+      }));
       return {
         from: word ? word.from : context.pos,
         options,

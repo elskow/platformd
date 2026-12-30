@@ -71,12 +71,6 @@ pub fn merge(
         .collect();
     let mut revisions = BTreeMap::new();
     let mut names: BTreeSet<Name> = spec.apps.iter().map(|app| app.name.clone()).collect();
-    let mut ports: BTreeSet<u16> = spec
-        .apps
-        .iter()
-        .filter_map(|app| app.port.managed())
-        .map(|port| port.get())
-        .collect();
     let mut stale = Vec::new();
     let mut errors = Vec::new();
 
@@ -103,7 +97,7 @@ pub fn merge(
                 continue;
             }
         };
-        if let Err(reason) = accept(project, &cached, quota, &names, &ports) {
+        if let Err(reason) = accept(project, &cached, quota, &names) {
             errors.push(reason.clone());
             stale.push(Stale {
                 project: project.name.clone(),
@@ -113,9 +107,6 @@ pub fn merge(
         }
         for app in &cached.apps {
             names.insert(app.name.clone());
-            if let Some(port) = app.port.managed() {
-                ports.insert(port.get());
-            }
             origins.insert(app.name.clone(), Origin::Project(project.name.to_string()));
             revisions.insert(app.name.clone(), cached.commit.clone());
         }
@@ -166,7 +157,6 @@ fn accept(
     cached: &super::cache::CachedApps,
     quota: QuotaDefaults,
     names: &BTreeSet<Name>,
-    ports: &BTreeSet<u16>,
 ) -> Result<(), String> {
     let own = project.quota(quota);
     let limits = Limits {
@@ -175,27 +165,18 @@ fn accept(
     };
     validate_with(cached.apps.clone(), limits)
         .map_err(|violation| format!("{}: {violation}", project.name))?;
-    check_collisions(&project.name, &cached.apps, names, ports)
+    check_collisions(&project.name, &cached.apps, names)
 }
 
 fn check_collisions(
     project: &Name,
     apps: &[App],
     names: &BTreeSet<Name>,
-    ports: &BTreeSet<u16>,
 ) -> Result<(), String> {
     let mut seen_names = BTreeSet::new();
-    let mut seen_ports = BTreeSet::new();
     for app in apps {
         if names.contains(&app.name) || !seen_names.insert(&app.name) {
             return Err(format!("{project}: {} is already in the fleet", app.name));
-        }
-        let Some(port) = app.port.managed() else {
-            continue;
-        };
-        let raw = port.get();
-        if ports.contains(&raw) || !seen_ports.insert(raw) {
-            return Err(format!("{project}: port {raw} is already allocated"));
         }
     }
     Ok(())

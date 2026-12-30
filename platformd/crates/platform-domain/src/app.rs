@@ -1,57 +1,124 @@
-use crate::declared_port::DeclaredPort;
 use crate::image::Image;
 use crate::kind::{Health, Kind};
 use crate::name::Name;
-use crate::profile::Profile;
 use crate::quantity::{Duration, Mem};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-const DEFAULT_MEM_MIB: u32 = 64;
+pub const DEFAULT_WEB_PORT: u16 = 8080;
+pub const DEFAULT_MEM_MIB: u32 = 128;
+pub const MIN_MEM_MIB: u32 = 32;
 pub const DEFAULT_CPU: f32 = 0.25;
 const DEFAULT_IDLE_SECS: u64 = 600;
 const DEFAULT_COLD_START_SECS: u64 = 15;
 const DEFAULT_HEALTH_PATH: &str = "/healthz";
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct App {
     pub name: Name,
-    #[serde(default)]
     pub kind: Kind,
-    pub profile: Profile,
     pub image: Image,
-    pub port: DeclaredPort,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_port: Option<u16>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub port: Option<u16>,
     pub command: Vec<String>,
-    #[serde(default)]
     pub deployment: Option<Name>,
-    #[serde(default)]
     pub links: Vec<Name>,
-    #[serde(default)]
+    pub link_aliases: BTreeMap<Name, String>,
     pub health: Health,
-    #[serde(default = "default_mem")]
     pub mem: Mem,
-    #[serde(default = "default_cpu")]
     pub cpu: f32,
-    #[serde(default = "default_idle_timeout")]
     pub idle_timeout: Duration,
-    #[serde(default = "default_cold_start_budget")]
     pub cold_start_budget: Duration,
-    #[serde(default = "default_health_path")]
     pub health_path: String,
-    #[serde(default)]
     pub env: BTreeMap<String, String>,
-    #[serde(default)]
     pub required_env: Vec<String>,
-    #[serde(default)]
     pub env_file: Option<String>,
-    #[serde(default)]
     pub volumes: Vec<Volume>,
-    #[serde(default)]
     pub backup: Option<Backup>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawApp {
+    name: Name,
+    #[serde(default)]
+    kind: Kind,
+    image: Image,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    command: Vec<String>,
+    #[serde(default)]
+    deployment: Option<Name>,
+    #[serde(default)]
+    links: Vec<Name>,
+    #[serde(default)]
+    link_aliases: BTreeMap<Name, String>,
+    #[serde(default)]
+    health: Option<Health>,
+    #[serde(default = "default_mem")]
+    mem: Mem,
+    #[serde(default = "default_cpu")]
+    cpu: f32,
+    #[serde(default = "default_idle_timeout")]
+    idle_timeout: Duration,
+    #[serde(default = "default_cold_start_budget")]
+    cold_start_budget: Duration,
+    #[serde(default = "default_health_path")]
+    health_path: String,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    required_env: Vec<String>,
+    #[serde(default)]
+    env_file: Option<String>,
+    #[serde(default)]
+    volumes: Vec<Volume>,
+    #[serde(default)]
+    backup: Option<Backup>,
+}
+
+impl<'de> Deserialize<'de> for App {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawApp::deserialize(deserializer)?;
+        let health = raw
+            .health
+            .unwrap_or_else(|| default_health(raw.kind, raw.port));
+        Ok(App {
+            name: raw.name,
+            kind: raw.kind,
+            image: raw.image,
+            port: raw.port,
+            command: raw.command,
+            deployment: raw.deployment,
+            links: raw.links,
+            link_aliases: raw.link_aliases,
+            health,
+            mem: raw.mem,
+            cpu: raw.cpu,
+            idle_timeout: raw.idle_timeout,
+            cold_start_budget: raw.cold_start_budget,
+            health_path: raw.health_path,
+            env: raw.env,
+            required_env: raw.required_env,
+            env_file: raw.env_file,
+            volumes: raw.volumes,
+            backup: raw.backup,
+        })
+    }
+}
+
+pub fn default_health(kind: Kind, port: Option<u16>) -> Health {
+    match kind {
+        Kind::Web => Health::Http,
+        Kind::Service => {
+            if port.is_some() {
+                Health::Tcp
+            } else {
+                Health::None
+            }
+        }
+        Kind::Job => Health::None,
+    }
 }
 
 impl App {
@@ -71,17 +138,26 @@ impl App {
         self.kind.serves_traffic()
     }
 
-    pub fn routed_port(&self) -> Option<crate::port::Port> {
-        self.exposes_route().then(|| self.port.managed()).flatten()
+    pub fn container_port(&self) -> Option<u16> {
+        match self.kind {
+            Kind::Web => Some(self.port.unwrap_or(DEFAULT_WEB_PORT)),
+            Kind::Service => self.port,
+            Kind::Job => None,
+        }
+    }
+
+    pub fn link_env_key(&self, target: &Name) -> String {
+        let base = self
+            .link_aliases
+            .get(target)
+            .map_or(target.as_str(), String::as_str);
+        base.replace('-', "_").to_ascii_uppercase()
     }
 
     pub fn link_env(&self) -> BTreeMap<String, String> {
         self.links
             .iter()
-            .map(|target| {
-                let key = target.as_str().replace('-', "_").to_ascii_uppercase();
-                (key, target.to_string())
-            })
+            .map(|target| (self.link_env_key(target), target.to_string()))
             .collect()
     }
 }
@@ -106,10 +182,6 @@ pub fn removal_blocker(apps: &[App], target: &Name) -> Result<(), RemovalBlocker
     } else {
         Err(RemovalBlocker::LinkedBy(dependents))
     }
-}
-
-pub fn retains_port(existing: &App, requested: &DeclaredPort) -> bool {
-    existing.port.get() == requested.get()
 }
 
 pub fn assign_deployment(apps: &mut [App], names: &[Name], target: &Name) {

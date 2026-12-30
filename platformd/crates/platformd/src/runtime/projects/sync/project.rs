@@ -1,7 +1,5 @@
-use crate::runtime::{registry_auth, Ports};
-use platform_domain::{
-    parse_fleet, render, validate_with, App, FleetSpec, Limits, Name, ProjectSource,
-};
+use crate::runtime::registry_auth;
+use platform_domain::{parse_fleet, render, validate_with, App, Limits, Name, ProjectSource};
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
@@ -12,7 +10,6 @@ use super::super::convert::{convert, preview, PreviewApp};
 use super::super::github::Github;
 use super::super::images::{pin_contract, PinMode};
 use super::super::nix_build::BuiltArchive;
-use super::super::ports::PortAllocator;
 use super::{ProjectChange, Projects};
 
 pub(super) const NOT_CONFIGURED: &str = "the GitHub App is not configured";
@@ -89,6 +86,27 @@ impl Projects {
             None => true,
         });
         if remote_digest_only {
+            let (_, apps_yaml) = self.build_apps(source, &resolved)?;
+            if apps_yaml != old.apps_yaml {
+                let publish = self.lock_publish();
+                let cached = CachedProject {
+                    contract: old.contract.clone(),
+                    pinned_images: old.pinned_images.clone(),
+                    apps_yaml,
+                    commit: old.commit.clone(),
+                    nar_hash: old.nar_hash.clone(),
+                    evaluated_at: old.evaluated_at,
+                };
+                self.cache.write(&source.name, &cached)?;
+                self.write_success(&source.name, now, &old.commit, Some(old.evaluated_at))?;
+                if has_builds {
+                    self.builds
+                        .mark_reused(&BuildKey::Project(source.name.clone()), &old.commit, now);
+                }
+                drop(publish);
+                self.changed(ProjectChange::FleetChanged);
+                return Ok(true);
+            }
             self.write_success(&source.name, now, &old.commit, Some(old.evaluated_at))?;
             if has_builds {
                 self.builds
@@ -284,9 +302,7 @@ impl Projects {
         let auth = registry_auth::load(&self.registry_auth).map_err(|error| error.to_string())?;
         let mut contract = resolved.contract;
         pin_contract(&mut contract, &auth, PinMode::Cached).map_err(|error| error.to_string())?;
-        let (_, ports, reserved) = self.reserved_ports(Some(&source.name))?;
-        let mut allocator = PortAllocator::new(&ports, reserved);
-        let apps = preview(source, &contract, &mut allocator).map_err(|error| error.to_string())?;
+        let apps = preview(source, &contract).map_err(|error| error.to_string())?;
         let quota = source.quota(rt.defaults);
         if contract.apps.len() > quota.apps {
             return Err(format!(
@@ -294,11 +310,7 @@ impl Projects {
                 source.name, quota.apps
             ));
         }
-        let total_mib: u32 = contract
-            .apps
-            .values()
-            .map(|app| app.mem.map_or(64, platform_domain::Mem::mib_value))
-            .sum();
+        let total_mib: u32 = apps.iter().map(|app| app.mem.mib_value()).sum();
         if total_mib > quota.mib {
             return Err(format!(
                 "{}: memory budget {} MiB exceeds quota {} MiB",
@@ -308,23 +320,37 @@ impl Projects {
         Ok(apps)
     }
 
-    pub(super) fn reserved_ports(
-        &self,
-        skip_project: Option<&Name>,
-    ) -> Result<(FleetSpec, Ports, Vec<u16>), String> {
+    pub(super) fn reapply_overrides_inner(&self, name: &Name) -> Result<(), String> {
         let raw = self.spec.read().map_err(|error| error.to_string())?;
         let fleet = parse_fleet(&raw).map_err(|error| error.to_string())?;
-        let ports = Ports::load(&self.ports_tbl).map_err(|error| error.to_string())?;
-        let mut reserved: Vec<u16> = fleet.apps.iter().map(|app| app.port.get()).collect();
-        for other in &fleet.projects {
-            if skip_project.is_some_and(|skip| skip == &other.name) {
-                continue;
-            }
-            if let Ok(Some(cached)) = self.cache.apps(&other.name) {
-                reserved.extend(cached.apps.iter().map(|app| app.port.get()));
-            }
+        let Some(source) = fleet
+            .projects
+            .into_iter()
+            .find(|project| project.name == *name)
+        else {
+            return Err(format!("no project named {name}"));
+        };
+        let Some(old) = self.cache.read(&source.name)? else {
+            return Ok(());
+        };
+        let contract = old.contract()?;
+        let (_, apps_yaml) = self.build_apps(&source, &contract)?;
+        if apps_yaml == old.apps_yaml {
+            return Ok(());
         }
-        Ok((fleet, ports, reserved))
+        let publish = self.lock_publish();
+        let cached = CachedProject {
+            contract: old.contract,
+            pinned_images: old.pinned_images,
+            apps_yaml,
+            commit: old.commit,
+            nar_hash: old.nar_hash,
+            evaluated_at: old.evaluated_at,
+        };
+        self.cache.write(&source.name, &cached)?;
+        drop(publish);
+        self.changed(ProjectChange::FleetChanged);
+        Ok(())
     }
 
     pub(super) fn build_apps(
@@ -332,9 +358,7 @@ impl Projects {
         source: &ProjectSource,
         contract: &ProjectContract,
     ) -> Result<(Vec<App>, String), String> {
-        let (_, ports, reserved) = self.reserved_ports(Some(&source.name))?;
-        let mut allocator = PortAllocator::new(&ports, reserved);
-        let apps = convert(source, contract, &mut allocator).map_err(|error| error.to_string())?;
+        let apps = convert(source, contract).map_err(|error| error.to_string())?;
         let quota = source.quota(self.runtime().defaults);
         let max_apps = NonZeroUsize::new(quota.apps)
             .ok_or_else(|| format!("{}: quota_apps must be at least 1", source.name))?;

@@ -18,15 +18,15 @@ fn service(name: &str, port: u16, links: &[&str]) -> String {
         format!("    links: [{}]\n", links.join(", "))
     };
     format!(
-        "  - name: {name}\n    kind: service\n    health: tcp\n    profile: generic\n\
+        "  - name: {name}\n    kind: service\n\
          \x20   image: example.com/a:1@sha256:{DIGEST}\n    port: {port}\n    deployment: store\n{links}"
     )
 }
 
-fn web(name: &str, port: u16, links: &[&str]) -> String {
+fn web(name: &str, links: &[&str]) -> String {
     format!(
-        "  - name: {name}\n    profile: generic\n    image: example.com/a:1@sha256:{DIGEST}\n\
-         \x20   port: {port}\n    deployment: store\n    links: [{}]\n",
+        "  - name: {name}\n    image: example.com/a:1@sha256:{DIGEST}\n\
+         \x20   deployment: store\n    links: [{}]\n",
         links.join(", ")
     )
 }
@@ -38,7 +38,7 @@ fn names(apps: &[&App]) -> Vec<String> {
 #[test]
 fn a_provider_starts_before_its_dependent() {
     let apps = load(&[
-        web("store-web", 8101, &["store-db"]),
+        web("store-web", &["store-db"]),
         service("store-db", 5432, &[]),
     ]);
     let order = names(&start_order(&apps.iter().collect::<Vec<_>>()));
@@ -48,7 +48,7 @@ fn a_provider_starts_before_its_dependent() {
 #[test]
 fn stopping_reverses_it_app_first_then_the_database() {
     let apps = load(&[
-        web("store-web", 8101, &["store-db"]),
+        web("store-web", &["store-db"]),
         service("store-db", 5432, &[]),
     ]);
     let order = names(&stop_order(&apps.iter().collect::<Vec<_>>()));
@@ -62,7 +62,7 @@ fn stopping_reverses_it_app_first_then_the_database() {
 #[test]
 fn two_providers_are_ordered_and_the_dependent_comes_last() {
     let apps = load(&[
-        web("store-web", 8101, &["store-db", "store-cache"]),
+        web("store-web", &["store-db", "store-cache"]),
         service("store-db", 5432, &[]),
         service("store-cache", 6379, &[]),
     ]);

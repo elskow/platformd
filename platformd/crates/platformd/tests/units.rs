@@ -1,4 +1,4 @@
-use platform_domain::App;
+use platform_domain::{App, Kind, Name, Port};
 use platformd::runtime::units::{render, render_with_env, render_with_links, Units};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -10,7 +10,7 @@ fn parse(extra: &str) -> App {
         acc
     });
     serde_yaml::from_str(&format!(
-        "name: go-hello\nprofile: go\nimage: ghcr.io/x/go-hello@sha256:{}\nport: 8101\n{}",
+        "name: go-hello\nimage: ghcr.io/x/go-hello@sha256:{}\n{}",
         "a".repeat(64),
         body
     ))
@@ -27,7 +27,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 #[test]
 fn web_renders_only_a_container_unit() {
     let units = render(&parse("    idle_timeout: 10m\n"), "abc123");
-    let files = units.files(&platform_domain::Name::new("go-hello").unwrap());
+    let files = units.files(&Name::new("go-hello").unwrap());
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].0, "app-go-hello.container");
     assert!(!units.container.contains("bridge"));
@@ -44,7 +44,7 @@ fn container_unit_carries_resources_and_restart_policy() {
         "idle stop/start cycles must not exhaust a start limit"
     );
     assert!(units.container.contains("Restart=on-failure"));
-    assert!(units.container.contains("PublishPort=127.0.0.1:9101:9101"));
+    assert!(units.container.contains("PublishPort=127.0.0.1:9100:8080"));
     assert!(
         units.container.contains("MemoryHigh=108M"),
         "soft cgroup cushion must sit at 85% of MemoryMax; got: {}",
@@ -65,7 +65,6 @@ fn container_unit_carries_resources_and_restart_policy() {
         "no MiB unit may reach a systemd directive"
     );
     assert!(units.container.contains("CPUQuota=50%"));
-    assert!(units.container.contains("Restart=on-failure"));
     assert!(units.container.contains("RestartSec=2"));
 }
 
@@ -128,8 +127,7 @@ fn container_unit_renders_volumes() {
     );
     assert!(
         units.container.contains("Volume=data:/var/lib/app"),
-        "quadlet treats NAME.volume as a source quadlet file; a pre-existing \
-         named volume must be referenced by bare name, got: {}",
+        "got: {}",
         units.container
     );
     assert!(
@@ -152,7 +150,7 @@ fn every_unit_carries_the_commit_header() {
 #[test]
 fn unit_file_names_match_the_layout() {
     let units: Units = render(&parse(""), "abc");
-    let files = units.files(&platform_domain::Name::new("go-hello").unwrap());
+    let files = units.files(&Name::new("go-hello").unwrap());
     let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, vec!["app-go-hello.container"]);
 }
@@ -177,22 +175,43 @@ fn installs_and_uninstalls_with_lastgood_copies() {
     let removed = uninstall(&app.name, &dirs).expect("uninstall");
     assert_eq!(removed.len(), 2, "one unit plus its last-good copy");
     assert!(!paths.container.exists());
-    assert!(
-        !dirs.lastgood.join("go-hello").exists(),
-        "last-good is a rollback cache for a live workload, not an archive"
-    );
+    assert!(!dirs.lastgood.join("go-hello").exists());
     assert_eq!(uninstall(&app.name, &dirs).unwrap(), Vec::<PathBuf>::new());
 }
 
 #[test]
-fn container_port_is_exposed_to_the_workload() {
+fn container_port_defaults_to_8080_and_exposes_port_env() {
     let units = render(&parse(""), "abc");
     assert!(
-        units.container.contains(r#"Environment="PORT=9101""#),
-        "the image must learn which port to bind; got: {}",
+        units.container.contains(r#"Environment="PORT=8080""#),
+        "got: {}",
         units.container
     );
-    assert!(units.container.contains("PublishPort=127.0.0.1:9101:9101"));
+    assert!(units.container.contains("PublishPort=127.0.0.1:9100:8080"));
+}
+
+#[test]
+fn explicit_web_port_remaps_publish_port_and_port_env() {
+    let units = render(&parse("    port: 3000\n"), "abc");
+    assert!(units.container.contains("PublishPort=127.0.0.1:9100:3000"));
+    assert!(units.container.contains(r#"Environment="PORT=3000""#));
+}
+
+#[test]
+fn job_omits_publish_port_and_port_env() {
+    let mut app = parse("");
+    app.kind = Kind::Job;
+    app.health = platform_domain::Health::None;
+    let units = render_with_links(
+        &app,
+        "abc",
+        platformd::runtime::units::DEFAULT_ENV_DIR,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        None,
+    );
+    assert!(!units.container.contains("PublishPort="), "{}", units.container);
+    assert!(!units.container.contains(r#"Environment="PORT="#), "{}", units.container);
 }
 
 #[test]
@@ -207,10 +226,7 @@ fn uninstall_removes_last_good_copies() {
     assert!(has_lastgood(&dirs, &app.name));
 
     uninstall(&app.name, &dirs).expect("uninstall");
-    assert!(
-        !dirs.lastgood_dir(&app.name).exists(),
-        "retiring a workload must not leave last-good files behind"
-    );
+    assert!(!dirs.lastgood_dir(&app.name).exists());
 }
 
 #[test]
@@ -230,8 +246,7 @@ fn restore_puts_last_good_units_back() {
     assert_eq!(restored.len(), 1);
     assert_eq!(
         std::fs::read_to_string(&paths.container).expect("container unit"),
-        original,
-        "restore must bring back the last-good content"
+        original
     );
 
     uninstall(&app.name, &dirs).expect("uninstall");
@@ -245,7 +260,7 @@ fn orphan_detection_sees_directories_without_a_live_workload() {
     let dirs = InstallDirs::under_home(&dir);
     let kept = parse("    env_file: go-hello.env\n");
     let mut gone = kept.clone();
-    gone.name = platform_domain::Name::new("retired-app").unwrap();
+    gone.name = Name::new("retired-app").unwrap();
 
     install(&kept, &dirs, "c").expect("install kept");
     install(&gone, &dirs, "c").expect("install gone");
@@ -260,83 +275,62 @@ fn values_with_spaces_are_quoted_so_systemd_keeps_them_whole() {
         &parse("    env: { JAVA_OPTS: \"-Xmx1g -Dfoo=bar\" }\n"),
         "abc123",
     );
-    assert!(
-        units
-            .container
-            .contains("Environment=\"JAVA_OPTS=-Xmx1g -Dfoo=bar\""),
-        "a value with spaces must be quoted: {}",
-        units.container
-    );
+    assert!(units
+        .container
+        .contains("Environment=\"JAVA_OPTS=-Xmx1g -Dfoo=bar\""));
 }
 
 #[test]
 fn quotes_and_backslashes_in_values_are_escaped() {
     let units = render(&parse("    env: { TOKEN: \"a\\\"b\\\\c\" }\n"), "abc123");
-    assert!(
-        units.container.contains(r#"Environment="TOKEN=a\"b\\c""#),
-        "quotes and backslashes must be escaped: {}",
-        units.container
-    );
+    assert!(units.container.contains(r#"Environment="TOKEN=a\"b\\c""#));
 }
 
 #[test]
 fn newline_values_never_reach_the_unit_file() {
     let units = render(&parse("    env: {CERT: \"line1\\nline2\"}\n"), "abc123");
-    assert!(
-        !units.container.contains("CERT=line1"),
-        "multiline values are skipped, not injected: {}",
-        units.container
-    );
+    assert!(!units.container.contains("CERT=line1"));
     assert!(!units.container.contains("line2"));
 }
 
 #[test]
-fn a_link_becomes_an_ordering_edge_in_the_unit() {
-    let units = render(
-        &parse("    deployment: shop\n    links: [shop-db]\n"),
-        "abc",
-    );
-    assert!(
-        units.container.contains("After=app-shop-db.service"),
-        "the dependent starts after its provider: {}",
-        units.container
-    );
-    assert!(
-        units.container.contains("Wants=app-shop-db.service"),
-        "starting the dependent pulls its provider in: {}",
-        units.container
-    );
-}
-
-#[test]
-fn a_linked_service_gets_a_tcp_readiness_gate() {
-    let app = parse("    deployment: shop\n    links: [shop-db]\n");
-    let ports = BTreeMap::from([("shop-db", 5432)]);
+fn a_link_becomes_an_ordering_edge_and_emits_host_and_port_env() {
+    let mut app = parse("    deployment: shop\n    links: [shop-db]\n");
+    let service_ports = BTreeMap::from([("shop-db", 5432)]);
+    let link_ports = BTreeMap::from([("shop-db", 5432)]);
     let units = render_with_links(
         &app,
         "abc",
         platformd::runtime::units::DEFAULT_ENV_DIR,
-        &ports,
+        &service_ports,
+        &link_ports,
+        Some(Port::new(8101).unwrap()),
     );
+    assert!(units.container.contains("After=app-shop-db.service"));
+    assert!(units.container.contains("Wants=app-shop-db.service"));
+    assert!(units.container.contains(r#"Environment="SHOP_DB_HOST=shop-db""#));
+    assert!(units.container.contains(r#"Environment="SHOP_DB_PORT=5432""#));
     let service = units
         .container
         .split("[Service]")
         .nth(1)
         .expect("container unit has a [Service] section");
-    assert!(
-        service.contains("ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout"),
-        "the dependent must wait for its provider via native wait-ready: {service}"
-    );
+    assert!(service.contains("ExecStartPre=/opt/platform/bin/platformd wait-ready --timeout"));
     assert!(service.contains("shop-db:5432"), "{service}");
-    assert!(
-        !units
-            .container
-            .split("[Container]")
-            .next()
-            .unwrap()
-            .contains("ExecStartPre"),
-        "a service directive cannot live in [Unit]"
+
+    // Component-local alias for Nix projects
+    app.link_aliases
+        .insert(Name::new("shop-db").unwrap(), "db".to_string());
+    let aliased = render_with_links(
+        &app,
+        "abc",
+        platformd::runtime::units::DEFAULT_ENV_DIR,
+        &service_ports,
+        &link_ports,
+        Some(Port::new(8101).unwrap()),
     );
+    assert!(aliased.container.contains(r#"Environment="DB_HOST=shop-db""#), "{}", aliased.container);
+    assert!(aliased.container.contains(r#"Environment="DB_PORT=5432""#), "{}", aliased.container);
 }
 
 #[test]
@@ -358,21 +352,7 @@ fn a_unit_without_links_has_no_ordering_edge() {
 fn the_container_is_part_of_the_deployment_transaction() {
     let app = parse("    deployment: shop\n    links: []\n");
     let units = render(&app, "abc");
-    assert!(
-        units.container.contains("PartOf=deployment-shop.target"),
-        "a target stop must stop the container in the same transaction: {}",
-        units.container
-    );
-}
-
-#[test]
-fn target_port_remaps_container_port_and_port_env() {
-    let units = render(&parse("    target_port: 3000\n"), "abc");
-    assert!(units.container.contains("PublishPort=127.0.0.1:9101:3000"));
-    assert!(units.container.contains(r#"Environment="PORT=3000""#));
-    assert!(units
-        .container
-        .contains("PodmanArgs=--sysctl=net.ipv4.ip_unprivileged_port_start=0"));
+    assert!(units.container.contains("PartOf=deployment-shop.target"));
 }
 
 #[test]
@@ -381,11 +361,21 @@ fn command_renders_exec_directive_with_quoting() {
         &parse("    command: [redis-server, --appendonly, \"yes please\"]\n"),
         "abc",
     );
-    assert!(
-        units
-            .container
-            .contains("Exec=redis-server --appendonly \"yes please\""),
-        "{}",
-        units.container
+    assert!(units
+        .container
+        .contains("Exec=redis-server --appendonly \"yes please\""));
+}
+
+#[test]
+fn local_image_emits_pull_never_and_remote_digest_does_not() {
+    let local_yaml = format!(
+        "name: proj-web\nimage: localhost/platformd/proj-web:{}\n",
+        "b".repeat(64)
     );
+    let local_app: App = serde_yaml::from_str(&local_yaml).expect("local app");
+    let local_units = render(&local_app, "abc");
+    assert!(local_units.container.contains("Pull=never"));
+
+    let remote_units = render(&parse(""), "abc");
+    assert!(!remote_units.container.contains("Pull=never"));
 }

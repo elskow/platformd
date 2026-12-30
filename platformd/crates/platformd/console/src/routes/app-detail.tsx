@@ -111,7 +111,12 @@ export function AppDetailPage({ name }: { name: string }) {
                 <DefinedByProject project={data.project} /> ·{" "}
               </>
             ) : null}
-            {data.kind} app · <span className="font-mono">:{data.port}</span>
+            {data.kind} app
+            {data.port ? (
+              <>
+                {" "}· <span className="font-mono">:{data.port}</span>
+              </>
+            ) : null}
             {data.memory_mib != null && data.mem_limit_mib ? (
               <>
                 {" "}· <span className="font-mono">{data.memory_mib}/{data.mem_limit_mib} MiB</span>

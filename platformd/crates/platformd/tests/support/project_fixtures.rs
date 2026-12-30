@@ -40,14 +40,14 @@ sGdWefF4ODEfcz3Urvak40ggjlWFGOBzMc1HcAg3Zu8Bnzlkbg8E
 
 pub(crate) fn local_apps() -> Vec<App> {
     let raw = format!(
-        "apps:\n  - name: go-hello\n    profile: generic\n    image: ghcr.io/acme/hello@sha256:{DIGEST}\n    port: 8100\n    mem: 128MiB\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/acme/hello@sha256:{DIGEST}\n    mem: 128MiB\n"
     );
     parse(&raw).expect("fixture: local apps parse")
 }
 
 pub(crate) fn linked_apps() -> Vec<App> {
     let raw = format!(
-        "apps:\n  - name: go-hello\n    profile: generic\n    image: ghcr.io/acme/hello@sha256:{DIGEST}\n    port: 8100\n    mem: 128MiB\n    links:\n      - prospectus-web\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/acme/hello@sha256:{DIGEST}\n    mem: 128MiB\n    links:\n      - prospectus-web\n"
     );
     parse(&raw).expect("fixture: linked apps parse")
 }
@@ -60,12 +60,13 @@ pub(crate) fn project() -> ProjectSource {
         path: "deploy".into(),
         quota_mib: Some(256),
         quota_apps: Some(3),
+        components: BTreeMap::new(),
     }
 }
 
 pub(crate) fn cached_apps(file: &Path) -> String {
     let raw = format!(
-        "apps:\n  - name: prospectus-web\n    profile: generic\n    image: ghcr.io/acme/web@sha256:{DIGEST}\n    port: 8120\n    mem: 128MiB\n    deployment: prospectus\n    required_env:\n      - DATABASE_URL\n      - STRIPE_KEY\n"
+        "apps:\n  - name: prospectus-web\n    image: ghcr.io/acme/web@sha256:{DIGEST}\n    mem: 128MiB\n    deployment: prospectus\n    required_env:\n      - DATABASE_URL\n      - STRIPE_KEY\n"
     );
     let apps = parse(&raw).expect("fixture: cached apps parse");
     let yaml = render(&apps);

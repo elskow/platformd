@@ -37,7 +37,7 @@ services:
       test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
 "#;
 
-    let result = import_compose(yaml, "shop", &[8100], &[], "helmyl.com", 10);
+    let result = import_compose(yaml, "shop", &[], "helmyl.com", 10);
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     assert_eq!(result.deployment_suggestion.as_deref(), Some("my-stack"));
     assert_eq!(result.members.len(), 3);
@@ -69,8 +69,7 @@ services:
         .find(|m| m.name == "shop-api")
         .unwrap();
     assert_eq!(api.kind, "web");
-    assert_eq!(api.port, "8101");
-    assert_eq!(api.target_port, "3000");
+    assert_eq!(api.port, "3000");
     assert_eq!(api.links, "shop-db, shop-redis");
     assert_eq!(api.mem, "512MiB");
     assert_eq!(api.cpu, "0.5");
@@ -94,7 +93,7 @@ services:
     privileged: true
     network_mode: host
 "#;
-    let result = import_compose(yaml, "demo", &[], &[], "helmyl.com", 10);
+    let result = import_compose(yaml, "demo", &[], "helmyl.com", 10);
     assert_eq!(result.errors.len(), 1);
     assert!(result.errors[0].message.contains("build:"));
     assert!(result
@@ -102,8 +101,7 @@ services:
         .iter()
         .any(|w| w.message.contains("privileged")));
     let web = &result.members[0];
-    assert_eq!(web.port, "8102");
-    assert_eq!(web.target_port, "80");
+    assert_eq!(web.port, "80");
 }
 
 #[test]
@@ -119,7 +117,7 @@ services:
     x-platformd:
       expose: false
 "#;
-    let result = import_compose(yaml, "app", &[], &[], "helmyl.com", 10);
+    let result = import_compose(yaml, "app", &[], "helmyl.com", 10);
     assert_eq!(result.errors, []);
     let web = &result.members[0];
     assert!(!web.expose_route);
@@ -150,7 +148,7 @@ services:
     environment:
       PORT: "9090"
 "#;
-    let result = import_compose(yaml, "stack", &[], &[], "helmyl.com", 10);
+    let result = import_compose(yaml, "stack", &[], "helmyl.com", 10);
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     let by_name = |name: &str| {
         result
@@ -162,7 +160,6 @@ services:
     let db = by_name("db");
     assert_eq!(db.kind, "service");
     assert_eq!(db.port, "5432");
-    assert_eq!(db.target_port, "");
     assert!(result
         .warnings
         .iter()
@@ -181,7 +178,7 @@ services:
   b: { image: nginx:alpine }
   c: { image: nginx:alpine }
 ";
-    let result = import_compose(yaml, "app", &[], &[], "helmyl.com", 2);
+    let result = import_compose(yaml, "app", &[], "helmyl.com", 2);
     assert!(result
         .errors
         .iter()
@@ -205,7 +202,7 @@ services:
     environment:
       - BACKEND_URL=backend:8000
 "#;
-    let result = import_compose(yaml, "excalidash", &[], &[], "helmyl.com", 10);
+    let result = import_compose(yaml, "excalidash", &[], "helmyl.com", 10);
     assert!(result.errors.is_empty(), "{:?}", result.errors);
 
     let backend = result

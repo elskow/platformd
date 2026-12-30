@@ -5,7 +5,7 @@ use crate::validation::violation::{
 };
 
 pub(crate) fn mem_floor(app: &App) -> Result<(), Violation> {
-    if app.mem.mib_value() >= app.profile.mem_floor_mib() {
+    if app.mem.mib_value() >= crate::MIN_MEM_MIB {
         Ok(())
     } else {
         Err(Violation::mem_below_floor(app))
@@ -51,17 +51,23 @@ pub(crate) fn cold_start_budget(app: &App) -> Result<(), Violation> {
     }
 }
 
-pub(crate) fn port_matches_kind(app: &App) -> Result<(), Violation> {
-    if app.port.fits(app.kind) {
-        Ok(())
-    } else {
-        Err(Violation::PortKindMismatch {
+pub(crate) fn port_valid(app: &App) -> Result<(), Violation> {
+    if app.port == Some(0) {
+        return Err(Violation::BadPort {
             name: app.name.to_string(),
-            kind: app.kind.label(),
-            port: app.port.get(),
-            hint: app.port.range_hint(app.kind),
-        })
+        });
     }
+    if app.kind == crate::Kind::Job && app.port.is_some() {
+        return Err(Violation::JobHasPort {
+            name: app.name.to_string(),
+        });
+    }
+    if app.kind == crate::Kind::Service && app.health == crate::Health::Tcp && app.port.is_none() {
+        return Err(Violation::TcpRequiresPort {
+            name: app.name.to_string(),
+        });
+    }
+    Ok(())
 }
 
 pub(crate) fn health_matches_kind(app: &App) -> Result<(), Violation> {
@@ -228,15 +234,6 @@ fn is_valid_volume_path(path: &str) -> bool {
         .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
-pub(crate) fn target_port(app: &App) -> Result<(), Violation> {
-    if matches!(app.target_port, Some(0)) {
-        return Err(Violation::BadTargetPort {
-            name: app.name.to_string(),
-        });
-    }
-    Ok(())
-}
-
 pub(crate) fn command(app: &App) -> Result<(), Violation> {
     for arg in &app.command {
         if arg.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
@@ -268,21 +265,20 @@ pub(crate) fn backup(app: &App) -> Result<(), Violation> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{App, Health, Image, Kind, Name, Profile};
+    use crate::{App, Health, Image, Kind, Name};
 
     fn fixture() -> App {
         App {
             name: Name::new("go-hello").unwrap(),
             kind: Kind::Web,
             deployment: None,
-            profile: Profile::Generic,
             image: Image::new(format!("r/a@sha256:{}", "a".repeat(64))).unwrap(),
-            port: crate::DeclaredPort::new(8101).unwrap(),
-            target_port: None,
+            port: None,
             command: Vec::new(),
             links: Vec::new(),
+            link_aliases: std::collections::BTreeMap::new(),
             health: Health::Http,
-            mem: crate::Mem::mib(64),
+            mem: crate::Mem::mib(128),
             cpu: 0.25,
             idle_timeout: crate::Duration::secs(600),
             cold_start_budget: crate::Duration::secs(15),

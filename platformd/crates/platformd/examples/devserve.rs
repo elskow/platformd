@@ -47,14 +47,14 @@ fn main() {
     let state = serde_json::json!({
         "generation": 7,
         "workloads": {
-            "shop-web": {"lifecycle": "running", "port": 8100, "kind": "web", "deployment": "store", "since": now - 3600},
+            "shop-web": {"lifecycle": "running", "port": 8080, "kind": "web", "deployment": "store", "since": now - 3600},
             "shop-db": {"lifecycle": "running", "port": 5432, "kind": "service", "deployment": "store", "since": now - 3600},
-            "billing": {"lifecycle": "failed", "port": 8101, "kind": "web", "deployment": "ops", "since": now - 120},
-            "nightly": {"lifecycle": "stopped", "port": 8102, "kind": "job", "deployment": "ops", "since": now - 7200},
+            "billing": {"lifecycle": "failed", "port": 8080, "kind": "web", "deployment": "ops", "since": now - 120},
+            "nightly": {"lifecycle": "stopped", "port": 0, "kind": "job", "deployment": "ops", "since": now - 7200},
             "cache": {"lifecycle": "asleep", "port": 6379, "kind": "service", "since": now - 600},
-            "prospectus-web": {"lifecycle": "running", "port": 8110, "kind": "web", "deployment": "prospectus", "since": now - 3000},
+            "prospectus-web": {"lifecycle": "running", "port": 8080, "kind": "web", "deployment": "prospectus", "since": now - 3000},
             "prospectus-db": {"lifecycle": "running", "port": 5442, "kind": "service", "deployment": "prospectus", "since": now - 3000},
-            "atlas-web": {"lifecycle": "failed", "port": 8111, "kind": "web", "deployment": "atlas", "since": now - 200}
+            "atlas-web": {"lifecycle": "failed", "port": 8080, "kind": "web", "deployment": "atlas", "since": now - 200}
         },
         "backups": {"shop-db": now - 86_400},
         "stopped_deployments": []

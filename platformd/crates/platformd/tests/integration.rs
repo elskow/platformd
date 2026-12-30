@@ -85,7 +85,7 @@ impl E2e {
 
     fn app(&self) -> App {
         serde_yaml::from_str(&format!(
-            "name: {}\nprofile: go\nimage: {}\nport: {}\nmem: 64MiB\ncpu: 0.25\nidle_timeout: 1m\nenv_file: {}.env\n",
+            "name: {}\nimage: {}\nport: {}\nmem: 64MiB\ncpu: 0.25\nidle_timeout: 1m\nenv_file: {}.env\n",
             self.name,
             e2e_image(),
             self.port,

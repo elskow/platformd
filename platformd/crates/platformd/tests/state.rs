@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 fn app(name: &str, port: u16) -> App {
     serde_yaml::from_str(&format!(
-        "name: {name}\nprofile: go\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
+        "name: {name}\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
         "a".repeat(64)
     ))
     .expect("fixture: the generated app yaml must parse")

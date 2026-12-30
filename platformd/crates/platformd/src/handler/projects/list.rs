@@ -78,21 +78,22 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
                 "name": app.name.as_str(),
                 "kind": app.kind.label(),
                 "image": app.image.as_str(),
-                "port": app.port.get(),
+                "port": app.container_port(),
             })
         })
         .collect();
     let routed: Vec<_> = fleet
-        .routes
+        .apps
         .iter()
-        .filter(|route| belongs(fleet, &route.name, source))
-        .filter_map(|route| {
-            crate::handler::routes::host_for(route, &config.dns.suffix).map(|host| {
-                serde_json::json!({
-                    "name": route.name.as_str(),
-                    "host": host,
+        .filter(|app| belongs(fleet, &app.name, source))
+        .filter_map(|app| {
+            crate::handler::routes::effective_route_host(app, &fleet.routes, &config.dns.suffix)
+                .map(|host| {
+                    serde_json::json!({
+                        "name": app.name.as_str(),
+                        "host": host,
+                    })
                 })
-            })
         })
         .collect();
     let build = api.projects.build(&source.name);
@@ -103,6 +104,7 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
         "branch": source.branch,
         "path": source.path,
         "quota": { "mib": quota.mib, "apps": quota.apps },
+        "components": source.components,
         "status": {
             "state": label,
             "commit": commit,

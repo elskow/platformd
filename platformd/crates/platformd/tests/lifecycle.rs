@@ -75,7 +75,7 @@ fn an_operator_stop_survives_a_reconcile() {
 
 fn platform_domain_from_yaml(name: &str, port: u16) -> platform_domain::App {
     serde_yaml::from_str(&format!(
-        "name: {name}\nprofile: go\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
+        "name: {name}\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
         "a".repeat(64)
     ))
     .expect("app")

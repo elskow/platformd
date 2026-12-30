@@ -12,7 +12,7 @@ fn app(extra: &str) -> App {
 
 fn parse(extra: &str) -> App {
     serde_yaml::from_str(&format!(
-        "name: go-hello\nprofile: go\nimage: ghcr.io/x/go-hello@sha256:{}\nport: 8101\n{}",
+        "name: go-hello\nimage: ghcr.io/x/go-hello@sha256:{}\nport: 8101\n{}",
         "a".repeat(64),
         extra
     ))

@@ -2,23 +2,19 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 pub(crate) const OLD_SHA: &str = "1111111111111111111111111111111111111111";
-pub(crate) const CONTRACT: &str = r#"{"version":1,"apps":{"web":{"profile":"go","build":{"output":"packages.{system}.image"},"links":["db"],"health_path":"/healthz","env":["DATABASE_URL"]},"db":{"kind":"service","health":"tcp","profile":"generic","mem":"128MiB","image":"docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","port":5442}}}"#;
+pub(crate) const CONTRACT: &str = r#"{"version":1,"apps":{"web":{"build":{"output":"packages.{system}.image"},"links":["db"],"health_path":"/healthz","env":["DATABASE_URL"]},"db":{"kind":"service","image":"docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","port":5442}}}"#;
 pub(crate) const METADATA: &str = r#"{"locked":{"rev":"2222222222222222222222222222222222222222","narHash":"sha256-devnar"}}"#;
 const IMAGE_HEX: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 pub(crate) const APPS_YAML: &str = r"apps:
 - name: shop-web
   kind: web
-  profile: go
   image: example.com/shop/web:1@sha256:abababababababababababababababababababababababababababababababab
-  port: 8100
-  mem: 64MiB
+  mem: 128MiB
   deployment: store
   health_path: /healthz
 - name: shop-db
   kind: service
-  health: tcp
-  profile: generic
   image: example.com/shop/db:1@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
   port: 5432
   mem: 128MiB
@@ -31,24 +27,17 @@ pub(crate) const APPS_YAML: &str = r"apps:
     path: /var/lib/postgresql/data
 - name: billing
   kind: web
-  profile: go
   image: example.com/shop/billing:1@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef
-  port: 8101
-  mem: 64MiB
+  mem: 128MiB
   deployment: ops
   health_path: /healthz
 - name: nightly
   kind: job
-  health: none
-  profile: generic
   image: example.com/shop/nightly:1@sha256:abababababababababababababababababababababababababababababababab
-  port: 9002
   mem: 128MiB
   deployment: ops
 - name: cache
   kind: service
-  health: tcp
-  profile: generic
   image: example.com/shop/cache:1@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
   port: 6379
   mem: 128MiB
@@ -57,8 +46,15 @@ projects:
   repo: acme/prospectus
   branch: main
   path: deploy
-  quota_mib: 256
+  quota_mib: 384
   quota_apps: 4
+  components:
+    web:
+      mem: 128MiB
+      cpu: 0.25
+    db:
+      mem: 256MiB
+      cpu: 0.5
 - name: atlas
   repo: acme/atlas
   branch: main
@@ -74,34 +70,28 @@ projects:
   branch: main
   quota_mib: 128
   quota_apps: 3
-routes:
-- name: shop-web
-- name: prospectus-web
 ";
 
 const PROSPECTUS_APPS: &str = r"apps:
 - name: prospectus-web
   kind: web
-  health: http
-  profile: go
   image: ghcr.io/acme/prospectus-web@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  port: 8110
-  mem: 64MiB
+  mem: 128MiB
   deployment: prospectus
   health_path: /healthz
   links:
   - prospectus-db
+  link_aliases:
+    prospectus-db: db
   env_file: prospectus-web.env
   required_env:
   - DATABASE_URL
   - STRIPE_KEY
 - name: prospectus-db
   kind: service
-  health: tcp
-  profile: generic
   image: docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
   port: 5442
-  mem: 128MiB
+  mem: 256MiB
   deployment: prospectus
   volumes:
   - name: pgdata
@@ -110,11 +100,8 @@ const PROSPECTUS_APPS: &str = r"apps:
 const ATLAS_APPS: &str = r"apps:
 - name: atlas-web
   kind: web
-  health: http
-  profile: go
   image: ghcr.io/acme/atlas-web@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-  port: 8111
-  mem: 64MiB
+  mem: 128MiB
   deployment: atlas
   health_path: /healthz
   env_file: atlas-web.env

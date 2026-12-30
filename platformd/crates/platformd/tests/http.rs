@@ -913,14 +913,12 @@ fn home_with_apps(tag: &str) -> std::path::PathBuf {
         format!(
             "apps:\n\
             \x20 - name: shop-web\n\
-            \x20   profile: generic\n\
             \x20   image: example.com/a:1@sha256:{digest}\n\
             \x20   port: 8101\n\
             \x20   mem: 256MiB\n\
             \x20 - name: shop-db\n\
             \x20   kind: service\n\
             \x20   health: tcp\n\
-            \x20   profile: generic\n\
             \x20   image: example.com/a:1@sha256:{digest}\n\
             \x20   port: 5432\n\
             \x20   mem: 256MiB\n"

@@ -47,9 +47,8 @@ export function useDeployWizard() {
 
   const serverError = create.error instanceof ApiError ? create.error : null;
   const readOnly = Boolean(session.data && !session.data.can_operate);
-  const usedPortsFromSpec = form.data?.used_ports ?? [];
 
-  const rows = members ?? (form.data ? [blankForm(form.data.blank, usedPortsFromSpec)] : []);
+  const rows = members ?? (form.data ? [blankForm(form.data.blank)] : []);
   const dirty =
     deployment.length > 0 ||
     composeYaml.trim().length > 0 ||
@@ -79,22 +78,16 @@ export function useDeployWizard() {
   Object.assign(combinedFields, clientFieldProblems);
 
   const serverByIndex = parseMemberErrors(combinedFields);
-  const profiles = form.data?.profiles ?? [];
 
   const errorsByIndex: Record<number, Record<string, string>> = {};
   rows.forEach((row, index) => {
     const serverErrs = serverByIndex[index] ?? {};
-    const clientErrs = showErrors && row.name.trim().length > 0 ? validateAppFields(row, profiles) : {};
+    const clientErrs = showErrors && row.name.trim().length > 0 ? validateAppFields(row) : {};
     errorsByIndex[index] = { ...clientErrs, ...serverErrs };
   });
 
   const memberProblems = Object.entries(combinedFields).filter(([key]) => key.startsWith("members["));
   const allProblems = Object.entries(combinedFields);
-
-  const allUsedPorts = [
-    ...usedPortsFromSpec,
-    ...rows.map((r) => Number(r.port)).filter((p) => Number.isInteger(p) && p > 0),
-  ];
 
   const linkCandidatesFor = (index: number) => {
     const siblings = rows
@@ -129,10 +122,8 @@ export function useDeployWizard() {
         health: m.health,
         links: m.links,
         deployment,
-        profile: m.profile,
         image: m.image,
         port: m.port,
-        target_port: m.target_port,
         command: m.command,
         mem: m.mem,
         cpu: m.cpu,
@@ -189,7 +180,7 @@ export function useDeployWizard() {
         setStep2Mode("form");
         setShowErrors(true);
         for (let idx = 0; idx < parsed.length; idx += 1) {
-          const errs = validateAppFields(parsed[idx]!, profiles);
+          const errs = validateAppFields(parsed[idx]!);
           if (Object.keys(errs).length > 0) {
             setActive(idx);
             return;
@@ -201,7 +192,7 @@ export function useDeployWizard() {
     }
     setShowErrors(true);
     for (const { member, index } of filledEntries) {
-      const errs = validateAppFields(member, profiles);
+      const errs = validateAppFields(member);
       if (Object.keys(errs).length > 0) {
         setActive(index);
         return;
@@ -262,10 +253,8 @@ export function useDeployWizard() {
             health: m.health,
             links: m.links,
             deployment,
-            profile: m.profile,
             image: m.image.trim(),
             port: m.port.trim(),
-            target_port: m.target_port.trim(),
             command: m.command.trim(),
             mem: m.mem.trim(),
             cpu: m.cpu.trim(),
@@ -283,11 +272,12 @@ export function useDeployWizard() {
 
       const routesPayload = filledEntries
         .map(({ member, index }) => resolvedMembers[index] ?? member)
-        .filter((m) => m.kind === "web" && m.expose_route)
-        .map((m) => ({
-          name: m.name.trim(),
-          ...(m.route_host.trim() ? { host: m.route_host.trim() } : {}),
-        }));
+        .filter((m) => m.kind === "web" && (!m.expose_route || m.route_host.trim().length > 0))
+        .map((m) =>
+          !m.expose_route
+            ? { name: m.name.trim(), disabled: true }
+            : { name: m.name.trim(), host: m.route_host.trim() },
+        );
 
       const result = await create.mutateAsync({ deployment, members: payloadMembers, routes: routesPayload });
       submittedRef.current = true;
@@ -332,9 +322,6 @@ export function useDeployWizard() {
     setClientFieldProblems,
     serverError,
     readOnly,
-    usedPortsFromSpec,
-    allUsedPorts,
-    profiles,
     errorsByIndex,
     memberProblems,
     allProblems,

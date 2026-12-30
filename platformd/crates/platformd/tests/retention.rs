@@ -7,7 +7,7 @@ use std::path::Path;
 
 fn app() -> App {
     serde_yaml::from_str(
-        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nenv_file: shop-web.env\nvolumes:\n  - name: shop-data\n    path: /data\n",
+        "name: shop-web\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\nenv_file: shop-web.env\nvolumes:\n  - name: shop-data\n    path: /data\n",
     )
     .expect("app")
 }
@@ -204,7 +204,7 @@ exit 1\n",
                 contract: serde_json::json!({ "version": 1, "apps": {} }),
                 pinned_images: BTreeMap::from([("web".to_string(), keep_ref)]),
                 apps_yaml: format!(
-                    "apps:\n- name: prospectus-web\n  profile: go\n  image: localhost/platformd/prospectus-web:{HEX_A}\n  port: 8100\n  deployment: prospectus\n"
+                    "apps:\n- name: prospectus-web\n  image: localhost/platformd/prospectus-web:{HEX_A}\n  port: 8100\n  deployment: prospectus\n"
                 ),
                 commit: "0123456789abcdef0123456789abcdef01234567".to_string(),
                 nar_hash: None,

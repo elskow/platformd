@@ -148,9 +148,10 @@ fn apply_routes_if_changed(
 pub(super) fn plan_routes(
     desired: &DesiredState,
     fleet: &Fleet,
+    ports: &platform_domain::port::Ports,
     suffix: &str,
 ) -> Result<(Vec<Route>, Vec<String>), platform_domain::route::RouteError> {
-    let routes = platform_domain::route::build(desired, &fleet.routes, suffix)?;
+    let routes = platform_domain::route::build(desired, &fleet.routes, ports, suffix)?;
     Ok((routes, Vec::new()))
 }
 

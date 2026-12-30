@@ -10,7 +10,6 @@ fn apps_yaml() -> String {
     format!(
         "apps:\n\
         \x20 - name: e2e-web\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 8101\n\
         \x20   deployment: e2e\n\
@@ -18,13 +17,11 @@ fn apps_yaml() -> String {
         \x20 - name: e2e-db\n\
         \x20   kind: service\n\
         \x20   health: tcp\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 5432\n\
         \x20   deployment: e2e\n\
         \x20   mem: 256MiB\n\
         \x20 - name: loose-app\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/a:1@sha256:{digest}\n\
         \x20   port: 8102\n\
         \x20   mem: 256MiB\n\
@@ -895,15 +892,18 @@ fn member(name: &str, port: u16, kind: &str) -> String {
     form.name = name.to_string();
     form.kind = kind.to_string();
     form.health = if kind == "web" { "http" } else { "tcp" }.to_string();
-    form.profile = "generic".to_string();
     form.mem = "256MiB".to_string();
     form.image = format!("example.com/a:1@sha256:{digest}");
-    form.port = port.to_string();
+    form.port = if kind == "job" {
+        String::new()
+    } else {
+        port.to_string()
+    };
     serde_json::json!({ "form": form, "env_text": "" }).to_string()
 }
 
 #[test]
-fn the_deploy_form_api_offers_the_blank_form_and_profiles() {
+fn the_deploy_form_api_offers_the_blank_form() {
     let dir = home("platformd-api-test", Some("api-deploy-form"));
     let api = api_with_auth(owner(), dir);
     let (id, _) = login(&api);
@@ -915,7 +915,6 @@ fn the_deploy_form_api_offers_the_blank_form_and_profiles() {
     assert_json(&response);
     let body = json(&response);
     assert!(body["blank"].is_object(), "a blank member form: {body}");
-    assert!(body["profiles"].as_array().is_some_and(|p| !p.is_empty()));
     assert_eq!(body["max_members"], 8, "the batch cap is published");
 }
 
@@ -1179,7 +1178,6 @@ fn backups_read_the_local_spec() {
         format!(
             "apps:\n\
             \x20 - name: nightly\n\
-            \x20   profile: generic\n\
             \x20   image: example.com/a:1@sha256:{digest}\n\
             \x20   port: 8103\n\
             \x20   mem: 256MiB\n\
@@ -1239,7 +1237,7 @@ fn the_trace_endpoint_returns_the_ring() {
 }
 
 #[test]
-fn deploy_form_exposes_used_ports_apps_and_deployments() {
+fn deploy_form_exposes_apps_and_deployments() {
     let dir = home("platformd-api-test", Some("deploy-form-context"));
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
@@ -1251,40 +1249,18 @@ fn deploy_form_exposes_used_ports_apps_and_deployments() {
     );
     assert_eq!(response.status, 200, "{}", response.body);
     let body = json(&response);
-    assert_eq!(body["used_ports"], serde_json::json!([5432, 8101, 8102]));
+    assert!(body.get("used_ports").is_none());
+    assert!(body.get("profiles").is_none());
     assert_eq!(body["existing_deployments"], serde_json::json!(["e2e"]));
     assert_eq!(body["existing_apps"].as_array().map(Vec::len), Some(3));
-    assert!(
-        body["profiles"][0]["label"]
-            .as_str()
-            .is_some_and(|label| label.contains("runtime")
-                || label.contains("Generic")
-                || label.contains("binary")),
-        "expected friendly profile summary label: {}",
-        body["profiles"][0]
-    );
 }
 
 #[test]
-fn ports_tbl_reservations_are_included_in_deploy_form_and_compose_import() {
+fn compose_import_ignores_published_host_port_and_assigns_no_manual_slot() {
     let dir = home("platformd-api-test", Some("ports-tbl-reserved"));
     std::fs::write(dir.join("apps.yaml"), apps_yaml()).unwrap();
     let api = api_with_auth(owner(), dir);
-    let ports_path = api.ports_tbl_path();
-    std::fs::create_dir_all(ports_path.parent().unwrap()).unwrap();
-    std::fs::write(&ports_path, "legacy-app 8100\n").unwrap();
     let (id, csrf) = login(&api);
-
-    let form_res = support::call(
-        &api,
-        with_cookie(request("GET", "/api/deployments/new"), &id),
-    );
-    assert_eq!(form_res.status, 200, "{}", form_res.body);
-    let form_body = json(&form_res);
-    assert_eq!(
-        form_body["used_ports"],
-        serde_json::json!([5432, 8100, 8101, 8102])
-    );
 
     let compose_res = support::call(
         &api,
@@ -1302,7 +1278,7 @@ fn ports_tbl_reservations_are_included_in_deploy_form_and_compose_import() {
     );
     assert_eq!(compose_res.status, 200, "{}", compose_res.body);
     let compose_body = json(&compose_res);
-    assert_eq!(compose_body["members"][0]["port"], "8103");
+    assert_eq!(compose_body["members"][0]["port"], "80");
 }
 
 #[test]

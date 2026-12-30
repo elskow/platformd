@@ -98,9 +98,16 @@ fn routes_api_upserts_and_removes_without_touching_the_rest() {
         json_request("DELETE", "/api/routes/go-hello", "", &id, &csrf),
     );
     assert_eq!(removed.status, 200, "{}", removed.body);
+    let after_disable = support::call(&api, with_cookie(request("GET", "/api/routes"), &id));
     assert_eq!(
-        std::fs::read_to_string(dir.join("apps.yaml")).expect("spec"),
-        initial
+        json(&after_disable)["routes"].as_array().expect("routes").len(),
+        0,
+        "DELETE disables auto-route for go-hello"
+    );
+    assert!(
+        std::fs::read_to_string(dir.join("apps.yaml"))
+            .expect("spec")
+            .contains("disabled: true")
     );
 
     let saved = support::call(
@@ -414,12 +421,15 @@ fn project_list_reports_quota_headroom_and_cache_state() {
     );
     assert_eq!(project["apps"][0]["name"], "prospectus-web");
     assert_eq!(project["apps"][0]["kind"], "web");
-    assert_eq!(project["apps"][0]["port"], 8120);
+    assert_eq!(project["apps"][0]["port"], 8080);
     assert_eq!(
         project["apps"][0]["image"],
         format!("ghcr.io/acme/web@sha256:{DIGEST}")
     );
-    assert_eq!(project["routed"], serde_json::json!([]));
+    assert_eq!(
+        project["routed"],
+        serde_json::json!([{ "name": "prospectus-web", "host": "prospectus-web.helmyl.com" }])
+    );
 
     let one = support::call(
         &api,
@@ -453,10 +463,12 @@ fn removing_a_routed_project_prunes_its_routes() {
             platform_domain::RouteSource {
                 name: platform_domain::Name::new("prospectus-web").unwrap(),
                 host: None,
+                disabled: false,
             },
             platform_domain::RouteSource {
                 name: platform_domain::Name::new("go-hello").unwrap(),
                 host: None,
+                disabled: false,
             },
         ],
     );
@@ -497,8 +509,11 @@ fn console_apps_includes_pending_projects_and_honest_routes() {
     assert_eq!(deployments.len(), 1);
     assert_eq!(deployments[0]["name"], "prospectus");
     assert_eq!(deployments[0]["project"]["state"], "pending");
-    assert_eq!(body["ungrouped"][0]["routed"], false);
-    assert!(body["ungrouped"][0].get("url").is_none());
+    assert_eq!(body["ungrouped"][0]["routed"], true);
+    assert_eq!(
+        body["ungrouped"][0]["url"],
+        "https://go-hello.helmyl.com"
+    );
 }
 
 #[test]
@@ -556,4 +571,71 @@ fn github_status_and_keyless_update_and_palette_work() {
         .collect();
     assert!(labels.contains(&"Connect repository"), "{labels:?}");
     assert!(labels.contains(&"GitHub App"), "{labels:?}");
+}
+
+#[test]
+fn updating_project_components_rerenders_cache_without_rebuild() {
+    let dir = home("platformd-projects-api-test", Some("update-components"));
+    let mut proj = project();
+    proj.quota_mib = Some(512);
+    write_spec(&dir, &local_apps(), &[proj], &[]);
+    let cache = platformd::runtime::projects::Cache::new(dir.join("projects"));
+    let raw_contract = serde_json::json!({
+        "version": 1,
+        "apps": {
+            "web": {
+                "image": format!("ghcr.io/acme/web@sha256:{DIGEST}")
+            }
+        }
+    });
+    cache
+        .write(
+            &platform_domain::Name::new("prospectus").unwrap(),
+            &platformd::runtime::projects::CachedProject {
+                contract: raw_contract,
+                pinned_images: std::collections::BTreeMap::from([(
+                    "web".to_string(),
+                    format!("ghcr.io/acme/web@sha256:{DIGEST}"),
+                )]),
+                apps_yaml: "apps: []\n".to_string(),
+                commit: "0123456789abcdef0123456789abcdef01234567".into(),
+                nar_hash: None,
+                evaluated_at: 1_700_000_000,
+            },
+        )
+        .expect("seed cache");
+
+    let api = api_with_auth(owner(), dir.clone());
+    let (id, csrf) = login(&api);
+
+    let update_body = serde_json::json!({
+        "components": {
+            "web": { "mem": "256MiB", "cpu": 0.75 }
+        }
+    })
+    .to_string();
+    let resp = support::call(
+        &api,
+        json_request(
+            "PUT",
+            "/api/projects/prospectus",
+            &update_body,
+            &id,
+            &csrf,
+        ),
+    );
+    assert_eq!(resp.status, 200, "{}", resp.body);
+
+    let cached = cache
+        .read(&platform_domain::Name::new("prospectus").unwrap())
+        .expect("read cache")
+        .expect("cached project");
+    let apps = platform_domain::parse(&cached.apps_yaml).expect("parse updated apps_yaml");
+    assert_eq!(apps.len(), 1);
+    assert_eq!(apps[0].mem.mib_value(), 256);
+    assert!((apps[0].cpu - 0.75).abs() < f32::EPSILON);
+
+    let yaml = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
+    assert!(yaml.contains("components:"), "{yaml}");
+    assert!(yaml.contains("256MiB"), "{yaml}");
 }

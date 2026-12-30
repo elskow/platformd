@@ -69,11 +69,22 @@ impl Ports {
         Ok(Ports(Table::from(table)))
     }
 
-    pub fn enforce<'a>(
-        &self,
+    pub fn assign<'a>(
+        &mut self,
         apps: impl IntoIterator<Item = &'a platform_domain::App>,
     ) -> Result<Vec<(Name, Port)>, PortError> {
-        Ok(self.0.enforce(apps)?)
+        Ok(self.0.assign(apps)?)
+    }
+
+    pub fn preview_assign<'a>(
+        &self,
+        apps: impl IntoIterator<Item = &'a platform_domain::App>,
+    ) -> Result<Self, PortError> {
+        Ok(Ports(self.0.preview_assign(apps)?))
+    }
+
+    pub fn as_table(&self) -> &Table {
+        &self.0
     }
 
     pub fn recorded(&self, name: &Name) -> Option<Port> {

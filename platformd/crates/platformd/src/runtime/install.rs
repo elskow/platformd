@@ -165,7 +165,17 @@ pub fn install_fleet_slice(
 }
 
 pub fn install(app: &App, dirs: &InstallDirs, revision: &str) -> Result<UnitPaths, InstallError> {
-    install_with_links(app, dirs, revision, &BTreeMap::new())
+    let slot = app
+        .exposes_route()
+        .then(|| platform_domain::Port::new(8100).expect("valid default slot"));
+    install_with_links(
+        app,
+        dirs,
+        revision,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        slot,
+    )
 }
 
 pub fn install_with_links(
@@ -173,8 +183,17 @@ pub fn install_with_links(
     dirs: &InstallDirs,
     revision: &str,
     service_ports: &BTreeMap<&str, u16>,
+    link_ports: &BTreeMap<&str, u16>,
+    host_slot: Option<platform_domain::Port>,
 ) -> Result<UnitPaths, InstallError> {
-    let units = render_with_links(app, revision, &dirs.env_file_dir(), service_ports);
+    let units = render_with_links(
+        app,
+        revision,
+        &dirs.env_file_dir(),
+        service_ports,
+        link_ports,
+        host_slot,
+    );
     let paths = dirs.paths_for(&app.name);
     let lastgood = dirs.lastgood_dir(&app.name);
 

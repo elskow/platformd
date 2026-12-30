@@ -42,6 +42,7 @@ fn adopt(config: &Config, home: &Path, flags: &[String]) -> i32 {
         fleet.routes.push(RouteSource {
             name: app.name.clone(),
             host: None,
+            disabled: false,
         });
     }
     if check {

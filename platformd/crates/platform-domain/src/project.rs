@@ -1,9 +1,10 @@
-use crate::app::App;
+use crate::app::{App, Backup, MIN_MEM_MIB};
 use crate::host::Host;
 use crate::name::Name;
+use crate::quantity::{Duration, Mem};
 use crate::validation::Limits;
-use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeSet;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 pub const MAX_PROJECTS: usize = 8;
@@ -15,8 +16,75 @@ const MIN_QUOTA_MIB: u32 = 32;
 const MAX_QUOTA_MIB: u32 = 1024;
 const MIN_QUOTA_APPS: usize = 1;
 const MAX_QUOTA_APPS: usize = 12;
+const MIN_OVERRIDE_CPU: f32 = 0.05;
+const MAX_OVERRIDE_CPU: f32 = 4.0;
+const IDLE_TIMEOUT_SECS: std::ops::RangeInclusive<u64> = 60..=86_400;
+const COLD_START_SECS: std::ops::RangeInclusive<u64> = 5..=50;
 
-#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ComponentOverrides {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_mem"
+    )]
+    pub mem: Option<Mem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<f32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_duration"
+    )]
+    pub idle_timeout: Option<Duration>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_duration"
+    )]
+    pub cold_start_budget: Option<Duration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<Backup>,
+}
+
+impl ComponentOverrides {
+    pub fn is_empty(&self) -> bool {
+        self.mem.is_none()
+            && self.cpu.is_none()
+            && self.idle_timeout.is_none()
+            && self.cold_start_budget.is_none()
+            && self.backup.is_none()
+    }
+}
+
+#[expect(
+    clippy::ref_option,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde serializes fields through references"
+)]
+fn serialize_mem<S: Serializer>(value: &Option<Mem>, serializer: S) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(mem) => serializer.serialize_str(&mem.to_string()),
+        None => serializer.serialize_none(),
+    }
+}
+
+#[expect(
+    clippy::ref_option,
+    reason = "serde serializes fields through references"
+)]
+fn serialize_duration<S: Serializer>(
+    value: &Option<Duration>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(duration) => serializer.serialize_str(&duration.to_string()),
+        None => serializer.serialize_none(),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSource {
     pub name: Name,
@@ -28,6 +96,8 @@ pub struct ProjectSource {
     pub quota_mib: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quota_apps: Option<usize>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub components: BTreeMap<String, ComponentOverrides>,
 }
 
 impl ProjectSource {
@@ -52,6 +122,67 @@ impl ProjectSource {
                 name: self.name.to_string(),
             });
         }
+        for (component, overrides) in &self.components {
+            if !is_valid_component_key(component) {
+                return Err(ProjectError::BadComponentOverride {
+                    name: self.name.to_string(),
+                    component: component.clone(),
+                    reason: "invalid component name".to_string(),
+                });
+            }
+            if let Some(mem) = overrides.mem {
+                if mem.mib_value() < MIN_MEM_MIB {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: format!("mem must be at least {MIN_MEM_MIB} MiB"),
+                    });
+                }
+            }
+            if let Some(cpu) = overrides.cpu {
+                if !cpu.is_finite() || !(MIN_OVERRIDE_CPU..=MAX_OVERRIDE_CPU).contains(&cpu) {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: format!("cpu must be {MIN_OVERRIDE_CPU}-{MAX_OVERRIDE_CPU}"),
+                    });
+                }
+            }
+            if let Some(idle) = overrides.idle_timeout {
+                if !IDLE_TIMEOUT_SECS.contains(&idle.secs_value()) {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: "idle_timeout must be 60s-24h".to_string(),
+                    });
+                }
+            }
+            if let Some(cold) = overrides.cold_start_budget {
+                if !COLD_START_SECS.contains(&cold.secs_value()) {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: "cold_start_budget must be 5s-50s".to_string(),
+                    });
+                }
+            }
+            if let Some(backup) = &overrides.backup {
+                if backup.hour > 23 {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: "backup.hour must be 0-23".to_string(),
+                    });
+                }
+                if backup.keep == 0 {
+                    return Err(ProjectError::BadComponentOverride {
+                        name: self.name.to_string(),
+                        component: component.clone(),
+                        reason: "backup.keep must be >= 1".to_string(),
+                    });
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -62,6 +193,8 @@ pub struct RouteSource {
     pub name: Name,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -130,6 +263,12 @@ pub enum ProjectError {
     BadBranch { name: String },
     #[error("{name}: path must be relative and must not contain '..'")]
     BadPath { name: String },
+    #[error("{name}: component {component}: {reason}")]
+    BadComponentOverride {
+        name: String,
+        component: String,
+        reason: String,
+    },
     #[error("{name} is already a project")]
     DuplicateName { name: String },
     #[error("{name} collides with a local app or deployment")]
@@ -305,6 +444,9 @@ pub fn validate_routes(
 ) -> Result<(), ProjectError> {
     let mut hosts: BTreeSet<&Host> = BTreeSet::new();
     for route in routes {
+        if route.disabled {
+            continue;
+        }
         if let Some(host) = &route.host {
             if !hosts.insert(host) {
                 return Err(ProjectError::DuplicateRoute {
@@ -348,6 +490,19 @@ pub fn validate_routes(
     }
 
     Ok(())
+}
+
+fn is_valid_component_key(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let Some(first) = bytes.first() else {
+        return false;
+    };
+    first.is_ascii_lowercase()
+        && bytes.len() <= 31
+        && bytes.last() != Some(&b'-')
+        && bytes[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
 }
 
 fn is_valid_repo(raw: &str) -> bool {

@@ -13,7 +13,6 @@ fn seeded(tag: &str, extra: &str) -> std::path::PathBuf {
     let yaml = format!(
         "apps:\n\
         \x20 - name: shop-web\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/shop/web@sha256:{DIGEST}\n\
         \x20   port: 8100\n\
         \x20   deployment: store\n\
@@ -21,7 +20,6 @@ fn seeded(tag: &str, extra: &str) -> std::path::PathBuf {
         \x20 - name: shop-db\n\
         \x20   kind: service\n\
         \x20   health: tcp\n\
-        \x20   profile: generic\n\
         \x20   image: example.com/shop/db@sha256:{DIGEST}\n\
         \x20   port: 5432\n\
         \x20   deployment: store\n\
@@ -55,7 +53,7 @@ fn body(response: &Response) -> serde_json::Value {
 fn deleting_a_deployment_removes_every_member() {
     let dir = seeded(
         "members",
-        "  - name: lone\n    profile: generic\n    image: example.com/shop/lone@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    port: 8101\n    mem: 128MiB\n",
+        "  - name: lone\n    image: example.com/shop/lone@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    port: 8101\n    mem: 128MiB\n",
     );
     let api = api_with_auth(owner(), dir.clone());
     let response = remove(&api, "store", "store");
@@ -120,7 +118,7 @@ fn the_last_workload_can_be_removed() {
 fn a_dependent_outside_the_deployment_blocks_removal() {
     let dir = seeded(
         "dependent",
-        "  - name: billing\n    profile: generic\n    image: example.com/shop/billing@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef\n    port: 8101\n    mem: 128MiB\n    links: [shop-web]\n",
+        "  - name: billing\n    image: example.com/shop/billing@sha256:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef\n    port: 8101\n    mem: 128MiB\n    links: [shop-web]\n",
     );
     let api = api_with_auth(owner(), dir.clone());
     let before = std::fs::read_to_string(dir.join("apps.yaml")).expect("apps.yaml");
@@ -161,7 +159,7 @@ fn a_project_deployment_is_refused() {
 fn deleting_a_routed_deployment_prunes_its_routes() {
     let dir = seeded(
         "routed",
-        "  - name: lone\n    profile: generic\n    image: example.com/shop/lone@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    port: 8101\n    mem: 128MiB\nroutes:\n  - name: shop-web\n    host: shop.example.com\n  - name: lone\n",
+        "  - name: lone\n    image: example.com/shop/lone@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\n    port: 8101\n    mem: 128MiB\nroutes:\n  - name: shop-web\n    host: shop.example.com\n  - name: lone\n",
     );
     let api = api_with_auth(owner(), dir.clone());
     let response = remove(&api, "store", "store");

@@ -1,4 +1,5 @@
-use crate::{App, Host, Name, ProjectSource, RouteSource};
+use crate::app::default_health;
+use crate::{App, ComponentOverrides, Host, Name, ProjectSource, RouteSource};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -16,17 +17,17 @@ struct RenderedApp<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "is_web")]
     kind: &'a str,
-    #[serde(skip_serializing_if = "is_http")]
-    health: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    health: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     links: Vec<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    link_aliases: &'a BTreeMap<Name, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     deployment: Option<&'a str>,
-    profile: &'a str,
     image: &'a str,
-    port: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
-    target_port: Option<u16>,
+    port: Option<u16>,
     #[serde(skip_serializing_if = "slice_is_empty")]
     command: &'a [String],
     mem: String,
@@ -57,6 +58,8 @@ struct RenderedProject<'a> {
     quota_mib: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quota_apps: Option<usize>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    components: &'a BTreeMap<String, ComponentOverrides>,
 }
 
 #[derive(Serialize)]
@@ -64,6 +67,8 @@ struct RenderedRoute<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_false")]
+    disabled: bool,
 }
 
 fn slice_is_empty<T>(slice: &[T]) -> bool {
@@ -78,21 +83,29 @@ fn is_web(kind: &&str) -> bool {
     *kind == "web"
 }
 
-fn is_http(health: &&str) -> bool {
-    *health == "http"
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes fields by reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn render_one(app: &App) -> RenderedApp<'_> {
+    let health = if app.health == default_health(app.kind, app.port) {
+        None
+    } else {
+        Some(app.health.label())
+    };
     RenderedApp {
         name: app.name.as_str(),
         kind: app.kind.label(),
-        health: app.health.label(),
+        health,
         links: app.links.iter().map(Name::as_str).collect(),
+        link_aliases: &app.link_aliases,
         deployment: app.deployment_name(),
-        profile: app.profile.label(),
         image: app.image.as_str(),
-        port: app.port.get(),
-        target_port: app.target_port,
+        port: app.port,
         command: &app.command,
         mem: app.mem.to_string(),
         cpu: app.cpu,
@@ -115,6 +128,7 @@ fn render_project(project: &ProjectSource) -> RenderedProject<'_> {
         path: &project.path,
         quota_mib: project.quota_mib,
         quota_apps: project.quota_apps,
+        components: &project.components,
     }
 }
 
@@ -122,7 +136,12 @@ fn render_route(route: &RouteSource) -> RenderedRoute<'_> {
     RenderedRoute {
         name: route.name.as_str(),
         host: route.host.as_ref().map(Host::as_str),
+        disabled: route.disabled,
     }
+}
+
+pub fn render(apps: &[App]) -> String {
+    render_fleet(apps, &[], &[])
 }
 
 pub fn render_fleet(apps: &[App], projects: &[ProjectSource], routes: &[RouteSource]) -> String {
@@ -131,23 +150,17 @@ pub fn render_fleet(apps: &[App], projects: &[ProjectSource], routes: &[RouteSou
         projects: projects.iter().map(render_project).collect(),
         routes: routes.iter().map(render_route).collect(),
     };
-    serde_yaml::to_string(&document).expect("the fleet renders to YAML")
-}
-
-pub fn render(apps: &[App]) -> String {
-    render_fleet(apps, &[], &[])
+    serde_yaml::to_string(&document).unwrap_or_default()
 }
 
 pub fn upsert(apps: &mut Vec<App>, app: App) {
-    if let Some(existing) = apps.iter_mut().find(|other| other.name == app.name) {
-        *existing = app;
-    } else {
-        apps.push(app);
+    match apps.iter().position(|existing| existing.name == app.name) {
+        Some(index) => apps[index] = app,
+        None => apps.push(app),
     }
 }
 
-pub fn remove(apps: &mut Vec<App>, name: &Name) -> bool {
-    let before = apps.len();
-    apps.retain(|app| &app.name != name);
-    apps.len() != before
+pub fn remove(apps: &mut Vec<App>, name: &Name) -> Option<App> {
+    let index = apps.iter().position(|existing| &existing.name == name)?;
+    Some(apps.remove(index))
 }

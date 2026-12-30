@@ -82,6 +82,7 @@ pub(crate) fn project_error(error: &platform_domain::ProjectError) -> Response {
         ProjectError::BadRepo(_) => "repo",
         ProjectError::BadBranch { .. } => "branch",
         ProjectError::BadPath { .. } => "path",
+        ProjectError::BadComponentOverride { .. } => "components",
         ProjectError::BadQuotaMib { .. }
         | ProjectError::BadQuotaApps { .. }
         | ProjectError::QuotaExceedsBudget { .. }

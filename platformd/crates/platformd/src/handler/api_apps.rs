@@ -9,7 +9,6 @@ pub(super) fn palette(api: &Api, request: &Request) -> Response {
 }
 
 struct SpecContext {
-    used_ports: Vec<u16>,
     existing_apps: Vec<serde_json::Value>,
     existing_deployments: Vec<String>,
 }
@@ -17,12 +16,6 @@ struct SpecContext {
 fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
     let fleet = api.fleet();
     let apps: &[platform_domain::App] = fleet.as_ref().map_or(&[], |fleet| fleet.apps.as_slice());
-    let mut used_ports: Vec<u16> = apps.iter().map(|app| app.port.get()).collect();
-    if let Ok(table) = crate::runtime::Ports::load(&api.ports_tbl_path()) {
-        used_ports.extend(table.values());
-    }
-    used_ports.sort_unstable();
-    used_ports.dedup();
 
     let mut existing_deployments: Vec<String> = apps
         .iter()
@@ -49,7 +42,6 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
         .collect();
 
     SpecContext {
-        used_ports,
         existing_apps,
         existing_deployments,
     }
@@ -58,27 +50,15 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
 pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
     super::api_auth::with_session(request, api, Role::Operator, |api, _| {
         let blank = crate::handler::appform::AppForm::blank();
-        let profiles: Vec<_> = platform_domain::Profile::ALL
-            .iter()
-            .map(|profile| {
-                serde_json::json!({
-                    "name": profile.label(),
-                    "label": profile.summary(),
-                    "floor_mib": profile.mem_floor_mib(),
-                })
-            })
-            .collect();
         let context = spec_context(api, None);
         Response::json(
             200,
             serde_json::json!({
                 "blank": blank,
-                "profiles": profiles,
                 "kinds": ["web", "service", "job"],
                 "healths": ["http", "tcp", "none"],
                 "max_members": crate::handler::deploy_wizard::BATCH_CAP,
                 "dns_suffix": api.config().dns.suffix,
-                "used_ports": context.used_ports,
                 "existing_apps": context.existing_apps,
                 "existing_deployments": context.existing_deployments,
             })
@@ -192,7 +172,11 @@ pub(super) fn create_deployment(api: &Api, request: &Request) -> Response {
                 },
                 None => None,
             };
-            parsed_routes.push(platform_domain::RouteSource { name, host });
+            parsed_routes.push(platform_domain::RouteSource {
+                name,
+                host,
+                disabled: route.disabled,
+            });
         }
         match crate::handler::deploy_wizard::create_deployment_with_routes(
             api,
@@ -219,6 +203,8 @@ struct RouteInput {
     name: String,
     #[serde(default)]
     host: Option<String>,
+    #[serde(default)]
+    disabled: bool,
 }
 
 #[derive(serde::Deserialize)]

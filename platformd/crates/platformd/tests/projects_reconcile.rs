@@ -90,7 +90,7 @@ fn project_apps(rows: &[(&str, u16, &str)]) -> String {
         };
         let _ = writeln!(
             body,
-            "  - name: {name}\n{extra}    profile: generic\n    image: ghcr.io/acme/{name}@sha256:{DIGEST}\n    port: {port}\n    deployment: prospectus\n    mem: 128MiB"
+            "  - name: {name}\n{extra}    image: ghcr.io/acme/{name}@sha256:{DIGEST}\n    port: {port}\n    deployment: prospectus\n    mem: 128MiB"
         );
     }
     body
@@ -99,7 +99,7 @@ fn project_apps(rows: &[(&str, u16, &str)]) -> String {
 fn fleet_yaml(local: Option<(&str, u16)>, routes: &[(&str, &str)]) -> String {
     let mut body = match local {
         Some((name, port)) => format!(
-            "apps:\n  - name: {name}\n    profile: go\n    image: ghcr.io/x/{name}@sha256:{DIGEST}\n    port: {port}\n"
+            "apps:\n  - name: {name}\n    image: ghcr.io/x/{name}@sha256:{DIGEST}\n    port: {port}\n"
         ),
         None => String::from("apps: []\n"),
     };
@@ -378,7 +378,7 @@ fn a_project_over_quota_is_stale_and_local_apps_still_apply() {
 }
 
 #[test]
-fn project_routes_are_opt_in() {
+fn project_routes_are_auto_routed_when_suffix_set_and_disabled_opts_out() {
     let fixture = Fixture::unmanaged("no-route");
     fixture.write_apps(&fleet_yaml(None, &[]));
     write_cache(&fixture, project_apps(&[("prospectus-web", 8120, "web")]));
@@ -389,8 +389,8 @@ fn project_routes_are_opt_in() {
         .tick()
         .expect("route tick");
     let request = helper.join().expect("helper thread");
-    assert_eq!(report.routes, 0);
-    assert!(!request.contains("prospectus-web"), "{request}");
+    assert_eq!(report.routes, 1);
+    assert!(request.contains("prospectus-web"), "{request}");
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn one_route_entry_publishes_the_project_app() {
     let request = helper.join().expect("helper thread");
     assert_eq!(report.routes, 1);
     assert!(
-        request.contains("prospectus-web prospectus.helmyl.com 8120"),
+        request.contains("prospectus-web prospectus.helmyl.com 8100"),
         "{request}"
     );
 }
@@ -483,7 +483,7 @@ fn a_project_without_a_cache_reports_not_synced() {
 fn the_spec_revision_tracks_apps_yaml() {
     let fixture = Fixture::unmanaged("revision");
     fixture.write_apps(&format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8100\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8100\n"
     ));
     let first = fixture.reconcile().tick().expect("first tick");
     let revision = first.revision.expect("a revision");
@@ -491,7 +491,7 @@ fn the_spec_revision_tracks_apps_yaml() {
     assert!(revision.bytes().all(|byte| byte.is_ascii_hexdigit()));
 
     fixture.write_apps(&format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8100\n    mem: 192MiB\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8100\n    mem: 192MiB\n"
     ));
     let second = fixture.reconcile().tick().expect("second tick");
     let changed = second.revision.expect("a revision");

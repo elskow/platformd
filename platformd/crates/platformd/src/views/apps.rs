@@ -13,7 +13,8 @@ pub struct AppRow {
     pub lifecycle: Lifecycle,
     pub detail: String,
     pub remedy: String,
-    pub port: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
     pub mem_limit_mib: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mib: Option<u64>,
@@ -34,6 +35,32 @@ pub struct AppRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     pub pending: bool,
+}
+
+pub(crate) fn effective_route_host(
+    app: &platform_domain::App,
+    routes: &[platform_domain::RouteSource],
+    suffix: &str,
+) -> Option<String> {
+    if !app.exposes_route() {
+        return None;
+    }
+    let entry = routes.iter().find(|route| route.name == app.name);
+    if entry.is_some_and(|route| route.disabled) {
+        return None;
+    }
+    match entry.and_then(|route| route.host.as_ref()) {
+        Some(host) => Some(host.to_string()),
+        None => {
+            if suffix.trim().is_empty() {
+                None
+            } else {
+                platform_domain::Host::with_suffix(&app.name, suffix)
+                    .ok()
+                    .map(|host| host.to_string())
+            }
+        }
+    }
 }
 
 #[expect(
@@ -63,17 +90,8 @@ pub fn app_row(
             String::new(),
         ),
     };
-    let configured_route = if app.kind.serves_traffic() {
-        routes.iter().find(|route| route.name == app.name)
-    } else {
-        None
-    };
-    let route_host = configured_route.and_then(|route| match &route.host {
-        Some(host) => Some(host.to_string()),
-        None => platform_domain::Host::with_suffix(&route.name, suffix)
-            .ok()
-            .map(|host| host.to_string()),
-    });
+    let route_host = effective_route_host(app, routes, suffix);
+    let is_routed = route_host.is_some();
     let url = route_host.as_ref().map(|host| format!("https://{host}"));
     let (origin_label, project) = match origin {
         crate::runtime::projects::Origin::Local => ("local", None),
@@ -85,12 +103,12 @@ pub fn app_row(
         lifecycle,
         detail,
         remedy,
-        port: workload.map_or(app.port.get(), |workload| workload.port),
+        port: app.container_port(),
         mem_limit_mib: app.mem.mib_value(),
         memory_mib: None,
         oom_kills: None,
         url,
-        routed: configured_route.is_some(),
+        routed: is_routed,
         route_host,
         has_backup: app.backup.is_some(),
         has_lastgood,

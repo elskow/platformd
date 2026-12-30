@@ -129,11 +129,8 @@ export function EditAppPage({ name }: { name: string }) {
                   <RuntimeCard
                     current={current}
                     fieldErrors={fieldErrors}
-                    profiles={state.profiles}
-                    floor={state.floor}
                     dirty={state.sectionDirty.runtime}
                     patch={state.patch}
-                    onProfileChange={state.onProfileChange}
                     existingDeployments={state.existingDeployments}
                     parsedCurrentMem={state.parsedCurrentMem}
                   />

@@ -139,10 +139,7 @@ export function DeployWizardPage() {
           active={wizard.active}
           dnsSuffix={form.data.dns_suffix ?? ""}
           maxMembers={max_members}
-          profiles={wizard.profiles}
           kinds={kinds}
-          usedPorts={wizard.allUsedPorts}
-          fleetUsedPorts={wizard.usedPortsFromSpec}
           composeYaml={wizard.composeYaml}
           composeErrors={wizard.composeErrors}
           composeBusy={importCompose.isPending}
@@ -161,7 +158,7 @@ export function DeployWizardPage() {
           onSelect={wizard.setActive}
           onRemove={wizard.removeMember}
           onAdd={() => {
-            wizard.setMembers([...wizard.rows, blankForm(form.data.blank, wizard.allUsedPorts)]);
+            wizard.setMembers([...wizard.rows, blankForm(form.data.blank)]);
             wizard.setFormDirtySinceCompose(true);
             wizard.setActive(wizard.rows.length);
           }}

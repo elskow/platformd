@@ -359,14 +359,19 @@ impl Drop for RequestGuard {
     }
 }
 
-pub fn routes_for(desired: &platform_domain::DesiredState) -> Vec<Route> {
+pub fn routes_for(
+    desired: &platform_domain::DesiredState,
+    ports: &crate::runtime::Ports,
+) -> Vec<Route> {
     desired
         .deployed()
         .filter(|app| app.kind == platform_domain::Kind::Web)
-        .map(|app| Route {
-            name: app.name.clone(),
-            listen_port: app.port.get(),
-            target_port: app.port.container(),
+        .filter_map(|app| {
+            ports.recorded(&app.name).map(|slot| Route {
+                name: app.name.clone(),
+                listen_port: slot.get(),
+                target_port: slot.container(),
+            })
         })
         .collect()
 }

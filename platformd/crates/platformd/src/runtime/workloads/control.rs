@@ -177,9 +177,9 @@ pub fn activate_with_running(
     errors
 }
 
-pub fn warm_up(node: &dyn Activation, app: &App) -> String {
+pub fn warm_up(node: &dyn Activation, app: &App, port: u16) -> String {
     let budget = std::time::Duration::from_secs(app.cold_start_budget.secs_value());
-    match node.probe_health(app.port.container(), &app.health_path, budget) {
+    match node.probe_health(port, &app.health_path, budget) {
         Ok(elapsed) => format!("{} ready in {}ms", app.name, elapsed.as_millis()),
         Err(e) => format!("{} did not warm up: {e}", app.name),
     }

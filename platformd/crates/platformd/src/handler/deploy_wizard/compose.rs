@@ -28,19 +28,12 @@ pub fn import(api: &Api, request: &Request) -> Response {
             Ok(fleet) => fleet,
             Err(error) => return Response::error(400, &error),
         };
-        let mut used_ports: Vec<u16> = fleet.apps.iter().map(|app| app.port.get()).collect();
-        if let Ok(table) = crate::runtime::Ports::load(&api.ports_tbl_path()) {
-            used_ports.extend(table.values());
-        }
-        used_ports.sort_unstable();
-        used_ports.dedup();
         let existing_names: Vec<String> =
             fleet.apps.iter().map(|app| app.name.to_string()).collect();
         let deployment = body.deployment.as_deref().unwrap_or("");
         let result = import_compose(
             &body.yaml,
             deployment,
-            &used_ports,
             &existing_names,
             &api.config().dns.suffix,
             BATCH_CAP,

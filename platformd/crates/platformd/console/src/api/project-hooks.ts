@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { keys } from "./hooks";
+import type { ComponentOverrides } from "./client";
 import {
   attachInstallation,
   githubBranches,
@@ -17,8 +18,10 @@ import {
   project,
   projects,
   syncProject,
+  updateProject,
   type ProjectRow,
   type ProjectSource,
+  type ProjectUpdateBody,
 } from "./projects";
 import { deleteRoute, routes, setRoute } from "./routes";
 
@@ -147,8 +150,21 @@ export function usePreviewProject() {
 export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (source: ProjectSource & { quota_mib?: number; quota_apps?: number }) =>
-      createProject(source),
+    mutationFn: (
+      source: ProjectSource & {
+        quota_mib?: number;
+        quota_apps?: number;
+        components?: Record<string, ComponentOverrides>;
+      },
+    ) => createProject(source),
+    onSuccess: () => invalidateProjects(queryClient),
+  });
+}
+
+export function useUpdateProject(name: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProjectUpdateBody) => updateProject(name, body),
     onSuccess: () => invalidateProjects(queryClient),
   });
 }

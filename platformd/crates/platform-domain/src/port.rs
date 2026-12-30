@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::name::Name;
 use serde::{Deserialize, Deserializer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const SOCKET_RANGE: std::ops::RangeInclusive<u16> = 8100..=8199;
 pub const CONTAINER_OFFSET: u16 = 1000;
@@ -49,14 +49,8 @@ pub struct Ports(BTreeMap<Name, Port>);
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PortConflict {
-    #[error("port for life: {name} was assigned {recorded}, spec says {requested}")]
-    PortChanged {
-        name: Name,
-        recorded: u16,
-        requested: u16,
-    },
-    #[error("port {port} already belongs to {owner}")]
-    PortTaken { port: u16, owner: Name },
+    #[error("no free internal proxy ports left in 8100-8199")]
+    PoolExhausted,
 }
 
 impl From<BTreeMap<Name, Port>> for Ports {
@@ -78,47 +72,36 @@ impl Ports {
         self.0
     }
 
-    pub fn enforce<'a>(
-        &self,
+    pub fn assign<'a>(
+        &mut self,
         apps: impl IntoIterator<Item = &'a App>,
     ) -> Result<Vec<(Name, Port)>, PortConflict> {
+        let mut used: BTreeSet<u16> = self.0.values().map(|port| port.get()).collect();
         let mut new_entries = Vec::new();
-        let mut claimed_names: BTreeMap<Name, Port> = BTreeMap::new();
-        let mut claimed_ports: BTreeMap<u16, Name> = BTreeMap::new();
         for app in apps {
-            let Some(managed) = app.port.managed() else {
+            if !app.exposes_route() {
                 continue;
+            }
+            if self.0.contains_key(&app.name) {
+                continue;
+            }
+            let Some(slot) = SOCKET_RANGE.clone().find(|port| !used.contains(port)) else {
+                return Err(PortConflict::PoolExhausted);
             };
-            if let Some(recorded) = self
-                .0
-                .get(&app.name)
-                .or_else(|| claimed_names.get(&app.name))
-            {
-                if recorded.get() != app.port.get() {
-                    return Err(PortConflict::PortChanged {
-                        name: app.name.clone(),
-                        recorded: recorded.get(),
-                        requested: app.port.get(),
-                    });
-                }
-                continue;
-            }
-            if let Some((owner, _)) = self.0.iter().find(|(_, port)| port.get() == app.port.get()) {
-                return Err(PortConflict::PortTaken {
-                    port: app.port.get(),
-                    owner: owner.clone(),
-                });
-            }
-            if let Some(owner) = claimed_ports.get(&app.port.get()) {
-                return Err(PortConflict::PortTaken {
-                    port: app.port.get(),
-                    owner: owner.clone(),
-                });
-            }
-            claimed_names.insert(app.name.clone(), managed);
-            claimed_ports.insert(managed.get(), app.name.clone());
-            new_entries.push((app.name.clone(), managed));
+            let port = Port(slot);
+            used.insert(slot);
+            self.0.insert(app.name.clone(), port);
+            new_entries.push((app.name.clone(), port));
         }
         Ok(new_entries)
+    }
+
+    pub fn preview_assign<'a>(
+        &self,
+        apps: impl IntoIterator<Item = &'a App>,
+    ) -> Result<Ports, PortConflict> {
+        let mut cloned = self.clone();
+        let _ = cloned.assign(apps)?;
+        Ok(cloned)
     }
 }

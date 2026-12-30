@@ -19,10 +19,13 @@ pub(super) fn preview(api: &Api, request: &Request) -> Response {
                     .iter()
                     .map(|app| {
                         serde_json::json!({
+                            "component": app.component,
                             "name": app.name.as_str(),
                             "kind": app.kind.label(),
                             "port": app.port,
                             "image": app.image,
+                            "mem": app.mem.to_string(),
+                            "cpu": app.cpu,
                         })
                     })
                     .collect();

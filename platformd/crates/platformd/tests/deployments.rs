@@ -4,7 +4,7 @@ const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 fn app(deployment: Option<&str>) -> App {
     let yaml = format!(
-        "name: shop-db\nkind: service\nprofile: generic\nmem: 128MiB\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 5432\nhealth: tcp\n{}",
+        "name: shop-db\nkind: service\nmem: 128MiB\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 5432\nhealth: tcp\n{}",
         deployment
             .map_or_default(|name| format!("deployment: {name}\n"))
     );
@@ -44,7 +44,7 @@ fn the_target_does_not_require_sleepable_services() {
 
 fn web_app(deployment: Option<&str>) -> App {
     let yaml = format!(
-        "name: shop-web\nkind: web\nprofile: generic\nmem: 128MiB\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 8101\n{}",
+        "name: shop-web\nkind: web\nmem: 128MiB\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 8101\n{}",
         deployment
             .map_or_default(|name| format!("deployment: {name}\n"))
     );

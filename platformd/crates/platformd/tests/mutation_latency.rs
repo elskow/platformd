@@ -7,7 +7,7 @@ fn grouping_answers_without_waiting_for_the_node() {
     let dir = home("platformd-timing", None);
     let digest = "ef".repeat(32);
     std::fs::write(dir.join("apps.yaml"), format!(
-        "apps:\n  - name: loose-one\n    profile: generic\n    image: example.com/a:1@sha256:{digest}\n    port: 8102\n    mem: 256MiB\n"
+        "apps:\n  - name: loose-one\n    image: example.com/a:1@sha256:{digest}\n    port: 8102\n    mem: 256MiB\n"
     )).unwrap();
     let api = api_with_auth(owner(), dir.clone());
     let (id, csrf) = login(&api);

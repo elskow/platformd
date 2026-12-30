@@ -124,35 +124,21 @@ impl Reconcile {
             crate::runtime::registry_auth::ensure_secure(&self.dirs.registry_auth)?;
             Ok::<_, TickError>(desired)
         })?;
-        let (routes, route_warnings) = trace.step("plan", || {
-            maintenance::plan_routes(&desired, &sources.fleet, &config.dns.suffix)
-                .map_err(TickError::from)
-        })?;
-
         if self.dry_run {
             let ports = Ports::load(&self.ports_path())?;
-            let _ = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
-            return self
-                .store
-                .read(self.state_path_ref(), |state| {
-                    let mut report = Report::from_desired(
-                        &desired,
-                        Some(sources.revision.clone()),
-                        state.transitions(&desired.apps),
-                        routes.len(),
-                    );
-                    report.project_errors.clone_from(&sources.fleet.errors);
-                report.project_errors.extend(route_warnings.iter().cloned());
-                    report.stale_projects = sources
-                        .fleet
-                        .stale
-                        .iter()
-                        .map(|stale| stale.project.to_string())
-                        .collect();
-                    report.generation = state.generation;
-                    report
-                })
-                .map_err(TickError::from);
+            let assigned = ports.preview_assign(desired.apps.iter().map(|c| &c.app))?;
+            let (routes, route_warnings) = trace.step("plan", || {
+                maintenance::plan_routes(&desired, &sources.fleet, assigned.as_table(), &config.dns.suffix)
+                    .map_err(TickError::from)
+            })?;
+            return self.store.read(self.state_path_ref(), |state| {
+                let mut report = Report::from_desired(&desired, Some(sources.revision.clone()), state.transitions(&desired.apps), routes.len());
+                report.project_errors.clone_from(&sources.fleet.errors);
+                report.project_errors.extend(route_warnings);
+                report.stale_projects = sources.fleet.stale.iter().map(|s| s.project.to_string()).collect();
+                report.generation = state.generation;
+                report
+            }).map_err(TickError::from);
         }
 
         trace.step("apply", || {
@@ -193,9 +179,15 @@ impl Reconcile {
                     .filter(|(_, w)| matches!(w.lifecycle, Lifecycle::Running | Lifecycle::Frozen))
                     .filter_map(|(k, _)| Name::new(k.clone()).ok())
                     .collect();
-                let ports = Ports::load(&self.ports_path())?;
-                let new_ports = ports.enforce(desired.apps.iter().map(|checked| &checked.app))?;
+                let mut ports = Ports::load(&self.ports_path())?;
+                let new_ports = ports.assign(desired.apps.iter().map(|checked| &checked.app))?;
                 Ports::append(&self.ports_path(), &new_ports)?;
+                let (routes, route_warnings) = maintenance::plan_routes(
+                    &desired,
+                    &sources.fleet,
+                    ports.as_table(),
+                    &config.dns.suffix,
+                )?;
 
                 state.sync_metadata(&desired.apps);
                 let transitions = state
@@ -230,6 +222,7 @@ impl Reconcile {
 
                 let transitions = report.transitions.clone();
                 let service_ports = crate::runtime::units::service_ports(desired.deployed());
+                let link_ports = crate::runtime::units::link_ports(desired.deployed());
                 let mut just_installed = BTreeSet::new();
                 for transition in &transitions {
                     let checked = desired
@@ -256,6 +249,8 @@ impl Reconcile {
                                 &dirs,
                                 revision_for(app, &sources.fleet, &sources.revision),
                                 &service_ports,
+                                &link_ports,
+                                ports.recorded(&app.name),
                             )?;
                             report.installed.push(app.name.clone());
                             just_installed.insert(app.name.clone());
@@ -295,12 +290,21 @@ impl Reconcile {
                         revision,
                         &dirs.env_file_dir(),
                         &service_ports,
+                        &link_ports,
+                        ports.recorded(&app.name),
                     );
                     let dirs_for_app = dirs.paths_for(&app.name);
                     let legacy = dirs.legacy_socket_path(&app.name).exists()
                         || dirs.legacy_bridge_path(&app.name).exists();
                     if legacy || !crate::runtime::install::is_current(&drifted, &dirs_for_app) {
-                        install_with_links(app, &dirs, revision, &service_ports)?;
+                        install_with_links(
+                            app,
+                            &dirs,
+                            revision,
+                            &service_ports,
+                            &link_ports,
+                            ports.recorded(&app.name),
+                        )?;
                         report.reinstalled.push(app.name.clone());
                         touched = true;
                     }
@@ -421,17 +425,18 @@ impl Reconcile {
                 let changed = *state != prev_state;
                 let snapshot_state = state.clone();
                 report.generation = state.generation;
-                Ok::<_, TickError>((report, touched, had_retired, snapshot_state, changed))
+                Ok::<_, TickError>((report, touched, had_retired, snapshot_state, changed, ports, routes))
             });
             if let Some(proxy) = &self.proxy {
                 proxy.clear_freezing();
             }
-            let (mut report, touched, had_retired, post_state, state_changed) = update_result?;
+            let (mut report, touched, had_retired, post_state, state_changed, assigned_ports, routes) =
+                update_result?;
 
             if config.manage_systemd {
                 crate::runtime::workloads::reclaim_frozen(&NODE, &report.transitions);
                 if let Some(proxy) = &self.proxy {
-                    proxy.set_routes(crate::proxy::routes_for(&desired));
+                    proxy.set_routes(crate::proxy::routes_for(&desired, &assigned_ports));
                     proxy.set_apps(sources.fleet.apps.clone());
                 }
             }

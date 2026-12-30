@@ -12,24 +12,25 @@ fn digest_image(name: &str) -> String {
     format!("ghcr.io/acme/{name}@{DIGEST}")
 }
 
-fn apps_yaml(rows: &[(&str, u16, &str)]) -> String {
+fn apps_yaml(rows: &[(&str, Option<u16>, &str)]) -> String {
     let mut body = String::from("apps:\n");
     for (name, port, kind) in rows {
         let extra = if *kind == "web" {
             String::new()
         } else {
-            format!("    kind: {kind}\n    health: tcp\n")
+            format!("    kind: {kind}\n")
         };
+        let port_line = port.map_or_else(String::new, |p| format!("    port: {p}\n"));
         let _ = writeln!(
             body,
-            "  - name: {name}\n{extra}    profile: generic\n    image: {}\n    port: {port}\n    mem: 128MiB",
+            "  - name: {name}\n{extra}    image: {}\n{port_line}    mem: 128MiB",
             digest_image(name)
         );
     }
     body
 }
 
-fn apps(rows: &[(&str, u16, &str)]) -> Vec<App> {
+fn apps(rows: &[(&str, Option<u16>, &str)]) -> Vec<App> {
     platform_domain::parse(&apps_yaml(rows)).expect("fixture apps")
 }
 
@@ -41,10 +42,11 @@ fn project(name: &str, quota_mib: u32, quota_apps: usize) -> ProjectSource {
         path: "deploy".into(),
         quota_mib: Some(quota_mib),
         quota_apps: Some(quota_apps),
+        components: BTreeMap::new(),
     }
 }
 
-fn cached(root: &Path, name: &str, rows: &[(&str, u16, &str)], apps_yaml: Option<&str>) {
+fn cached(root: &Path, name: &str, rows: &[(&str, Option<u16>, &str)], apps_yaml: Option<&str>) {
     let cache = Cache::new(root.to_path_buf());
     let yaml = apps_yaml.map_or_else(|| apps_yaml_of(rows), str::to_string);
     cache
@@ -62,7 +64,7 @@ fn cached(root: &Path, name: &str, rows: &[(&str, u16, &str)], apps_yaml: Option
         .expect("cache write");
 }
 
-fn apps_yaml_of(rows: &[(&str, u16, &str)]) -> String {
+fn apps_yaml_of(rows: &[(&str, Option<u16>, &str)]) -> String {
     render(&apps(rows))
 }
 
@@ -92,6 +94,7 @@ fn route(name: &str, host: Option<&str>) -> RouteSource {
     RouteSource {
         name: Name::new(name).expect("route name"),
         host: host.map(|value| platform_domain::Host::new(value).expect("host")),
+        disabled: false,
     }
 }
 
@@ -111,14 +114,14 @@ fn merges_local_and_project_apps() {
         &root,
         "prospectus",
         &[
-            ("prospectus-web", 8120, "web"),
-            ("prospectus-db", 5432, "service"),
+            ("prospectus-web", None, "web"),
+            ("prospectus-db", Some(5432), "service"),
         ],
         None,
     );
     let fleet = merge_test(
         spec(
-            apps(&[("go-hello", 8100, "web")]),
+            apps(&[("go-hello", None, "web")]),
             vec![project("prospectus", 512, 3)],
             vec![
                 route("go-hello", Some("hello.example.com")),
@@ -159,16 +162,16 @@ fn projects_and_local_services_may_share_native_ports() {
         &root,
         "prospectus",
         &[
-            ("prospectus-web", 8120, "web"),
-            ("prospectus-db", 5432, "service"),
+            ("prospectus-web", None, "web"),
+            ("prospectus-db", Some(5432), "service"),
         ],
         None,
     );
     let fleet = merge_test(
         spec(
             apps(&[
-                ("go-hello", 8100, "web"),
-                ("local-db", 5432, "service"),
+                ("go-hello", None, "web"),
+                ("local-db", Some(5432), "service"),
             ]),
             vec![project("prospectus", 256, 3)],
             vec![],
@@ -190,7 +193,7 @@ fn corrupt_cache_keeps_local_apps_running() {
     cached(&root, "prospectus", &[], Some("apps: ["));
     let fleet = merge_test(
         spec(
-            apps(&[("go-hello", 8100, "web")]),
+            apps(&[("go-hello", None, "web")]),
             vec![project("prospectus", 128, 3)],
             vec![],
         ),
@@ -213,14 +216,14 @@ fn project_quota_is_enforced_per_project() {
         &root,
         "prospectus",
         &[
-            ("prospectus-web", 8120, "web"),
-            ("prospectus-db", 5432, "service"),
+            ("prospectus-web", None, "web"),
+            ("prospectus-db", Some(5432), "service"),
         ],
         None,
     );
     let fleet = merge_test(
         spec(
-            apps(&[("go-hello", 8100, "web")]),
+            apps(&[("go-hello", None, "web")]),
             vec![project("prospectus", 128, 1)],
             vec![],
         ),
@@ -241,12 +244,12 @@ fn name_clash_skips_only_the_project() {
     cached(
         &root,
         "prospectus",
-        &[("prospectus-web", 8120, "web")],
+        &[("prospectus-web", None, "web")],
         None,
     );
     let fleet = merge_test(
         spec(
-            apps(&[("prospectus-web", 8100, "web")]),
+            apps(&[("prospectus-web", None, "web")]),
             vec![project("prospectus", 256, 3)],
             vec![],
         ),
@@ -287,7 +290,7 @@ fn route_without_an_app_is_dropped() {
     let root = home("route");
     let fleet = merge_test(
         spec(
-            apps(&[("go-hello", 8100, "web")]),
+            apps(&[("go-hello", None, "web")]),
             vec![project("prospectus", 128, 3)],
             vec![route("go-hello", None), route("prospectus-web", None)],
         ),
@@ -334,7 +337,7 @@ fn local_pool_excludes_reserved_quota() {
 fn local_only_validates_against_the_reduced_pool() {
     let fleet = local_only(
         spec(
-            apps(&[("go-hello", 8100, "web")]),
+            apps(&[("go-hello", None, "web")]),
             vec![],
             vec![route("go-hello", None)],
         ),

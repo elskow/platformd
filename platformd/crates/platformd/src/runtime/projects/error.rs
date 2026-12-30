@@ -1,5 +1,3 @@
-use platform_domain::Name;
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ContractError {
     #[error("contract version {got}, want 1")]
@@ -25,20 +23,12 @@ pub enum ContractError {
     MissingImage { component: String },
     #[error("{component}: links to unknown component {link:?}")]
     BadLink { component: String, link: String },
-    #[error("{component}: service and job components must declare port")]
+    #[error("{component}: job components cannot declare port")]
+    JobPort { component: String },
+    #[error("{component}: invalid port {port} (want 1-65535)")]
+    BadPort { component: String, port: u16 },
+    #[error("{component}: tcp health check requires port")]
     MissingPort { component: String },
-    #[error("web port {port} outside 8100-8199")]
-    OutsidePool { port: u16 },
-    #[error("port for life: {name} was assigned {recorded}, spec says {requested}")]
-    PortChanged {
-        name: Name,
-        recorded: u16,
-        requested: u16,
-    },
-    #[error("port {port} is already allocated")]
-    PortTaken { port: u16 },
-    #[error("no free web port in 8100-8199")]
-    PoolExhausted,
     #[error("{component}: {name} is not a valid env var name")]
     BadEnvName { component: String, name: String },
     #[error("{component}: {name} is reserved")]

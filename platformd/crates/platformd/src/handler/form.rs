@@ -60,32 +60,6 @@ impl fmt::Display for FormErrors {
 
 impl std::error::Error for FormErrors {}
 
-pub fn parse_target_port(raw: &str, errors: &mut FormErrors) -> Option<u16> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    match s.parse::<u16>() {
-        Ok(0) => {
-            errors.push(FieldError {
-                field: "target_port".into(),
-                code: "range",
-                message: "container port must be 1-65535".into(),
-            });
-            None
-        }
-        Ok(p) => Some(p),
-        Err(_) => {
-            errors.push(FieldError {
-                field: "target_port".into(),
-                code: "format",
-                message: format!("container port must be a number, got {raw:?}"),
-            });
-            None
-        }
-    }
-}
-
 pub fn parse_command_args(raw: &str, errors: &mut FormErrors) -> Vec<String> {
     let s = raw.trim();
     if s.is_empty() {
@@ -108,7 +82,9 @@ pub fn violation_field(violation: &Violation) -> &'static str {
         Violation::IdleTimeoutOutOfRange { .. } => "idle_timeout",
         Violation::ColdStartOutOfRange { .. } => "cold_start_budget",
         Violation::BadHealthPath { .. } => "health_path",
-        Violation::BadTargetPort { .. } => "target_port",
+        Violation::BadPort { .. }
+        | Violation::JobHasPort { .. }
+        | Violation::TcpRequiresPort { .. } => "port",
         Violation::BadCommand { .. } => "command",
         Violation::SecretInEnv { .. }
         | Violation::InvalidEnvKey { .. }
@@ -122,7 +98,6 @@ pub fn violation_field(violation: &Violation) -> &'static str {
         | Violation::BadVolumeChars { .. } => "volumes",
         Violation::BackupHourOutOfRange { .. } => "backup_hour",
         Violation::BackupKeepOutOfRange { .. } => "backup_keep",
-        Violation::PortKindMismatch { .. } | Violation::DuplicatePort { .. } => "port",
         Violation::HealthKindMismatch { .. } => "health",
         Violation::UnresolvedLink { .. }
         | Violation::SelfLink { .. }
@@ -137,25 +112,23 @@ pub fn violation_field(violation: &Violation) -> &'static str {
 
 pub fn violation_code(violation: &Violation) -> &'static str {
     match violation {
-        Violation::DuplicateName { .. }
-        | Violation::DuplicatePort { .. }
-        | Violation::DuplicateVolumePath { .. } => "duplicate",
+        Violation::DuplicateName { .. } | Violation::DuplicateVolumePath { .. } => "duplicate",
         Violation::BudgetExceeded { .. } => "budget",
         Violation::UnresolvedLink { .. }
         | Violation::SelfLink { .. }
         | Violation::CrossDeploymentLink { .. }
         | Violation::LinkCycle { .. } => "link",
         Violation::SecretInEnv { .. } => "secret",
-        Violation::PortKindMismatch { .. } => "port_kind",
+        Violation::JobHasPort { .. } | Violation::TcpRequiresPort { .. } => "port_kind",
         Violation::HealthKindMismatch { .. } => "health_kind",
         Violation::MemBelowFloor { .. }
         | Violation::CpuOutOfRange { .. }
         | Violation::IdleTimeoutOutOfRange { .. }
         | Violation::ColdStartOutOfRange { .. }
         | Violation::BackupHourOutOfRange { .. }
-        | Violation::BackupKeepOutOfRange { .. } => "range",
+        | Violation::BackupKeepOutOfRange { .. }
+        | Violation::BadPort { .. } => "range",
         Violation::BadHealthPath { .. }
-        | Violation::BadTargetPort { .. }
         | Violation::BadCommand { .. }
         | Violation::InvalidEnvKey { .. }
         | Violation::BadEnvValue { .. }

@@ -8,19 +8,19 @@ fn app(yaml: &str) -> App {
 
 fn web() -> App {
     app(&format!(
-        "name: web-app\nkind: web\nprofile: go\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 8101\n"
+        "name: web-app\nkind: web\nimage: ghcr.io/x/a@sha256:{DIGEST}\n"
     ))
 }
 
 fn service() -> App {
     app(&format!(
-        "name: db-1\nkind: service\nprofile: go\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 5432\nhealth: tcp\n"
+        "name: db-1\nkind: service\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 5432\n"
     ))
 }
 
 fn job() -> App {
     app(&format!(
-        "name: migrate\nkind: job\nprofile: go\nimage: ghcr.io/x/a@sha256:{DIGEST}\nport: 8080\nhealth: none\n"
+        "name: migrate\nkind: job\nimage: ghcr.io/x/a@sha256:{DIGEST}\n"
     ))
 }
 
@@ -39,7 +39,7 @@ fn every_kind_renders_only_a_container_unit() {
 #[test]
 fn web_publishes_to_the_host_but_services_do_not() {
     let web_unit = platformd::runtime::units::render(&web(), "c").container;
-    assert!(web_unit.contains("PublishPort=127.0.0.1:9101:9101"));
+    assert!(web_unit.contains("PublishPort=127.0.0.1:9100:8080"), "{web_unit}");
     let service_unit = platformd::runtime::units::render(&service(), "c").container;
     assert!(
         !service_unit.contains("PublishPort"),
@@ -93,7 +93,7 @@ fn a_link_becomes_a_host_environment_variable() {
 #[test]
 fn a_service_targeting_port_5432_keeps_the_port() {
     let app = service();
-    assert_eq!(app.port.container(), 5432);
+    assert_eq!(app.container_port(), Some(5432));
 }
 
 #[test]

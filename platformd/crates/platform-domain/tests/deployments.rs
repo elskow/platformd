@@ -9,14 +9,12 @@ fn yaml(apps: &str) -> String {
 
 fn service(name: &str, port: u16, links: &str) -> String {
     format!(
-        "  - name: {name}\n    kind: service\n    profile: generic\n    mem: 128MiB\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: {port}\n    health: tcp\n{links}"
+        "  - name: {name}\n    kind: service\n    mem: 128MiB\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: {port}\n{links}"
     )
 }
 
-fn web(name: &str, port: u16, links: &str) -> String {
-    format!(
-        "  - name: {name}\n    kind: web\n    profile: go\n    image: ghcr.io/x/a@sha256:{DIGEST}\n    port: {port}\n{links}"
-    )
+fn web(name: &str, links: &str) -> String {
+    format!("  - name: {name}\n    kind: web\n    image: ghcr.io/x/a@sha256:{DIGEST}\n{links}")
 }
 
 fn parse(raw: &str) -> Result<Vec<platform_domain::App>, Violation> {
@@ -50,11 +48,7 @@ fn grouped_workloads_appear_as_one_deployment() {
 fn a_link_inside_the_same_deployment_is_accepted() {
     let spec = format!(
         "{}\n{}",
-        web(
-            "shop-web",
-            8101,
-            "    deployment: shop\n    links: [shop-db]\n"
-        ),
+        web("shop-web", "    deployment: shop\n    links: [shop-db]\n"),
         service("shop-db", 5432, "    deployment: shop\n")
     );
     parse(&yaml(&spec)).expect("same-deployment links are the point");
@@ -64,11 +58,7 @@ fn a_link_inside_the_same_deployment_is_accepted() {
 fn a_link_across_deployments_is_rejected() {
     let spec = format!(
         "{}\n{}",
-        web(
-            "shop-web",
-            8101,
-            "    deployment: shop\n    links: [other-db]\n"
-        ),
+        web("shop-web", "    deployment: shop\n    links: [other-db]\n"),
         service("other-db", 5432, "    deployment: other\n")
     );
     let error = parse(&yaml(&spec)).expect_err("deployments must not reach into each other");
@@ -82,7 +72,7 @@ fn a_link_across_deployments_is_rejected() {
 fn an_ungrouped_workload_linking_into_a_deployment_is_rejected() {
     let spec = format!(
         "{}\n{}",
-        web("loose-web", 8101, "    links: [shop-db]\n"),
+        web("loose-web", "    links: [shop-db]\n"),
         service("shop-db", 5432, "    deployment: shop\n")
     );
     let error = parse(&yaml(&spec)).expect_err("no group means no cross-links");
@@ -96,7 +86,7 @@ fn an_ungrouped_workload_linking_into_a_deployment_is_rejected() {
 fn workloads_without_a_deployment_keep_working() {
     let spec = format!(
         "{}\n{}",
-        web("plain-web", 8101, "    links: [plain-db]\n"),
+        web("plain-web", "    links: [plain-db]\n"),
         service("plain-db", 5432, "")
     );
     parse(&yaml(&spec)).expect("ungrouped workloads behave as before");

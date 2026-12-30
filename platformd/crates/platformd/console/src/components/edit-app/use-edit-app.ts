@@ -59,8 +59,6 @@ export function useEditApp(name: string) {
     save.reset();
   }, [save]);
 
-  const profiles = presets.data?.profiles ?? [];
-  const floor = profiles.find((profile) => profile.name === current?.profile)?.floor_mib;
   const existingApps = form.data?.existing_apps ?? [];
   const existingDeployments = form.data?.existing_deployments ?? [];
 
@@ -87,7 +85,7 @@ export function useEditApp(name: string) {
       return;
     }
 
-    const clientErrors = validateAppFields(current, profiles);
+    const clientErrors = validateAppFields(current);
     if (Object.keys(clientErrors).length > 0) {
       setLocalErrors(clientErrors);
       return;
@@ -125,7 +123,7 @@ export function useEditApp(name: string) {
         toast.error(detail);
       },
     });
-  }, [current, resolving, save, canOperate, profiles, name, form.data?.project, toast]);
+  }, [current, resolving, save, canOperate, name, form.data?.project, toast]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -138,17 +136,6 @@ export function useEditApp(name: string) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canOperate, submitForm]);
-
-  const onProfileChange = (nextProfile: string) => {
-    if (!current) return;
-    const nextFloor = profiles.find((profile) => profile.name === nextProfile)?.floor_mib;
-    const currentMem = parseMemMib(current.mem);
-    if (nextFloor && (currentMem === null || currentMem < nextFloor)) {
-      patch({ profile: nextProfile, mem: `${nextFloor}MiB` });
-    } else {
-      patch({ profile: nextProfile });
-    }
-  };
 
   const handleCopyYaml = async () => {
     if (yamlDiffPreview.length === 0) return;
@@ -175,15 +162,12 @@ export function useEditApp(name: string) {
     isMac,
     patch,
     handleDiscard,
-    profiles,
-    floor,
     existingDeployments,
     linkCandidates,
     sectionDirty,
     yamlDiffPreview,
     fieldErrors,
     submitForm,
-    onProfileChange,
     handleCopyYaml,
     copiedYaml,
     resolving,

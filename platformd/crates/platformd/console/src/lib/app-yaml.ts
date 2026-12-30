@@ -50,15 +50,14 @@ export function buildAppYamlLines(
   const lines: string[] = [
     `- name: ${yamlString(name)}`,
     `  image: ${form.image ? yamlString(form.image) : '""'}`,
-    `  port: ${form.port}`,
   ];
 
   if (form.kind && form.kind !== "web") {
     lines.push(`  kind: ${yamlString(form.kind)}`);
   }
 
-  if (form.target_port?.trim()) {
-    lines.push(`  target_port: ${form.target_port.trim()}`);
+  if (form.port?.trim() && form.kind !== "job") {
+    lines.push(`  port: ${form.port.trim()}`);
   }
 
   if (form.command?.trim()) {
@@ -70,7 +69,6 @@ export function buildAppYamlLines(
   }
 
   lines.push(
-    `  profile: ${yamlString(form.profile)}`,
     `  mem: ${yamlString(form.mem)}`,
     `  cpu: ${yamlString(form.cpu)}`,
   );

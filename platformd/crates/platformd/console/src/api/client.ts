@@ -179,7 +179,7 @@ export const api = {
   createDeployment: (
     deployment: string,
     members: { form: AppForm; env_text: string }[],
-    routes: { name: string; host?: string }[] = [],
+    routes: { name: string; host?: string; disabled?: boolean }[] = [],
   ) =>
     request<{ deployment: string; apps: number }>("/api/deployments", {
       method: "POST",

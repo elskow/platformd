@@ -33,12 +33,11 @@ export function membersToComposeYaml(
     if (m.command.trim()) {
       lines.push(`    command: ${JSON.stringify(m.command.trim())}`);
     }
-    if (m.kind === "web" && m.port.trim()) {
-      const managed = Number(m.port.trim());
-      const target = m.target_port.trim() || (Number.isInteger(managed) ? String(managed + 1000) : "8080");
+    if (m.kind === "web") {
+      const target = m.port.trim() || "8080";
       lines.push("    ports:");
-      lines.push(`      - "${m.port.trim()}:${target}"`);
-    } else if (m.port.trim()) {
+      lines.push(`      - "${target}"`);
+    } else if (m.kind === "service" && m.port.trim()) {
       lines.push("    expose:");
       lines.push(`      - "${m.port.trim()}"`);
     }

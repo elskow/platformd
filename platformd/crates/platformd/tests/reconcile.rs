@@ -25,6 +25,7 @@ impl Fixture {
             format!(
                 "manage_systemd = false\n\
                  [spec]\npath = \"apps.yaml\"\n\
+                 [dns]\nsuffix = \"example.com\"\n\
                  [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
                  state = \"state.json\"\nsnapshot = \"status.json\"\n\
                  helper_socket = \"{}/helper.sock\"\n",
@@ -93,7 +94,7 @@ impl Fixture {
 
 fn single_app(name: &str, port: u16, env_file: &str) -> String {
     format!(
-        "apps:\n  - name: {name}\n    profile: go\n    image: ghcr.io/x/{name}@sha256:{DIGEST}\n    port: {port}\n    env_file: {env_file}\n"
+        "apps:\n  - name: {name}\n    image: ghcr.io/x/{name}@sha256:{DIGEST}\n    port: {port}\n    env_file: {env_file}\n"
     )
 }
 
@@ -120,7 +121,7 @@ fn full_lifecycle_through_reconcile_ticks() {
     assert_eq!(first.configured, 1);
     assert_eq!(first.routes, 1);
     assert_eq!(first.generation, 1);
-    assert_eq!(fixture.ports(), "go-hello 8101\n");
+    assert_eq!(fixture.ports(), "go-hello 8100\n");
     assert_eq!(fixture.unit_files().len(), 1);
     assert_eq!(
         fixture.state().workloads["go-hello"].lifecycle,
@@ -171,10 +172,10 @@ fn a_config_only_commit_rerenders_the_units() {
         .home
         .join(".config/containers/systemd/app-go-hello.container");
     let before = std::fs::read_to_string(&container_path).expect("container unit");
-    assert!(before.contains(r#"Environment="PORT=9101""#), "{before}");
+    assert!(before.contains(r#"Environment="PORT=8101""#), "{before}");
 
     fixture.write_apps(&format!(
-        "apps:\n  - name: go-hello\n    profile: go\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n    env_file: go-hello.env\n    env: {{ APP_MODE: prod }}\n"
+        "apps:\n  - name: go-hello\n    image: ghcr.io/x/go-hello@sha256:{DIGEST}\n    port: 8101\n    env_file: go-hello.env\n    env: {{ APP_MODE: prod }}\n"
     ));
     let report = fixture.tick();
     assert!(
@@ -238,18 +239,18 @@ fn dry_run_changes_nothing_on_disk() {
 }
 
 #[test]
-fn port_for_life_blocks_a_moved_port() {
+fn assigned_proxy_port_stays_stable_when_container_port_changes() {
     let fixture = Fixture::new("ports");
-    fixture.write_apps(&single_app("go-hello", 8101, "go-hello.env"));
+    fixture.write_apps(&single_app("go-hello", 8080, "go-hello.env"));
     fixture.write_env("go-hello", 0o600);
     fixture.tick();
 
-    fixture.write_apps(&single_app("go-hello", 8105, "go-hello.env"));
-    let err = Reconcile::new(fixture.config(), fixture.home.clone())
+    fixture.write_apps(&single_app("go-hello", 3000, "go-hello.env"));
+    let report = Reconcile::new(fixture.config(), fixture.home.clone())
         .tick()
-        .unwrap_err();
-    assert!(err.to_string().contains("port for life"), "{err}");
-    assert_eq!(fixture.ports(), "go-hello 8101\n");
+        .expect("container port change keeps internal proxy slot");
+    assert_eq!(report.apps_seen, 1);
+    assert_eq!(fixture.ports(), "go-hello 8100\n");
 }
 
 #[test]
@@ -278,7 +279,7 @@ fn removal_retires_and_uninstalls() {
     assert!(fixture.snapshot().contains("\"apps\":[]"));
     assert_eq!(
         fixture.ports(),
-        "go-hello 8101\n",
+        "go-hello 8100\n",
         "ports are never reclaimed"
     );
 }
@@ -291,7 +292,7 @@ fn structural_rejection_leaves_everything_untouched() {
     fixture.tick();
     let before = fixture.snapshot();
 
-    fixture.write_apps("apps:\n  - name: BAD NAME\n    profile: go\n    image: x\n    port: 1\n");
+    fixture.write_apps("apps:\n  - name: BAD NAME\n    image: x\n    port: 1\n");
     assert!(Reconcile::new(fixture.config(), fixture.home.clone())
         .tick()
         .is_err());
@@ -300,7 +301,7 @@ fn structural_rejection_leaves_everything_untouched() {
         before,
         "state untouched on structural failure"
     );
-    assert_eq!(fixture.ports(), "go-hello 8101\n");
+    assert_eq!(fixture.ports(), "go-hello 8100\n");
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn local_spec_changes_are_followed() {
     let second_body = format!(
         "{}{}",
         single_app("local-app", 8150, "local-app.env"),
-        format!("  - name: second-app\n    profile: go\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
+        format!("  - name: second-app\n    image: ghcr.io/x/second-app@sha256:{DIGEST}\n    port: 8151\n    env_file: second-app.env\n")
             .replace("apps:\n", "")
     );
     fixture.write_apps(&with_routes(&second_body, &["local-app", "second-app"]));
@@ -391,6 +392,7 @@ fn a_relative_helper_socket_is_resolved_against_home() {
         &fixture.config_path,
         "manage_systemd = false\n\
          [spec]\npath = \"apps.yaml\"\n\
+         [dns]\nsuffix = \"example.com\"\n\
          [paths]\nports_tbl = \"ports.tbl\"\nenv_files = \"envs\"\n\
          state = \"state.json\"\nsnapshot = \"status.json\"\n\
          helper_socket = \"run/nginx.sock\"\n",

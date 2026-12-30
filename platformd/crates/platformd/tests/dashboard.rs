@@ -260,8 +260,13 @@ fn uptime_is_human_not_seconds() {
 const DIGEST: &str = "@sha256:1111111111111111111111111111111111111111111111111111111111111111";
 
 fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
+    let port_line = match kind {
+        platform_domain::Kind::Web => "",
+        platform_domain::Kind::Service => "    port: 5432\n",
+        platform_domain::Kind::Job => "",
+    };
     let raw = format!(
-        "apps:\n  - name: {name}\n    kind: {}\n    profile: generic\n    image: registry/{name}:1{DIGEST}\n    port: 8101\n",
+        "apps:\n  - name: {name}\n    kind: {}\n    image: registry/{name}:1{DIGEST}\n{port_line}",
         match kind {
             platform_domain::Kind::Web => "web",
             platform_domain::Kind::Service => "service",
@@ -274,21 +279,7 @@ fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
 #[test]
 fn only_traffic_serving_kinds_get_a_url() {
     let suffix = "helmyl.com";
-    let web_route = vec![platform_domain::RouteSource {
-        name: platform_domain::Name::new("web").unwrap(),
-        host: None,
-    }];
     let web = app_row(
-        &app(platform_domain::Kind::Web, "web"),
-        None,
-        false,
-        suffix,
-        &Origin::Local,
-        &web_route,
-    );
-    assert_eq!(web.url.as_deref(), Some("https://web.helmyl.com"));
-    assert!(web.routed);
-    let unrouted_web = app_row(
         &app(platform_domain::Kind::Web, "web"),
         None,
         false,
@@ -296,9 +287,24 @@ fn only_traffic_serving_kinds_get_a_url() {
         &Origin::Local,
         &[],
     );
+    assert_eq!(web.url.as_deref(), Some("https://web.helmyl.com"));
+    assert!(web.routed);
+    let disabled_route = vec![platform_domain::RouteSource {
+        name: platform_domain::Name::new("web").unwrap(),
+        host: None,
+        disabled: true,
+    }];
+    let unrouted_web = app_row(
+        &app(platform_domain::Kind::Web, "web"),
+        None,
+        false,
+        suffix,
+        &Origin::Local,
+        &disabled_route,
+    );
     assert_eq!(
         unrouted_web.url, None,
-        "unrouted web app exposes no fake URL"
+        "disabled web app exposes no fake URL"
     );
     assert!(!unrouted_web.routed);
     let service = app_row(
@@ -320,12 +326,12 @@ fn the_url_follows_the_host_rules() {
     let route = vec![platform_domain::RouteSource {
         name: platform_domain::Name::new("web").unwrap(),
         host: None,
+        disabled: false,
     }];
     assert_eq!(
-        app_row(&web, None, false, "", &Origin::Local, &route)
-            .url
-            .as_deref(),
-        Some("https://web")
+        app_row(&web, None, false, "", &Origin::Local, &route).url,
+        None,
+        "an empty suffix yields no URL"
     );
     assert_eq!(
         app_row(&web, None, false, ".helmyl.com.", &Origin::Local, &route)

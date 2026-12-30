@@ -48,8 +48,7 @@ fn every_violation_maps_to_a_field() {
             Violation::MemBelowFloor {
                 name: "a".into(),
                 mib: 1,
-                profile: "go",
-                floor: 64,
+                floor: 32,
             },
             "mem",
         ),
@@ -124,15 +123,9 @@ fn every_violation_maps_to_a_field() {
             },
             "form",
         ),
-        (
-            Violation::PortKindMismatch {
-                name: "a".into(),
-                kind: "web",
-                port: 5432,
-                hint: "hint",
-            },
-            "port",
-        ),
+        (Violation::BadPort { name: "a".into() }, "port"),
+        (Violation::JobHasPort { name: "a".into() }, "port"),
+        (Violation::TcpRequiresPort { name: "a".into() }, "port"),
         (
             Violation::HealthKindMismatch {
                 name: "a".into(),
@@ -158,7 +151,6 @@ fn every_violation_maps_to_a_field() {
             "links",
         ),
         (Violation::DuplicateName("a".into()), "name"),
-        (Violation::DuplicatePort(8101), "port"),
         (Violation::SpecTooLarge, "form"),
         (Violation::TooManyApps { limit: 24 }, "form"),
     ];

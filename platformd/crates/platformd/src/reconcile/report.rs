@@ -175,7 +175,7 @@ mod from_desired_tests {
 
     fn desired() -> platform_domain::DesiredState {
         let apps = platform_domain::parse(
-            "apps:\n- name: shop-web\n  profile: go\n  image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8101\n  deployment: shop\n- name: loose\n  profile: go\n  image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  port: 8102\n",
+            "apps:\n- name: shop-web\n  image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  deployment: shop\n- name: loose\n  image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
         )
         .expect("spec");
         platform_domain::DesiredState {

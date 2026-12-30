@@ -15,6 +15,7 @@ pub(crate) const SECRET_KEY_HINTS: [&str; 4] = ["token", "secret", "key", "pass"
 pub(crate) fn has_control_chars(value: &str) -> bool {
     value.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
 }
+
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum Violation {
     #[error("spec exceeds {MAX_SPEC_BYTES} bytes (V13)")]
@@ -23,15 +24,8 @@ pub enum Violation {
     TooManyApps { limit: usize },
     #[error("duplicate name {0} (V1)")]
     DuplicateName(String),
-    #[error("duplicate port {0} (V3)")]
-    DuplicatePort(u16),
-    #[error("{name}: mem {mib} MiB below the {profile} floor {floor} MiB (V6)")]
-    MemBelowFloor {
-        name: String,
-        mib: u32,
-        profile: &'static str,
-        floor: u32,
-    },
+    #[error("{name}: mem {mib} MiB below the minimum floor {floor} MiB (V6)")]
+    MemBelowFloor { name: String, mib: u32, floor: u32 },
     #[error("{name}: cpu {cpu} must be >= {MIN_CPU} and <= {MAX_CPU} (V8)")]
     CpuOutOfRange { name: String, cpu: f32 },
     #[error("{name}: idle_timeout {secs}s outside {min}s-{max}s (V8)")]
@@ -50,8 +44,12 @@ pub enum Violation {
     },
     #[error("{name}: health_path must start with / and be <= {MAX_HEALTH_PATH_BYTES} bytes (V9)")]
     BadHealthPath { name: String },
-    #[error("{name}: target_port must be 1-65535 (V15)")]
-    BadTargetPort { name: String },
+    #[error("{name}: port must be 1-65535 (V15)")]
+    BadPort { name: String },
+    #[error("{name}: job workloads cannot declare a port (V15)")]
+    JobHasPort { name: String },
+    #[error("{name}: tcp health check requires a port (V15)")]
+    TcpRequiresPort { name: String },
     #[error("{name}: command contains control characters (V11)")]
     BadCommand { name: String },
     #[error("{name}: env key {key:?} is invalid (V10)")]
@@ -84,13 +82,6 @@ pub enum Violation {
     BackupKeepOutOfRange { name: String },
     #[error("memory budget {used} MiB exceeds {limit} MiB (V7)")]
     BudgetExceeded { used: u32, limit: u32 },
-    #[error("{name}: port {port} does not suit a {kind} component ({hint}) (V15)")]
-    PortKindMismatch {
-        name: String,
-        kind: &'static str,
-        port: u16,
-        hint: &'static str,
-    },
     #[error("{name}: a {kind} component cannot use {health} health checks (V15)")]
     HealthKindMismatch {
         name: String,
@@ -116,8 +107,7 @@ impl Violation {
         Violation::MemBelowFloor {
             name: app.name.to_string(),
             mib: app.mem.mib_value(),
-            profile: app.profile.label(),
-            floor: app.profile.mem_floor_mib(),
+            floor: crate::MIN_MEM_MIB,
         }
     }
 }

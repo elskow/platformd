@@ -2,10 +2,11 @@ use crate::runtime::projects::{BuildRecord, BuildState, Fleet, ProjectState, Pro
 use crate::runtime::workloads::health::deployment_status;
 use crate::runtime::workloads::State;
 use crate::views::apps::{app_row, AppRow};
-use platform_domain::{Limits, QuotaDefaults};
+use platform_domain::{ComponentOverrides, Limits, QuotaDefaults};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub(crate) struct ProjectSummary {
     pub repo: String,
     pub branch: String,
@@ -19,6 +20,7 @@ pub(crate) struct ProjectSummary {
     pub last_error: Option<String>,
     pub quota_mib: u32,
     pub quota_apps: usize,
+    pub components: BTreeMap<String, ComponentOverrides>,
     pub build: Option<BuildRecord>,
 }
 
@@ -91,6 +93,7 @@ fn project_summary(
         last_error: status.last_error,
         quota_mib: quota.mib,
         quota_apps: quota.apps,
+        components: source.components.clone(),
         build,
     }
 }
@@ -104,18 +107,13 @@ pub(crate) fn view_apps(
     defaults: QuotaDefaults,
 ) -> ConsoleView {
     let mut view = ConsoleView::default();
-    let mut members: std::collections::BTreeMap<String, Vec<AppRow>> =
-        std::collections::BTreeMap::default();
-    let mut projects_by_name: std::collections::BTreeMap<String, ProjectSummary> =
-        std::collections::BTreeMap::default();
+    let mut members: BTreeMap<String, Vec<AppRow>> = BTreeMap::default();
+    let mut projects_by_name: BTreeMap<String, ProjectSummary> = BTreeMap::default();
 
     for source in &fleet.projects {
         let name = source.name.to_string();
         members.entry(name.clone()).or_default();
-        projects_by_name.insert(
-            name,
-            project_summary(source, fleet, projects, defaults),
-        );
+        projects_by_name.insert(name, project_summary(source, fleet, projects, defaults));
     }
 
     for app in &fleet.apps {

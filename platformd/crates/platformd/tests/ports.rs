@@ -1,3 +1,4 @@
+use platform_domain::Name;
 use platformd::runtime::Ports;
 use std::path::PathBuf;
 
@@ -8,9 +9,9 @@ fn tmpdir(tag: &str) -> PathBuf {
     dir
 }
 
-fn app(name: &str, port: u16) -> platform_domain::App {
+fn app(name: &str) -> platform_domain::App {
     serde_yaml::from_str(&format!(
-        "name: {name}\nprofile: go\nimage: ghcr.io/x/a@sha256:{}\nport: {port}\n",
+        "name: {name}\nimage: ghcr.io/x/a@sha256:{}\n",
         "a".repeat(64)
     ))
     .expect("fixture: the generated app yaml must parse")
@@ -20,11 +21,10 @@ fn app(name: &str, port: u16) -> platform_domain::App {
 fn missing_table_is_empty() {
     let dir = tmpdir("missing");
     let path = dir.join("ports.tbl");
-    let entries = Ports::load(&path)
-        .unwrap()
-        .enforce(&[app("go-hello", 8101)])
-        .unwrap();
+    let mut ports = Ports::load(&path).unwrap();
+    let entries = ports.assign(&[app("go-hello")]).unwrap();
     assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].1.get(), 8100);
     assert!(!path.exists());
 }
 
@@ -32,37 +32,37 @@ fn missing_table_is_empty() {
 fn appends_and_reloads() {
     let dir = tmpdir("append");
     let path = dir.join("ports.tbl");
-    let apps = [app("go-hello", 8101), app("py-worker", 8102)];
-    let entries = Ports::load(&path).unwrap().enforce(&apps).unwrap();
+    let apps = [app("go-hello"), app("py-worker")];
+    let mut ports = Ports::load(&path).unwrap();
+    let entries = ports.assign(&apps).unwrap();
     assert_eq!(entries.len(), 2);
     Ports::append(&path, &entries).unwrap();
 
-    let reloaded = Ports::load(&path).unwrap();
+    let mut reloaded = Ports::load(&path).unwrap();
     assert!(
-        reloaded.enforce(&apps).unwrap().is_empty(),
+        reloaded.assign(&apps).unwrap().is_empty(),
         "second pass adds nothing"
     );
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
-        "go-hello 8101\npy-worker 8102\n"
+        "go-hello 8100\npy-worker 8101\n"
     );
 }
 
 #[test]
-fn enforces_port_for_life() {
+fn assigns_stable_slots_for_life() {
     let dir = tmpdir("life");
     let path = dir.join("ports.tbl");
     std::fs::write(&path, "go-hello 8101\n").unwrap();
-    let ports = Ports::load(&path).unwrap();
-
-    let err = ports.enforce(&[app("go-hello", 8103)]).unwrap_err();
+    let mut ports = Ports::load(&path).unwrap();
+    assert!(ports.assign(&[app("go-hello")]).unwrap().is_empty());
     assert_eq!(
-        err.to_string(),
-        "port for life: go-hello was assigned 8101, spec says 8103"
+        ports.recorded(&Name::new("go-hello").unwrap()).unwrap().get(),
+        8101
     );
-
-    let err = ports.enforce(&[app("intruder", 8101)]).unwrap_err();
-    assert_eq!(err.to_string(), "port 8101 already belongs to go-hello");
+    let entries = ports.assign(&[app("second")]).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].1.get(), 8100);
 }
 
 #[test]
@@ -89,32 +89,15 @@ fn append_is_noop_for_empty_input() {
 }
 
 #[test]
-fn table_keeps_name_to_port_mapping() {
-    let dir = tmpdir("map");
-    let path = dir.join("ports.tbl");
-    std::fs::write(&path, "go-hello 8101\npy-worker 8102\n").unwrap();
-    let ports = Ports::load(&path).unwrap();
-    let apps = [app("go-hello", 8101), app("py-worker", 8102)];
-    let entries = ports.enforce(&apps).unwrap();
-    assert_eq!(entries, Vec::new());
-    let err = ports.enforce(&[app("py-worker", 8103)]).unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        "port for life: py-worker was assigned 8102, spec says 8103"
-    );
-}
-
-#[test]
 fn remove_releases_deleted_app_ports() {
     let dir = tmpdir("remove");
     let path = dir.join("ports.tbl");
     std::fs::write(&path, "go-hello 8101\npy-worker 8102\n").unwrap();
-    let gone = platform_domain::Name::new("go-hello").unwrap();
+    let gone = Name::new("go-hello").unwrap();
     assert_eq!(Ports::remove(&path, &[gone]).unwrap(), 1);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "py-worker 8102\n");
-    let reloaded = Ports::load(&path).unwrap();
-    assert_eq!(
-        reloaded.enforce(&[app("replacement", 8101)]).unwrap().len(),
-        1
-    );
+    let mut reloaded = Ports::load(&path).unwrap();
+    let entries = reloaded.assign(&[app("replacement")]).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].1.get(), 8100);
 }

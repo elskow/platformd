@@ -1,21 +1,23 @@
 use platform_domain::route::{build, RouteError};
 use platform_domain::{
-    CheckedApp, DeclaredPort, DesiredState, Limits, Name, Readiness, RouteSource,
+    CheckedApp, DesiredState, Host, Limits, Name, Ports, Readiness, RouteSource,
 };
 use std::fmt::Write;
 
-fn desired(names: &[(&str, u16)]) -> DesiredState {
-    let yaml = names.iter().fold("apps:\n".to_string(), |mut out, (name, port)| {
+fn desired(names: &[&str]) -> (DesiredState, Ports) {
+    let yaml = names.iter().fold("apps:\n".to_string(), |mut out, name| {
         let _ = write!(
             out,
-            "  - name: {name}\n    profile: go\n    image: ghcr.io/x/a@sha256:{}\n    port: {port}\n",
+            "  - name: {name}\n    image: ghcr.io/x/a@sha256:{}\n",
             "a".repeat(64)
         );
         out
     });
     let apps = platform_domain::parse(&yaml).expect("valid spec");
     let validated = platform_domain::validate_with(apps, Limits::default()).expect("validated");
-    DesiredState {
+    let mut ports = Ports::default();
+    ports.assign(&validated).expect("assign slots");
+    let state = DesiredState {
         apps: validated
             .into_iter()
             .map(|app| CheckedApp {
@@ -23,66 +25,84 @@ fn desired(names: &[(&str, u16)]) -> DesiredState {
                 readiness: Readiness::Ready,
             })
             .collect(),
-    }
+    };
+    (state, ports)
 }
 
 fn routed(name: &str) -> RouteSource {
     RouteSource {
         name: Name::new(name).expect("valid name"),
         host: None,
+        disabled: false,
     }
 }
 
 #[test]
-fn builds_hosts_from_the_suffix() {
-    let table = build(
-        &desired(&[("go-hello", 8101)]),
-        &[routed("go-hello")],
-        "example.com",
-    )
-    .expect("routes");
-    assert_eq!(table.as_slice()[0].host.as_str(), "go-hello.example.com");
+fn auto_routes_web_apps_from_the_suffix() {
+    let (state, ports) = desired(&["go-hello"]);
+    let table = build(&state, &[], &ports, "example.com").expect("routes");
+    assert_eq!(table.len(), 1);
+    assert_eq!(table[0].host.as_str(), "go-hello.example.com");
+    assert_eq!(table[0].port.get(), 8100);
 }
 
 #[test]
-fn works_without_a_suffix() {
-    let table = build(&desired(&[("go-hello", 8101)]), &[routed("go-hello")], "").expect("routes");
-    assert_eq!(table.as_slice()[0].host.as_str(), "go-hello");
+fn skips_silently_when_suffix_is_empty_and_no_explicit_route() {
+    let (state, ports) = desired(&["go-hello"]);
+    let table = build(&state, &[], &ports, "").expect("routes");
+    assert!(table.is_empty());
+}
+
+#[test]
+fn custom_host_override_and_disabled_opt_out_work() {
+    let (state, ports) = desired(&["go-hello", "go-hidden"]);
+    let custom = RouteSource {
+        name: Name::new("go-hello").unwrap(),
+        host: Some(Host::new("app.example.org").unwrap()),
+        disabled: false,
+    };
+    let hidden = RouteSource {
+        name: Name::new("go-hidden").unwrap(),
+        host: None,
+        disabled: true,
+    };
+    let table = build(&state, &[custom, hidden], &ports, "example.com").expect("routes");
+    assert_eq!(table.len(), 1);
+    assert_eq!(table[0].name.as_str(), "go-hello");
+    assert_eq!(table[0].host.as_str(), "app.example.org");
 }
 
 #[test]
 fn rejects_duplicate_hosts() {
-    let mut state = desired(&[("go-hello", 8101)]);
-    let mut second = state.apps[0].app.clone();
-    second.port = DeclaredPort::new(8102).expect("managed port");
-    second.name = Name::new("go-hello").expect("valid");
-    state.apps.push(CheckedApp {
-        app: second,
-        readiness: Readiness::Ready,
-    });
-
-    let error = build(
-        &state,
-        &[routed("go-hello"), routed("go-hello")],
-        "example.com",
-    )
-    .expect_err("duplicate names must not produce two vhosts");
+    let (state, ports) = desired(&["go-hello", "go-other"]);
+    let r1 = RouteSource {
+        name: Name::new("go-hello").unwrap(),
+        host: Some(Host::new("shared.example.com").unwrap()),
+        disabled: false,
+    };
+    let r2 = RouteSource {
+        name: Name::new("go-other").unwrap(),
+        host: Some(Host::new("shared.example.com").unwrap()),
+        disabled: false,
+    };
+    let error = build(&state, &[r1, r2], &ports, "example.com")
+        .expect_err("duplicate hosts must fail");
     assert_eq!(
         error.to_string(),
-        "two workloads would answer on go-hello.example.com"
+        "two workloads would answer on shared.example.com"
     );
 }
 
 #[test]
 fn unconfigured_workloads_get_no_route() {
-    let mut state = desired(&[("go-hello", 8101)]);
+    let (mut state, ports) = desired(&["go-hello"]);
     state.apps[0].readiness = Readiness::MissingEnvFile {
         path: "/missing.env".into(),
         reason: "missing".into(),
     };
-    let table = build(&state, &[], "example.com").expect("routes");
+    let table = build(&state, &[], &ports, "example.com").expect("routes");
     assert_eq!(table.len(), 0);
-    let error = build(&state, &[routed("go-hello")], "example.com")
+    let error = build(&state, &[routed("go-hello")], &ports, "example.com")
         .expect_err("an unconfigured app must not get a vhost");
     assert_eq!(
         error,
@@ -94,12 +114,8 @@ fn unconfigured_workloads_get_no_route() {
 
 #[test]
 fn a_bad_suffix_names_the_app_and_reason() {
-    let error = build(
-        &desired(&[("go-hello", 8101)]),
-        &[routed("go-hello")],
-        "bad_suffix",
-    )
-    .expect_err("invalid host");
+    let (state, ports) = desired(&["go-hello"]);
+    let error = build(&state, &[routed("go-hello")], &ports, "bad_suffix").expect_err("bad host");
     assert_eq!(
         error,
         RouteError::BadHost {
@@ -114,10 +130,11 @@ fn a_bad_suffix_names_the_app_and_reason() {
 }
 
 #[test]
-fn a_web_workload_without_a_managed_port_is_not_routable() {
-    let mut state = desired(&[("go-hello", 8101)]);
-    state.apps[0].app.port = DeclaredPort::new(5432).expect("native port");
-    let error = build(&state, &[routed("go-hello")], "example.com").expect_err("no managed port");
+fn a_web_workload_without_an_assigned_proxy_port_is_not_routable() {
+    let (state, _ports) = desired(&["go-hello"]);
+    let empty_ports = Ports::default();
+    let error = build(&state, &[routed("go-hello")], &empty_ports, "example.com")
+        .expect_err("no proxy port");
     assert_eq!(
         error,
         RouteError::NotRoutable {
@@ -126,6 +143,6 @@ fn a_web_workload_without_a_managed_port_is_not_routable() {
     );
     assert_eq!(
         error.to_string(),
-        "go-hello: only a web workload with a managed port can be routed"
+        "go-hello: only a web workload with an assigned proxy port can be routed"
     );
 }

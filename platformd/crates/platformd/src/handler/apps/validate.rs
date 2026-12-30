@@ -4,13 +4,12 @@ use crate::handler::auth::require_page_csrf;
 use crate::transport::{Request, Response};
 
 use super::form_from_request;
-pub(crate) const FIELDS: [&str; 15] = [
+pub(crate) const FIELDS: [&str; 14] = [
     "name",
     "kind",
     "health",
     "deployment",
     "links",
-    "profile",
     "port",
     "health_path",
     "image",

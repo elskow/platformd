@@ -19,13 +19,11 @@ fn shop() -> Vec<App> {
          \x20 - name: shop-db\n\
          \x20   kind: service\n\
          \x20   health: tcp\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/db@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
          \x20   port: 5432\n\
          \x20   deployment: shop\n\
          \x20 - name: shop-web\n\
          \x20   kind: web\n\
-         \x20   profile: generic\n\
          \x20   image: ghcr.io/x/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
          \x20   port: 8101\n\
          \x20   deployment: shop\n\
@@ -128,7 +126,7 @@ fn a_failing_stop_aborts_before_its_provider_goes_down() {
 fn heal_skips_stopped_deployments_and_started_targets() {
     let node = Recording::new();
     let desired = platform_domain::parse(
-        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
+        "apps:\n  - name: shop-web\n    kind: web\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
     )
     .expect("spec");
     let desired = platform_domain::DesiredState {
@@ -155,7 +153,7 @@ fn heal_skips_stopped_deployments_and_started_targets() {
 fn heal_reasserts_an_running_deployment() {
     let node = Recording::new();
     let desired = platform_domain::parse(
-        "apps:\n  - name: shop-web\n    kind: web\n    profile: generic\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    profile: generic\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
+        "apps:\n  - name: shop-web\n    kind: web\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    port: 8101\n    deployment: shop\n    links: [shop-db]\n  - name: shop-db\n    kind: service\n    image: ghcr.io/x/b@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    port: 5432\n    health: tcp\n    deployment: shop\n",
     )
     .expect("spec");
     let desired = platform_domain::DesiredState {
@@ -280,10 +278,10 @@ fn activate_against_noop_makes_no_calls() {
 fn warm_up_reports_the_probe_outcome() {
     let node = Recording::new();
     let app: App = serde_yaml::from_str(
-        "name: shop-web\nprofile: go\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nport: 8101\n",
+        "name: shop-web\nimage: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
     )
     .expect("app");
-    let message = warm_up(&node, &app);
+    let message = warm_up(&node, &app, 9101);
     assert!(message.contains("shop-web"), "{message}");
     assert_eq!(
         node.calls(),

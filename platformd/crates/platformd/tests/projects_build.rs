@@ -158,7 +158,7 @@ fn unique_home() -> PathBuf {
 fn contract_json() -> String {
     let db = "c".repeat(64);
     format!(
-        "{{\"version\":1,\"apps\":{{\"web\":{{\"profile\":\"go\",\"build\":{{\"output\":\"packages.{{system}}.image\"}},\"links\":[\"db\"],\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"profile\":\"generic\",\"image\":\"docker.io/library/postgres@sha256:{db}\",\"port\":5432,\"mem\":\"128MiB\"}}}}}}"
+        "{{\"version\":1,\"apps\":{{\"web\":{{\"build\":{{\"output\":\"packages.{{system}}.image\"}},\"links\":[\"db\"],\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"image\":\"docker.io/library/postgres@sha256:{db}\",\"port\":5432}}}}}}"
     )
 }
 
@@ -389,7 +389,7 @@ async fn mixed_build_and_local_image_contract_reuses_without_rebuilding() {
     }
     let local_db = format!("localhost/platformd/prospectus-db:{IMAGE_HEX}");
     let contract = format!(
-        "{{\"version\":1,\"apps\":{{\"web\":{{\"profile\":\"go\",\"build\":{{\"output\":\"packages.{{system}}.image\"}},\"links\":[\"db\"],\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"profile\":\"generic\",\"image\":\"{local_db}\",\"port\":5432,\"mem\":\"128MiB\"}}}}}}"
+        "{{\"version\":1,\"apps\":{{\"web\":{{\"build\":{{\"output\":\"packages.{{system}}.image\"}},\"links\":[\"db\"],\"env\":[\"DATABASE_URL\"]}},\"db\":{{\"kind\":\"service\",\"image\":\"{local_db}\",\"port\":5432}}}}}}"
     );
     let f = fixture_with_contract(5, &contract).await;
     let projects = f.projects();

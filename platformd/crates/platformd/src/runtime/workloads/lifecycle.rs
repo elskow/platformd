@@ -53,11 +53,12 @@ impl State {
             };
             let kind_changed = workload.kind != app.kind;
             let deployment_changed = workload.deployment.as_deref() != app.deployment_name();
-            let port_changed = workload.port != app.port.get();
+            let port = app.container_port().unwrap_or(0);
+            let port_changed = workload.port != port;
             if kind_changed || deployment_changed || port_changed {
                 workload.kind = app.kind;
                 workload.deployment = app.deployment_name().map(str::to_string);
-                workload.port = app.port.get();
+                workload.port = port;
                 self.generation += 1;
             }
         }
@@ -83,7 +84,7 @@ impl State {
                     app.name.to_string(),
                     super::state::WorkloadState {
                         lifecycle,
-                        port: app.port.get(),
+                        port: app.container_port().unwrap_or(0),
                         kind: app.kind,
                         deployment: app.deployment_name().map(str::to_string),
                         missing_env_file,

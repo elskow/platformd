@@ -2,6 +2,7 @@ import type { VolumeForm } from "@/api/client";
 
 export const NAME_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 export const PINNED_IMAGE_RE = /@sha256:[0-9a-f]{64}$/i;
+export const MIN_MEM_MIB = 32;
 
 export const KIND_DESCRIPTIONS: Record<string, string> = {
   web: "Public HTTPS route, wakes on request and sleeps when idle",
@@ -13,6 +14,12 @@ export function allowedHealthsForKind(kind: string): string[] {
   if (kind === "service") return ["tcp", "none"];
   if (kind === "job") return ["none"];
   return ["http"];
+}
+
+export function defaultHealthForKind(kind: string, port: string): string {
+  if (kind === "web") return "http";
+  if (kind === "service") return port.trim() ? "tcp" : "none";
+  return "none";
 }
 
 export function isPinnedImage(image: string): boolean {
@@ -37,33 +44,12 @@ export function parseDurationSecs(raw: string): number | null {
   return value * 3600;
 }
 
-export function pickFreeManagedPort(usedPorts: Iterable<number>): string {
-  const used = new Set(usedPorts);
-  for (let port = 8100; port <= 8199; port++) {
-    if (!used.has(port)) return String(port);
-  }
-  return "8100";
-}
-
-export function pickFreeNativePort(usedPorts: Iterable<number>, kind: string): string {
-  const used = new Set(usedPorts);
-  const candidates = kind === "job" ? [9000, 9001, 9002, 9010] : [5432, 6379, 8080, 3000, 9000];
-  for (const port of candidates) {
-    if (!used.has(port) && (port < 8100 || port > 8199)) return String(port);
-  }
-  for (let port = 9000; port <= 9999; port++) {
-    if (!used.has(port)) return String(port);
-  }
-  return "5432";
-}
-
 export interface ValidatableAppFields {
   name: string;
   kind: string;
   health: string;
   port: string;
   image: string;
-  profile: string;
   mem: string;
   cpu: string;
   idle_timeout: string;
@@ -74,10 +60,7 @@ export interface ValidatableAppFields {
   backup_keep: string;
 }
 
-export function validateAppFields(
-  fields: ValidatableAppFields,
-  profiles: { name: string; floor_mib: number }[],
-): Record<string, string> {
+export function validateAppFields(fields: ValidatableAppFields): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = fields.name.trim();
   if (!name) {
@@ -92,13 +75,18 @@ export function validateAppFields(
     errors.image = "Image reference cannot contain spaces.";
   }
 
-  const port = Number(fields.port.trim());
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    errors.port = "Port must be an integer between 1 and 65535.";
-  } else if (fields.kind === "web" && (port < 8100 || port > 8199)) {
-    errors.port = "Web apps use a managed port in 8100–8199.";
-  } else if (fields.kind !== "web" && port >= 8100 && port <= 8199) {
-    errors.port = "Services and jobs declare their own real port outside 8100–8199 (e.g. 5432 or 6379).";
+  const portText = fields.port.trim();
+  if (fields.kind === "job") {
+    if (portText) {
+      errors.port = "Jobs cannot declare a port.";
+    }
+  } else if (portText) {
+    const port = Number(portText);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      errors.port = "Port must be an integer between 1 and 65535.";
+    }
+  } else if (fields.kind === "service" && fields.health === "tcp") {
+    errors.port = "TCP health checks require a container port.";
   }
 
   if (!allowedHealthsForKind(fields.kind).includes(fields.health)) {
@@ -115,11 +103,10 @@ export function validateAppFields(
   }
 
   const memMib = parseMemMib(fields.mem);
-  const floor = profiles.find((p) => p.name === fields.profile)?.floor_mib;
   if (memMib === null) {
-    errors.mem = "Memory must look like 64MiB, 256MiB, or 1GiB.";
-  } else if (floor !== undefined && memMib < floor) {
-    errors.mem = `Memory is below the ${floor}MiB minimum for ${fields.profile}.`;
+    errors.mem = "Memory must look like 64MiB, 128MiB, or 1GiB.";
+  } else if (memMib < MIN_MEM_MIB) {
+    errors.mem = `Memory must be at least ${MIN_MEM_MIB}MiB.`;
   }
 
   if (fields.cpu.trim()) {

@@ -3,17 +3,14 @@ use platform_domain::App;
 
 fn app(name: &str, deployment: Option<&str>) -> App {
     let yaml = format!(
-        "name: {name}\nprofile: generic\nimage: r/a@sha256:{}\nport: {}\nhealth: tcp\n{}",
+        "name: {name}\nimage: r/a@sha256:{}\nport: {}\n{}",
         "a".repeat(64),
         if name.len().is_multiple_of(2) {
             9001
         } else {
             9002
         },
-        deployment.map_or_default(|group| format!(
-            "deployment: {group}
-"
-        ))
+        deployment.map_or_default(|group| format!("deployment: {group}\n"))
     );
     let mut app: App = serde_yaml::from_str(&yaml).expect("app");
     if deployment.is_some() {

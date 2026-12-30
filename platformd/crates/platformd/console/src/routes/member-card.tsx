@@ -1,26 +1,26 @@
 import type { MemberForm, MemberPatch } from "./member-form";
 import { ImageField } from "@/components/app-form/ImageField";
 import { MemberDisclosures } from "@/components/deploy-wizard/MemberDisclosures";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   allowedHealthsForKind,
+  defaultHealthForKind,
   KIND_DESCRIPTIONS,
+  MIN_MEM_MIB,
   parseMemMib,
-  pickFreeManagedPort,
-  pickFreeNativePort,
 } from "@/lib/app-rules";
+import { MEMORY_PRESETS } from "@/lib/app-yaml";
 
 export function MemberCard({
   member,
   index,
   active,
   dnsSuffix,
-  profiles,
   kinds,
-  usedPorts,
   linkCandidates,
   errors,
   onChange,
@@ -29,47 +29,26 @@ export function MemberCard({
   index: number;
   active: boolean;
   dnsSuffix: string;
-  profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
-  usedPorts: number[];
   linkCandidates: string[];
   errors: Record<string, string>;
   onChange: (patch: MemberPatch) => void;
 }) {
   if (!active) return null;
 
-  const floor = profiles.find((profile) => profile.name === member.profile)?.floor_mib;
   const allowedHealths = allowedHealthsForKind(member.kind);
-  const portHint = member.kind === "web" ? "Managed port 8100–8199" : "Container port outside 8100–8199";
   const defaultHost = `${member.name.trim() || `app-${index + 1}`}${dnsSuffix ? `.${dnsSuffix}` : ""}`;
+  const parsedMem = parseMemMib(member.mem);
 
   const onKindChange = (nextKind: string) => {
-    const validHealths = allowedHealthsForKind(nextKind);
-    const nextHealth = validHealths.includes(member.health) ? member.health : validHealths[0];
-    const currentPort = Number(member.port.trim());
-    const inManaged = currentPort >= 8100 && currentPort <= 8199;
-    let nextPort = member.port;
-    if (nextKind === "web" && !inManaged) {
-      nextPort = pickFreeManagedPort(usedPorts);
-    } else if (nextKind !== "web" && (inManaged || !Number.isInteger(currentPort) || currentPort <= 0)) {
-      nextPort = pickFreeNativePort(usedPorts, nextKind);
-    }
+    const nextPort = nextKind === "job" ? "" : member.port;
+    const nextHealth = defaultHealthForKind(nextKind, nextPort);
     onChange({ kind: nextKind, health: nextHealth, port: nextPort });
-  };
-
-  const onProfileChange = (nextProfile: string) => {
-    const nextFloor = profiles.find((profile) => profile.name === nextProfile)?.floor_mib;
-    const currentMem = parseMemMib(member.mem);
-    if (nextFloor && (currentMem === null || currentMem < nextFloor)) {
-      onChange({ profile: nextProfile, mem: `${nextFloor}MiB` });
-    } else {
-      onChange({ profile: nextProfile });
-    }
   };
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <div className="grid grid-cols-3 gap-4 [@media(max-width:820px)]:grid-cols-1">
+      <div className={`grid gap-4 [@media(max-width:820px)]:grid-cols-1 ${member.kind === "job" ? "grid-cols-2" : "grid-cols-3"}`}>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`member-${index}-name`} className="text-[12px] font-medium text-fg-2">
             Name
@@ -106,25 +85,38 @@ export function MemberCard({
           <p className="m-0 text-[12px] text-muted">{KIND_DESCRIPTIONS[member.kind]}</p>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`member-${index}-port`} className="text-[12px] font-medium text-fg-2">
-            Port
-          </Label>
-          <Input
-            id={`member-${index}-port`}
-            value={member.port}
-            inputMode="numeric"
-            placeholder={member.kind === "web" ? "8100" : "5432"}
-            aria-invalid={errors.port ? true : undefined}
-            onChange={(event) => onChange({ port: event.target.value })}
-            className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
-          />
-          {errors.port ? (
-            <p className="m-0 text-[12px] text-red">{errors.port}</p>
-          ) : (
-            <p className="m-0 text-[12px] text-muted">{portHint}</p>
-          )}
-        </div>
+        {member.kind !== "job" ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`member-${index}-port`} className="text-[12px] font-medium text-fg-2">
+              Container port
+            </Label>
+            <Input
+              id={`member-${index}-port`}
+              value={member.port}
+              inputMode="numeric"
+              placeholder={member.kind === "web" ? "8080 (default)" : "5432"}
+              aria-invalid={errors.port ? true : undefined}
+              onChange={(event) => {
+                const nextPort = event.target.value;
+                if (member.kind === "service") {
+                  onChange({ port: nextPort, health: defaultHealthForKind("service", nextPort) });
+                } else {
+                  onChange({ port: nextPort });
+                }
+              }}
+              className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
+            />
+            {errors.port ? (
+              <p className="m-0 text-[12px] text-red">{errors.port}</p>
+            ) : (
+              <p className="m-0 text-[12px] text-muted">
+                {member.kind === "web"
+                  ? "Leave blank if your app listens on $PORT (8080)."
+                  : "Internal port on the shared network (e.g. 5432)."}
+              </p>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <ImageField
@@ -134,49 +126,21 @@ export function MemberCard({
         onChange={(image) => onChange({ image })}
       />
 
-      <div className={`grid gap-4 [@media(max-width:820px)]:grid-cols-1 ${member.kind === "web" ? "grid-cols-[12rem_minmax(0,1fr)]" : "grid-cols-1"}`}>
-        {member.kind === "web" ? (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`member-${index}-target-port`} className="text-[12px] font-medium text-fg-2">
-              Container port
-            </Label>
-            <Input
-              id={`member-${index}-target-port`}
-              value={member.target_port}
-              inputMode="numeric"
-              placeholder={
-                Number(member.port) >= 8100 && Number(member.port) <= 8199
-                  ? `${Number(member.port) + 1000} (default)`
-                  : "e.g. 3000"
-              }
-              aria-invalid={errors.target_port ? true : undefined}
-              onChange={(event) => onChange({ target_port: event.target.value })}
-              className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
-            />
-            {errors.target_port ? (
-              <p className="m-0 text-[12px] text-red">{errors.target_port}</p>
-            ) : (
-              <p className="m-0 text-[12px] text-muted">Optional fixed port inside container</p>
-            )}
-          </div>
-        ) : null}
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`member-${index}-command`} className="text-[12px] font-medium text-fg-2">
-            Command
-          </Label>
-          <Input
-            id={`member-${index}-command`}
-            value={member.command}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="Optional override, e.g. redis-server --appendonly yes"
-            aria-invalid={errors.command ? true : undefined}
-            onChange={(event) => onChange({ command: event.target.value })}
-            className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
-          />
-          {errors.command ? <p className="m-0 text-[12px] text-red">{errors.command}</p> : null}
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`member-${index}-command`} className="text-[12px] font-medium text-fg-2">
+          Command
+        </Label>
+        <Input
+          id={`member-${index}-command`}
+          value={member.command}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="Optional override, e.g. redis-server --appendonly yes"
+          aria-invalid={errors.command ? true : undefined}
+          onChange={(event) => onChange({ command: event.target.value })}
+          className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
+        />
+        {errors.command ? <p className="m-0 text-[12px] text-red">{errors.command}</p> : null}
       </div>
 
       {member.kind === "web" ? (
@@ -209,43 +173,39 @@ export function MemberCard({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-4 gap-4 border-t border-border/60 pt-4 [@media(max-width:820px)]:grid-cols-1">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`member-${index}-profile`} className="text-[12px] font-medium text-fg-2">
-            Profile
-          </Label>
-          <Select value={member.profile} onValueChange={onProfileChange}>
-            <SelectTrigger id={`member-${index}-profile`} className="h-8 w-full bg-bg text-[13px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {profiles.map((profile) => (
-                <SelectItem key={profile.name} value={profile.name}>
-                  <span className="flex w-full items-center justify-between gap-4">
-                    <span>{profile.label}</span>
-                    <span className="font-mono text-[11px] tabular-nums text-faint">{profile.floor_mib} MiB</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
+      <div className="grid grid-cols-3 gap-4 border-t border-border/60 pt-4 [@media(max-width:820px)]:grid-cols-1">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <Label htmlFor={`member-${index}-mem`} className="text-[12px] font-medium text-fg-2">
               Memory
             </Label>
-            {floor ? <span className="font-mono text-[12px] tabular-nums text-faint">min {floor} MiB</span> : null}
+            <span className="font-mono text-[12px] tabular-nums text-faint">min {MIN_MEM_MIB} MiB</span>
           </div>
           <Input
             id={`member-${index}-mem`}
             value={member.mem}
-            placeholder={floor ? `${floor}MiB` : "256MiB"}
+            placeholder="128MiB"
             aria-invalid={errors.mem ? true : undefined}
             onChange={(event) => onChange({ mem: event.target.value })}
             className="h-8 bg-bg font-mono text-[13px] tabular-nums aria-[invalid=true]:border-red"
           />
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            {MEMORY_PRESETS.map((preset) => {
+              const isActive = parsedMem === preset.mib;
+              return (
+                <Button
+                  key={preset.label}
+                  type="button"
+                  size="xs"
+                  variant={isActive ? "default" : "ghost"}
+                  onClick={() => onChange({ mem: preset.label })}
+                  className={`font-mono ${isActive ? "border-fg-2/40 bg-surface-2 text-fg" : "border-border text-muted"}`}
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+          </div>
           {errors.mem ? <p className="m-0 text-[12px] text-red">{errors.mem}</p> : null}
         </div>
 

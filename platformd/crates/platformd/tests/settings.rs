@@ -153,7 +153,7 @@ fn live_reload_updates_routes_webhook_auth_fleet_and_audit() {
     let cfg_path = home.join("config.toml");
     std::fs::write(
         home.join("apps.yaml"),
-        "apps:\n- name: hello\n  profile: go\n  image: ghcr.io/acme/hello@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8100\n  mem: 64MiB\nroutes:\n- name: hello\n",
+        "apps:\n- name: hello\n  image: ghcr.io/acme/hello@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8100\n  mem: 64MiB\nroutes:\n- name: hello\n",
     )
     .expect("apps.yaml");
     let raw_cfg = "# keep this comment\nmanage_systemd = false\n[paths]\nstate = \"state.json\"\nsnapshot = \"snapshot/status.json\"\n[dns]\nsuffix = \"old.example\"\n[projects]\nnix_bin = \"/host/nix\"\npodman_bin = \"/host/podman\"\n";
@@ -218,7 +218,7 @@ fn invalid_and_under_budget_settings_fail_without_touching_disk() {
     let cfg_path = home.join("config.toml");
     std::fs::write(
         home.join("apps.yaml"),
-        "apps:\n- name: big\n  profile: go\n  image: ghcr.io/acme/big@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8100\n  mem: 256MiB\n",
+        "apps:\n- name: big\n  image: ghcr.io/acme/big@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  port: 8100\n  mem: 256MiB\n",
     )
     .expect("apps.yaml");
     let raw_cfg = "manage_systemd = false\n[paths]\nstate = \"state.json\"\n[policy.fleet]\nbudget_mib = 1024\nmax_apps = 10\n";

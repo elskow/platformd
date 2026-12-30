@@ -5,6 +5,7 @@ import {
   CircleNotch,
   GitBranch,
   Play,
+  SlidersHorizontal,
   Stack,
   Stop,
   TerminalWindow,
@@ -17,6 +18,7 @@ import { useSyncProject } from "@/api/project-hooks";
 import { timeAgo } from "@/lib/time";
 import { Notice } from "@/components/notice";
 import { BuildLogPanel } from "@/components/projects/build-log-panel";
+import { ProjectLimitsDialog } from "@/components/projects/project-limits-dialog";
 import { PROJECT_STATE_HINTS, ProjectStateBadge } from "@/components/projects/project-state";
 import { RemoveProjectDialog } from "@/components/projects/remove-project-dialog";
 import { StatusDot } from "@/components/status-dot";
@@ -101,6 +103,7 @@ export function DeploymentSection({
     proj?.state === "pending";
   const [expanded, setExpanded] = useState(defaultExpanded || targeted || unhealthy);
   const [removing, setRemoving] = useState(false);
+  const [editingLimits, setEditingLimits] = useState(false);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [showBuildLog, setShowBuildLog] = useState(activeBuild?.state === "building");
   const action = useDeploymentAction();
@@ -191,28 +194,39 @@ export function DeploymentSection({
         {canOperate ? (
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {proj ? (
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                disabled={sync.isPending}
-                onClick={() =>
-                  sync.mutate(card.name, {
-                    onSuccess: () => {
-                      setExpanded(true);
-                      toast.success(`Sync queued for ${card.name}.`);
-                    },
-                    onError: (error) => toast.error(errorMessage(error, `Could not sync ${card.name}.`)),
-                  })
-                }
-              >
-                {sync.isPending ? (
-                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
-                ) : (
-                  <ArrowsClockwise aria-hidden="true" />
-                )}
-                <span>{sync.isPending ? "Syncing…" : "Sync"}</span>
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={() => setEditingLimits(true)}
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                  <span>Limits</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={sync.isPending}
+                  onClick={() =>
+                    sync.mutate(card.name, {
+                      onSuccess: () => {
+                        setExpanded(true);
+                        toast.success(`Sync queued for ${card.name}.`);
+                      },
+                      onError: (error) => toast.error(errorMessage(error, `Could not sync ${card.name}.`)),
+                    })
+                  }
+                >
+                  {sync.isPending ? (
+                    <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
+                  ) : (
+                    <ArrowsClockwise aria-hidden="true" />
+                  )}
+                  <span>{sync.isPending ? "Syncing…" : "Sync"}</span>
+                </Button>
+              </>
             ) : null}
 
             <Button
@@ -382,6 +396,15 @@ export function DeploymentSection({
             <BuildLogPanel streamUrl={streamUrl} open={showBuildLog} />
           ) : null}
         </div>
+      ) : null}
+
+      {editingLimits && proj ? (
+        <ProjectLimitsDialog
+          name={card.name}
+          project={proj}
+          members={card.members}
+          onClose={() => setEditingLimits(false)}
+        />
       ) : null}
 
       {removing ? (

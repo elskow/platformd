@@ -35,7 +35,6 @@ const fn nonzero(raw: usize) -> NonZeroUsize {
 #[derive(Debug)]
 struct SpecValidator {
     names: BTreeSet<String>,
-    ports: BTreeSet<u16>,
     committed_mib: u32,
     limit_mib: u32,
 }
@@ -48,7 +47,6 @@ impl SpecValidator {
     fn with_limit(limit_mib: u32) -> Self {
         SpecValidator {
             names: BTreeSet::new(),
-            ports: BTreeSet::new(),
             committed_mib: 0,
             limit_mib,
         }
@@ -62,11 +60,6 @@ impl SpecValidator {
     fn add(&mut self, app: &App) -> Result<(), Violation> {
         if !self.names.insert(app.name.to_string()) {
             return Err(Violation::DuplicateName(app.name.to_string()));
-        }
-        if let Some(port) = app.port.managed() {
-            if !self.ports.insert(port.get()) {
-                return Err(Violation::DuplicatePort(port.get()));
-            }
         }
         check(app)?;
         let app_cost = app.mem.mib_value().saturating_add(app.kind.overhead_mib());
@@ -156,19 +149,18 @@ pub(crate) fn check_document_size(raw: &str) -> Result<(), Violation> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{App, Image, Kind, Name, Profile};
+    use crate::{App, Image, Kind, Name};
 
-    fn app(name: &str, kind: Kind, mem_mib: u32, port: u16) -> App {
+    fn app(name: &str, kind: Kind, mem_mib: u32, port: Option<u16>) -> App {
         App {
             name: Name::new(name).unwrap(),
             kind,
             deployment: None,
-            profile: Profile::Generic,
             image: Image::new(format!("r/a@sha256:{}", "a".repeat(64))).unwrap(),
-            port: crate::DeclaredPort::new(port).unwrap(),
-            target_port: None,
+            port,
             command: Vec::new(),
             links: Vec::new(),
+            link_aliases: std::collections::BTreeMap::new(),
             health: match kind {
                 Kind::Web => crate::Health::Http,
                 Kind::Service => crate::Health::Tcp,
@@ -189,8 +181,8 @@ mod tests {
 
     #[test]
     fn a_sleeping_workload_costs_less_than_a_waking_one() {
-        let web = app("web-app", Kind::Web, 128, 8101);
-        let svc = app("svc-a", Kind::Service, 128, 9001);
+        let web = app("web-app", Kind::Web, 128, None);
+        let svc = app("svc-a", Kind::Service, 128, Some(5432));
         let mut validator = SpecValidator::new();
         validator.add(&web).unwrap();
         validator.add(&svc).unwrap();
@@ -208,22 +200,22 @@ mod tests {
     #[test]
     fn the_limit_is_configurable() {
         let mut validator = SpecValidator::with_limit(200);
-        validator.add(&app("a-app", Kind::Web, 128, 8101)).unwrap();
-        validator.add(&app("b-app", Kind::Web, 128, 8102)).unwrap();
+        validator.add(&app("a-app", Kind::Web, 128, None)).unwrap();
+        validator.add(&app("b-app", Kind::Web, 128, None)).unwrap();
         assert!(
             validator.check_budget().is_ok(),
             "288 MiB declared fits inside the 3x (600 MiB) overcommit ceiling"
         );
-        validator.add(&app("c-app", Kind::Web, 128, 8103)).unwrap();
-        validator.add(&app("d-app", Kind::Web, 128, 8104)).unwrap();
-        validator.add(&app("e-app", Kind::Web, 128, 8105)).unwrap();
+        validator.add(&app("c-app", Kind::Web, 128, None)).unwrap();
+        validator.add(&app("d-app", Kind::Web, 128, None)).unwrap();
+        validator.add(&app("e-app", Kind::Web, 128, None)).unwrap();
         assert!(
             validator.check_budget().is_err(),
             "720 MiB declared exceeds the 3x (600 MiB) overcommit ceiling"
         );
         assert!(
             validator
-                .add(&app("too-big", Kind::Web, 200, 8106))
+                .add(&app("too-big", Kind::Web, 200, None))
                 .is_err(),
             "a single app exceeding 200 MiB with overhead must be rejected"
         );

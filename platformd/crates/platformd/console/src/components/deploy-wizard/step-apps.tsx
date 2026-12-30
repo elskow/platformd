@@ -19,10 +19,7 @@ export function StepApps({
   active,
   dnsSuffix,
   maxMembers,
-  profiles,
   kinds,
-  usedPorts,
-  fleetUsedPorts,
   composeYaml,
   composeErrors,
   composeBusy,
@@ -47,10 +44,7 @@ export function StepApps({
   active: number;
   dnsSuffix: string;
   maxMembers: number;
-  profiles: { name: string; label: string; floor_mib: number }[];
   kinds: string[];
-  usedPorts: number[];
-  fleetUsedPorts: number[];
   composeYaml: string;
   composeErrors: ImportNotice[];
   composeBusy: boolean;
@@ -206,7 +200,6 @@ export function StepApps({
             value={composeYaml}
             deployment={deployment}
             dnsSuffix={dnsSuffix}
-            usedPorts={fleetUsedPorts}
             errors={composeErrors}
             onChange={onComposeChange}
           />
@@ -220,9 +213,7 @@ export function StepApps({
               index={index}
               active={index === active}
               dnsSuffix={dnsSuffix}
-              profiles={profiles}
               kinds={kinds}
-              usedPorts={usedPorts}
               linkCandidates={linkCandidatesFor(index)}
               errors={errorsByIndex[index] ?? {}}
               onChange={(patch) => onMemberChange(index, patch)}
