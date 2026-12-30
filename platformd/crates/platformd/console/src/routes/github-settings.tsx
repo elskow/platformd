@@ -234,7 +234,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
                   role="tab"
                   aria-selected={active}
                   onClick={() => setTab(item.id)}
-                  className={`relative -mb-px inline-flex cursor-pointer items-center border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                  className={`relative -mb-px inline-flex cursor-pointer items-center border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
                     active ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
                   }`}
                 >
@@ -278,7 +278,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
                 ready={ready}
                 saving={save.isPending}
                 submitLabel="Save changes"
-                showGuideInline={false}
                 callbackUrl={callbackUrl}
                 webhookUrl={webhookUrl}
                 copiedCallback={copiedCallback}
@@ -333,7 +332,6 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
               ready={ready}
               saving={save.isPending}
               submitLabel="Save & continue"
-              showGuideInline
               callbackUrl={callbackUrl}
               webhookUrl={webhookUrl}
               copiedCallback={copiedCallback}

@@ -9,11 +9,17 @@ import { cn } from "@/lib/utils";
 
 export function PageStack({
   className,
+  viewportFit = false,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"div"> & { viewportFit?: boolean }) {
   return (
     <div
-      className={cn("flex min-w-0 w-full flex-col gap-6", className)}
+      className={cn(
+        "flex min-w-0 w-full flex-col gap-6",
+        viewportFit &&
+          "[@media(min-width:821px)]:max-h-[calc(100dvh-9.75rem)] [@media(min-width:821px)]:overflow-hidden",
+        className,
+      )}
       {...props}
     />
   );

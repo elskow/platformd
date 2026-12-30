@@ -114,7 +114,8 @@ export function DeploymentSection({
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
   const pendingAction = action.isPending ? action.variables?.action : null;
-  const degradedCount = card.total > 0 && card.healthy < card.total;
+  const idle = card.state === "asleep" || card.state === "stopped" || card.state === "frozen";
+  const degradedCount = !idle && card.total > 0 && card.healthy < card.total;
 
   const contentId = `deploy-content-${card.name}`;
   const streamUrl =
@@ -161,7 +162,7 @@ export function DeploymentSection({
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35"
         >
           <CaretDown
             aria-hidden="true"

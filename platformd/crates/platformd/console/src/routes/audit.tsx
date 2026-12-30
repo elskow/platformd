@@ -1,25 +1,26 @@
 import { useMemo, useState } from "react";
-import { Clock, Scroll, WarningCircle } from "@phosphor-icons/react";
+import { Scroll } from "@phosphor-icons/react";
 
 import { useAudit } from "../api/hooks";
 import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
 import { isoTime, timeAgo } from "@/lib/time";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
-import { SkeletonListCard, SkeletonStats, SkeletonToolbar } from "@/components/skeletons";
+import { SkeletonListCard, SkeletonToolbar } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StatCell, StatStrip } from "@/components/ui/stat-strip";
 
 type AuditFilter = "all" | "succeeded" | "failed";
+
+const AUDIT_GRID =
+  "grid min-w-0 grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-start gap-x-4 gap-y-1 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto]";
 
 function AuditSkeleton() {
   return (
     <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading the audit log">
       <span className="sr-only">Loading the audit log</span>
-      <SkeletonStats />
       <SkeletonToolbar />
       <SkeletonListCard
         rows={6}
@@ -29,7 +30,7 @@ function AuditSkeleton() {
               <Skeleton className="size-6 rounded-full" />
               <Skeleton className="h-3.5 w-20" />
               <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-3.5 w-24" />
             </div>
             <Skeleton className="h-3 w-12" />
           </>
@@ -85,9 +86,17 @@ export function AuditPage() {
     [stats],
   );
 
+  const summary = [
+    stats.failed > 0 ? `${stats.failed} failed` : null,
+    `${stats.actors} ${stats.actors === 1 ? "actor" : "actors"}`,
+    stats.latest ? `latest ${timeAgo(stats.latest.at)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <PageStack>
-      <PageHead>
+    <PageStack viewportFit>
+      <PageHead className="shrink-0">
         <div>
           <h1>Audit log</h1>
           <PageSub>Every change made through this console, newest first.</PageSub>
@@ -109,37 +118,7 @@ export function AuditPage() {
         />
       ) : (
         <>
-          <StatStrip cols={3}>
-            <StatCell
-              label="Events retained"
-              icon={Scroll}
-              value={stats.total}
-              detail={`${stats.actors} ${stats.actors === 1 ? "actor" : "actors"} recorded`}
-            />
-
-            <StatCell
-              label="Failures"
-              icon={WarningCircle}
-              tone={stats.failed > 0 ? "danger" : "default"}
-              value={stats.failed}
-              detail={
-                stats.failed > 0
-                  ? `${stats.succeeded} succeeded · ${stats.failed} failed`
-                  : "All recorded actions succeeded"
-              }
-            />
-
-            <StatCell
-              label="Latest event"
-              icon={Clock}
-              value={stats.latest ? timeAgo(stats.latest.at) : "None"}
-              detail={
-                stats.latest ? `${stats.latest.actor} · ${stats.latest.action}` : "No activity recorded"
-              }
-            />
-          </StatStrip>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <SearchInput
               id="audit-query"
               value={query}
@@ -169,69 +148,78 @@ export function AuditPage() {
               }
             />
           ) : (
-            <Card>
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Events</h2>
                   <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
                     {entries.length}
                   </Badge>
                 </div>
-                <span className="font-mono text-[11px] text-faint">
-                  {isFiltering ? `Showing ${entries.length} of ${stats.total}` : "Newest first"}
+                <span className="font-mono text-[11.5px] text-faint">
+                  {isFiltering ? `Showing ${entries.length} of ${stats.total}` : summary}
                 </span>
               </div>
 
-              <ul className="m-0 list-none divide-y divide-border p-0">
+              <div
+                aria-hidden="true"
+                className="grid shrink-0 grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-4 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden"
+              >
+                <span>Actor</span>
+                <span>Event</span>
+                <span className="text-right">Time</span>
+              </div>
+
+              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
                 {entries.map((entry, index) => (
                   <li
                     key={`${entry.at}-${entry.actor}-${entry.action}-${entry.subject ?? ""}-${index}`}
-                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50 ${
-                      entry.failed ? "bg-red-soft/50" : ""
+                    className={`px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/40 ${
+                      entry.failed ? "bg-red-soft/40" : ""
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex min-w-0 items-start gap-3">
+                    <div className={AUDIT_GRID}>
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2"
+                          className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2"
                           aria-hidden="true"
                         >
                           {entry.actor.slice(0, 1).toUpperCase()}
                         </span>
+                        <span className="truncate text-[13px] font-medium text-fg">{entry.actor}</span>
+                      </div>
 
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="text-[13px] font-medium text-fg">{entry.actor}</span>
-                            {entry.failed ? (
-                              <StatusDot lifecycle="failed">
-                                <span className="text-[13px] font-medium text-red">{entry.action}</span>
-                              </StatusDot>
-                            ) : (
-                              <span className="text-[13px] text-muted">{entry.action}</span>
-                            )}
-                            {entry.subject ? (
-                              <span className="max-w-full truncate rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg-2">
-                                {entry.subject}
-                              </span>
-                            ) : null}
-                          </div>
-
-                          {entry.detail ? (
-                            <p
-                              className={`m-0 mt-1 wrap-break-words text-[12px] ${
-                                entry.failed ? "text-red" : "text-muted"
-                              }`}
-                            >
-                              {entry.detail}
-                            </p>
+                      <div className="min-w-0 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8.5">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          {entry.failed ? (
+                            <StatusDot lifecycle="failed">
+                              <span className="text-[13px] font-medium text-red">{entry.action}</span>
+                            </StatusDot>
+                          ) : (
+                            <span className="text-[13px] text-fg-2">{entry.action}</span>
+                          )}
+                          {entry.subject ? (
+                            <span className="max-w-full truncate font-mono text-[12px] text-muted">
+                              {entry.subject}
+                            </span>
                           ) : null}
                         </div>
+
+                        {entry.detail ? (
+                          <p
+                            className={`m-0 mt-0.5 wrap-break-words text-[12px] ${
+                              entry.failed ? "text-red" : "text-muted"
+                            }`}
+                          >
+                            {entry.detail}
+                          </p>
+                        ) : null}
                       </div>
 
                       <time
                         dateTime={isoTime(entry.at)}
                         title={isoTime(entry.at)}
-                        className="mt-0.5 shrink-0 font-mono text-[11px] tabular-nums text-faint"
+                        className="mt-0.5 shrink-0 text-right font-mono text-[11.5px] tabular-nums text-faint"
                       >
                         {timeAgo(entry.at)}
                       </time>

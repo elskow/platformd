@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { Shield, UserMinus, UserPlus, Users, X } from "@phosphor-icons/react";
+import { UserPlus } from "@phosphor-icons/react";
 
 import { useSession, useUsers } from "../api/hooks";
 import { ApiError } from "../api/client";
-import { AddUserCard } from "@/components/users/AddUserCard";
+import { AddUserDialog } from "@/components/users/AddUserDialog";
 import { UserListRow } from "@/components/users/UserListRow";
 import { UsersSkeleton } from "@/components/users/UsersSkeleton";
 import type { UserFilter } from "@/components/users/filters";
@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
-import { StatCell, StatStrip } from "@/components/ui/stat-strip";
 import { useToast } from "@/components/ui/toast";
 
 export function UsersPage() {
@@ -44,11 +43,14 @@ export function UsersPage() {
       if (filter === "active" && user.disabled) return false;
       if (filter === "disabled" && !user.disabled) return false;
       if (!needle) return true;
-      return user.username.toLowerCase().includes(needle) || user.role.toLowerCase().includes(needle);
+      return (
+        user.username.toLowerCase().includes(needle) || user.role.toLowerCase().includes(needle)
+      );
     });
   }, [allUsers, query, filter]);
 
   const isFiltering = query.trim() !== "" || filter !== "all";
+  const showToolbar = allUsers.length > 4 || stats.disabled > 0 || isFiltering;
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
 
   const filters = useMemo(
@@ -60,34 +62,39 @@ export function UsersPage() {
     [stats],
   );
 
+  const roleBreakdown = [
+    stats.owners ? `${stats.owners} owner` : null,
+    stats.operators ? `${stats.operators} operator` : null,
+    stats.viewers ? `${stats.viewers} viewer` : null,
+    stats.disabled ? `${stats.disabled} disabled` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <PageStack>
-      <PageHead>
+    <PageStack viewportFit>
+      <PageHead className="shrink-0">
         <div>
           <h1>Users</h1>
           <PageSub>Manage console access, roles, and account credentials.</PageSub>
         </div>
         {canAct ? (
           <PageActions>
-            <Button
-              type="button"
-              variant={adding ? "default" : "primary"}
-              onClick={() => setAdding((open) => !open)}
-            >
-              {adding ? <X aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-              {adding ? "Close" : "Add user"}
+            <Button type="button" variant="primary" onClick={() => setAdding(true)}>
+              <UserPlus aria-hidden="true" />
+              Add user
             </Button>
           </PageActions>
         ) : null}
       </PageHead>
 
-      {adding && canAct ? (
-        <AddUserCard
+      {canAct ? (
+        <AddUserDialog
+          open={adding}
+          onOpenChange={setAdding}
           onCreated={(username) => {
-            setAdding(false);
             toast.success(`Created user ${username} as viewer.`);
           }}
-          onCancel={() => setAdding(false)}
         />
       ) : null}
 
@@ -100,44 +107,22 @@ export function UsersPage() {
         />
       ) : (
         <>
-          <StatStrip cols={3}>
-            <StatCell
-              label="Total users"
-              icon={Users}
-              value={stats.total}
-              detail={`${stats.active} active${stats.disabled > 0 ? ` · ${stats.disabled} disabled` : ""}`}
-            />
-
-            <StatCell
-              label="Privileged roles"
-              icon={Shield}
-              value={stats.owners + stats.operators}
-              detail={`${stats.owners} owner · ${stats.operators} operator · ${stats.viewers} viewer`}
-            />
-
-            <StatCell
-              label="Disabled"
-              icon={UserMinus}
-              tone={stats.disabled > 0 ? "danger" : "default"}
-              value={stats.disabled}
-              detail={stats.disabled > 0 ? "Blocked from signing in" : "All accounts can sign in"}
-            />
-          </StatStrip>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder="Filter by username or role…"
-              ariaLabel="Filter by username or role"
-            />
-            <SegmentedFilter
-              ariaLabel="Filter by status"
-              options={filters}
-              value={filter}
-              onValueChange={setFilter}
-            />
-          </div>
+          {showToolbar ? (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+              <SearchInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Filter by username or role…"
+                ariaLabel="Filter by username or role"
+              />
+              <SegmentedFilter
+                ariaLabel="Filter by status"
+                options={filters}
+                value={filter}
+                onValueChange={setFilter}
+              />
+            </div>
+          ) : null}
 
           {filteredUsers.length === 0 ? (
             <NoMatchesState
@@ -153,22 +138,24 @@ export function UsersPage() {
               }
             />
           ) : (
-            <Card>
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Accounts</h2>
+                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">
+                    Accounts
+                  </h2>
                   <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
                     {filteredUsers.length}
                   </Badge>
                 </div>
-                <span className="font-mono text-[11px] text-faint">
-                  {isFiltering ? `Showing ${filteredUsers.length} of ${stats.total}` : ""}
+                <span className="font-mono text-[11.5px] text-faint">
+                  {isFiltering ? `Showing ${filteredUsers.length} of ${stats.total}` : roleBreakdown}
                 </span>
               </div>
 
               <div
                 aria-hidden="true"
-                className={`${rowGrid} border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint ${
+                className={`${rowGrid} shrink-0 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint ${
                   canAct ? "[@media(max-width:1024px)]:hidden" : "[@media(max-width:820px)]:hidden"
                 }`}
               >
@@ -178,7 +165,7 @@ export function UsersPage() {
                 {canAct ? <span className="text-right">Actions</span> : null}
               </div>
 
-              <ul className="m-0 list-none divide-y divide-border p-0">
+              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
                 {filteredUsers.map((user) => (
                   <UserListRow
                     key={user.username}

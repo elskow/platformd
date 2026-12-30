@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowCounterClockwise, ArrowLeft, Check, CircleNotch, Key } from "@phosphor-icons/react";
 
@@ -5,11 +6,9 @@ import { ApiError } from "../api/client";
 import { HealthSleepCard } from "@/components/app-form/HealthSleepCard";
 import { DependenciesCard } from "@/components/edit-app/DependenciesCard";
 import { RuntimeCard } from "@/components/edit-app/RuntimeCard";
-import { SectionNavigator } from "@/components/edit-app/SectionNavigator";
 import { StorageCard } from "@/components/edit-app/StorageCard";
 import { UnsavedBar } from "@/components/edit-app/UnsavedBar";
 import { useEditApp } from "@/components/edit-app/use-edit-app";
-import { YamlPreviewCard } from "@/components/edit-app/YamlPreviewCard";
 import { FieldError } from "@/components/field";
 import { PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
 import { ManagedByProjectBanner } from "@/components/projects/project-badge";
@@ -17,9 +16,22 @@ import { RoutePanel } from "@/components/projects/route-panel";
 import { FormCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 
+type EditAppTab = "general" | "health" | "storage";
+
 export function EditAppPage({ name }: { name: string }) {
   const state = useEditApp(name);
   const { form, presets, save, canOperate, current, dirty, fieldErrors, saving, resolving } = state;
+  const [tab, setTab] = useState<EditAppTab>("general");
+
+  const tabs: { id: EditAppTab; label: string; dirty: boolean }[] = [
+    { id: "general", label: "General", dirty: state.sectionDirty.runtime },
+    { id: "health", label: "Health & Sleep", dirty: state.sectionDirty.health },
+    {
+      id: "storage",
+      label: "Storage & Links",
+      dirty: state.sectionDirty.storage || state.sectionDirty.deps,
+    },
+  ];
 
   return (
     <div className="min-w-0 w-full pb-24 sm:pb-20">
@@ -108,23 +120,52 @@ export function EditAppPage({ name }: { name: string }) {
       ) : !current ? (
         <FormCardSkeleton fields={9} />
       ) : (
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {current.kind === "web" ? (
-              <div id="section-route" className="min-w-0 scroll-mt-6">
-                <RoutePanel names={[name]} dnsSuffix={presets.data?.dns_suffix} />
-              </div>
-            ) : null}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div
+            role="tablist"
+            aria-label="Configuration sections"
+            className="flex flex-wrap items-center gap-5 border-b border-border"
+          >
+            {tabs.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(item.id)}
+                  className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
+                    active
+                      ? "border-fg text-fg"
+                      : "border-transparent text-muted hover:text-fg"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.dirty ? (
+                    <span className="size-1.5 rounded-full bg-amber" aria-label="Unsaved changes" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
 
-            <form
-              id="edit-app-form"
-              className="flex min-w-0 flex-col gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void state.submitForm();
-              }}
-            >
-              <fieldset disabled={Boolean(form.data?.project)} className="contents">
+          {tab === "general" && current.kind === "web" ? (
+            <div id="section-route" className="min-w-0 scroll-mt-6">
+              <RoutePanel names={[name]} dnsSuffix={presets.data?.dns_suffix} />
+            </div>
+          ) : null}
+
+          <form
+            id="edit-app-form"
+            className="flex min-w-0 flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void state.submitForm();
+            }}
+          >
+            <fieldset disabled={Boolean(form.data?.project)} className="contents">
+              {tab === "general" ? (
                 <div className="scroll-mt-6">
                   <RuntimeCard
                     current={current}
@@ -135,7 +176,9 @@ export function EditAppPage({ name }: { name: string }) {
                     parsedCurrentMem={state.parsedCurrentMem}
                   />
                 </div>
+              ) : null}
 
+              {tab === "health" ? (
                 <div id="section-health" className="min-w-0 scroll-mt-6">
                   <HealthSleepCard
                     current={current}
@@ -144,39 +187,33 @@ export function EditAppPage({ name }: { name: string }) {
                     onPatch={state.patch}
                   />
                 </div>
+              ) : null}
 
-                <div className="min-w-0 scroll-mt-6">
-                  <StorageCard
-                    current={current}
-                    fieldErrors={fieldErrors}
-                    dirty={state.sectionDirty.storage}
-                    patch={state.patch}
-                  />
-                </div>
+              {tab === "storage" ? (
+                <>
+                  <div className="min-w-0 scroll-mt-6">
+                    <StorageCard
+                      current={current}
+                      fieldErrors={fieldErrors}
+                      dirty={state.sectionDirty.storage}
+                      patch={state.patch}
+                    />
+                  </div>
 
-                <div className="scroll-mt-6">
-                  <DependenciesCard
-                    name={name}
-                    current={current}
-                    fieldErrors={fieldErrors}
-                    dirty={state.sectionDirty.deps}
-                    linkCandidates={state.linkCandidates}
-                    patch={state.patch}
-                  />
-                </div>
-              </fieldset>
-            </form>
-          </div>
-
-          <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-6">
-            <SectionNavigator current={current} sectionDirty={state.sectionDirty} />
-            <YamlPreviewCard
-              preview={state.yamlDiffPreview}
-              dirty={dirty}
-              copied={state.copiedYaml}
-              onCopy={() => void state.handleCopyYaml()}
-            />
-          </aside>
+                  <div className="scroll-mt-6">
+                    <DependenciesCard
+                      name={name}
+                      current={current}
+                      fieldErrors={fieldErrors}
+                      dirty={state.sectionDirty.deps}
+                      linkCandidates={state.linkCandidates}
+                      patch={state.patch}
+                    />
+                  </div>
+                </>
+              ) : null}
+            </fieldset>
+          </form>
         </div>
       )}
 

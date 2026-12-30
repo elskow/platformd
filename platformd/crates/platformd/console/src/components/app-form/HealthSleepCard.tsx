@@ -36,13 +36,11 @@ export function HealthSleepCard({
           <Pulse aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Health &amp; Sleep / Wake</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
-              Edited
-            </span>
+            <span className="size-1.5 rounded-full bg-amber" aria-label="Edited" />
           ) : null}
         </div>
 
-        <span className="inline-flex h-6 items-center rounded-control border border-border bg-surface-2/50 px-2 font-mono text-[12px] text-muted">
+        <span className="font-mono text-[11.5px] text-faint">
           {probeSummary}
           {current.idle_timeout ? ` · ${current.idle_timeout} idle` : ""}
         </span>
@@ -101,7 +99,7 @@ export function HealthSleepCard({
                 onChange={(event) => onPatch({ health_path: event.target.value })}
                 className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
               />
-              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
                 {HEALTH_PATH_PRESETS.map((preset) => {
                   const isActive = current.health_path === preset;
                   return (
@@ -109,10 +107,10 @@ export function HealthSleepCard({
                       key={preset}
                       type="button"
                       onClick={() => onPatch({ health_path: preset })}
-                      className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
+                      className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
                         isActive
-                          ? "border-fg-2/40 bg-surface-2 text-fg"
-                          : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"
+                          ? "font-semibold text-fg underline underline-offset-4"
+                          : "text-muted hover:text-fg"
                       }`}
                     >
                       {preset}
@@ -140,7 +138,7 @@ export function HealthSleepCard({
               onChange={(event) => onPatch({ idle_timeout: event.target.value })}
               className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
             />
-            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
               {IDLE_TIMEOUT_PRESETS.map((preset) => {
                 const isActive = current.idle_timeout.trim() === preset;
                 return (
@@ -148,10 +146,10 @@ export function HealthSleepCard({
                     key={preset}
                     type="button"
                     onClick={() => onPatch({ idle_timeout: preset })}
-                    className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
                       isActive
-                        ? "border-fg-2/40 bg-surface-2 text-fg"
-                        : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"
+                        ? "font-semibold text-fg underline underline-offset-4"
+                        : "text-muted hover:text-fg"
                     }`}
                   >
                     {preset}
@@ -179,7 +177,7 @@ export function HealthSleepCard({
               onChange={(event) => onPatch({ cold_start_budget: event.target.value })}
               className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
             />
-            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
               {COLD_START_PRESETS.map((preset) => {
                 const isActive = current.cold_start_budget.trim() === preset;
                 return (
@@ -187,10 +185,10 @@ export function HealthSleepCard({
                     key={preset}
                     type="button"
                     onClick={() => onPatch({ cold_start_budget: preset })}
-                    className={`inline-flex h-5 items-center rounded-control border px-1.5 font-mono text-[11px] transition-colors ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
                       isActive
-                        ? "border-fg-2/40 bg-surface-2 text-fg"
-                        : "border-border bg-surface text-muted hover:border-fg-2/25 hover:text-fg"
+                        ? "font-semibold text-fg underline underline-offset-4"
+                        : "text-muted hover:text-fg"
                     }`}
                   >
                     {preset}

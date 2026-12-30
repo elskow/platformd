@@ -5,7 +5,13 @@ import { Archive, ArrowRight } from "@phosphor-icons/react";
 import { ApiError } from "../api/client";
 import type { BackupRow } from "../api/client";
 import { useBackups, useBackupNow, useSession } from "../api/hooks";
-import { BackupPlanRow, BackupsSkeleton, BackupStats } from "@/components/backups/BackupPlanRow";
+import {
+  BACKUP_GRID_ADMIN,
+  BACKUP_GRID_READONLY,
+  BackupPlanRow,
+  BackupsSkeleton,
+  formatBackupSince,
+} from "@/components/backups/BackupPlanRow";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +47,18 @@ export function BackupsPage() {
     [rows],
   );
 
+  const summary = useMemo(() => {
+    const totalArchives = rows.reduce((sum, row) => sum + row.archives, 0);
+    const latestRun = rows.reduce<number | null>((latest, row) => {
+      if (row.last_run === null) return latest;
+      return latest === null ? row.last_run : Math.max(latest, row.last_run);
+    }, null);
+    return [
+      `${totalArchives} ${totalArchives === 1 ? "archive" : "archives"}`,
+      latestRun !== null ? `latest ${formatBackupSince(latestRun)}` : "none run yet",
+    ].join(" · ");
+  }, [rows]);
+
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((row) => {
@@ -62,13 +80,17 @@ export function BackupsPage() {
   );
 
   const isFiltering = query.trim() !== "" || filter !== "all";
+  const showToolbar = rows.length > 4 || isFiltering;
+  const grid = canOperate ? BACKUP_GRID_ADMIN : BACKUP_GRID_READONLY;
 
   return (
-    <PageStack>
-      <PageHead>
+    <PageStack viewportFit>
+      <PageHead className="shrink-0">
         <div>
           <h1>Backups</h1>
-          <PageSub>Automatic volume archives. Each app keeps its own daily schedule and retention policy.</PageSub>
+          <PageSub>
+            Automatic volume archives. Each app keeps its own daily schedule and retention policy.
+          </PageSub>
         </div>
       </PageHead>
 
@@ -76,7 +98,9 @@ export function BackupsPage() {
         <BackupsSkeleton />
       ) : backups.isError ? (
         <RetryEmpty
-          message={backups.error instanceof ApiError ? backups.error.message : "Could not load backup plans."}
+          message={
+            backups.error instanceof ApiError ? backups.error.message : "Could not load backup plans."
+          }
           onRetry={() => void backups.refetch()}
         />
       ) : rows.length === 0 ? (
@@ -95,22 +119,22 @@ export function BackupsPage() {
         />
       ) : (
         <>
-          <BackupStats rows={rows} />
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder="Filter apps or volumes…"
-              ariaLabel="Filter apps or volumes"
-            />
-            <SegmentedFilter
-              ariaLabel="Filter by run status"
-              options={filters}
-              value={filter}
-              onValueChange={setFilter}
-            />
-          </div>
+          {showToolbar ? (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+              <SearchInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Filter apps or volumes…"
+                ariaLabel="Filter apps or volumes"
+              />
+              <SegmentedFilter
+                ariaLabel="Filter by run status"
+                options={filters}
+                value={filter}
+                onValueChange={setFilter}
+              />
+            </div>
+          ) : null}
 
           {filteredRows.length === 0 ? (
             <NoMatchesState
@@ -126,18 +150,32 @@ export function BackupsPage() {
               }
             />
           ) : (
-            <Card>
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Backup plans</h2>
+                  <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">
+                    Backup plans
+                  </h2>
                   <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
                     {filteredRows.length}
                   </Badge>
                 </div>
-                <span className="font-mono text-[11px] text-faint">Daily schedule</span>
+                <span className="font-mono text-[11.5px] text-faint">
+                  {isFiltering ? `Showing ${filteredRows.length} of ${rows.length}` : summary}
+                </span>
               </div>
 
-              <ul className="m-0 list-none divide-y divide-border p-0">
+              <div
+                aria-hidden="true"
+                className={`${grid} shrink-0 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
+              >
+                <span>App</span>
+                <span>Volumes</span>
+                <span>Retention</span>
+                {canOperate ? <span className="text-right">Actions</span> : null}
+              </div>
+
+              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
                 {filteredRows.map((row) => (
                   <BackupPlanRow
                     key={row.workload}

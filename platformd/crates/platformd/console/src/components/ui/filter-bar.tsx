@@ -36,7 +36,7 @@ export function SearchInput({
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
         className={cn(
-          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[13px] text-fg transition-colors duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg",
+          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[13px] text-fg transition-[color,background-color,border-color,box-shadow] duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:border-fg-2/70 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-fg/12",
           inputClassName,
         )}
       />

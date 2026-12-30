@@ -355,8 +355,23 @@ html[data-theme-switching] *::after {
     }
 
     :focus-visible {
-        outline: 2px solid var(--color-fg);
+        outline: 2px solid color-mix(in srgb, var(--color-fg) 36%, transparent);
         outline-offset: 2px;
+    }
+
+    ::selection {
+        background-color: color-mix(in srgb, var(--color-blue) 26%, transparent);
+        color: var(--color-fg);
+    }
+
+    html[data-theme="light"] ::selection {
+        background-color: color-mix(in srgb, var(--color-blue) 20%, transparent);
+        color: var(--color-fg);
+    }
+
+    input,
+    textarea {
+        caret-color: var(--color-fg);
     }
 
     h1,

@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, ApiError } from "../../api/client";
 import type { AppForm } from "../../api/client";
 import { useAppForm, useDeployForm, useSaveAppForm, useSession } from "../../api/hooks";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
-import { buildYamlDiffPreview } from "@/lib/app-yaml";
 import { isPinnedImage, parseMemMib, validateAppFields } from "@/lib/app-rules";
 import { sectionDirty as computeSectionDirty } from "@/lib/app-sections";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
@@ -20,15 +19,7 @@ export function useEditApp(name: string) {
 
   const [draft, setDraft] = useState<AppForm | null>(null);
   const [resolving, setResolving] = useState(false);
-  const [copiedYaml, setCopiedYaml] = useState(false);
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
 
   const original = form.data?.form ?? null;
   const current = draft ?? original;
@@ -70,10 +61,6 @@ export function useEditApp(name: string) {
   }, [existingApps, current?.deployment]);
 
   const sectionDirty = useMemo(() => computeSectionDirty(current, original), [current, original]);
-  const yamlDiffPreview = useMemo(
-    () => (current ? buildYamlDiffPreview(name, current, original, dirty) : []),
-    [current, original, name, dirty],
-  );
 
   const fieldErrors = {
     ...localErrors,
@@ -137,21 +124,6 @@ export function useEditApp(name: string) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canOperate, submitForm]);
 
-  const handleCopyYaml = async () => {
-    if (yamlDiffPreview.length === 0) return;
-    try {
-      await navigator.clipboard.writeText(yamlDiffPreview.map((item) => item.line).join("\n"));
-      setCopiedYaml(true);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopiedYaml(false);
-      }, 1600);
-    } catch {
-      // Clipboard access can be unavailable in restricted contexts.
-    }
-  };
-
   return {
     form,
     presets,
@@ -165,11 +137,8 @@ export function useEditApp(name: string) {
     existingDeployments,
     linkCandidates,
     sectionDirty,
-    yamlDiffPreview,
     fieldErrors,
     submitForm,
-    handleCopyYaml,
-    copiedYaml,
     resolving,
     parsedCurrentMem: current ? parseMemMib(current.mem) : null,
     saving: resolving || save.isPending,

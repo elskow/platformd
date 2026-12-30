@@ -66,9 +66,9 @@ export function RoutePanel({
     remove.mutate(name, {
       onSuccess: () => {
         clearDraft(name);
-        toast.success(`Removed the route for ${name}.`);
+        toast.success(`Disabled the public route for ${name}.`);
       },
-      onError: (error) => toast.error(errorMessage(error, `Could not remove the route for ${name}.`)),
+      onError: (error) => toast.error(errorMessage(error, `Could not disable the route for ${name}.`)),
     });
   };
 
@@ -80,7 +80,7 @@ export function RoutePanel({
         <span className="sr-only">Loading routes</span>
         <CardHeader>
           <CardTitle>Routes</CardTitle>
-          <span className="font-mono text-[11px] text-muted">opt-in</span>
+          <span className="font-mono text-[11px] text-faint">auto-routed</span>
         </CardHeader>
         <CardContent className="pt-3">
           <Skeleton className="h-3 w-full max-w-md" />
@@ -105,12 +105,12 @@ export function RoutePanel({
     <Card id="routes" className={`scroll-mt-16 ${className ?? ""}`}>
       <CardHeader>
         <CardTitle>Routes</CardTitle>
-        <span className="font-mono text-[11px] text-muted">opt-in</span>
+        <span className="font-mono text-[11px] text-faint">auto-routed</span>
       </CardHeader>
       <CardContent className="pt-3">
         <p className="m-0 text-[12px] leading-relaxed text-muted">
-          A web app gets a public host only when a route exists. Leave a host empty or remove the route to take it
-          offline.
+          Web apps are auto-routed at <code className="font-mono text-fg-2">&lt;app&gt;.&lt;suffix&gt;</code> by default.
+          Set a custom host or disable the route to keep it internal.
         </p>
 
         {!canOperate ? (
@@ -219,7 +219,7 @@ export function RoutePanel({
                     ) : (
                       <Trash aria-hidden="true" />
                     )}
-                    Remove
+                    Disable
                   </Button>
                 </div>
               </li>

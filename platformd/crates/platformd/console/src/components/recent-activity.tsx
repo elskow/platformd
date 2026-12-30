@@ -63,7 +63,7 @@ export function RecentActivity() {
                   <span className="shrink-0 text-[13px] text-muted">{entry.action}</span>
                 )}
                 {entry.subject ? (
-                  <span className="max-w-full truncate rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg-2">
+                  <span className="max-w-full truncate font-mono text-[12px] text-muted">
                     {entry.subject}
                   </span>
                 ) : null}

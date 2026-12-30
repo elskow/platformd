@@ -4,6 +4,15 @@ import { Check, CircleNotch, Key, Shield, UserCheck, UserMinus, X } from "@phosp
 import { useUserAction } from "../../api/hooks";
 import type { UserRow } from "../../api/client";
 import { StatusDot } from "../status-dot";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -142,9 +151,9 @@ export function UserListRow({
           ) : (
             <span
               title={isSelf ? "You cannot change your own role." : undefined}
-              className="inline-flex h-7 items-center gap-1.5 rounded-control border border-border bg-surface-2/50 px-2.5 font-mono text-[12px] text-fg-2"
+              className="inline-flex items-center gap-1.5 font-mono text-[12px] text-fg-2"
             >
-              <Shield className="size-3 text-faint" aria-hidden="true" />
+              <Shield className="size-3.5 text-faint" aria-hidden="true" />
               {user.role}
             </span>
           )}
@@ -160,14 +169,11 @@ export function UserListRow({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={`h-7 gap-1.5 px-2 text-[12px] ${
-                    resetOpen ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"
-                  }`}
-                  aria-expanded={resetOpen}
+                  className="h-7 gap-1.5 px-2 text-[12px] text-muted hover:text-fg"
                   onClick={() => {
                     passwordAction.reset();
                     setPassword("");
-                    setResetOpen((open) => !open);
+                    setResetOpen(true);
                   }}
                 >
                   <Key className="size-3.5" aria-hidden="true" />
@@ -213,67 +219,77 @@ export function UserListRow({
         ) : null}
       </div>
 
-      {resetOpen && editable ? (
-        <form
-          className="mt-3 flex flex-wrap items-center gap-2 rounded-control border border-border bg-surface-2/50 p-2.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (password.length === 0 || passwordAction.isPending) return;
-            passwordAction.mutate(
-              { name: user.username, action: "password", password },
-              {
-                onSuccess: () => {
-                  setPassword("");
-                  setResetOpen(false);
-                  onNotice(`Reset password for ${user.username}.`);
-                },
-                onError: (error) => toast.error(errorMessage(error, `Could not reset the password for ${user.username}.`)),
-              },
-            );
+      {editable ? (
+        <AlertDialog
+          open={resetOpen}
+          onOpenChange={(next) => {
+            if (passwordAction.isPending) return;
+            if (!next) {
+              setPassword("");
+              passwordAction.reset();
+            }
+            setResetOpen(next);
           }}
         >
-          <Label htmlFor={`reset-${user.username}`} className="text-[12px] font-medium text-muted">
-            New password
-          </Label>
-          <Input
-            id={`reset-${user.username}`}
-            type="password"
-            autoComplete="new-password"
-            autoFocus
-            placeholder="Min 10 characters"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="h-7 min-w-48 max-w-[18rem] flex-1 bg-bg text-[12px]"
-          />
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              className="h-7 gap-1.5 px-2.5 text-[12px]"
-              disabled={password.length === 0 || passwordAction.isPending}
-            >
-              {passwordAction.isPending ? (
-                <CircleNotch className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-              ) : (
-                <Key className="size-3.5" aria-hidden="true" />
-              )}
-              Update
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-[12px] text-muted hover:text-fg"
-              onClick={() => {
-                setPassword("");
-                setResetOpen(false);
+          <AlertDialogContent className="w-[min(420px,calc(100%-2rem))]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Reset password for {user.username}</AlertDialogTitle>
+              <AlertDialogDescription>
+                Set a new password (at least 10 characters).
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+
+            <form
+              className="mt-4 flex flex-col gap-3.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (password.length === 0 || passwordAction.isPending) return;
+                passwordAction.mutate(
+                  { name: user.username, action: "password", password },
+                  {
+                    onSuccess: () => {
+                      setPassword("");
+                      setResetOpen(false);
+                      onNotice(`Reset password for ${user.username}.`);
+                    },
+                    onError: (error) =>
+                      toast.error(
+                        errorMessage(error, `Could not reset the password for ${user.username}.`),
+                      ),
+                  },
+                );
               }}
             >
-              Cancel
-            </Button>
-          </div>
-        </form>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`reset-${user.username}`}>New password</Label>
+                <Input
+                  id={`reset-${user.username}`}
+                  type="password"
+                  autoComplete="new-password"
+                  autoFocus
+                  placeholder="At least 10 characters"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
+
+              <AlertDialogFooter className="mt-2">
+                <AlertDialogCancel disabled={passwordAction.isPending}>Cancel</AlertDialogCancel>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={password.length === 0 || passwordAction.isPending}
+                >
+                  {passwordAction.isPending ? (
+                    <CircleNotch className="motion-safe:animate-spin" aria-hidden="true" />
+                  ) : null}
+                  {passwordAction.isPending ? "Updating…" : "Update password"}
+                </Button>
+              </AlertDialogFooter>
+            </form>
+          </AlertDialogContent>
+        </AlertDialog>
       ) : null}
     </li>
   );

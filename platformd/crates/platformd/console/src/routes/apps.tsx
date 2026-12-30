@@ -307,16 +307,8 @@ export function AppsPage() {
       ) : null}
 
       {hasResults && filteredUngrouped.length > 0 ? (
-        <section aria-label="Apps not assigned to a deployment" className="flex min-w-0 flex-col gap-3">
-          <div className="min-w-0">
-            <SectionHeader title="Not in a deployment" count={filteredUngrouped.length} />
-            <p className="m-0 text-[13px] leading-relaxed text-muted">
-              These apps run independently. Group them into a deployment to manage them together.
-            </p>
-          </div>
-          <div className="min-w-0">
-            <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={(message) => toast.success(message)} />
-          </div>
+        <section aria-label="Standalone apps" className="min-w-0">
+          <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={(message) => toast.success(message)} />
           {known.length > 0 ? (
             <datalist id="deployment-names">
               {known.map((name) => (

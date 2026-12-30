@@ -24,25 +24,20 @@ export function RegistryRow({
   return (
     <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
       <div className={rowGrid}>
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            className="grid size-7 shrink-0 place-items-center rounded-control border border-border bg-surface-2/50 text-muted"
-            aria-hidden="true"
-          >
-            <Package className="size-3.5" />
-          </span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Package className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
           <span className="truncate font-mono text-[13px] font-medium text-fg">{host}</span>
         </div>
 
-        <div className="min-w-0 [@media(max-width:820px)]:pl-10">
-          <span className="inline-flex h-6 items-center gap-1.5 rounded-control border border-border bg-surface-2/50 px-2 font-mono text-[11px] text-muted">
-            <ShieldCheck className="size-3 text-faint" aria-hidden="true" />
+        <div className="min-w-0 [@media(max-width:820px)]:pl-6">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-muted">
+            <ShieldCheck className="size-3.5 text-green" aria-hidden="true" />
             Stored locally
           </span>
         </div>
 
         {canAct ? (
-          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap [@media(max-width:820px)]:justify-start [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border/60 [@media(max-width:820px)]:pl-10 [@media(max-width:820px)]:pt-2">
+          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap [@media(max-width:820px)]:justify-start [@media(max-width:820px)]:border-t [@media(max-width:820px)]:border-border/60 [@media(max-width:820px)]:pl-6 [@media(max-width:820px)]:pt-2">
             {confirming ? (
               <>
                 <Button
@@ -102,7 +97,7 @@ export function RegistryRow({
       </div>
 
       {confirming ? (
-        <p className="m-0 mt-2 pl-10 text-[12px] text-muted">
+        <p className="m-0 mt-2 pl-6 text-[12px] text-muted">
           Apps pulling from <code className="font-mono text-fg-2">{host}</code> will fail until credentials are added
           again.
         </p>

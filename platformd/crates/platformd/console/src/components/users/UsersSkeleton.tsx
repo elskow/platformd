@@ -1,12 +1,10 @@
-import { SkeletonListCard, SkeletonStats, SkeletonToolbar } from "@/components/skeletons";
+import { SkeletonListCard } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function UsersSkeleton() {
   return (
     <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading users">
       <span className="sr-only">Loading users</span>
-      <SkeletonStats />
-      <SkeletonToolbar />
       <SkeletonListCard
         rows={3}
         row={() => (

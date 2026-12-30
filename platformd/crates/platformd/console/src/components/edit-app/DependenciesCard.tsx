@@ -29,9 +29,7 @@ export function DependenciesCard({
           <Stack aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Dependencies &amp; Environment</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
-              Edited
-            </span>
+            <span className="size-1.5 rounded-full bg-amber" aria-label="Edited" />
           ) : null}
         </div>
         <Button variant="link" size="link" asChild className="text-[12px]">

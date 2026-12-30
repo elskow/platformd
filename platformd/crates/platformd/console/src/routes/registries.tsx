@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { Package, Plus, X } from "@phosphor-icons/react";
+import { Package, Plus } from "@phosphor-icons/react";
 
 import { useSession, useRegistries } from "../api/hooks";
 import { ApiError } from "../api/client";
-import { AddRegistryCard } from "@/components/registries/AddRegistryCard";
+import { AddRegistryDialog } from "@/components/registries/AddRegistryDialog";
 import { RegistriesSkeleton } from "@/components/registries/RegistriesSkeleton";
 import { RegistryRow } from "@/components/registries/RegistryRow";
 import { ROW_GRID_ADMIN, ROW_GRID_READONLY } from "@/components/registries/row-grid";
@@ -35,33 +35,29 @@ export function RegistriesPage() {
   const isFiltering = query.trim() !== "";
 
   return (
-    <PageStack>
-      <PageHead>
+    <PageStack viewportFit>
+      <PageHead className="shrink-0">
         <div>
           <h1>Registries</h1>
           <PageSub>Private container registry credentials stored locally on this node for image pulls.</PageSub>
         </div>
         {canAct ? (
           <PageActions>
-            <Button
-              type="button"
-              variant={adding ? "default" : "primary"}
-              onClick={() => setAdding((open) => !open)}
-            >
-              {adding ? <X aria-hidden="true" /> : <Plus aria-hidden="true" />}
-              {adding ? "Close" : "Add registry"}
+            <Button type="button" variant="primary" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              Add registry
             </Button>
           </PageActions>
         ) : null}
       </PageHead>
 
-      {adding && canAct ? (
-        <AddRegistryCard
+      {canAct ? (
+        <AddRegistryDialog
+          open={adding}
+          onOpenChange={setAdding}
           onSaved={(savedHost) => {
-            setAdding(false);
             toast.success(`Saved credentials for ${savedHost}.`);
           }}
-          onCancel={() => setAdding(false)}
         />
       ) : null}
 
@@ -88,13 +84,15 @@ export function RegistriesPage() {
         />
       ) : (
         <>
-          <SearchInput
-            className="max-w-md flex-none"
-            value={query}
-            onValueChange={setQuery}
-            placeholder="Filter registry hosts…"
-            ariaLabel="Filter registry hosts"
-          />
+          {hosts.length > 4 || isFiltering ? (
+            <SearchInput
+              className="max-w-md flex-none shrink-0"
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Filter registry hosts…"
+              ariaLabel="Filter registry hosts"
+            />
+          ) : null}
 
           {filteredHosts.length === 0 ? (
             <NoMatchesState
@@ -104,8 +102,8 @@ export function RegistriesPage() {
               clearLabel="Clear filter"
             />
           ) : (
-            <Card>
-              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Configured hosts</h2>
                   <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
@@ -119,14 +117,14 @@ export function RegistriesPage() {
 
               <div
                 aria-hidden="true"
-                className={`${rowGrid} border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
+                className={`${rowGrid} shrink-0 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
               >
                 <span>Host</span>
                 <span>Credentials</span>
                 {canAct ? <span className="text-right">Actions</span> : null}
               </div>
 
-              <ul className="m-0 list-none divide-y divide-border p-0">
+              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
                 {filteredHosts.map((host) => (
                   <RegistryRow
                     key={host}

@@ -202,7 +202,7 @@ export function SettingsPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+              className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
                 active
                   ? "border-fg text-fg"
                   : "border-transparent text-muted hover:text-fg"

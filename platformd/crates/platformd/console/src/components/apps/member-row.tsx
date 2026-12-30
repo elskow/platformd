@@ -13,11 +13,24 @@ import { useRetry } from "@/api/hooks";
 import { useSetRoute } from "@/api/project-hooks";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
 import { isAttention } from "./filters";
 
-export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolean }) {
+export function MemberRow({
+  app,
+  canOperate,
+  selectable = false,
+  checked = false,
+  onToggle,
+}: {
+  app: AppRow;
+  canOperate: boolean;
+  selectable?: boolean;
+  checked?: boolean;
+  onToggle?: (checked: boolean) => void;
+}) {
   const retry = useRetry();
   const enableRoute = useSetRoute();
   const toast = useToast();
@@ -30,27 +43,48 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
     app.memory_mib / app.mem_limit_mib >= 0.8;
 
   return (
-    <li className="min-w-0 px-4 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/40">
-      <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(6.5rem,0.6fr)_minmax(0,1.1fr)_minmax(5.5rem,auto)_auto] items-center gap-x-4 gap-y-1.5 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <Link
-              className="min-w-0 max-w-full truncate font-mono text-[13px] font-medium text-fg no-underline hover:underline"
-              to="/apps/$name"
-              params={{ name: app.name }}
-            >
-              {app.name}
-            </Link>
-
-            <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
-              {app.kind}
-              {app.port ? ` · :${app.port}` : ""}
-            </span>
-          </div>
-
-          {showDetail ? (
-            <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p>
+    <li
+      className={`min-w-0 px-4 py-2.5 transition-colors duration-150 ease-quiet ${
+        checked ? "bg-surface-2/50" : "hover:bg-surface-2/40"
+      }`}
+    >
+      <div
+        className={`grid min-w-0 items-center gap-x-4 gap-y-1.5 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3 ${
+          canOperate
+            ? "grid-cols-[minmax(0,1.4fr)_6.5rem_minmax(0,1fr)_6.5rem_11.5rem]"
+            : "grid-cols-[minmax(0,1.4fr)_6.5rem_minmax(0,1fr)_6.5rem]"
+        }`}
+      >
+        <div className={selectable ? "flex min-w-0 items-center gap-2.5" : "min-w-0"}>
+          {selectable ? (
+            <Checkbox
+              aria-label={`Select ${app.name}`}
+              checked={checked}
+              onCheckedChange={(value) => onToggle?.(value === true)}
+              className="shrink-0"
+            />
           ) : null}
+
+          <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <Link
+                className="min-w-0 max-w-full truncate font-mono text-[13px] font-medium text-fg no-underline hover:underline"
+                to="/apps/$name"
+                params={{ name: app.name }}
+              >
+                {app.name}
+              </Link>
+
+              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
+                {app.kind}
+                {app.port ? ` · :${app.port}` : ""}
+              </span>
+            </div>
+
+            {showDetail ? (
+              <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p>
+            ) : null}
+          </div>
         </div>
 
         <div className="min-w-0 [@media(max-width:820px)]:justify-self-end" title={app.detail || undefined}>
@@ -98,7 +132,7 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
           ) : null}
         </div>
 
-        <div className="min-w-0 text-right [@media(max-width:820px)]:hidden">
+        <div className="min-w-0 whitespace-nowrap text-right [@media(max-width:820px)]:hidden">
           {app.memory_mib != null && app.mem_limit_mib ? (
             <span
               title="Live container memory usage / limit"
@@ -119,7 +153,11 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
         </div>
 
         {canOperate ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2">
+          <div
+            className={`flex min-w-0 items-center justify-end gap-1 [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-2 ${
+              wantsRetry ? "flex-wrap" : "flex-nowrap"
+            }`}
+          >
             {wantsRetry ? (
               <Button
                 type="button"

@@ -22,12 +22,10 @@ export function StorageCard({
           <HardDrive aria-hidden="true" className="size-4 text-muted" />
           <CardTitle className="text-[13px]">Storage &amp; Backups</CardTitle>
           {dirty ? (
-            <span className="inline-flex h-4.5 items-center rounded-full border border-amber-border bg-amber-soft px-1.5 text-[11px] font-medium text-amber">
-              Edited
-            </span>
+            <span className="size-1.5 rounded-full bg-amber" aria-label="Edited" />
           ) : null}
         </div>
-        <span className="inline-flex h-5 items-center rounded-full border border-border bg-surface-2 px-2 font-mono text-[11px] text-muted">
+        <span className="font-mono text-[11.5px] text-faint">
           {current.volumes.length} {current.volumes.length === 1 ? "volume" : "volumes"}
         </span>
       </CardHeader>
