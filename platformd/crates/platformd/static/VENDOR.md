@@ -7,9 +7,9 @@ served under `/assets/` via `build.rs` (`include_bytes!`).
 
 Geist Sans Variable and Geist Mono Variable are bundled from
 `@fontsource-variable/geist` and `@fontsource-variable/geist-mono` inside
-`console/package.json`. Vite emits the `.woff2` files flat into `console/dist/`,
-and `build.rs` embeds them directly into the Rust binary with no external CDN
-requests.
+`console/package.json`. Vite emits the `.woff2` files flat into
+`console/dist/assets/`, and `build.rs` embeds them directly into the Rust binary
+with no external CDN requests.
 
 - License: SIL Open Font License 1.1, see `fonts/OFL.txt`.
 

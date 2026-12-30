@@ -56,6 +56,7 @@ fn main() {
             && dist.join("landing.html").exists(),
         "console/dist is missing; run `pnpm build` in console/ or unset CONSOLE_SKIP"
     );
+    let assets = dist.join("assets");
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let gzip_dir = out.join("console_gzip");
@@ -63,8 +64,8 @@ fn main() {
         .unwrap_or_else(|e| panic!("cannot create {}: {e}", gzip_dir.display()));
 
     let mut files = String::new();
-    let mut entries: Vec<_> = std::fs::read_dir(&dist)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", dist.display()))
+    let mut entries: Vec<_> = std::fs::read_dir(&assets)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", assets.display()))
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
@@ -74,9 +75,6 @@ fn main() {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name == "index.html" || name == "landing.html" || name == "favicon.svg" {
-            continue;
-        }
         let absolute = path
             .canonicalize()
             .unwrap_or_else(|e| panic!("cannot resolve {}: {e}", path.display()));

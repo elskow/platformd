@@ -222,6 +222,24 @@ fn auth_pages_are_not_indexed() {
 }
 
 #[test]
+fn html_shells_reference_the_root_favicon() {
+    for (screen, html) in [
+        ("index", assets::index()),
+        ("auth", assets::auth()),
+        ("landing", assets::landing()),
+    ] {
+        assert!(
+            html.contains(r#"<link rel="icon" type="image/svg+xml" href="/favicon.svg" />"#),
+            "{screen} must reference /favicon.svg"
+        );
+        assert!(
+            !html.contains("/assets/favicon.svg"),
+            "{screen} must not reference /assets/favicon.svg"
+        );
+    }
+}
+
+#[test]
 fn robots_and_favicons_are_served() {
     let api = api_with_owner(shared_home("platformd-console-test"));
     let robots = support::call(&api, request("GET", "/robots.txt"));

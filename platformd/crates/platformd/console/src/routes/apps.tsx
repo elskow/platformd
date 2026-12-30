@@ -18,7 +18,6 @@ import { isAttention, matchesApp, type FilterState } from "@/components/apps/fil
 import { SectionHeader } from "@/components/apps/section-header";
 import { EmptyState, PageActions, PageHead, PageStack, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { useToast } from "@/components/ui/toast";
 import { AppsSkeleton } from "@/components/skeletons";
@@ -205,20 +204,6 @@ export function AppsPage() {
         ) : null}
       </PageHead>
 
-      {hasProjects && view.local_headroom && view.limits ? (
-        <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-[12px] text-muted">
-          <span className="inline-flex items-center gap-2">
-            <span>Remaining for container deployments</span>
-            <span className="font-mono tabular-nums text-fg-2">
-              {view.local_headroom.mib} MiB · {view.local_headroom.apps} apps
-            </span>
-          </span>
-          <span className="text-faint">
-            Fleet limit {view.limits.budget_mib} MiB · {view.limits.max_apps} apps
-          </span>
-        </Card>
-      ) : null}
-
       {!isEmpty ? (
         <section aria-label="Find apps" className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
           <SearchInput
@@ -293,7 +278,20 @@ export function AppsPage() {
 
       {hasResults && filteredDeployments.length > 0 ? (
         <section aria-label="Deployments" className="flex min-w-0 flex-col gap-3">
-          <SectionHeader title="Deployments" count={filteredDeployments.length} />
+          <SectionHeader
+            title="Deployments"
+            count={filteredDeployments.length}
+            aside={
+              view.limits ? (
+                <span
+                  title="Fleet capacity across all deployments and connected repositories"
+                  className="font-mono text-[12px] tabular-nums text-faint"
+                >
+                  {counts.all} / {view.limits.max_apps} apps · {view.limits.budget_mib} MiB cap
+                </span>
+              ) : null
+            }
+          />
           <div className="flex min-w-0 flex-col gap-3">
             {filteredDeployments.map((deployment) => (
               <DeploymentSection

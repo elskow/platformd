@@ -95,7 +95,7 @@ export function resolveRouteChrome(pathname: string): { icon: Icon; label: strin
     return { icon: Archive, label: "Backups" };
   }
   if (pathname === "/spec") {
-    return { icon: FileCode, label: "apps.yaml" };
+    return { icon: FileCode, label: "Manifest" };
   }
   if (pathname === "/deployments/new") {
     return { icon: Plus, label: "New deployment" };

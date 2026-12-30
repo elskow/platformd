@@ -145,7 +145,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
   const RouteIcon = routeChrome.icon;
 
   const configItems = [
-    ...(canOperate ? [{ to: "/spec", label: "apps.yaml", icon: FileCode }] : []),
+    ...(canOperate ? [{ to: "/spec", label: "Manifest", icon: FileCode }] : []),
     ...(canAdminister
       ? [
           { to: "/admin/github", label: "GitHub", icon: GitBranch },

@@ -22,12 +22,18 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
   const enableRoute = useSetRoute();
   const toast = useToast();
   const wantsRetry = isAttention(app.lifecycle);
+  const showDetail = Boolean(app.detail) && (wantsRetry || app.lifecycle === "waking");
+  const memHigh =
+    app.memory_mib != null &&
+    app.mem_limit_mib != null &&
+    app.mem_limit_mib > 0 &&
+    app.memory_mib / app.mem_limit_mib >= 0.8;
 
   return (
-    <li className="min-w-0 px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/50">
-      <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(7rem,0.7fr)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
+    <li className="min-w-0 px-4 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/40">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1.5fr)_minmax(6.5rem,0.6fr)_minmax(0,1.1fr)_minmax(5.5rem,auto)_auto] items-center gap-x-4 gap-y-1.5 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto] [@media(max-width:820px)]:gap-x-3">
         <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <Link
               className="min-w-0 max-w-full truncate font-mono text-[13px] font-medium text-fg no-underline hover:underline"
               to="/apps/$name"
@@ -36,31 +42,18 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
               {app.name}
             </Link>
 
-            <span className="shrink-0 rounded-code border border-border bg-surface-2 px-1.5 py-px font-mono text-[11px] text-muted">
+            <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
               {app.kind}
+              {app.port ? ` · :${app.port}` : ""}
             </span>
-
-            {app.port ? (
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-faint">:{app.port}</span>
-            ) : null}
-            {app.memory_mib != null && app.mem_limit_mib ? (
-              <span
-                title="Live container memory usage / limit"
-                className={`shrink-0 rounded-code border px-1.5 py-px font-mono text-[11px] tabular-nums ${
-                  app.memory_mib / app.mem_limit_mib >= 0.8
-                    ? "border-amber-border bg-amber-soft text-amber"
-                    : "border-border bg-surface-2 text-muted"
-                }`}
-              >
-                {app.memory_mib}/{app.mem_limit_mib} MiB
-              </span>
-            ) : null}
           </div>
 
-          {app.detail ? <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p> : null}
+          {showDetail ? (
+            <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{app.detail}</p>
+          ) : null}
         </div>
 
-        <div className="min-w-0 [@media(max-width:820px)]:justify-self-end">
+        <div className="min-w-0 [@media(max-width:820px)]:justify-self-end" title={app.detail || undefined}>
           <StatusDot lifecycle={app.lifecycle} />
         </div>
 
@@ -102,9 +95,27 @@ export function MemberRow({ app, canOperate }: { app: AppRow; canOperate: boolea
             </Button>
           ) : app.kind === "web" ? (
             <span className="font-mono text-[12px] text-faint">Not routed</span>
-          ) : (
-            <span className="font-mono text-[12px] text-faint">Internal</span>
-          )}
+          ) : null}
+        </div>
+
+        <div className="min-w-0 text-right [@media(max-width:820px)]:hidden">
+          {app.memory_mib != null && app.mem_limit_mib ? (
+            <span
+              title="Live container memory usage / limit"
+              className={`font-mono text-[12px] tabular-nums ${
+                memHigh ? "font-medium text-amber" : "text-muted"
+              }`}
+            >
+              {app.memory_mib}/{app.mem_limit_mib} MiB
+            </span>
+          ) : app.mem_limit_mib ? (
+            <span
+              title="Configured memory limit"
+              className="font-mono text-[12px] tabular-nums text-faint"
+            >
+              {app.mem_limit_mib} MiB
+            </span>
+          ) : null}
         </div>
 
         {canOperate ? (

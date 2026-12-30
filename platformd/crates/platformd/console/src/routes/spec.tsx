@@ -169,8 +169,8 @@ export function SpecPage() {
     <div className="flex h-[calc(100dvh-8.5rem)] min-h-[32rem] flex-col">
       <PageHead className="mb-5">
         <div>
-          <h1>apps.yaml</h1>
-          <PageSub>Your changes will be checked before they're applied.</PageSub>
+          <h1>Manifest</h1>
+          <PageSub>Edit apps.yaml directly. Your changes are validated before they&apos;re applied.</PageSub>
         </div>
         {spec.data ? (
           <PageActions>

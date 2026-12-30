@@ -23,7 +23,7 @@ const authPages: Plugin = {
   },
 };
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   plugins: [authPages, react(), tailwindcss()],
   resolve: { alias: { "@": path.join(root, "src") } },
   server: {
@@ -34,11 +34,11 @@ export default defineConfig(({ command }) => ({
       "/api": { target: apiTarget, changeOrigin: false },
     },
   },
-  base: command === "build" ? "/assets/" : "/",
+  base: "/",
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    assetsDir: "",
+    assetsDir: "assets",
     sourcemap: false,
     rollupOptions: {
       input: {
@@ -47,10 +47,10 @@ export default defineConfig(({ command }) => ({
         landing: "landing.html",
       },
       output: {
-        entryFileNames: "[name]-[hash].js",
-        chunkFileNames: "[name]-[hash].js",
-        assetFileNames: "[name]-[hash][extname]",
+        entryFileNames: "assets/[name]-[hash].js",
+        chunkFileNames: "assets/[name]-[hash].js",
+        assetFileNames: "assets/[name]-[hash][extname]",
       },
     },
   },
-}));
+});

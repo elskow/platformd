@@ -45,7 +45,7 @@ fn push_pages(rows: &mut Vec<Row>, account: &crate::auth::Account, query: &str) 
         ("Connect repository", "/projects/new", account.can_operate()),
         ("Apps", crate::handler::urls::APPS, true),
         ("Backups", crate::handler::urls::BACKUPS, true),
-        ("apps.yaml", "/spec", account.can_operate()),
+        ("Manifest", "/spec", account.can_operate()),
         ("GitHub App", "/admin/github", administer),
         ("Settings", "/admin/settings", administer),
         ("Users", crate::handler::urls::USERS, administer),
