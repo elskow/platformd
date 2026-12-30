@@ -10,18 +10,17 @@ import {
   useSaveGithubSettings,
 } from "@/api/project-hooks";
 import { useSession } from "@/api/hooks";
-import { GithubWizardStepper } from "@/components/github/wizard-stepper";
-import { StepConnect } from "@/components/github/step-connect";
-import { StepCredentials } from "@/components/github/step-credentials";
-import { StepInstall } from "@/components/github/step-install";
-import { StepRegister } from "@/components/github/step-register";
-import type { WizardStep } from "@/components/github/types";
-import { EmptyState, PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
-import { Badge } from "@/components/ui/badge";
+import { GithubConnectedView } from "@/components/github/github-connected";
+import { GithubCredentialsForm } from "@/components/github/github-credentials-form";
+import { GithubInstallCard } from "@/components/github/github-install-card";
+import { EmptyState, PageHead, PageStack, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
+
+type ConnectedTab = "connection" | "credentials";
+type SetupStep = 1 | 2;
 
 export function GithubSettingsPage({ installationId }: { installationId?: string }) {
   const session = useSession();
@@ -36,7 +35,8 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const attached = useRef(false);
   const hydrated = useRef(false);
 
-  const [step, setStep] = useState<WizardStep>(1);
+  const [tab, setTab] = useState<ConnectedTab>("connection");
+  const [setupStep, setSetupStep] = useState<SetupStep>(1);
   const [appId, setAppId] = useState("");
   const [slug, setSlug] = useState("");
   const [privateKey, setPrivateKey] = useState("");
@@ -57,30 +57,22 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
   const webhookUrl = settings.data?.webhook_url ?? null;
   const hasWebhookSecret = settings.data?.has_webhook_secret ?? false;
   const currentInstallations = installations.data?.installations ?? [];
+  const activeInstallation = currentInstallations.find((item) => item.id === chosen) ?? null;
+  const isConnected = configured && activeInstallation !== null;
 
   useEffect(() => {
     if (hydrated.current || !settings.data) return;
     hydrated.current = true;
 
-    if (settings.data.app_id) {
-      setAppId(String(settings.data.app_id));
-    }
-    if (settings.data.slug) {
-      setSlug(settings.data.slug);
-    }
-    if (settings.data.installation_id) {
-      setChosen(settings.data.installation_id);
-    }
+    if (settings.data.app_id) setAppId(String(settings.data.app_id));
+    if (settings.data.slug) setSlug(settings.data.slug);
+    if (settings.data.installation_id) setChosen(settings.data.installation_id);
 
     const parsedIncomingId = installationId ? Number.parseInt(installationId, 10) : NaN;
-    if (Number.isSafeInteger(parsedIncomingId) && parsedIncomingId > 0) {
-      setStep(4);
-    } else if (settings.data.configured && settings.data.installation_id) {
-      setStep(4);
-    } else if (settings.data.configured) {
-      setStep(3);
+    if (settings.data.configured || (Number.isSafeInteger(parsedIncomingId) && parsedIncomingId > 0)) {
+      setSetupStep(2);
     } else {
-      setStep(1);
+      setSetupStep(1);
     }
   }, [settings.data, installationId]);
 
@@ -91,56 +83,29 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     if (!Number.isSafeInteger(parsed) || parsed <= 0) return;
 
     attached.current = true;
-    setStep(4);
+    setSetupStep(2);
 
     attach.mutate(parsed, {
       onSuccess: () => {
         setChosen(parsed);
-        toast.success("GitHub installation connected successfully.");
+        setTab("connection");
+        toast.success("GitHub installation connected.");
       },
       onError: (error) => toast.error(errorMessage(error, "Could not connect the GitHub installation.")),
     });
-  }, [installationId, configured, attach]);
+  }, [installationId, configured, attach, toast]);
 
-  if (session.isPending) {
+  if (session.isPending || (canAdminister && settings.isPending)) {
     return (
-      <div className="pb-12" role="status" aria-busy="true" aria-label="Loading GitHub settings">
-        <span className="sr-only">Loading GitHub settings</span>
-        <PageHead className="mb-6">
+      <PageStack>
+        <PageHead>
           <div>
-            <PageBreadcrumb items={[{ label: "Admin", to: "/admin/users" }, { label: "GitHub" }]} />
-            <h1>Connect GitHub</h1>
-            <PageSub>
-              Register a GitHub App and authorize platformd to read repository branches and commits when syncing
-              projects.
-            </PageSub>
+            <h1>GitHub</h1>
+            <PageSub>Manage your GitHub App connection and webhook settings.</PageSub>
           </div>
-          <PageActions>
-            <Skeleton className="h-7 w-28" />
-          </PageActions>
         </PageHead>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3 border-b border-border pb-4">
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-5 w-24" />
-          </div>
-          <div className="overflow-hidden rounded-card border border-border bg-surface">
-            <div className="border-b border-border bg-surface-2/50 px-4 py-3">
-              <Skeleton className="h-4 w-44" />
-            </div>
-            <div className="grid gap-4 p-4 sm:grid-cols-2">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-28 w-full sm:col-span-2" />
-            </div>
-            <div className="flex justify-end border-t border-border bg-surface-2/30 px-4 py-3">
-              <Skeleton className="h-8 w-24" />
-            </div>
-          </div>
-        </div>
-      </div>
+        <Skeleton className="h-44 w-full rounded-card" />
+      </PageStack>
     );
   }
 
@@ -199,7 +164,7 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           setPrivateKey("");
           setWebhookSecret("");
           toast.success("GitHub App credentials saved.");
-          setStep(currentInstallations.length > 0 ? 4 : 3);
+          if (!isConnected) setSetupStep(2);
         },
         onError: (error) => toast.error(errorMessage(error, "Could not save GitHub App credentials.")),
       },
@@ -208,27 +173,19 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
 
   const callbackUrl = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "";
 
-  const handleCopyCallback = async () => {
-    if (!callbackUrl) return;
+  const copyText = async (value: string, kind: "callback" | "webhook") => {
+    if (!value) return;
     try {
-      await navigator.clipboard.writeText(callbackUrl);
-      setCopiedCallback(true);
+      await navigator.clipboard.writeText(value);
+      if (kind === "callback") setCopiedCallback(true);
+      else setCopiedWebhook(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedCallback(false), 1600);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedCallback(false);
+        setCopiedWebhook(false);
+      }, 1600);
     } catch {
-      // Ignore clipboard failures in restricted contexts
-    }
-  };
-
-  const handleCopyWebhook = async () => {
-    if (!webhookUrl) return;
-    try {
-      await navigator.clipboard.writeText(webhookUrl);
-      setCopiedWebhook(true);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedWebhook(false), 1600);
-    } catch {
-      // Ignore clipboard failures in restricted contexts
+      // Clipboard can be unavailable in restricted contexts.
     }
   };
 
@@ -236,117 +193,177 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
     attach.mutate(id, {
       onSuccess: () => {
         setChosen(id);
+        setTab("connection");
         toast.success("Connected the active GitHub installation.");
       },
       onError: (error) => toast.error(errorMessage(error, "Could not connect the GitHub installation.")),
     });
   };
 
-  const activeInstallation = currentInstallations.find((item) => item.id === chosen) ?? null;
-
-  const isStepCompleted = (id: WizardStep): boolean => {
-    if (id === 1) return configured || step > 1;
-    if (id === 2) return configured;
-    if (id === 3) return configured && currentInstallations.length > 0;
-    if (id === 4) return configured && chosen !== null;
-    return false;
-  };
-
-  const isStepUnlocked = (id: WizardStep): boolean => {
-    if (id === 1 || id === 2) return true;
-    return configured;
-  };
-
   return (
-    <div className="pb-12">
-      <PageHead className="mb-6">
+    <PageStack>
+      <PageHead>
         <div>
-          <PageBreadcrumb items={[{ label: "Admin", to: "/admin/users" }, { label: "GitHub" }]} />
-          <h1>Connect GitHub</h1>
+          <h1>GitHub</h1>
           <PageSub>
-            Register a GitHub App and authorize platformd to read repository branches and commits when syncing projects.
+            {isConnected
+              ? "Manage your GitHub App connection and webhook settings."
+              : "Connect a GitHub App so platformd can sync repositories and receive Push webhooks."}
           </PageSub>
         </div>
-
-        {activeInstallation ? (
-          <PageActions>
-            <Badge variant="green" className="h-7 px-2.5 font-mono text-[11px]">
-              <span className="size-1.5 rounded-full bg-current" />
-              {activeInstallation.account}
-            </Badge>
-          </PageActions>
-        ) : null}
       </PageHead>
 
-      <GithubWizardStepper
-        step={step}
-        completed={isStepCompleted}
-        unlocked={isStepUnlocked}
-        onSelect={setStep}
-      />
+      {isConnected ? (
+        <>
+          <div
+            role="tablist"
+            aria-label="GitHub sections"
+            className="flex items-center gap-5 border-b border-border"
+          >
+            {(
+              [
+                { id: "connection", label: "Connection" },
+                { id: "credentials", label: "Credentials" },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(item.id)}
+                  className={`relative -mb-px inline-flex cursor-pointer items-center border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                    active ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {step === 1 ? (
-        <StepRegister
-          callbackUrl={callbackUrl}
-          webhookUrl={webhookUrl}
-          copied={copiedCallback}
-          copiedWebhook={copiedWebhook}
-          onCopy={() => void handleCopyCallback()}
-          onCopyWebhook={() => void handleCopyWebhook()}
-          onNext={() => setStep(2)}
-        />
-      ) : null}
+          <div role="tabpanel">
+            {tab === "connection" ? (
+              <GithubConnectedView
+                slug={trimmedSlug}
+                installUrl={installUrl}
+                webhookUrl={webhookUrl}
+                hasWebhookSecret={hasWebhookSecret}
+                copiedWebhook={copiedWebhook}
+                onCopyWebhook={() => void copyText(webhookUrl ?? "", "webhook")}
+                installations={currentInstallations}
+                chosen={chosen}
+                active={activeInstallation}
+                fetching={installations.isFetching}
+                error={installationsError}
+                attachPending={attach.isPending}
+                attachTarget={attach.variables}
+                onRefresh={() => void installations.refetch()}
+                onChoose={chooseInstallation}
+              />
+            ) : (
+              <GithubCredentialsForm
+                settingsPending={false}
+                loadError={settingsError}
+                configured={configured}
+                hasWebhookSecret={hasWebhookSecret}
+                appId={appId}
+                slug={slug}
+                privateKey={privateKey}
+                webhookSecret={webhookSecret}
+                validAppId={validAppId}
+                hasPemWarning={hasPemWarning}
+                ready={ready}
+                saving={save.isPending}
+                submitLabel="Save changes"
+                showGuideInline={false}
+                callbackUrl={callbackUrl}
+                webhookUrl={webhookUrl}
+                copiedCallback={copiedCallback}
+                copiedWebhook={copiedWebhook}
+                onCopyCallback={() => void copyText(callbackUrl, "callback")}
+                onCopyWebhook={() => void copyText(webhookUrl ?? "", "webhook")}
+                onAppId={setAppId}
+                onSlug={setSlug}
+                onKey={setPrivateKey}
+                onWebhookSecret={setWebhookSecret}
+                onSave={saveForm}
+              />
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-5 border-b border-border text-[13px] font-medium">
+            <button
+              type="button"
+              onClick={() => setSetupStep(1)}
+              className={`relative -mb-px cursor-pointer border-b-2 bg-transparent pb-2.5 transition-colors ${
+                setupStep === 1 ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              1. App &amp; credentials
+            </button>
+            <button
+              type="button"
+              disabled={!configured}
+              onClick={() => configured && setSetupStep(2)}
+              className={`relative -mb-px cursor-pointer border-b-2 bg-transparent pb-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                setupStep === 2 ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              2. Install &amp; connect
+            </button>
+          </div>
 
-      {step === 2 ? (
-        <StepCredentials
-          settingsPending={settings.isPending}
-          loadError={settingsError}
-          configured={configured}
-          hasWebhookSecret={hasWebhookSecret}
-          appId={appId}
-          slug={slug}
-          privateKey={privateKey}
-          webhookSecret={webhookSecret}
-          validAppId={validAppId}
-          hasPemWarning={hasPemWarning}
-          ready={ready}
-          saving={save.isPending}
-          onAppId={setAppId}
-          onSlug={setSlug}
-          onKey={setPrivateKey}
-          onWebhookSecret={setWebhookSecret}
-          onSave={saveForm}
-          onBack={() => setStep(1)}
-        />
-      ) : null}
-
-      {step === 3 ? (
-        <StepInstall
-          slug={trimmedSlug}
-          installUrl={installUrl}
-          fetching={installations.isFetching}
-          error={installationsError}
-          accounts={currentInstallations.map((item) => item.account)}
-          onRefresh={() => void installations.refetch()}
-          onNext={() => setStep(4)}
-          onBack={() => setStep(2)}
-        />
-      ) : null}
-
-      {step === 4 ? (
-        <StepConnect
-          pending={installations.isPending}
-          error={installationsError}
-          installations={currentInstallations}
-          chosen={chosen}
-          active={activeInstallation}
-          attachPending={attach.isPending}
-          attachTarget={attach.variables}
-          installUrl={installUrl}
-          onChoose={chooseInstallation}
-          onBack={() => setStep(3)}
-        />
-      ) : null}
-    </div>
+          {setupStep === 1 ? (
+            <GithubCredentialsForm
+              settingsPending={false}
+              loadError={settingsError}
+              configured={configured}
+              hasWebhookSecret={hasWebhookSecret}
+              appId={appId}
+              slug={slug}
+              privateKey={privateKey}
+              webhookSecret={webhookSecret}
+              validAppId={validAppId}
+              hasPemWarning={hasPemWarning}
+              ready={ready}
+              saving={save.isPending}
+              submitLabel="Save & continue"
+              showGuideInline
+              callbackUrl={callbackUrl}
+              webhookUrl={webhookUrl}
+              copiedCallback={copiedCallback}
+              copiedWebhook={copiedWebhook}
+              onCopyCallback={() => void copyText(callbackUrl, "callback")}
+              onCopyWebhook={() => void copyText(webhookUrl ?? "", "webhook")}
+              onAppId={setAppId}
+              onSlug={setSlug}
+              onKey={setPrivateKey}
+              onWebhookSecret={setWebhookSecret}
+              onSave={saveForm}
+            />
+          ) : (
+            <GithubInstallCard
+              slug={trimmedSlug}
+              installUrl={installUrl}
+              installations={currentInstallations}
+              chosen={chosen}
+              pending={installations.isPending}
+              fetching={installations.isFetching}
+              error={installationsError}
+              attachPending={attach.isPending}
+              attachTarget={attach.variables}
+              onRefresh={() => void installations.refetch()}
+              onChoose={chooseInstallation}
+              onBack={() => setSetupStep(1)}
+            />
+          )}
+        </>
+      )}
+    </PageStack>
   );
 }

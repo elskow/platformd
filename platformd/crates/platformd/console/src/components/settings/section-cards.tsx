@@ -257,7 +257,7 @@ export function DomainSection({ draft, errors, disabled, dirty, update }: Sectio
 
 const TTL_PRESETS = [
   { label: "1d", secs: 86_400 },
-  { label: "7d (default)", secs: 604_800 },
+  { label: "7d", secs: 604_800 },
   { label: "30d", secs: 2_592_000 },
 ];
 
@@ -299,24 +299,27 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
               <span className="font-mono text-[11px] leading-none tabular-nums text-muted">{ttlHuman}</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2.5 text-[11.5px]">
             {TTL_PRESETS.map((preset) => {
-              const active = draft.api.session_ttl_secs === preset.secs;
+              const active =
+                draft.api.session_ttl_secs === preset.secs ||
+                (draft.api.session_ttl_secs === null && preset.secs === 604_800);
               return (
-                <Button
+                <button
                   key={preset.secs}
                   type="button"
-                  variant="default"
-                  size="xs"
                   disabled={disabled}
                   onClick={() => {
                     setTtlText(String(preset.secs));
                     update((prev) => ({ ...prev, api: { ...prev.api, session_ttl_secs: preset.secs } }));
                   }}
-                  className={cn("font-mono", active && "border-border-strong bg-surface-2 text-fg")}
+                  className={cn(
+                    "cursor-pointer bg-transparent p-0 font-mono transition-colors disabled:pointer-events-none disabled:opacity-40",
+                    active ? "font-semibold text-fg underline underline-offset-4" : "text-muted hover:text-fg",
+                  )}
                 >
                   {preset.label}
-                </Button>
+                </button>
               );
             })}
           </div>
@@ -352,7 +355,7 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
         {errors["api.session_ttl_secs"] ? (
           <FieldError>{errors["api.session_ttl_secs"]}</FieldError>
         ) : (
-          <p className="m-0 text-[12px] text-faint">Leave blank for the 7-day default (300 to 31,536,000 seconds).</p>
+          <p className="m-0 text-[12px] text-faint">Leave blank for the 7-day default.</p>
         )}
       </div>
     </SectionCard>
@@ -374,14 +377,9 @@ export function FleetSection({
       icon={<HardDrives aria-hidden="true" className="size-4 text-muted" />}
       title="Fleet & Project Quotas"
       badge={
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
-            {usage.budget_mib_used} / {draft.fleet.budget_mib} MiB
-          </Badge>
-          <Badge variant="neutral" className="bg-surface font-mono tabular-nums">
-            {usage.apps} / {draft.fleet.max_apps} apps
-          </Badge>
-        </div>
+        <span className="font-mono text-[12px] tabular-nums text-faint">
+          {usage.budget_mib_used} / {draft.fleet.budget_mib} MiB · {usage.apps} / {draft.fleet.max_apps} apps
+        </span>
       }
     >
       <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-3">
@@ -391,7 +389,7 @@ export function FleetSection({
           value={draft.fleet.max_apps}
           min={1}
           max={256}
-          hint="Maximum components declared across local apps and projects (1–256)."
+          hint="Maximum components across local apps and projects."
           error={errors["fleet.max_apps"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, max_apps: value } }))}
@@ -402,7 +400,7 @@ export function FleetSection({
           value={draft.fleet.budget_mib}
           min={64}
           max={1_048_576}
-          hint="Total memory budget including per-kind overhead (64–1,048,576 MiB)."
+          hint="Total memory budget including per-kind overhead."
           error={errors["fleet.budget_mib"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, budget_mib: value } }))}
@@ -414,7 +412,7 @@ export function FleetSection({
           min={10}
           max={86_400}
           formatted={formatDuration(draft.fleet.warm_after_secs)}
-          hint="Idle seconds before freezing web workloads (10–86,400 s)."
+          hint="Idle seconds before freezing web workloads."
           error={errors["fleet.warm_after_secs"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, warm_after_secs: value } }))}
@@ -462,7 +460,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           min={60}
           max={3_600}
           formatted={formatDuration(draft.projects.poll_interval_secs)}
-          hint="Polling cadence for connected repositories (60–3,600 s)."
+          hint="Polling cadence for connected repositories."
           error={errors["projects.poll_interval_secs"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, poll_interval_secs: value } }))}
@@ -475,7 +473,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           min={10}
           max={3_600}
           formatted={formatDuration(draft.projects.nix_timeout_secs)}
-          hint="Max duration for flake metadata and contract eval (10–3,600 s)."
+          hint="Max duration for flake metadata and contract eval."
           error={errors["projects.nix_timeout_secs"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, nix_timeout_secs: value } }))}
@@ -487,7 +485,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           min={30}
           max={7_200}
           formatted={formatDuration(draft.projects.build_timeout_secs)}
-          hint="Hard timeout per component build and Podman import (30–7,200 s)."
+          hint="Hard timeout per component build and Podman import."
           error={errors["projects.build_timeout_secs"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_timeout_secs: value } }))}
@@ -499,7 +497,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           min={4_096}
           max={16_777_216}
           formatted={formatBytes(draft.projects.max_build_log_bytes)}
-          hint="In-memory and on-disk ring buffer cap per build (4 KiB–16 MiB)."
+          hint="Ring buffer cap per build log."
           error={errors["projects.max_build_log_bytes"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, max_build_log_bytes: value } }))}
@@ -510,7 +508,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           value={draft.projects.build_max_jobs}
           min={1}
           max={16}
-          hint="Parallel derivations per nix build (1–16)."
+          hint="Parallel derivations per nix build."
           error={errors["projects.build_max_jobs"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_max_jobs: value } }))}
@@ -521,7 +519,7 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           value={draft.projects.build_cores}
           min={1}
           max={64}
-          hint="CPU cores granted to each derivation (1–64)."
+          hint="CPU cores granted to each derivation."
           error={errors["projects.build_cores"]}
           disabled={disabled}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_cores: value } }))}

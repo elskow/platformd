@@ -25,6 +25,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 
+type SettingsTab = "general" | "builds" | "cleanup" | "host";
+
 export function SettingsPage() {
   const session = useSession();
   const canAdminister = session.data?.can_administer ?? false;
@@ -33,6 +35,7 @@ export function SettingsPage() {
   const triggerGc = useTriggerNixGc();
   const toast = useToast();
 
+  const [tab, setTab] = useState<SettingsTab>("general");
   const [draft, setDraft] = useState<RuntimeSettings | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
@@ -68,6 +71,8 @@ export function SettingsPage() {
     draft !== null &&
     serverSettings !== null &&
     JSON.stringify(draft.retention) !== JSON.stringify(serverSettings.retention);
+
+  const generalDirty = domainDirty || fleetDirty || accessDirty;
 
   const dirtySectionCount = [
     domainDirty,
@@ -162,13 +167,11 @@ export function SettingsPage() {
     }
   };
 
-  const navSections = [
-    { id: "settings-domain", label: "Domain", dirty: domainDirty },
-    { id: "settings-access", label: "Access", dirty: accessDirty },
-    { id: "settings-fleet", label: "Fleet", dirty: fleetDirty },
-    { id: "settings-builds", label: "Builds", dirty: buildsDirty },
-    { id: "settings-cleanup", label: "Cleanup", dirty: cleanupDirty },
-    { id: "settings-host", label: "Host", dirty: false },
+  const tabs: { id: SettingsTab; label: string; dirty: boolean }[] = [
+    { id: "general", label: "General", dirty: generalDirty },
+    { id: "builds", label: "Builds", dirty: buildsDirty },
+    { id: "cleanup", label: "Cleanup", dirty: cleanupDirty },
+    { id: "host", label: "Host", dirty: false },
   ];
 
   return (
@@ -180,28 +183,39 @@ export function SettingsPage() {
             {dirty ? <Badge variant="amber">Unsaved changes</Badge> : null}
           </div>
           <PageSub>
-            Operational settings written directly to config.toml and applied live without restarting platformd.
+            Written to config.toml and applied live without restarting platformd.
           </PageSub>
         </div>
       </PageHead>
 
-      <nav
+      <div
+        role="tablist"
         aria-label="Settings sections"
-        className="sticky top-0 z-10 -mx-1 -my-2 flex flex-wrap items-center gap-1.5 bg-surface/95 px-1 py-2 backdrop-blur-sm"
+        className="flex flex-wrap items-center gap-5 border-b border-border"
       >
-        {navSections.map((section) => (
-          <a
-            key={section.id}
-            href={`#${section.id}`}
-            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-fg-2 no-underline transition-colors hover:border-border-strong hover:bg-surface-2/50 hover:text-fg hover:no-underline"
-          >
-            <span>{section.label}</span>
-            {section.dirty ? (
-              <span className="size-1.5 rounded-full bg-amber" aria-label="Unsaved changes" />
-            ) : null}
-          </a>
-        ))}
-      </nav>
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.id)}
+              className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                active
+                  ? "border-fg text-fg"
+                  : "border-transparent text-muted hover:text-fg"
+              }`}
+            >
+              <span>{item.label}</span>
+              {item.dirty ? (
+                <span className="size-1.5 rounded-full bg-amber" aria-label="Unsaved changes" />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
       {readOnly ? (
         <Notice tone="notice">
@@ -226,51 +240,61 @@ export function SettingsPage() {
           <div className="flex flex-col gap-4">
             <Skeleton className="h-32 w-full rounded-card" />
             <Skeleton className="h-44 w-full rounded-card" />
-            <Skeleton className="h-64 w-full rounded-card" />
           </div>
         )
       ) : (
-        <div className="flex flex-col gap-4">
-          <DomainSection
-            draft={draft}
-            errors={errors}
-            disabled={disabled}
-            dirty={domainDirty}
-            update={update}
-          />
-          <AccessSection
-            draft={draft}
-            errors={errors}
-            disabled={disabled}
-            dirty={accessDirty}
-            update={update}
-          />
-          <FleetSection
-            draft={draft}
-            errors={errors}
-            disabled={disabled}
-            dirty={fleetDirty}
-            usage={query.data.usage}
-            update={update}
-          />
-          <BuildsSection
-            draft={draft}
-            errors={errors}
-            disabled={disabled}
-            dirty={buildsDirty}
-            update={update}
-          />
-          <RetentionSection
-            draft={draft}
-            errors={errors}
-            disabled={disabled}
-            dirty={cleanupDirty}
-            nixGc={query.data.nix_gc}
-            gcPending={triggerGc.isPending}
-            onTriggerGc={() => void handleTriggerGc()}
-            update={update}
-          />
-          <HostInfoSection host={query.data.host} />
+        <div className="flex flex-col gap-4" role="tabpanel">
+          {tab === "general" ? (
+            <>
+              <DomainSection
+                draft={draft}
+                errors={errors}
+                disabled={disabled}
+                dirty={domainDirty}
+                update={update}
+              />
+              <FleetSection
+                draft={draft}
+                errors={errors}
+                disabled={disabled}
+                dirty={fleetDirty}
+                usage={query.data.usage}
+                update={update}
+              />
+              <AccessSection
+                draft={draft}
+                errors={errors}
+                disabled={disabled}
+                dirty={accessDirty}
+                update={update}
+              />
+            </>
+          ) : null}
+
+          {tab === "builds" ? (
+            <BuildsSection
+              draft={draft}
+              errors={errors}
+              disabled={disabled}
+              dirty={buildsDirty}
+              update={update}
+            />
+          ) : null}
+
+          {tab === "cleanup" ? (
+            <RetentionSection
+              draft={draft}
+              errors={errors}
+              disabled={disabled}
+              dirty={cleanupDirty}
+              nixGc={query.data.nix_gc}
+              gcPending={triggerGc.isPending}
+              onTriggerGc={() => void handleTriggerGc()}
+              update={update}
+            />
+          ) : null}
+
+          {tab === "host" ? <HostInfoSection host={query.data.host} /> : null}
         </div>
       )}
 
