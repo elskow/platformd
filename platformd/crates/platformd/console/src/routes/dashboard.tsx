@@ -9,7 +9,7 @@ import { Attention } from "@/components/dashboard/Attention";
 import { DashboardStats } from "@/components/dashboard/Stats";
 import { PageActions, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
 import { RecentActivity } from "@/components/recent-activity";
-import { DashboardSkeleton } from "@/components/skeletons";
+import { DashboardSkeleton } from "@/components/skeletons-collections";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 

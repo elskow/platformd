@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
 import { isoTime, timeAgo } from "@/lib/time";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
-import { SkeletonToolbar } from "@/components/skeletons";
+import { SkeletonToolbar } from "@/components/skeletons-collections";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";

@@ -11,14 +11,13 @@ import {
 } from "@/api/settings";
 import { Notice } from "@/components/notice";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
+import { AccessSection, DomainSection } from "@/components/settings/section-cards";
 import {
-  AccessSection,
   BuildsSection,
-  DomainSection,
   FleetSection,
   HostInfoSection,
   RetentionSection,
-} from "@/components/settings/section-cards";
+} from "@/components/settings/section-cards-fleet";
 import { UnsavedBar } from "@/components/unsaved-bar";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";

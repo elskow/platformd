@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Warning } from "@phosphor-icons/react";
+import { useNavigate } from "@tanstack/react-router";
 
 import { ApiError, type ComponentOverrides } from "@/api/client";
 import type { ProjectSource } from "@/api/projects";
@@ -15,13 +14,12 @@ import {
 } from "@/api/project-hooks";
 import { useSession } from "@/api/hooks";
 import { NAME_RE } from "@/lib/app-rules";
-import { EmptyState } from "@/components/page";
 import { ContractStep } from "@/components/projects/project-contract-step";
+import { ProjectNewBlocked } from "@/components/projects/project-new-blocked";
 import { RepositoryStep } from "@/components/projects/repository-step";
 import { SourceStep } from "@/components/projects/source-route-step";
 import { ConnectRepoHeader, slugFromRepo, WizardFooter, WizardStepper } from "@/components/projects/new-wizard-chrome";
 import { ProjectNewSkeleton } from "@/components/projects/new-skeleton";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
 
@@ -262,18 +260,9 @@ export function ProjectNewPage() {
 
   if (!canOperate) {
     return (
-      <EmptyState
+      <ProjectNewBlocked
         title="Operator role required"
-        icon={<Warning aria-hidden="true" className="size-6" />}
         hint="Connecting a repository writes apps.yaml and requires the operator role."
-        action={
-          <Button asChild>
-            <Link to="/apps">
-              <ArrowLeft aria-hidden="true" />
-              Back to apps
-            </Link>
-          </Button>
-        }
       />
     );
   }
@@ -284,17 +273,8 @@ export function ProjectNewPage() {
 
   if (status.isError) {
     return (
-      <EmptyState
+      <ProjectNewBlocked
         title={status.error instanceof ApiError ? status.error.message : "Could not check GitHub setup."}
-        icon={<Warning aria-hidden="true" className="size-6" />}
-        action={
-          <Button asChild>
-            <Link to="/apps">
-              <ArrowLeft aria-hidden="true" />
-              Back to apps
-            </Link>
-          </Button>
-        }
       />
     );
   }
@@ -331,7 +311,6 @@ export function ProjectNewPage() {
         />
       ) : null}
 
-
       {step === 2 ? (
         <SourceStep
           completed={canGoStep3}
@@ -354,7 +333,6 @@ export function ProjectNewPage() {
           fieldErrors={fieldErrors}
         />
       ) : null}
-
 
       {/* STEP 3: Review */}
 
@@ -413,8 +391,6 @@ export function ProjectNewPage() {
         onBack={goBack}
         onNext={goNext}
       />
-
-
     </div>
   );
 }

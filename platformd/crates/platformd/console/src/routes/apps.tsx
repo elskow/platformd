@@ -20,7 +20,7 @@ import { EmptyState, PageActions, PageHead, PageStack, PageSub } from "@/compone
 import { Button } from "@/components/ui/button";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { useToast } from "@/components/ui/toast";
-import { AppsSkeleton } from "@/components/skeletons";
+import { AppsSkeleton } from "@/components/skeletons-collections";
 import { errorMessage } from "@/lib/errors";
 
 import { GroupForm } from "./group-form";
