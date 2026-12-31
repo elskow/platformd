@@ -786,6 +786,7 @@ async fn terminal_stalled_input_disconnects_with_error() {
     let script = "#!/bin/sh\n\
 if [ \"$1\" = \"exec\" ]; then\n\
   stty raw -echo 2>/dev/null\n\
+  echo TERMINAL_READY\n\
   exec sleep 30\n\
 fi\n\
 exit 0\n";
@@ -806,12 +807,43 @@ exit 0\n";
         .expect("some ready");
     assert!(matches!(ready, WsFrame::Text(_)));
 
-    let chunk = vec![b'x'; 4096];
-    for _ in 0..26 {
-        write_masked_binary(reader.get_mut(), &chunk).await;
+    // Wait until the shell has switched the PTY to raw mode and is sleeping,
+    // otherwise early input can race with stty's termios update.
+    let sync_deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let mut synced = false;
+    while tokio::time::Instant::now() < sync_deadline {
+        let remaining = sync_deadline.saturating_duration_since(tokio::time::Instant::now());
+        let Ok(Ok(Some(frame))) =
+            tokio::time::timeout(remaining, read_server_frame(&mut reader)).await
+        else {
+            break;
+        };
+        if let WsFrame::Binary(bytes) = frame {
+            if String::from_utf8_lossy(&bytes).contains("TERMINAL_READY") {
+                synced = true;
+                break;
+            }
+        }
     }
+    assert!(synced, "shell did not signal it was ready for input");
+
+    let chunk = vec![b'x'; 4096];
+    let mut sent = 0;
+    for _ in 0..128 {
+        if tokio::time::timeout(
+            Duration::from_secs(1),
+            write_masked_binary(reader.get_mut(), &chunk),
+        )
+        .await
+        .is_err()
+        {
+            break;
+        }
+        sent += 1;
+    }
+    assert!(sent > 0, "no terminal input frames were sent");
     let mut saw_error = false;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         let next = tokio::time::timeout(remaining, read_server_frame(&mut reader)).await;
