@@ -73,13 +73,6 @@ fn serial_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn trace(message: &str) {
-    use std::io::Write as _;
-    if let Ok(mut file) = std::fs::OpenOptions::new().write(true).open("/dev/stderr") {
-        let _ = writeln!(file, "TRACE {message}");
-    }
-}
-
 struct EnvGuard {
     key: &'static str,
     previous: Option<String>,
@@ -411,9 +404,7 @@ async fn terminal_enforces_auth_origin_app_state_and_shell() {
 #[tokio::test]
 async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
     let _lock = serial_lock();
-    trace("streams: lock");
     let h = start_harness("session").await;
-    trace("streams: harness");
     let origin = format!("http://{}", h.addr);
 
     let (mut reader, st, headers) = send_upgrade(
@@ -423,7 +414,6 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
         Some(&origin),
     )
     .await;
-    trace("streams: upgraded");
     assert_eq!(st, 101, "expected 101 Switching Protocols");
     let accept = headers
         .iter()
@@ -436,7 +426,6 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
         .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
-    trace("streams: ready");
     match ready {
         WsFrame::Text(text) => {
             assert!(text.contains("\"type\":\"ready\""), "{text}");
@@ -472,9 +461,6 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
             _ => {}
         }
     }
-    trace(&format!(
-        "streams: loop output={output:?} saw_exit={saw_exit}"
-    ));
     assert!(output.contains("GOT:hello-pty"), "output was: {output:?}");
     assert!(saw_exit, "expected exit frame after shell exited");
 
@@ -492,7 +478,6 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
     assert!(has_audit, "expected audit entry for opened terminal");
 
     // Confirm disconnect cleanup allows opening a second session immediately.
-    trace("streams: second upgrade");
     let (_reader2, st2, _) = send_upgrade(
         h.addr,
         "/api/apps/demo-web/terminal?shell=sh",
@@ -500,7 +485,6 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
         Some(&origin),
     )
     .await;
-    trace("streams: second upgraded");
     assert_eq!(st2, 101);
 }
 
@@ -846,7 +830,6 @@ exit 0\n";
 #[tokio::test]
 async fn terminal_stalled_write_disconnects() {
     let _lock = serial_lock();
-    trace("stalled-write: lock");
     let _write = EnvGuard::set("PLATFORMD_TERMINAL_WRITE_SECS", "1");
     let script = "#!/bin/sh\n\
 if [ \"$1\" = \"exec\" ]; then\n\
@@ -854,7 +837,6 @@ if [ \"$1\" = \"exec\" ]; then\n\
 fi\n\
 exit 0\n";
     let h = start_harness_with_script("stalled-output", script).await;
-    trace("stalled-write: harness");
     let origin = format!("http://{}", h.addr);
     let (mut reader, st, _) = send_upgrade_with_recvbuf(
         h.addr,
@@ -864,10 +846,8 @@ exit 0\n";
         Some(4096),
     )
     .await;
-    trace(&format!("stalled-write: upgraded st={st}"));
     assert_eq!(st, 101);
     tokio::time::sleep(Duration::from_millis(2500)).await;
-    trace("stalled-write: sleep done");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
     let mut ended = false;
     while tokio::time::Instant::now() < deadline {
@@ -881,6 +861,5 @@ exit 0\n";
             break;
         }
     }
-    trace(&format!("stalled-write: drain ended={ended}"));
     assert!(ended, "bridge did not close stalled websocket");
 }

@@ -115,11 +115,12 @@ pub fn spawn_container_shell(
                     Err(_) => break,
                 }
             }
+            drop(reader);
             let code = reap_child(&child_for_reader);
             let _ = exit_tx.send(code);
         })
         .map_err(|e| {
-            kill_child(&child);
+            kill_and_reap(&child);
             format!("failed to spawn PTY reader thread: {e}")
         })?;
 
@@ -139,7 +140,8 @@ pub fn spawn_container_shell(
             let _ = writer.flush();
         });
     if let Err(error) = writer_result {
-        kill_child(&child);
+        drop(output_rx);
+        kill_and_reap(&child);
         let _ = reader_handle.join();
         return Err(format!("failed to spawn PTY writer thread: {error}"));
     }
@@ -153,22 +155,16 @@ pub fn spawn_container_shell(
     })
 }
 
-fn kill_child(slot: &Arc<Mutex<Option<Child>>>) {
-    use std::io::Write as _;
-    let trace = |msg: &str| {
-        if let Ok(mut file) = std::fs::OpenOptions::new().write(true).open("/dev/stderr") {
-            let _ = writeln!(file, "TRACE kill {msg}");
-        }
-    };
-    trace("locking");
-    if let Some(mut child) = slot.lock().unwrap_or_else(PoisonError::into_inner).take() {
-        trace("killing");
+fn request_kill(slot: &Arc<Mutex<Option<Child>>>) {
+    if let Some(child) = slot.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         let _ = child.kill();
-        trace("waiting");
+    }
+}
+
+fn kill_and_reap(slot: &Arc<Mutex<Option<Child>>>) {
+    if let Some(mut child) = slot.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        let _ = child.kill();
         let _ = child.wait();
-        trace("waited");
-    } else {
-        trace("no child");
     }
 }
 
@@ -241,6 +237,9 @@ impl TerminalSession {
     }
 
     pub fn shutdown(&self) {
-        kill_child(&self.child);
+        // Reaping belongs to the PTY reader thread; blocking an async task on
+        // waitpid can stall the runtime, and the PTY must close to wake a child
+        // blocked on terminal output.
+        request_kill(&self.child);
     }
 }
