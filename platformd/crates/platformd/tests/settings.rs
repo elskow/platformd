@@ -334,10 +334,22 @@ fn readonly_config_and_readonly_symlink_return_409() {
 }
 
 #[cfg(unix)]
+fn timeout_is_available() -> bool {
+    std::process::Command::new("timeout")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+#[cfg(unix)]
 #[test]
 fn nix_gc_trigger_runs_and_persists_status_and_audit() {
     use std::os::unix::fs::PermissionsExt;
 
+    if !timeout_is_available() {
+        eprintln!("skipping nix gc trigger: timeout is not installed");
+        return;
+    }
     let home = unique_home("gc");
     let fake_nix = home.join("fake-nix.sh");
     std::fs::write(
