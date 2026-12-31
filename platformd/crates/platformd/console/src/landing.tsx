@@ -185,14 +185,18 @@ function LandingPage() {
       </header>
 
       {/* Centered Editorial Column */}
-      <main className="mx-auto max-w-[960px] border-x border-border/75">
+      <main className="mx-auto max-w-[960px] md:border-x md:border-border/75">
         {/* 3-Tab Demo Mode Switcher */}
-        <section aria-label="platformd demos" className="flex justify-center px-4 pb-2 pt-10">
+        <section aria-label="platformd demos" className="flex items-center justify-center gap-3 px-4 pb-2 pt-7 md:px-4 md:py-10">
+          <span
+            aria-hidden="true"
+            className="h-px flex-1 bg-gradient-to-r from-transparent to-border/80 md:hidden"
+          />
           <div
             ref={tabListRef}
             role="tablist"
             aria-label="Console preview tabs"
-            className="relative inline-flex items-center justify-center gap-0.5 rounded-full border border-border/80 bg-surface-2 p-1 sm:gap-1"
+            className="relative inline-flex shrink-0 items-center justify-center gap-0.5 rounded-full border border-border/80 bg-surface-2 p-1 sm:gap-1"
           >
             <span
               aria-hidden="true"
@@ -231,6 +235,10 @@ function LandingPage() {
               );
             })}
           </div>
+          <span
+            aria-hidden="true"
+            className="h-px flex-1 bg-gradient-to-l from-transparent to-border/80 md:hidden"
+          />
         </section>
 
         <NixWorkflow />
@@ -238,7 +246,7 @@ function LandingPage() {
         <FaqSection />
 
         {/* Ultra-Minimal Footer */}
-        <footer className="flex flex-col items-center gap-3 border-t border-border/80 px-6 py-14 text-center">
+        <footer className="flex flex-col items-center gap-3 px-6 py-12 text-center md:border-t md:border-border/80 md:py-14">
           <a
             href="/auth/login"
             className="group inline-flex items-center gap-2 text-[13px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"

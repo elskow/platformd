@@ -36,7 +36,7 @@ export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
-    <section className="border-t border-border/80 px-6 py-16 sm:px-10 sm:py-24">
+    <section className="px-5 py-12 sm:px-10 md:border-t md:border-border/80 md:py-24">
       <h2 className="m-0 text-center text-[32px] font-semibold leading-[1.08] tracking-[-0.03em] text-fg sm:text-[40px]">
         Frequently
         <br />
