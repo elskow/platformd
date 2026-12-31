@@ -109,7 +109,7 @@ export function NotFound() {
   };
 
   return (
-    <div className="relative flex min-h-[calc(100vh-10rem)] items-center justify-center overflow-hidden px-6 py-12">
+    <div className="relative flex flex-1 min-h-[24rem] items-center justify-center overflow-hidden px-6 py-12">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_55%_55%_at_50%_45%,#000_35%,transparent_100%)]"

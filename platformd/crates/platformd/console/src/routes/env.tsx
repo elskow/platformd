@@ -8,6 +8,7 @@ import {
   GitBranch,
   Plus,
   SlidersHorizontal,
+  Warning,
   XCircle,
 } from "@phosphor-icons/react";
 
@@ -17,8 +18,7 @@ import { analyzeEnvContent } from "../lib/env-analysis";
 import { useUnsavedGuard } from "../lib/use-unsaved-guard";
 import { EnvCardHeader } from "@/components/env/env-card-header";
 import type { EnvEditorHandle } from "@/components/env/env-editor";
-import { FieldError } from "@/components/field";
-import { PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
+import { EmptyState, PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
 import { EditorCardSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -134,7 +134,7 @@ export function EnvPage({ name }: { name: string }) {
   const hasSyntaxWarning = analysis.invalidLine !== null || analysis.duplicateCount > 0;
 
   return (
-    <div className="flex min-h-[26rem] flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
+    <div className="flex min-h-[26rem] flex-1 flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
       <PageHead className="mb-5">
         <div>
           <PageBreadcrumb
@@ -189,7 +189,17 @@ export function EnvPage({ name }: { name: string }) {
       {env.isPending ? (
         <EditorCardSkeleton />
       ) : env.isError ? (
-        <FieldError>{(env.error as ApiError).message}</FieldError>
+        <EmptyState
+          icon={<Warning aria-hidden="true" className="size-5" />}
+          title={(env.error as ApiError).message}
+          hint="Reading app secrets needs the operator role."
+          action={
+            <Button type="button" onClick={() => void env.refetch()}>
+              <ArrowCounterClockwise aria-hidden="true" />
+              Try again
+            </Button>
+          }
+        />
       ) : (
         <>
           {isExpanded ? (

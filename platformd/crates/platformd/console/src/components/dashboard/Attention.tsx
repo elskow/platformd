@@ -44,6 +44,7 @@ export function Attention({
   if (total === 0 && projectIssues.length === 0) {
     return (
       <EmptyState
+        compact
         title="No apps yet"
         icon={<Cube aria-hidden="true" className="size-6" />}
         hint="Deploy containers or connect a Nix repository to get started."

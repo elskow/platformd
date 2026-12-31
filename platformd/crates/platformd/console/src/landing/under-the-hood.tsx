@@ -1,28 +1,28 @@
 import {
   Archive,
   Cube,
-  FileCode,
   GitBranch,
   Globe,
   HardDrive,
   MoonStars,
   Package,
+  SlidersHorizontal,
 } from "@phosphor-icons/react";
 
 const ITEMS = [
   { icon: Cube, line1: "Single server", line2: "No cluster tax" },
-  { icon: MoonStars, line1: "Sleeps idle apps", line2: "Wakes on request" },
-  { icon: FileCode, line1: "Declarative", line2: "One apps.yaml" },
+  { icon: MoonStars, line1: "Freeze & sleep", line2: "Wakes on request" },
+  { icon: GitBranch, line1: "Nix flake builds", line2: "No registry needed" },
+  { icon: Globe, line1: "Zero port config", line2: "Auto-routed HTTPS" },
   { icon: Package, line1: "Rootless Podman", line2: "systemd quadlets" },
-  { icon: Globe, line1: "Managed nginx", line2: "Automatic routes" },
-  { icon: GitBranch, line1: "GitHub & Nix", line2: "Flake deploys" },
+  { icon: SlidersHorizontal, line1: "Live web settings", line2: "No SSH required" },
   { icon: Archive, line1: "Scheduled backups", line2: "Local archives" },
-  { icon: HardDrive, line1: "Zero lock-in", line2: "Plain JSON & files" },
+  { icon: HardDrive, line1: "Zero lock-in", line2: "Manifest & JSON" },
 ] as const;
 
 export function UnderTheHood() {
   return (
-    <section id="under-the-hood" className="px-6 py-16 sm:px-10 sm:py-24">
+    <section id="under-the-hood" className="border-t border-border/80 px-6 py-16 sm:px-10 sm:py-24">
       <h2 className="m-0 text-center text-[32px] font-semibold tracking-[-0.03em] text-fg sm:text-[40px]">
         Under the hood
       </h2>

@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import { StatusDot } from "@/components/status-dot";
 import { isoTime, timeAgo } from "@/lib/time";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
-import { SkeletonListCard, SkeletonToolbar } from "@/components/skeletons";
+import { SkeletonToolbar } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
@@ -17,25 +17,70 @@ type AuditFilter = "all" | "succeeded" | "failed";
 const AUDIT_GRID =
   "grid min-w-0 grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-start gap-x-4 gap-y-1 [@media(max-width:820px)]:grid-cols-[minmax(0,1fr)_auto]";
 
+const AUDIT_SKELETON_ROWS = [
+  { actor: "w-16", action: "w-24", subject: "w-28", detail: "w-44" },
+  { actor: "w-14", action: "w-20", subject: "w-20", detail: null },
+  { actor: "w-20", action: "w-28", subject: "w-16", detail: null },
+  { actor: "w-16", action: "w-24", subject: "w-32", detail: "w-52" },
+  { actor: "w-14", action: "w-16", subject: "w-24", detail: null },
+  { actor: "w-18", action: "w-24", subject: "w-20", detail: null },
+  { actor: "w-16", action: "w-20", subject: "w-28", detail: null },
+  { actor: "w-14", action: "w-24", subject: "w-16", detail: null },
+] as const;
+
 function AuditSkeleton() {
   return (
-    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading the audit log">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-5 sm:gap-6"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading the audit log"
+    >
       <span className="sr-only">Loading the audit log</span>
-      <SkeletonToolbar />
-      <SkeletonListCard
-        rows={6}
-        row={() => (
-          <>
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <Skeleton className="size-6 rounded-full" />
-              <Skeleton className="h-3.5 w-20" />
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="h-3.5 w-24" />
-            </div>
-            <Skeleton className="h-3 w-12" />
-          </>
-        )}
-      />
+      <SkeletonToolbar className="shrink-0" />
+      <Card className="flex min-h-0 flex-col overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Events</h2>
+            <Skeleton className="h-5 w-8 rounded-full" />
+          </div>
+          <Skeleton className="h-3 w-44" />
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="grid shrink-0 grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-4 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden"
+        >
+          <span>Actor</span>
+          <span>Event</span>
+          <span className="text-right">Time</span>
+        </div>
+
+        <ul className="m-0 list-none divide-y divide-border p-0">
+          {AUDIT_SKELETON_ROWS.map((row, index) => (
+            <li key={index} className="px-3.5 py-2.5 sm:px-4 sm:py-3">
+              <div className={AUDIT_GRID}>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Skeleton className="size-6 shrink-0 rounded-full" />
+                  <Skeleton className={`h-3.5 ${row.actor}`} />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Skeleton className={`h-3.5 ${row.action}`} />
+                    <Skeleton className={`h-3 ${row.subject}`} />
+                  </div>
+                  {row.detail ? <Skeleton className={`h-3 max-w-full ${row.detail}`} /> : null}
+                </div>
+
+                <div className="mt-0.5 flex justify-end">
+                  <Skeleton className="h-3 w-12" />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
     </div>
   );
 }
@@ -151,7 +196,7 @@ export function AuditPage() {
               }
             />
           ) : (
-            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <Card className="flex min-h-0 flex-col overflow-hidden">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Events</h2>

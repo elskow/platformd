@@ -9,11 +9,10 @@ import { RuntimeCard } from "@/components/edit-app/RuntimeCard";
 import { StorageCard } from "@/components/edit-app/StorageCard";
 import { UnsavedBar } from "@/components/edit-app/UnsavedBar";
 import { useEditApp } from "@/components/edit-app/use-edit-app";
-import { FieldError } from "@/components/field";
-import { PageActions, PageBreadcrumb, PageHead, PageSub } from "@/components/page";
+import { PageActions, PageBreadcrumb, PageHead, PageSub, RetryEmpty } from "@/components/page";
 import { ManagedByProjectBanner } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
-import { FormCardSkeleton } from "@/components/skeletons";
+import { EditAppSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 
 type EditAppTab = "general" | "health" | "storage";
@@ -34,7 +33,7 @@ export function EditAppPage({ name }: { name: string }) {
   ];
 
   return (
-    <div className="min-w-0 w-full pb-24 sm:pb-20">
+    <div className="flex min-w-0 w-full flex-1 flex-col pb-24 sm:pb-20">
       <PageHead className="mb-6">
         <div className="flex min-w-0 flex-col">
           <PageBreadcrumb
@@ -112,13 +111,14 @@ export function EditAppPage({ name }: { name: string }) {
       ) : null}
 
       {form.isPending ? (
-        <FormCardSkeleton fields={9} />
+        <EditAppSkeleton />
       ) : form.isError ? (
-        <FieldError>
-          {form.error instanceof ApiError ? form.error.message : "Could not load this app's configuration."}
-        </FieldError>
+        <RetryEmpty
+          message={form.error instanceof ApiError ? form.error.message : "Could not load this app's configuration."}
+          onRetry={() => void form.refetch()}
+        />
       ) : !current ? (
-        <FormCardSkeleton fields={9} />
+        <EditAppSkeleton />
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           <div

@@ -7,6 +7,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import { FaqSection } from "./landing/faq-section";
 import { HeroDemo, type DemoTab } from "./landing/hero-demo";
+import { NixWorkflow } from "./landing/nix-workflow";
 import { UnderTheHood } from "./landing/under-the-hood";
 import "./styles/theme.css";
 import { ThemeToggle, useTheme } from "./theme-toggle";
@@ -135,6 +136,14 @@ function LandingPage() {
             Sleep them when idle.
           </h1>
 
+          <p
+            className="pd-hero-rise m-0 mt-4 max-w-[540px] text-center text-[14.5px] leading-relaxed text-[#5c5a54] sm:text-[15.5px] dark:text-[#a19f97]"
+            style={{ animationDelay: "40ms" }}
+          >
+            Build from Nix flakes or container images, auto-route web apps with zero port config, and sleep idle
+            workloads on one rootless Podman host.
+          </p>
+
           {/* Centered Pill CTAs */}
           <div
             className="pd-hero-rise mt-7 flex flex-wrap items-center justify-center gap-3"
@@ -224,6 +233,7 @@ function LandingPage() {
           </div>
         </section>
 
+        <NixWorkflow />
         <UnderTheHood />
         <FaqSection />
 

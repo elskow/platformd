@@ -9,7 +9,6 @@ import { Attention } from "@/components/dashboard/Attention";
 import { DashboardStats } from "@/components/dashboard/Stats";
 import { PageActions, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
 import { RecentActivity } from "@/components/recent-activity";
-import { RecentActivitySkeleton } from "@/components/recent-activity-skeleton";
 import { DashboardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,12 +21,7 @@ export function DashboardPage() {
   const canOperate = session.data?.can_operate ?? false;
 
   if (dashboard.isPending) {
-    return (
-      <>
-        <DashboardSkeleton />
-        {session.data?.role === "owner" ? <RecentActivitySkeleton /> : null}
-      </>
-    );
+    return <DashboardSkeleton showActivity={session.data?.role === "owner"} />;
   }
 
   if (dashboard.isError) {

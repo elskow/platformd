@@ -356,9 +356,9 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
           <main
             id="main-content"
             tabIndex={-1}
-            className="sheet-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-14 pt-6 focus:outline-none sm:px-8 sm:pt-7 [@media(max-width:820px)]:overflow-visible [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-12 [@media(max-width:820px)]:pt-5"
+            className="sheet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-5 pb-8 pt-6 focus:outline-none sm:px-8 sm:pb-8 sm:pt-7 [@media(max-width:820px)]:overflow-visible [@media(max-width:820px)]:px-4 [@media(max-width:820px)]:pb-6 [@media(max-width:820px)]:pt-5"
           >
-            <div className="mx-auto w-full max-w-[1160px]">{children}</div>
+            <div className="mx-auto flex w-full max-w-[1160px] grow shrink-0 flex-col">{children}</div>
           </main>
         </div>
       </div>

@@ -57,13 +57,11 @@ export function DeployWizardPage() {
             </Button>
           </PageActions>
         </PageHead>
-        <div
-          className="flex items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-3 text-[13px] text-fg-2"
-          role="status"
-        >
-          <Lock className="size-4 shrink-0 text-faint" aria-hidden="true" />
-          <span>Read-only account. Operator or owner access required to deploy.</span>
-        </div>
+        <EmptyState
+          icon={<Lock aria-hidden="true" className="size-5" />}
+          title="Operator access required"
+          hint="Only operators and owners can create or modify deployments."
+        />
       </PageStack>
     );
   }

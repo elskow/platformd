@@ -166,7 +166,7 @@ export function SpecPage() {
   };
 
   return (
-    <div className="flex min-h-[26rem] flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
+    <div className="flex min-h-[26rem] flex-1 flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
       <PageHead className="mb-5">
         <div>
           <h1>Manifest</h1>

@@ -17,7 +17,7 @@ const DEMOS: Record<DemoTab, { url: string; video: string; poster: string; alt: 
     url: "console.helmyl.com/apps",
     video: demoAppsVideo,
     poster: demoAppsPoster,
-    alt: "Real platformd Console Apps view showing deployments, filters, and reconciling a sleeping app",
+    alt: "Real platformd Console Apps view filtering repositories, opening resource limits, and queuing a sync",
   },
   waking: {
     url: "docs.helmyl.com",

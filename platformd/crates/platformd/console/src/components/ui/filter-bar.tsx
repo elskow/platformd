@@ -182,25 +182,32 @@ export function NoMatchesState({
   hint,
   onClear,
   clearLabel = "Clear filters",
+  compact = false,
   className,
 }: {
   title: string;
   hint: string;
   onClear?: () => void;
   clearLabel?: string;
+  compact?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-bg/50 px-6 py-10 text-center",
+        compact
+          ? "flex w-full min-w-0 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-bg/50 px-6 py-10 text-center"
+          : "flex min-h-[22rem] w-full min-w-0 flex-1 flex-col items-center justify-center rounded-card border border-dashed border-border-strong bg-bg/50 px-6 py-12 text-center [@media(max-width:820px)]:min-h-[18rem]",
         className,
       )}
     >
-      <p className="m-0 text-[14px] font-semibold text-fg">{title}</p>
-      <p className="m-0 mt-1 max-w-sm text-[12px] leading-relaxed text-muted">{hint}</p>
+      <span className="mb-3.5 grid size-11 place-items-center rounded-control border border-border bg-surface text-muted">
+        <MagnifyingGlass aria-hidden="true" className="size-5" />
+      </span>
+      <p className="m-0 text-[15px] font-semibold tracking-[-0.015em] text-fg">{title}</p>
+      <p className="mx-auto m-0 mt-1.5 max-w-[30rem] text-[13px] leading-relaxed text-muted">{hint}</p>
       {onClear ? (
-        <Button type="button" variant="default" size="sm" className="mt-4" onClick={onClear}>
+        <Button type="button" variant="default" size="sm" className="mt-5" onClick={onClear}>
           <X aria-hidden="true" className="size-3" weight="bold" />
           {clearLabel}
         </Button>

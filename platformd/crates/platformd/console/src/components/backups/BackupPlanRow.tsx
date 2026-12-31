@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { CircleNotch, Database, HardDrive, SlidersHorizontal } from "@phosphor-icons/react";
 
 import type { BackupRow } from "@/api/client";
-import { SkeletonListCard } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const BACKUP_GRID_ADMIN =
@@ -26,24 +26,68 @@ export function formatBackupSince(at: number): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+const BACKUP_SKELETON_ROWS = [
+  { app: "w-24", schedule: "w-16", volume: "w-20", retention: "w-28" },
+  { app: "w-20", schedule: "w-14", volume: "w-28", retention: "w-24" },
+  { app: "w-28", schedule: "w-16", volume: "w-24", retention: "w-28" },
+] as const;
+
 export function BackupsSkeleton() {
   return (
-    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading backups">
+    <Card
+      className="flex min-h-0 flex-col overflow-hidden"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading backups"
+    >
       <span className="sr-only">Loading backups</span>
-      <SkeletonListCard
-        rows={3}
-        row={() => (
-          <>
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-3.5 w-20" />
-              <Skeleton className="h-3.5 w-24" />
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">
+            Backup plans
+          </h2>
+          <Skeleton className="h-5 w-6 rounded-full" />
+        </div>
+        <Skeleton className="h-3 w-36" />
+      </div>
+
+      <div
+        aria-hidden="true"
+        className={`${BACKUP_GRID_ADMIN} shrink-0 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
+      >
+        <span>App</span>
+        <span>Volumes</span>
+        <span>Retention</span>
+        <span className="text-right">Actions</span>
+      </div>
+
+      <ul className="m-0 list-none divide-y divide-border p-0">
+        {BACKUP_SKELETON_ROWS.map((item, index) => (
+          <li key={index} className="px-4 py-3">
+            <div className={BACKUP_GRID_ADMIN}>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Skeleton className={`h-3.5 ${item.app}`} />
+                <Skeleton className={`h-3 ${item.schedule}`} />
+              </div>
+
+              <div className="flex min-w-0 items-center gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2">
+                <Skeleton className="size-3.5 shrink-0" />
+                <Skeleton className={`h-3 ${item.volume}`} />
+              </div>
+
+              <div className="[@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-1 [@media(max-width:820px)]:justify-self-end">
+                <Skeleton className={`h-3 ${item.retention}`} />
+              </div>
+
+              <div className="flex items-center justify-end gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-3 [@media(max-width:820px)]:justify-end [@media(max-width:820px)]:pt-1">
+                <Skeleton className="h-7 w-20 rounded-control" />
+                <Skeleton className="h-7 w-24 rounded-control" />
+              </div>
             </div>
-            <Skeleton className="h-7 w-24" />
-          </>
-        )}
-      />
-    </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

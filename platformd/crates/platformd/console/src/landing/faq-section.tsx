@@ -3,32 +3,32 @@ import { useState } from "react";
 
 const FAQS = [
   {
+    q: "How do Nix builds work?",
+    a: "Export your app using platformd.lib.mkProject in flake.nix, test it locally with nix run .#dev, and push to GitHub. On webhook push, platformd runs nix build, imports the image directly into local rootless Podman (no external container registry needed), streams build logs live over SSE, and runs automatic Nix garbage collection.",
+  },
+  {
     q: "How does sleep and wake work?",
-    a: "Web apps run behind systemd socket activation and systemd-socket-proxyd. When an app stays idle past its configured timeout, platformd stops the container to free RAM. The next HTTP request holds cleanly at the socket while the container starts back up.",
+    a: "Idle web apps first enter a warm cgroup freeze for instant thaw on the next request. After a longer idle timeout, platformd stops the container behind systemd socket activation to free RAM and wakes it cleanly on incoming HTTP traffic.",
+  },
+  {
+    q: "How do I deploy apps?",
+    a: "Connect a GitHub repository with a Nix flake, use the Deploy Wizard (including Docker Compose import), or edit the Manifest (apps.yaml) directly. Web apps are auto-routed with zero manual host-port assignment.",
   },
   {
     q: "What runs under the hood?",
-    a: "A single Rust daemon (platformd) reconciles your apps.yaml into rootless Podman quadlets managed by systemd, with nginx handling HTTP routing, custom domains, and the console itself.",
+    a: "A single Rust daemon reconciles your desired state into rootless Podman quadlets managed by systemd, with nginx handling HTTPS routing, custom domains, and the console itself.",
   },
   {
     q: "Do I need Kubernetes or an external database?",
     a: "No. Everything lives on one machine with local JSON state and file-backed configuration. There is no cluster control plane or separate database required to run platformd.",
   },
   {
-    q: "How do I deploy apps?",
-    a: "Declare containers directly in apps.yaml, use the Deploy Wizard (including docker-compose import), or connect a GitHub App repository whose flake.nix exports your deployment contract.",
-  },
-  {
     q: "How are backups handled?",
-    a: "You can schedule daily local backups per workload with a configurable hour and retention count, or trigger an on-demand backup and restore directly from the console.",
+    a: "You can schedule daily local volume archives per workload with a configurable hour and retention count, or trigger an on-demand backup and restore directly from the console.",
   },
   {
     q: "Who can sign in to the console?",
-    a: "Accounts use role-based access (viewer, operator, and owner). Viewers inspect status and logs, operators deploy and edit apps, and owners manage users, registries, and GitHub settings.",
-  },
-  {
-    q: "Where do I sign in?",
-    a: "Use the Sign in button above or visit /auth/login directly. Protected console routes like /apps and /dashboard automatically redirect to sign in when you are logged out.",
+    a: "Accounts use role-based access (viewer, operator, and owner). Viewers inspect status and logs, operators deploy and edit apps, and owners manage users, registries, GitHub App webhooks, and live runtime Settings directly from the web UI without SSH.",
   },
 ] as const;
 
