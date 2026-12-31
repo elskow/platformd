@@ -1,5 +1,5 @@
 use platform_domain::{
-    has_flapped, next_from_readiness, next_from_status, Lifecycle, Readiness, UnitStatus,
+    has_flapped, next_from_readiness, next_from_status, Kind, Lifecycle, Readiness, UnitStatus,
     FAILURE_THRESHOLD,
 };
 use std::path::PathBuf;
@@ -189,19 +189,19 @@ fn always_on_rules_stop_inactive_units_and_wake_them_from_readiness() {
         Some(Lifecycle::Stopped)
     );
     assert_eq!(
-        next_from_readiness(&Readiness::Ready, None, false),
+        next_from_readiness(&Readiness::Ready, None, Kind::Web, false),
         Some(Lifecycle::Running)
     );
     for current in [Lifecycle::Asleep, Lifecycle::Frozen, Lifecycle::Stopped] {
         assert_eq!(
-            next_from_readiness(&Readiness::Ready, Some(current), false),
+            next_from_readiness(&Readiness::Ready, Some(current), Kind::Web, false),
             Some(Lifecycle::Running),
             "{current:?} must run for an always-on workload"
         );
     }
     for current in [Lifecycle::Waking, Lifecycle::Running] {
         assert_eq!(
-            next_from_readiness(&Readiness::Ready, Some(current), false),
+            next_from_readiness(&Readiness::Ready, Some(current), Kind::Web, false),
             None,
             "{current:?} must not restart an always-on workload"
         );
@@ -211,17 +211,28 @@ fn always_on_rules_stop_inactive_units_and_wake_them_from_readiness() {
 #[test]
 fn ready_web_sleeps_and_ready_services_run() {
     assert_eq!(
-        next_from_readiness(&Readiness::Ready, None, true),
+        next_from_readiness(&Readiness::Ready, None, Kind::Web, true),
         Some(Lifecycle::Asleep)
     );
     assert_eq!(
-        next_from_readiness(&Readiness::Ready, None, false),
+        next_from_readiness(&Readiness::Ready, None, Kind::Service, false),
         Some(Lifecycle::Running)
     );
     assert_eq!(
-        next_from_readiness(&Readiness::Ready, None, false),
+        next_from_readiness(&Readiness::Ready, None, Kind::Web, false),
         Some(Lifecycle::Running)
     );
+}
+
+#[test]
+fn settled_services_stay_put_when_ready() {
+    for current in [Lifecycle::Asleep, Lifecycle::Frozen, Lifecycle::Stopped] {
+        assert_eq!(
+            next_from_readiness(&Readiness::Ready, Some(current), Kind::Service, false),
+            None,
+            "{current:?} services must not be woken by reconciliation"
+        );
+    }
 }
 
 #[test]
@@ -234,7 +245,7 @@ fn ready_keeps_a_settled_workload_where_it_is() {
         Lifecycle::Stopped,
     ] {
         assert_eq!(
-            next_from_readiness(&Readiness::Ready, Some(current), true),
+            next_from_readiness(&Readiness::Ready, Some(current), Kind::Web, true),
             None,
             "{current:?} must not be restarted by a reconcile"
         );
@@ -244,7 +255,7 @@ fn ready_keeps_a_settled_workload_where_it_is() {
 #[test]
 fn a_failed_workload_recovers_from_readiness() {
     assert_eq!(
-        next_from_readiness(&Readiness::Ready, Some(Lifecycle::Failed), false),
+        next_from_readiness(&Readiness::Ready, Some(Lifecycle::Failed), Kind::Web, false),
         Some(Lifecycle::Running)
     );
 }
@@ -256,11 +267,11 @@ fn a_missing_env_file_sends_a_workload_to_unconfigured() {
         reason: "missing".into(),
     };
     assert_eq!(
-        next_from_readiness(&missing, Some(Lifecycle::Running), true),
+        next_from_readiness(&missing, Some(Lifecycle::Running), Kind::Web, true),
         Some(Lifecycle::Unconfigured)
     );
     assert_eq!(
-        next_from_readiness(&missing, Some(Lifecycle::Unconfigured), true),
+        next_from_readiness(&missing, Some(Lifecycle::Unconfigured), Kind::Web, true),
         None
     );
 }

@@ -1,4 +1,4 @@
-use crate::{has_flapped, Name, Readiness, UnitStatus};
+use crate::{has_flapped, Kind, Name, Readiness, UnitStatus};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -42,14 +42,14 @@ pub struct Transition {
 pub fn next_from_readiness(
     readiness: &Readiness,
     current: Option<Lifecycle>,
+    kind: Kind,
     auto_sleeps: bool,
 ) -> Option<Lifecycle> {
     match readiness {
         Readiness::Ready => match current {
             Some(Lifecycle::Waking | Lifecycle::Running) => None,
-            Some(Lifecycle::Asleep | Lifecycle::Frozen | Lifecycle::Stopped) if auto_sleeps => None,
             Some(Lifecycle::Asleep | Lifecycle::Frozen | Lifecycle::Stopped) => {
-                Some(Lifecycle::Running)
+                (kind == Kind::Web && !auto_sleeps).then_some(Lifecycle::Running)
             }
             _ if auto_sleeps => Some(Lifecycle::Asleep),
             _ => Some(Lifecycle::Running),

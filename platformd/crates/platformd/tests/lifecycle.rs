@@ -189,6 +189,16 @@ fn non_web_workloads_and_old_persisted_state_keep_previous_behavior() {
         fresh.transitions(std::slice::from_ref(&service_app))[0].to,
         Some(Lifecycle::Running)
     );
+    let mut sleeping = State::default();
+    sleeping.workloads.insert(
+        "database".into(),
+        workload_state(Lifecycle::Asleep, Kind::Service, false),
+    );
+    assert_eq!(
+        sleeping.transitions(std::slice::from_ref(&service_app)),
+        [],
+        "reconciling must not wake an idle service"
+    );
 
     let legacy: platformd::runtime::workloads::WorkloadState = serde_json::from_str(
         r#"{"lifecycle":"asleep","port":8101,"kind":"web","missing_env_file":null,"since":3,"last_active":2}"#,

@@ -1,7 +1,7 @@
 use super::state::State;
 use platform_domain::{
-    next_from_readiness, next_from_status, App, CheckedApp, Lifecycle, Name, Readiness, Transition,
-    UnitStatus,
+    next_from_readiness, next_from_status, App, CheckedApp, Kind, Lifecycle, Name, Readiness,
+    Transition, UnitStatus,
 };
 
 impl State {
@@ -11,7 +11,21 @@ impl State {
         for validated in spec {
             let app = &validated.app;
             let current = self.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
-            let target = next_from_readiness(&validated.readiness, current, app.auto_sleeps());
+            let mut target =
+                next_from_readiness(&validated.readiness, current, app.kind, app.auto_sleeps());
+            if target == Some(Lifecycle::Running)
+                && app.kind == Kind::Web
+                && !app.auto_sleeps()
+                && matches!(
+                    current,
+                    Some(Lifecycle::Asleep | Lifecycle::Frozen | Lifecycle::Stopped)
+                )
+                && app
+                    .deployment_name()
+                    .is_some_and(|deployment| self.stopped_deployments.contains(deployment))
+            {
+                target = None;
+            }
             if let Some(to) = target {
                 out.push(Transition {
                     name: app.name.clone(),
