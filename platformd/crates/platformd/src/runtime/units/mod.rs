@@ -60,8 +60,17 @@ pub fn render(app: &App, revision: &str) -> Units {
 }
 
 pub fn render_with_env(app: &App, revision: &str, env_dir: &str) -> Units {
-    let slot = app.exposes_route().then(|| Port::new(8100).expect("valid default slot"));
-    render_with_links(app, revision, env_dir, &BTreeMap::new(), &BTreeMap::new(), slot)
+    let slot = app
+        .exposes_route()
+        .then(|| Port::new(8100).expect("valid default slot"));
+    render_with_links(
+        app,
+        revision,
+        env_dir,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        slot,
+    )
 }
 
 pub fn render_with_links(
@@ -162,6 +171,7 @@ fn container_unit(
     }
     unit.field("Network", NETWORK);
     unit.field("NetworkAlias", app.name.as_str());
+    harden_container(&mut unit);
     unit.field(
         "PodmanArgs",
         "--sysctl=net.ipv4.ip_unprivileged_port_start=0",
@@ -234,6 +244,12 @@ fn container_unit(
 
 const STOP_GRACE_SECS: u64 = 20;
 
+fn harden_container(unit: &mut UnitWriter) {
+    unit.field("NoNewPrivileges", "true");
+    unit.field("DropCapability", "NET_RAW");
+    unit.field("PidsLimit", "256");
+}
+
 fn readiness_gate(targets: &[String], budget: u64) -> String {
     format!(
         "/opt/platform/bin/platformd wait-ready --timeout {budget} {}",
@@ -293,7 +309,10 @@ mod tests {
     #[test]
     fn local_images_emit_pull_never_and_remote_digests_do_not() {
         let hex = "a".repeat(64);
-        let local = render(&sample_app(&format!("localhost/platformd/prospectus-web:{hex}")), "rev1");
+        let local = render(
+            &sample_app(&format!("localhost/platformd/prospectus-web:{hex}")),
+            "rev1",
+        );
         assert!(
             local.container.contains(&format!(
                 "Image=localhost/platformd/prospectus-web:{hex}\nPull=never\n"
@@ -302,7 +321,10 @@ mod tests {
             local.container
         );
 
-        let remote = render(&sample_app(&format!("ghcr.io/acme/web@sha256:{hex}")), "rev1");
+        let remote = render(
+            &sample_app(&format!("ghcr.io/acme/web@sha256:{hex}")),
+            "rev1",
+        );
         assert!(!remote.container.contains("Pull="), "{}", remote.container);
     }
 }

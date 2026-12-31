@@ -3,24 +3,30 @@ use crate::transport::{Request, RequestInfo, Response};
 
 use super::{auth_shell, provision_and_sign_in, session_cookie, Provision, ProvisionError};
 
-pub fn setup_page(api: &Api, request: &impl RequestInfo) -> Response {
-    let _ = request;
+fn local_only(request: &Request) -> bool {
+    request.client_ip.is_some_and(|ip| ip.is_loopback())
+}
+
+pub fn setup_page(api: &Api, request: &Request) -> Response {
     let claimed = api.auth.read().is_ok_and(|auth| !auth.accounts.is_empty());
     if claimed {
         return Response::redirect("/auth/login");
+    }
+    if !local_only(request) {
+        return Response::error(403, "Setup is only available from the local host.");
     }
     auth_shell(request)
 }
 
 pub fn setup_submit(api: &Api, request: &Request) -> Response {
     let claimed = api.auth.read().is_ok_and(|auth| !auth.accounts.is_empty());
-    provision_form(
-        api,
-        request,
-        "setup",
-        Provision::Owner,
-        claimed.then(|| Response::redirect("/auth/login")),
-    )
+    if claimed {
+        return Response::redirect("/auth/login");
+    }
+    if !local_only(request) {
+        return Response::error(403, "Setup is only available from the local host.");
+    }
+    provision_form(api, request, "setup", Provision::Owner)
 }
 
 pub fn register_page(api: &Api, request: &impl RequestInfo) -> Response {
@@ -38,16 +44,10 @@ pub fn register_page(api: &Api, request: &impl RequestInfo) -> Response {
 }
 
 pub fn register_submit(api: &Api, request: &Request) -> Response {
-    provision_form(api, request, "register", Provision::Viewer, None)
+    provision_form(api, request, "register", Provision::Viewer)
 }
 
-fn provision_form(
-    api: &Api,
-    request: &Request,
-    screen: &'static str,
-    kind: Provision,
-    preclaim: Option<Response>,
-) -> Response {
+fn provision_form(api: &Api, request: &Request, screen: &'static str, kind: Provision) -> Response {
     if !request.same_origin() {
         return Response::error(403, "bad origin");
     }
@@ -59,9 +59,6 @@ fn provision_form(
 
     if password != confirm {
         return super::render_error(screen, &next, "The two passwords do not match.");
-    }
-    if let Some(response) = preclaim {
-        return response;
     }
     match provision_and_sign_in(api, request, &username, &password, kind) {
         Ok(session_id) => Response::redirect(&next).with_cookie(session_cookie(&session_id, api)),

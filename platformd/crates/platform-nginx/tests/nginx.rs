@@ -239,6 +239,10 @@ fn the_catch_all_serves_a_branded_404() {
     let root = temp_root("catch-all").join("www");
     let block = nginx::bootstrap::default_server_block(&root);
     assert!(block.contains("default_server"), "{block}");
+    assert!(
+        block.contains("listen 127.0.0.1:80 default_server;"),
+        "{block}"
+    );
     assert!(block.contains("return 404"), "{block}");
     assert!(
         block.contains("error_page 404 =404 /_platform-404.html;"),
@@ -274,12 +278,28 @@ fn client_ip_from_the_edge_is_forwarded() {
     assert!(config.contains("$platform_client_ip"), "{config}");
     assert!(config.contains("$platform_forwarded_proto"), "{config}");
     assert!(config.contains("$http_cf_connecting_ip"), "{config}");
+    assert!(config.contains("listen 127.0.0.1:80;"), "{config}");
+    assert!(!config.contains("listen 80;"), "{config}");
     assert!(
         config.contains("X-Forwarded-Proto $platform_forwarded_proto;"),
         "{config}"
     );
     assert!(
         config.contains("X-Real-IP $platform_client_ip;"),
+        "{config}"
+    );
+    assert!(
+        config.contains(
+            "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;"
+        ),
+        "{config}"
+    );
+    assert!(
+        config.contains("add_header X-Content-Type-Options \"nosniff\" always;"),
+        "{config}"
+    );
+    assert!(
+        config.contains("add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;"),
         "{config}"
     );
 }

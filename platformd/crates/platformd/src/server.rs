@@ -44,7 +44,18 @@ static SECURITY_HEADERS: LazyLock<[(HeaderName, HeaderValue); 7]> = LazyLock::ne
         ),
         (
             HeaderName::from_static("content-security-policy"),
-            HeaderValue::from_static("frame-ancestors 'none'"),
+            HeaderValue::from_static(
+                "default-src 'self'; \
+                 script-src 'self' 'sha256-2oMHQW/orfHS6Lb88+e73QcTUawy1rhf4lJcL6ARpws=' 'sha256-pjC0oHm2jY20LL6xhFp6HyFFc0VddAAbBlQ1iSS8Vug='; \
+                 style-src 'self' 'unsafe-inline'; \
+                 img-src 'self' data:; \
+                 font-src 'self'; \
+                 connect-src 'self'; \
+                 object-src 'none'; \
+                 base-uri 'self'; \
+                 form-action 'self'; \
+                 frame-ancestors 'none'",
+            ),
         ),
         (
             HeaderName::from_static("permissions-policy"),
@@ -52,7 +63,7 @@ static SECURITY_HEADERS: LazyLock<[(HeaderName, HeaderValue); 7]> = LazyLock::ne
         ),
         (
             HeaderName::from_static("strict-transport-security"),
-            HeaderValue::from_static("max-age=31536000"),
+            HeaderValue::from_static("max-age=63072000; includeSubDomains"),
         ),
     ]
 });
@@ -249,8 +260,7 @@ fn auth_page_routes() -> Router<Arc<Api>> {
         )
         .route(
             "/auth/setup",
-            inline_route!(get, |api, request| setup_page(api, request))
-                .post(route!(post, setup_submit)),
+            route!(get, setup_page).post(route!(post, setup_submit)),
         )
         .route(
             "/auth/register",

@@ -48,9 +48,29 @@ fn the_shell_is_served_at_the_root() {
         response
             .headers
             .iter()
-            .any(|(name, value)| name == "content-security-policy"
-                && value == "frame-ancestors 'none'"),
-        "the console must not be frameable"
+            .any(|(name, value)| {
+                name == "content-security-policy"
+                    && value
+                        == "default-src 'self'; \
+                            script-src 'self' 'sha256-2oMHQW/orfHS6Lb88+e73QcTUawy1rhf4lJcL6ARpws=' 'sha256-pjC0oHm2jY20LL6xhFp6HyFFc0VddAAbBlQ1iSS8Vug='; \
+                            style-src 'self' 'unsafe-inline'; \
+                            img-src 'self' data:; \
+                            font-src 'self'; \
+                            connect-src 'self'; \
+                            object-src 'none'; \
+                            base-uri 'self'; \
+                            form-action 'self'; \
+                            frame-ancestors 'none'"
+            }),
+        "the console must carry the full CSP and remain unframeable"
+    );
+    assert!(
+        response
+            .headers
+            .iter()
+            .any(|(name, value)| name == "strict-transport-security"
+                && value == "max-age=63072000; includeSubDomains"),
+        "the console must carry HSTS"
     );
 }
 

@@ -108,10 +108,7 @@ pub(crate) async fn api_bridge_inline(
     if parts.method == axum::http::Method::GET {
         drop(body);
     } else if Limited::new(body, MAX_BODY_BYTES).collect().await.is_err() {
-        return error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "request body too large",
-        );
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large");
     }
     let view = RequestView {
         method: parts.method.as_str(),
@@ -123,10 +120,19 @@ pub(crate) async fn api_bridge_inline(
 }
 
 async fn request_dto(request: HttpRequest, limit: usize) -> Result<Request, HttpResponse> {
-    let client_ip = request
+    let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
+    let forwarded = request
+        .headers()
+        .get("x-real-ip")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<IpAddr>().ok());
+    let client_ip = match peer {
+        Some(ip) if ip.is_loopback() => forwarded.or(Some(ip)),
+        other => other,
+    };
     let (parts, body) = request.into_parts();
     let body = match Limited::new(body, limit).collect().await {
         Ok(collected) => collected.to_bytes(),
@@ -193,8 +199,7 @@ pub(crate) use named_route;
 pub(crate) fn collect_headers(
     header_map: &axum::http::HeaderMap,
 ) -> std::collections::BTreeMap<String, String> {
-    let mut headers: std::collections::BTreeMap<String, String> =
-        std::collections::BTreeMap::new();
+    let mut headers: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     for (name, value) in header_map {
         let Ok(val) = value.to_str() else {
             continue;

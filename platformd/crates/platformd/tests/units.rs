@@ -45,6 +45,9 @@ fn container_unit_carries_resources_and_restart_policy() {
     );
     assert!(units.container.contains("Restart=on-failure"));
     assert!(units.container.contains("PublishPort=127.0.0.1:9100:8080"));
+    assert!(units.container.contains("NoNewPrivileges=true"));
+    assert!(units.container.contains("DropCapability=NET_RAW"));
+    assert!(units.container.contains("PidsLimit=256"));
     assert!(
         units.container.contains("MemoryHigh=108M"),
         "soft cgroup cushion must sit at 85% of MemoryMax; got: {}",
@@ -210,8 +213,16 @@ fn job_omits_publish_port_and_port_env() {
         &BTreeMap::new(),
         None,
     );
-    assert!(!units.container.contains("PublishPort="), "{}", units.container);
-    assert!(!units.container.contains(r#"Environment="PORT="#), "{}", units.container);
+    assert!(
+        !units.container.contains("PublishPort="),
+        "{}",
+        units.container
+    );
+    assert!(
+        !units.container.contains(r#"Environment="PORT="#),
+        "{}",
+        units.container
+    );
 }
 
 #[test]
@@ -308,8 +319,12 @@ fn a_link_becomes_an_ordering_edge_and_emits_host_and_port_env() {
     );
     assert!(units.container.contains("After=app-shop-db.service"));
     assert!(units.container.contains("Wants=app-shop-db.service"));
-    assert!(units.container.contains(r#"Environment="SHOP_DB_HOST=shop-db""#));
-    assert!(units.container.contains(r#"Environment="SHOP_DB_PORT=5432""#));
+    assert!(units
+        .container
+        .contains(r#"Environment="SHOP_DB_HOST=shop-db""#));
+    assert!(units
+        .container
+        .contains(r#"Environment="SHOP_DB_PORT=5432""#));
     let service = units
         .container
         .split("[Service]")
@@ -329,8 +344,18 @@ fn a_link_becomes_an_ordering_edge_and_emits_host_and_port_env() {
         &link_ports,
         Some(Port::new(8101).unwrap()),
     );
-    assert!(aliased.container.contains(r#"Environment="DB_HOST=shop-db""#), "{}", aliased.container);
-    assert!(aliased.container.contains(r#"Environment="DB_PORT=5432""#), "{}", aliased.container);
+    assert!(
+        aliased
+            .container
+            .contains(r#"Environment="DB_HOST=shop-db""#),
+        "{}",
+        aliased.container
+    );
+    assert!(
+        aliased.container.contains(r#"Environment="DB_PORT=5432""#),
+        "{}",
+        aliased.container
+    );
 }
 
 #[test]

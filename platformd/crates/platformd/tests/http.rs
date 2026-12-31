@@ -357,6 +357,31 @@ fn setup_creates_the_first_owner() {
 }
 
 #[test]
+fn setup_is_refused_for_remote_clients() {
+    let api = api(std::env::temp_dir(), empty_auth());
+    let mut page = request("GET", "/auth/setup");
+    page.headers
+        .insert("x-real-ip".into(), "203.0.113.7".into());
+    let response = call(&api, page);
+    assert_eq!(response.status, 403, "remote setup page must be denied");
+
+    let mut submit = request_with_form(
+        "POST",
+        "/auth/setup",
+        "username=remote&password=another-password&confirm=another-password",
+    );
+    submit
+        .headers
+        .insert("x-real-ip".into(), "203.0.113.7".into());
+    let response = call(&api, submit);
+    assert_eq!(response.status, 403, "remote setup submit must be denied");
+    assert!(
+        api.auth.read().unwrap().accounts.is_empty(),
+        "a refused remote setup must not create an account"
+    );
+}
+
+#[test]
 fn setup_is_refused_once_an_owner_exists() {
     let api = api_with_owner(std::env::temp_dir());
     let response = call(

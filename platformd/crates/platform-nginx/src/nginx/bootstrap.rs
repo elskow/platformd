@@ -4,7 +4,7 @@ pub const WAKING_ROOT: &str = "/var/www/waking";
 pub fn default_server_block(waking_root: &std::path::Path) -> String {
     format!(
         r#"server {{
-  listen 80 default_server;
+  listen 127.0.0.1:80 default_server;
   server_name _;
   add_header Cache-Control "no-store" always;
   error_page 404 =404 /_platform-404.html;
