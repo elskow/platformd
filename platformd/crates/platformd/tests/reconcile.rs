@@ -15,7 +15,12 @@ struct Fixture {
 
 impl Fixture {
     fn new(tag: &str) -> Self {
-        let home = std::env::temp_dir().join(format!("platform-e2e-{tag}-{}", std::process::id()));
+        let base = if cfg!(target_os = "macos") {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        let home = base.join(format!("platform-e2e-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(home.join("envs")).expect("fixture: envs dir");
         std::fs::create_dir_all(home.join("nginx")).expect("fixture: nginx dir");

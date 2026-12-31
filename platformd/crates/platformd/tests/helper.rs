@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
 fn socket_path(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("platform-nginx-{tag}-{}", std::process::id()));
+    let dir = support::temp_base().join(format!("platform-nginx-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("fixture: helper socket dir");
     dir.join("helper.sock")

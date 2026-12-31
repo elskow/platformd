@@ -152,19 +152,30 @@ pub(crate) fn json_request(
     with_cookie(request, session)
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn temp_base() -> PathBuf {
+    // macOS per-user temp paths exceed the 104-byte Unix socket sun_path limit.
+    PathBuf::from("/tmp")
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn temp_base() -> PathBuf {
+    std::env::temp_dir()
+}
+
 pub(crate) fn home(prefix: &str, tag: Option<&str>) -> PathBuf {
     let name = match tag {
         Some(tag) => format!("{prefix}-{}-{tag}", std::process::id()),
         None => format!("{prefix}-{}", std::process::id()),
     };
-    let path = std::env::temp_dir().join(name);
+    let path = temp_base().join(name);
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).expect("fixture: state home");
     path
 }
 
 pub(crate) fn shared_home(prefix: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("{prefix}-{}", std::process::id()));
+    let path = temp_base().join(format!("{prefix}-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&path);
     path
 }

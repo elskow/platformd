@@ -60,8 +60,19 @@ H/X1lE+acWEf1jsVwSRDTeIyrQ==
 -----END PRIVATE KEY-----
 ";
 
+#[cfg(target_os = "macos")]
+fn temp_base() -> PathBuf {
+    // macOS per-user temp paths exceed the 104-byte Unix socket sun_path limit.
+    PathBuf::from("/tmp")
+}
+
+#[cfg(not(target_os = "macos"))]
+fn temp_base() -> PathBuf {
+    std::env::temp_dir()
+}
+
 pub fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("platform-nginx-{tag}-{}", std::process::id()));
+    let dir = temp_base().join(format!("platform-nginx-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create temp dir");
     dir

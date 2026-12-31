@@ -371,7 +371,15 @@ fn public_multi_host_config_has_one_default_tls_reject_server() {
     }
     let probe = root.join("probe.conf");
     let pid = root.join("probe.pid");
-    std::fs::write(&probe, combined).unwrap();
+    let unprivileged = combined
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("listen [::]"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("127.0.0.1:80", "127.0.0.1:18080")
+        .replace("listen 443", "listen 18443")
+        .replace("listen 80", "listen 18080");
+    std::fs::write(&probe, unprivileged).unwrap();
     let global = format!("pid {}; error_log stderr;", pid.display());
     let check = std::process::Command::new("nginx")
         .args(["-t", "-g", &global, "-c", probe.to_str().unwrap()])
