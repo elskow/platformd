@@ -1,0 +1,16 @@
+[Unit]
+Description=platformd single-server application platform
+Documentation=https://github.com/elskow/platformd
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/platformd --daemon --config %h/.config/platformd/config.toml
+Restart=on-failure
+RestartSec=5
+Environment=RUST_BACKTRACE=1
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/nix/var/nix/profiles/default/bin:/nix/var/nix/profiles/per-user/platformd/profile/bin
+
+[Install]
+WantedBy=default.target

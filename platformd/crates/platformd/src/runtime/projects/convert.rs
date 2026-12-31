@@ -34,6 +34,7 @@ struct PlannedApp {
     cpu: f32,
     idle_timeout: Duration,
     cold_start_budget: Duration,
+    always_on: bool,
     backup: Option<platform_domain::Backup>,
 }
 
@@ -162,6 +163,9 @@ fn plan_one(
     let cold_start_budget = overrides
         .and_then(|o| o.cold_start_budget)
         .unwrap_or_else(|| Duration::secs(DEFAULT_COLD_START_SECS));
+    let always_on = overrides
+        .and_then(|o| o.always_on)
+        .unwrap_or(declared.always_on);
     let backup = overrides.and_then(|o| o.backup.clone());
     Ok(PlannedApp {
         full,
@@ -175,6 +179,7 @@ fn plan_one(
         cpu,
         idle_timeout,
         cold_start_budget,
+        always_on,
         backup,
     })
 }
@@ -212,6 +217,7 @@ fn convert_one(
         cpu: planned.cpu,
         idle_timeout: planned.idle_timeout,
         cold_start_budget: planned.cold_start_budget,
+        always_on: planned.always_on,
         health_path: declared
             .health_path
             .clone()

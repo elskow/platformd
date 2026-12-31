@@ -44,6 +44,7 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
         "limits": {
             "budget_mib": limits.budget_mib,
             "max_apps": limits.max_apps.get(),
+            "enforce_limits": limits.enforce_limits,
         },
         "default_quota": {
             "mib": config.policy.projects.mib,

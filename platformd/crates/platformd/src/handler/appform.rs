@@ -19,6 +19,7 @@ pub struct AppForm {
     pub cpu: String,
     pub idle_timeout: String,
     pub cold_start_budget: String,
+    pub always_on: bool,
     pub health_path: String,
     pub env_file: bool,
     pub volumes: Vec<VolumeForm>,
@@ -112,6 +113,7 @@ impl AppForm {
             cpu: app.cpu.to_string(),
             idle_timeout: app.idle_timeout.to_string(),
             cold_start_budget: app.cold_start_budget.to_string(),
+            always_on: app.always_on,
             health_path: app.health_path.clone(),
             env_file: app.env_file.is_some(),
             volumes: app
@@ -399,6 +401,7 @@ impl AppForm {
             cpu: cpu.expect("decode was clean"),
             idle_timeout: idle_timeout.expect("decode was clean"),
             cold_start_budget: cold_start_budget.expect("decode was clean"),
+            always_on: self.always_on,
             health_path,
             env: std::collections::BTreeMap::new(),
             required_env: Vec::new(),

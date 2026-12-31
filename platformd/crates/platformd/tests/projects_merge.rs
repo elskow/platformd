@@ -72,6 +72,7 @@ fn limits(max_apps: usize, budget_mib: u32) -> Limits {
     Limits {
         max_apps: NonZeroUsize::new(max_apps).expect("slots"),
         budget_mib,
+        enforce_limits: true,
     }
 }
 

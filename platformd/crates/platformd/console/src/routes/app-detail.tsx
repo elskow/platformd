@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowsClockwise,
@@ -8,6 +8,7 @@ import {
   Key,
   PencilSimple,
   Play,
+  TerminalWindow,
   Trash,
   Warning,
 } from "@phosphor-icons/react";
@@ -24,6 +25,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { Facts } from "@/components/app-detail/facts";
 import { LogsSection } from "@/components/app-detail/logs-section";
+import { TerminalSection } from "@/components/app-detail/terminal-section";
 import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
 import { errorMessage } from "@/lib/errors";
@@ -42,7 +44,11 @@ export function AppDetailPage({ name }: { name: string }) {
   const session = useSession();
   const [paused, setPaused] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [panelTab, setPanelTab] = useState<"logs" | "terminal">("logs");
   const [logLines, setLogLines] = useState<50 | 200 | 500>(200);
+  useEffect(() => {
+    setPanelTab("logs");
+  }, [name]);
   const toast = useToast();
   const app = useApp(name, !paused, logLines);
   const retry = useRetry();
@@ -265,21 +271,57 @@ export function AppDetailPage({ name }: { name: string }) {
         <RoutePanel names={[data.name]} className="mt-3 shrink-0" />
       ) : null}
 
-      {/* Full-Height Logs Card */}
-      <LogsSection
-        app={data}
-        paused={paused}
-        logLines={logLines}
-        onLogLinesChange={setLogLines}
-        onToggle={() => setPaused((on) => !on)}
-        canOperate={canOperate}
-        onRetry={() =>
-          retry.mutate(data.name, {
-            onError: (error) => toast.error(errorMessage(error, `Could not retry ${data.name}.`)),
-          })
-        }
-        retrying={retry.isPending}
-      />
+      {canOperate ? (
+        <div
+          role="tablist"
+          aria-label="App view"
+          className="mt-3 flex shrink-0 items-center gap-4 border-b border-border"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === "logs"}
+            onClick={() => setPanelTab("logs")}
+            className={`-mb-px cursor-pointer border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors ${
+              panelTab === "logs" ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+            }`}
+          >
+            Logs
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === "terminal"}
+            onClick={() => setPanelTab("terminal")}
+            className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors ${
+              panelTab === "terminal" ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
+            }`}
+          >
+            <TerminalWindow aria-hidden="true" className="size-3.5" />
+            <span>Terminal</span>
+          </button>
+        </div>
+      ) : null}
+
+      {/* Full-Height Logs or Terminal Card */}
+      {panelTab === "terminal" && canOperate ? (
+        <TerminalSection app={data} canOperate={canOperate} />
+      ) : (
+        <LogsSection
+          app={data}
+          paused={paused}
+          logLines={logLines}
+          onLogLinesChange={setLogLines}
+          onToggle={() => setPaused((on) => !on)}
+          canOperate={canOperate}
+          onRetry={() =>
+            retry.mutate(data.name, {
+              onError: (error) => toast.error(errorMessage(error, `Could not retry ${data.name}.`)),
+            })
+          }
+          retrying={retry.isPending}
+        />
+      )}
     </div>
   );
 }

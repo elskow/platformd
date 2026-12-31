@@ -30,6 +30,7 @@ thiserror = "2"
 ureq = "3.6.0"
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
 aws-lc-rs = "1"
+libc = "0.2"
 
 # Copied from BeautifulRust lints/lints.toml (https://github.com/morganlinton/BeautifulRust)
 # and adjusted where this workspace is an internal application suite rather than a

@@ -27,6 +27,9 @@ pub struct Policy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SleepPolicy {
+    /// When false, web workloads stay running (no freeze, sleep, or LRU eviction).
+    #[serde(default = "default_sleep_enabled")]
+    pub enabled: bool,
     /// Seconds of web idleness before freezing the deployment to reclaim memory.
     /// Apps whose `idle_timeout` is at or below this go straight to a cold stop.
     #[serde(default = "default_warm_after")]
@@ -36,6 +39,7 @@ pub struct SleepPolicy {
 impl Default for SleepPolicy {
     fn default() -> Self {
         SleepPolicy {
+            enabled: true,
             warm_after_secs: default_warm_after(),
         }
     }
@@ -175,6 +179,10 @@ const fn nonzero(raw: usize) -> NonZeroUsize {
         Some(value) => value,
         None => panic!("policy limits must be non-zero"),
     }
+}
+
+fn default_sleep_enabled() -> bool {
+    true
 }
 
 fn default_warm_after() -> Seconds {

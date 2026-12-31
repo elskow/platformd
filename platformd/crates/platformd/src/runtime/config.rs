@@ -1,6 +1,35 @@
+use super::branding::BrandingConfig;
 use super::policy::Policy;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum IngressMode {
+    #[default]
+    Tunnel,
+    Public,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TlsMode {
+    #[default]
+    Certbot,
+    Wildcard,
+    External,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct IngressConfig {
+    pub mode: IngressMode,
+    pub tls_mode: TlsMode,
+    pub console_host: Option<String>,
+    pub acme_email: Option<String>,
+    pub tls_cert: Option<PathBuf>,
+    pub tls_key: Option<PathBuf>,
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -10,6 +39,8 @@ pub struct Config {
     pub paths: Paths,
     pub api: ApiConfig,
     pub dns: Dns,
+    pub ingress: IngressConfig,
+    pub branding: BrandingConfig,
     pub policy: Policy,
     pub projects: ProjectSettings,
     pub retention: Retention,
@@ -129,6 +160,8 @@ impl Default for Config {
             paths: Paths::default(),
             api: ApiConfig::default(),
             dns: Dns::default(),
+            ingress: IngressConfig::default(),
+            branding: BrandingConfig::default(),
             policy: Policy {
                 projects: platform_domain::QuotaDefaults {
                     mib: projects.default_quota_mib,
@@ -212,6 +245,11 @@ impl Config {
                 ));
             }
             config.api.public_url = Some(trimmed.to_string());
+        }
+        let mut branding_errors = std::collections::BTreeMap::new();
+        super::branding::validate_branding(&mut config.branding, &mut branding_errors);
+        if let Some((key, message)) = branding_errors.into_iter().next() {
+            return Err(ConfigError::Toml(format!("{key}: {message}")));
         }
         Ok(config)
     }

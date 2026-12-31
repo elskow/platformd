@@ -1,8 +1,10 @@
+mod branding;
 mod validate;
 
 pub use validate::validate_and_normalize;
 
-use crate::runtime::config::Config;
+use crate::runtime::branding::BrandingConfig;
+use crate::runtime::config::{Config, IngressMode, TlsMode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
@@ -19,6 +21,8 @@ pub struct RuntimeSettings {
     pub fleet: FleetSettings,
     pub projects: ProjectsSettings,
     pub retention: RetentionSettings,
+    #[serde(default)]
+    pub branding: BrandingConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +37,10 @@ pub struct ApiSettings {
     pub session_ttl_secs: Option<u64>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FleetSettings {
     pub max_apps: usize,
@@ -40,6 +48,10 @@ pub struct FleetSettings {
     pub default_quota_mib: u32,
     pub default_quota_apps: usize,
     pub warm_after_secs: u64,
+    #[serde(default = "default_true")]
+    pub enforce_limits: bool,
+    #[serde(default = "default_true")]
+    pub scale_to_zero: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +88,9 @@ pub struct HostConfigSummary {
     pub podman_bin: String,
     pub max_connections: usize,
     pub max_contract_bytes: usize,
+    pub ingress_mode: IngressMode,
+    pub tls_mode: TlsMode,
+    pub console_host: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +117,8 @@ impl RuntimeSettings {
                 default_quota_mib: config.policy.projects.mib,
                 default_quota_apps: config.policy.projects.apps,
                 warm_after_secs: config.policy.sleep.warm_after_secs.get().as_secs(),
+                enforce_limits: config.policy.fleet.enforce_limits,
+                scale_to_zero: config.policy.sleep.enabled,
             },
             projects: ProjectsSettings {
                 poll_interval_secs: config.projects.poll_interval_secs,
@@ -121,6 +138,7 @@ impl RuntimeSettings {
                 nix_gc_interval_secs: config.retention.nix_gc_interval_secs,
                 nix_gc_max_mib: config.retention.nix_gc_max_mib,
             },
+            branding: config.branding.clone(),
         }
     }
 }
@@ -138,6 +156,9 @@ impl HostConfigSummary {
             podman_bin: config.projects.podman_bin.clone(),
             max_connections: config.policy.api.max_connections.get(),
             max_contract_bytes: config.projects.max_contract_bytes,
+            ingress_mode: config.ingress.mode,
+            tls_mode: config.ingress.tls_mode,
+            console_host: config.ingress.console_host.clone(),
         }
     }
 }
@@ -290,7 +311,9 @@ pub fn patch_toml(
     let fleet = ensure_table(policy, "fleet");
     fleet["max_apps"] = value(to_i64_usize(settings.fleet.max_apps, "fleet.max_apps")?);
     fleet["budget_mib"] = value(i64::from(settings.fleet.budget_mib));
+    fleet["enforce_limits"] = value(settings.fleet.enforce_limits);
     let sleep = ensure_table(policy, "sleep");
+    sleep["enabled"] = value(settings.fleet.scale_to_zero);
     sleep["warm_after_secs"] = value(to_i64(
         settings.fleet.warm_after_secs,
         "fleet.warm_after_secs",
@@ -351,6 +374,8 @@ pub fn patch_toml(
         "retention.nix_gc_max_mib",
     )?);
 
+    branding::patch_branding(doc.as_table_mut(), &settings.branding);
+
     let rendered = doc.to_string();
     let parsed = Config::parse(&rendered)
         .map_err(|error| SettingsError::Io(format!("patched config failed validation: {error}")))?;
@@ -372,6 +397,8 @@ pub fn changed_keys(before: &RuntimeSettings, after: &RuntimeSettings) -> Vec<&'
     cmp!(api.session_ttl_secs, "api.session_ttl_secs");
     cmp!(fleet.max_apps, "fleet.max_apps");
     cmp!(fleet.budget_mib, "fleet.budget_mib");
+    cmp!(fleet.enforce_limits, "fleet.enforce_limits");
+    cmp!(fleet.scale_to_zero, "fleet.scale_to_zero");
     cmp!(fleet.default_quota_mib, "fleet.default_quota_mib");
     cmp!(fleet.default_quota_apps, "fleet.default_quota_apps");
     cmp!(fleet.warm_after_secs, "fleet.warm_after_secs");
@@ -392,6 +419,18 @@ pub fn changed_keys(before: &RuntimeSettings, after: &RuntimeSettings) -> Vec<&'
         "retention.nix_gc_interval_secs"
     );
     cmp!(retention.nix_gc_max_mib, "retention.nix_gc_max_mib");
+    cmp!(branding.name, "branding.name");
+    cmp!(branding.root_mode, "branding.root_mode");
+    cmp!(branding.custom_landing_path, "branding.custom_landing_path");
+    cmp!(branding.custom_landing_url, "branding.custom_landing_url");
+    cmp!(branding.logo_path, "branding.logo_path");
+    cmp!(branding.favicon_path, "branding.favicon_path");
+    cmp!(branding.accent_color, "branding.accent_color");
+    cmp!(branding.custom_css_path, "branding.custom_css_path");
+    cmp!(branding.support_url, "branding.support_url");
+    cmp!(branding.footer_text, "branding.footer_text");
+    cmp!(branding.show_powered_by, "branding.show_powered_by");
+    cmp!(branding.error_pages_dir, "branding.error_pages_dir");
     keys
 }
 
@@ -401,6 +440,7 @@ pub fn reconcile_needed(before: &Config, after: &Config) -> bool {
         || before.policy.projects != after.policy.projects
         || before.policy.sleep != after.policy.sleep
         || before.retention != after.retention
+        || crate::runtime::branding::branding_changed_for_nginx(before, after)
 }
 
 pub fn save(

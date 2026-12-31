@@ -174,6 +174,7 @@ export function EditAppPage({ name }: { name: string }) {
                     patch={state.patch}
                     existingDeployments={state.existingDeployments}
                     parsedCurrentMem={state.parsedCurrentMem}
+                    enforceLimits={form.data?.enforce_limits}
                   />
                 </div>
               ) : null}
@@ -184,6 +185,7 @@ export function EditAppPage({ name }: { name: string }) {
                     current={current}
                     fieldErrors={fieldErrors}
                     dirty={state.sectionDirty.health}
+                    scaleToZero={form.data?.scale_to_zero}
                     onPatch={state.patch}
                   />
                 </div>

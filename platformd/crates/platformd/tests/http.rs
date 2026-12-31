@@ -688,6 +688,7 @@ fn palette_api(tag: &str) -> std::sync::Arc<platformd::context::Api> {
                         },
                         lifecycle: platformd::runtime::workloads::Lifecycle::Running,
                         port,
+                        always_on: false,
                         missing_env_file: None,
                         since: platformd::unix_now(),
                         last_active: 0,

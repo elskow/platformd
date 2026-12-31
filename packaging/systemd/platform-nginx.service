@@ -1,0 +1,23 @@
+[Unit]
+Description=platformd privileged nginx route writer
+Documentation=https://github.com/elskow/platformd
+After=network-online.target nginx.service
+Wants=network-online.target nginx.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/platformd/nginx.env
+ExecStart=/usr/local/bin/platform-nginx $PLATFORM_NGINX_ARGS
+RuntimeDirectory=platform
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/etc/nginx /var/www/waking /var/www/acme /run/platform -/etc/letsencrypt -/var/lib/letsencrypt -/var/log/letsencrypt
+
+[Install]
+WantedBy=multi-user.target

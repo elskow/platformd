@@ -3,6 +3,7 @@ import { Lock, Pulse } from "@phosphor-icons/react";
 import type { AppForm } from "@/api/client";
 import { FieldError, Hint } from "@/components/field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,16 +17,21 @@ export function HealthSleepCard({
   current,
   fieldErrors,
   dirty = false,
+  scaleToZero = true,
   onPatch,
 }: {
   current: AppForm;
   fieldErrors: Record<string, string>;
   dirty?: boolean;
+  scaleToZero?: boolean;
   onPatch: (change: Partial<AppForm>) => void;
 }) {
   const allowedHealths = allowedHealthsForKind(current.kind);
   const healthLocked = allowedHealths.length === 1;
   const isHttp = current.health === "http";
+  const isWeb = current.kind === "web";
+  const alwaysOn = Boolean(current.always_on);
+  const sleepDisabled = !scaleToZero || alwaysOn;
 
   const probeSummary = isHttp ? `HTTP ${current.health_path || "/"}` : current.health.toUpperCase();
 
@@ -42,7 +48,13 @@ export function HealthSleepCard({
 
         <span className="font-mono text-[11.5px] text-faint">
           {probeSummary}
-          {current.idle_timeout ? ` · ${current.idle_timeout} idle` : ""}
+          {isWeb && alwaysOn
+            ? " · always on"
+            : !scaleToZero
+              ? " · sleep off"
+              : current.idle_timeout
+                ? ` · ${current.idle_timeout} idle`
+                : ""}
         </span>
       </CardHeader>
 
@@ -124,8 +136,29 @@ export function HealthSleepCard({
         </div>
 
         {/* Row 2: Scale-to-Zero Sleep & Wake */}
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 bg-surface-2/30 p-4 md:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-4 bg-surface-2/30 p-4">
+          {isWeb ? (
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <Checkbox
+                id="edit-always-on"
+                checked={alwaysOn}
+                onCheckedChange={(checked) => onPatch({ always_on: checked === true })}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[13px] font-medium text-fg">
+                  Always on (disable scale-to-zero)
+                </span>
+                <span className="text-[12px] text-muted">
+                  Auto-start this web app on deploy and boot, and keep it and its linked services
+                  running continuously.
+                </span>
+              </span>
+            </label>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
+          <div className={`flex flex-col gap-1.5 ${sleepDisabled ? "opacity-60" : ""}`}>
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="edit-idle-timeout">Idle timeout</Label>
               <span className="font-mono text-[11px] text-muted">60s – 24h</span>
@@ -133,6 +166,7 @@ export function HealthSleepCard({
             <Input
               id="edit-idle-timeout"
               value={current.idle_timeout}
+              disabled={sleepDisabled}
               spellCheck={false}
               aria-invalid={fieldErrors.idle_timeout ? true : undefined}
               onChange={(event) => onPatch({ idle_timeout: event.target.value })}
@@ -145,8 +179,9 @@ export function HealthSleepCard({
                   <button
                     key={preset}
                     type="button"
+                    disabled={sleepDisabled}
                     onClick={() => onPatch({ idle_timeout: preset })}
-                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors disabled:cursor-not-allowed ${
                       isActive
                         ? "font-semibold text-fg underline underline-offset-4"
                         : "text-muted hover:text-fg"
@@ -160,7 +195,13 @@ export function HealthSleepCard({
             {fieldErrors.idle_timeout ? (
               <FieldError>{fieldErrors.idle_timeout}</FieldError>
             ) : (
-              <Hint>Suspends the container after inactivity to free memory.</Hint>
+              <Hint>
+                {alwaysOn
+                  ? "Ignored while Always on is enabled."
+                  : !scaleToZero
+                    ? "Scale to zero is currently turned off globally in Settings."
+                    : "Suspends the container after inactivity to free memory."}
+              </Hint>
             )}
           </div>
 
@@ -201,6 +242,7 @@ export function HealthSleepCard({
             ) : (
               <Hint>Max time to wake and pass health checks on incoming traffic.</Hint>
             )}
+          </div>
           </div>
         </div>
       </CardContent>

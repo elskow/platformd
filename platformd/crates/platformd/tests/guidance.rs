@@ -7,6 +7,7 @@ fn workload(lifecycle: Lifecycle) -> WorkloadState {
         deployment: None,
         lifecycle,
         port: 8101,
+        always_on: false,
         missing_env_file: None,
         since: 0,
         last_active: 0,

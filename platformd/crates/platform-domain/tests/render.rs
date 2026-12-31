@@ -66,3 +66,17 @@ fn upsert_replaces_by_name_and_remove_drops() {
     assert_eq!(apps.len(), 1);
     assert!(remove(&mut apps, &Name::new("beta").unwrap()).is_none());
 }
+
+#[test]
+fn render_emits_always_on_only_when_true() {
+    let apps = parse(
+        "apps:\n- name: alpha\n  image: ghcr.io/x/alpha@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  always_on: true\n- name: beta\n  image: ghcr.io/x/beta@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+    )
+    .expect("parse");
+    let out = render(&apps);
+    assert!(out.contains("  always_on: true\n"), "{out}");
+    assert_eq!(out.matches("always_on").count(), 1, "{out}");
+    let reparsed = parse(&out).expect("round trip");
+    assert!(reparsed[0].always_on);
+    assert!(!reparsed[1].always_on);
+}

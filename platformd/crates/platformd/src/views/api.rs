@@ -34,6 +34,8 @@ pub(crate) struct QuotaView {
 pub(crate) struct FleetLimitsView {
     pub budget_mib: u32,
     pub max_apps: usize,
+    pub enforce_limits: bool,
+    pub scale_to_zero: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -105,6 +107,7 @@ pub(crate) fn view_apps(
     suffix: &str,
     limits: Limits,
     defaults: QuotaDefaults,
+    sleep: crate::runtime::policy::SleepPolicy,
 ) -> ConsoleView {
     let mut view = ConsoleView::default();
     let mut members: BTreeMap<String, Vec<AppRow>> = BTreeMap::default();
@@ -176,6 +179,8 @@ pub(crate) fn view_apps(
     view.limits = Some(FleetLimitsView {
         budget_mib: limits.budget_mib,
         max_apps: limits.max_apps.get(),
+        enforce_limits: limits.enforce_limits,
+        scale_to_zero: sleep.enabled,
     });
     view.local_headroom = Some(QuotaView {
         mib: limits.budget_mib.saturating_sub(reserved.mib),

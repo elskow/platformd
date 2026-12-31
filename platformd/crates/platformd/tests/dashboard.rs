@@ -31,6 +31,7 @@ fn state(workloads: &[(&str, Lifecycle, u16)]) -> State {
                         deployment: None,
                         lifecycle: *lifecycle,
                         port: *port,
+                        always_on: false,
                         missing_env_file: None,
                         since: now.saturating_sub(120),
                         last_active: 0,

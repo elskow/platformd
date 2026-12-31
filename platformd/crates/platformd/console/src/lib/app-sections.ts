@@ -25,7 +25,8 @@ export function sectionDirty(current: AppForm | null, original: AppForm | null):
     current.health !== original.health ||
     current.health_path !== original.health_path ||
     current.idle_timeout !== original.idle_timeout ||
-    current.cold_start_budget !== original.cold_start_budget;
+    current.cold_start_budget !== original.cold_start_budget ||
+    Boolean(current.always_on) !== Boolean(original.always_on);
 
   const storage =
     current.backup_hour !== original.backup_hour ||

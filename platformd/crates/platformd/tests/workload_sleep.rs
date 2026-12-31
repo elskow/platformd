@@ -142,6 +142,7 @@ fn workload(lifecycle: Lifecycle, kind: Kind, since: u64) -> WorkloadState {
         port: 8101,
         kind,
         deployment: None,
+        always_on: false,
         missing_env_file: None,
         since,
         last_active: since,

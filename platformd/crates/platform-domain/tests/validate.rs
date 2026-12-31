@@ -50,6 +50,7 @@ fn budget_allows_overcommit_and_caps_single_apps() {
     let custom_limits = Limits {
         max_apps: std::num::NonZeroUsize::new(24).expect("non-zero"),
         budget_mib: 1024,
+        enforce_limits: true,
     };
     let app_spec = |count: usize, mem: &str| {
         let mut document = String::from("apps:\n");

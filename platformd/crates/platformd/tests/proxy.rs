@@ -49,6 +49,7 @@ fn put_workload(api: &Api, raw: &str, lifecycle: Lifecycle, deployment: Option<&
                     port: 8101,
                     kind: platform_domain::Kind::Web,
                     deployment: deployment.map(str::to_string),
+                    always_on: false,
                     missing_env_file: None,
                     since: 1,
                     last_active: 1,

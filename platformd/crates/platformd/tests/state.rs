@@ -183,6 +183,7 @@ fn corrupt_state_names_are_skipped_not_panicked_on() {
             port: 8101,
             kind: platform_domain::Kind::Web,
             deployment: None,
+            always_on: false,
             missing_env_file: None,
             since: 0,
             last_active: 0,

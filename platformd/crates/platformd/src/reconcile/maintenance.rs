@@ -22,7 +22,8 @@ pub(super) struct PostApply<'a> {
     pub desired: &'a DesiredState,
     pub live_names: &'a [Name],
     pub routes: &'a [Route],
-    pub applied_routes: &'a Mutex<Option<Vec<Route>>>,
+    pub pages_key: &'a str,
+    pub applied_publication: &'a Mutex<Option<crate::runtime::branding::NginxPublication>>,
     pub projects: Option<&'a Projects>,
     pub should_cleanup: bool,
     pub now: u64,
@@ -109,9 +110,10 @@ pub(super) fn run_post_apply(
     }
 
     let route_outcome = apply_routes_if_changed(
-        ctx.applied_routes,
+        ctx.applied_publication,
         ctx.helper_socket,
         ctx.routes,
+        ctx.pages_key,
         generation.max(1),
     );
     let snapshot_err =
@@ -127,20 +129,25 @@ pub(super) fn run_post_apply(
 }
 
 fn apply_routes_if_changed(
-    applied_routes: &Mutex<Option<Vec<Route>>>,
+    applied: &Mutex<Option<crate::runtime::branding::NginxPublication>>,
     socket: &Path,
     routes: &[Route],
+    pages_key: &str,
     generation: u64,
 ) -> ApplyOutcome {
-    let Ok(mut guard) = applied_routes.lock() else {
+    let desired = crate::runtime::branding::NginxPublication {
+        routes: routes.to_vec(),
+        pages_key: pages_key.to_string(),
+    };
+    let Ok(mut guard) = applied.lock() else {
         return HelperClient::at(socket.to_path_buf()).send(routes, generation);
     };
-    if guard.as_deref().is_some_and(|prev| prev == routes) {
+    if guard.as_ref() == Some(&desired) {
         return ApplyOutcome::Applied;
     }
     let outcome = HelperClient::at(socket.to_path_buf()).send(routes, generation);
     if outcome == ApplyOutcome::Applied {
-        *guard = Some(routes.to_vec());
+        *guard = Some(desired);
     }
     outcome
 }

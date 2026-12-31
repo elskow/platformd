@@ -89,6 +89,10 @@ export function buildAppYamlLines(
     lines.push(`  cold_start_budget: ${form.cold_start_budget}`);
   }
 
+  if (form.always_on) {
+    lines.push("  always_on: true");
+  }
+
   if (form.backup_hour !== "" || form.backup_keep !== "") {
     lines.push("  backup:");
 

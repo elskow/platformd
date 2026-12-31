@@ -40,6 +40,7 @@ export interface AppRow {
   detail: string;
   remedy: string;
   pending: boolean;
+  always_on?: boolean;
 }
 
 export interface ComponentOverrides {
@@ -47,6 +48,7 @@ export interface ComponentOverrides {
   cpu?: number | null;
   idle_timeout?: string | null;
   cold_start_budget?: string | null;
+  always_on?: boolean | null;
 }
 
 export interface ProjectSummary {
@@ -76,7 +78,12 @@ export interface DeploymentCard {
 export interface ConsoleView {
   deployments: DeploymentCard[];
   ungrouped: AppRow[];
-  limits?: { budget_mib: number; max_apps: number };
+  limits?: {
+    budget_mib: number;
+    max_apps: number;
+    enforce_limits?: boolean;
+    scale_to_zero?: boolean;
+  };
   local_headroom?: { mib: number; apps: number };
 }
 
@@ -160,6 +167,7 @@ export interface AppForm {
   cpu: string;
   idle_timeout: string;
   cold_start_budget: string;
+  always_on?: boolean;
   health_path: string;
   env_file: boolean;
   volumes: VolumeForm[];
@@ -202,6 +210,8 @@ export interface DeployForm {
   healths: string[];
   max_members: number;
   dns_suffix?: string;
+  enforce_limits?: boolean;
+  scale_to_zero?: boolean;
   existing_apps: ExistingAppInfo[];
   existing_deployments: string[];
 }
@@ -282,6 +292,7 @@ export interface ImportedMember {
   cpu: string;
   idle_timeout: string;
   cold_start_budget: string;
+  always_on?: boolean;
   health_path: string;
   volumes: VolumeForm[];
   env_text: string;

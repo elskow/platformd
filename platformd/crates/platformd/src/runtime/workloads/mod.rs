@@ -8,6 +8,7 @@ pub mod store;
 
 pub use control::{
     activate, activate_with_running, control_deployment, heal, restart_deployment, warm_up,
+    InstalledUnit, SleepMode,
 };
 pub use health::{count_lifecycles, DeploymentState, DeploymentStatus, LifecycleCounts};
 pub use observe::{apply_inspected, observe_deployed, observe_recorded};

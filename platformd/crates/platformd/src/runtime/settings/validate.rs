@@ -9,6 +9,7 @@ pub fn validate_and_normalize(
     validate_fleet(&settings.fleet, &mut errors);
     validate_projects(&settings.projects, &mut errors);
     validate_retention(&settings.retention, &mut errors);
+    crate::runtime::branding::validate_branding(&mut settings.branding, &mut errors);
     if errors.is_empty() {
         Ok(())
     } else {
@@ -71,20 +72,34 @@ fn validate_fleet(fleet: &FleetSettings, errors: &mut BTreeMap<String, String>) 
         1_048_576,
         "MiB",
     );
+    let max_quota_mib = if fleet.enforce_limits {
+        u64::from(fleet.budget_mib.max(32))
+    } else {
+        1_048_576
+    };
+    let max_quota_apps = if fleet.enforce_limits {
+        fleet.max_apps.max(1)
+    } else {
+        256
+    };
     check_u64(
         errors,
         "fleet.default_quota_mib",
         u64::from(fleet.default_quota_mib),
         32,
-        u64::from(fleet.budget_mib.max(32)),
-        "MiB (at most fleet budget)",
+        max_quota_mib,
+        if fleet.enforce_limits {
+            "MiB (at most fleet budget)"
+        } else {
+            "MiB"
+        },
     );
     check_usize(
         errors,
         "fleet.default_quota_apps",
         fleet.default_quota_apps,
         1,
-        fleet.max_apps.max(1),
+        max_quota_apps,
     );
     check_u64(
         errors,

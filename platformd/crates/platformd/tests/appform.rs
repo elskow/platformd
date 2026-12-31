@@ -120,6 +120,7 @@ fn valid_form() -> AppForm {
         cpu: "0.25".into(),
         idle_timeout: "10m".into(),
         cold_start_budget: "15s".into(),
+        always_on: false,
         health_path: "/healthz".into(),
         env_file: false,
         volumes: vec![],

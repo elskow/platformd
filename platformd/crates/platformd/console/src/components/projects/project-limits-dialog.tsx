@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
@@ -29,11 +30,13 @@ export function ProjectLimitsDialog({
   name,
   project,
   members,
+  enforceLimits = true,
   onClose,
 }: {
   name: string;
   project: ProjectSummary;
   members: AppRow[];
+  enforceLimits?: boolean;
   onClose: () => void;
 }) {
   const update = useUpdateProject(name);
@@ -46,19 +49,20 @@ export function ProjectLimitsDialog({
   }, [members, name, project.components]);
 
   const initialRows = useMemo(() => {
-    const next: Record<string, { mem: string; cpu: string }> = {};
+    const next: Record<string, { mem: string; cpu: string; always_on: boolean }> = {};
     for (const key of keys) {
       const ov = project.components?.[key];
       const member = members.find((m) => componentKey(name, m.name) === key);
       next[key] = {
         mem: ov?.mem ?? (member?.mem_limit_mib ? `${member.mem_limit_mib}MiB` : "128MiB"),
         cpu: ov?.cpu != null ? String(ov.cpu) : "0.25",
+        always_on: ov?.always_on ?? Boolean(member?.always_on),
       };
     }
     return next;
   }, [keys, members, name, project.components]);
 
-  const [rows, setRows] = useState<Record<string, { mem: string; cpu: string }>>(initialRows);
+  const [rows, setRows] = useState<Record<string, { mem: string; cpu: string; always_on: boolean }>>(initialRows);
   const [error, setError] = useState<string | null>(null);
   const busy = update.isPending;
 
@@ -66,20 +70,20 @@ export function ProjectLimitsDialog({
     const mib = parseMemMib(rows[key]?.mem ?? "128MiB");
     return sum + (mib ?? 0);
   }, 0);
-  const overQuota = totalMib > project.quota_mib;
+  const overQuota = enforceLimits && totalMib > project.quota_mib;
 
-  const patchRow = (key: string, patch: Partial<{ mem: string; cpu: string }>) => {
+  const patchRow = (key: string, patch: Partial<{ mem: string; cpu: string; always_on: boolean }>) => {
     setError(null);
     setRows((prev) => ({
       ...prev,
-      [key]: { ...(prev[key] ?? { mem: "128MiB", cpu: "0.25" }), ...patch },
+      [key]: { ...(prev[key] ?? { mem: "128MiB", cpu: "0.25", always_on: false }), ...patch },
     }));
   };
 
   const handleSave = () => {
     const components: Record<string, ComponentOverrides> = {};
     for (const key of keys) {
-      const row = rows[key] ?? { mem: "128MiB", cpu: "0.25" };
+      const row = rows[key] ?? { mem: "128MiB", cpu: "0.25", always_on: false };
       const mib = parseMemMib(row.mem);
       if (mib === null || mib < MIN_MEM_MIB) {
         setError(`${key}: memory must be at least ${MIN_MEM_MIB}MiB (e.g. 128MiB, 512MiB).`);
@@ -90,7 +94,14 @@ export function ProjectLimitsDialog({
         setError(`${key}: CPU must be > 0 and <= 4.`);
         return;
       }
-      components[key] = { mem: `${mib}MiB`, cpu };
+      const member = members.find((m) => componentKey(name, m.name) === key);
+      const isWeb = !member || member.kind === "web";
+      const prevAlwaysOn = project.components?.[key]?.always_on;
+      const entry: ComponentOverrides = { mem: `${mib}MiB`, cpu };
+      if (isWeb && (row.always_on || prevAlwaysOn !== undefined)) {
+        entry.always_on = row.always_on;
+      }
+      components[key] = entry;
     }
     setError(null);
     update.mutate(
@@ -132,8 +143,10 @@ export function ProjectLimitsDialog({
         ) : (
           <div className="flex flex-col gap-3 py-1">
             {keys.map((key) => {
-              const row = rows[key] ?? { mem: "128MiB", cpu: "0.25" };
+              const row = rows[key] ?? { mem: "128MiB", cpu: "0.25", always_on: false };
               const parsedMem = parseMemMib(row.mem);
+              const member = members.find((m) => componentKey(name, m.name) === key);
+              const isWeb = !member || member.kind === "web";
               return (
                 <div
                   key={key}
@@ -141,7 +154,18 @@ export function ProjectLimitsDialog({
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="font-mono text-[13px] font-medium text-fg">{key}</span>
-                    <span className="font-mono text-[11px] text-faint">min {MIN_MEM_MIB} MiB</span>
+                    {isWeb ? (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-fg-2">
+                        <Checkbox
+                          checked={row.always_on}
+                          disabled={busy}
+                          onCheckedChange={(checked) => patchRow(key, { always_on: checked === true })}
+                        />
+                        <span>Always on</span>
+                      </label>
+                    ) : (
+                      <span className="font-mono text-[11px] text-faint">min {MIN_MEM_MIB} MiB</span>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
@@ -216,7 +240,7 @@ export function ProjectLimitsDialog({
             >
               <span>Total component memory</span>
               <span>
-                {totalMib} / {project.quota_mib} MiB
+                {enforceLimits ? `${totalMib} / ${project.quota_mib} MiB` : `${totalMib} MiB · Fleet quotas disabled`}
               </span>
             </div>
           </div>

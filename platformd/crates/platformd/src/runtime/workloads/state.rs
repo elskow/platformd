@@ -10,6 +10,8 @@ pub struct WorkloadState {
     pub port: u16,
     #[serde(default)]
     pub kind: platform_domain::Kind,
+    #[serde(default)]
+    pub always_on: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deployment: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17,6 +19,12 @@ pub struct WorkloadState {
     pub since: u64,
     #[serde(default)]
     pub last_active: u64,
+}
+
+impl WorkloadState {
+    pub fn auto_sleeps(&self) -> bool {
+        self.kind.auto_sleeps() && !self.always_on
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -76,6 +84,7 @@ impl State {
                         && left.port == right.port
                         && left.since == right.since
                         && left.kind == right.kind
+                        && left.always_on == right.always_on
                         && left.deployment == right.deployment
                 },
             )

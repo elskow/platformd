@@ -18,7 +18,7 @@ use crate::auth::Role;
 use crate::context::Api;
 use crate::handler::http::{
     api_bridge, api_bridge_inline, error, gate_not_found, gate_shell, inline_route, named_route,
-    root_shell, route,
+    root_page, route,
 };
 
 mod nginx;
@@ -200,7 +200,7 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
 fn apply_security_headers(response: &mut HttpResponse) {
     let headers = response.headers_mut();
     for (name, value) in SECURITY_HEADERS.iter() {
-        headers.insert(name.clone(), value.clone());
+        headers.entry(name.clone()).or_insert_with(|| value.clone());
     }
 }
 
@@ -213,21 +213,20 @@ async fn robots() -> HttpResponse {
         .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
 }
 
-async fn favicon_svg() -> HttpResponse {
-    HttpResponse::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "image/svg+xml")
-        .header(header::CACHE_CONTROL, "public, max-age=86400")
-        .body(Body::from(FAVICON_SVG))
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
+async fn favicon_svg(State(api): State<Arc<Api>>, request: HttpRequest) -> HttpResponse {
+    crate::handler::branding::favicon_http(
+        &api,
+        crate::handler::branding::FaviconFallback::Svg(FAVICON_SVG),
+        request.headers(),
+    )
 }
 
-async fn favicon_ico() -> HttpResponse {
-    HttpResponse::builder()
-        .status(StatusCode::PERMANENT_REDIRECT)
-        .header(header::LOCATION, "/favicon.svg")
-        .body(Body::empty())
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
+async fn favicon_ico(State(api): State<Arc<Api>>, request: HttpRequest) -> HttpResponse {
+    crate::handler::branding::favicon_http(
+        &api,
+        crate::handler::branding::FaviconFallback::Redirect,
+        request.headers(),
+    )
 }
 
 async fn console_route(State(api): State<Arc<Api>>, request: HttpRequest) -> HttpResponse {
@@ -279,7 +278,7 @@ fn shell_routes() -> Router<Arc<Api>> {
         "/",
         get(
             |State(api): State<Arc<Api>>, request: HttpRequest| async move {
-                api_bridge_inline(api, request, root_shell).await
+                root_page(api, request).await
             },
         ),
     );

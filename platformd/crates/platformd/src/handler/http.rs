@@ -46,11 +46,49 @@ impl RequestInfo for RequestView<'_> {
     }
 }
 
-pub(crate) fn root_shell(api: &Api, request: &RequestView<'_>) -> Response {
+pub(crate) async fn root_page(api: Arc<Api>, request: HttpRequest) -> HttpResponse {
+    let (parts, body) = request.into_parts();
+    if parts.method == axum::http::Method::GET {
+        drop(body);
+    } else if Limited::new(body, MAX_BODY_BYTES).collect().await.is_err() {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large");
+    }
+    let view = RequestView {
+        method: parts.method.as_str(),
+        path: parts.uri.path(),
+        query: parts.uri.query(),
+        headers: &parts.headers,
+    };
+    root_shell_http(&api, &view)
+}
+
+fn root_shell_http(api: &Api, request: &RequestView<'_>) -> HttpResponse {
     match crate::handler::auth::root_access(api, request) {
-        Ok(true) => crate::handler::spa_shell(),
-        Ok(false) => crate::handler::landing_shell(),
-        Err(response) => response,
+        Ok(true) => into_http(crate::handler::spa_shell()),
+        Ok(false) => {
+            let config = api.config();
+            match config.branding.root_mode {
+                crate::runtime::branding::RootMode::Landing => {
+                    into_http(crate::handler::landing_shell())
+                }
+                crate::runtime::branding::RootMode::Login => {
+                    into_http(Response::redirect("/auth/login"))
+                }
+                crate::runtime::branding::RootMode::Custom => {
+                    if let Some(asset) = api.branding_custom_landing() {
+                        crate::handler::branding::cached_asset_response(
+                            asset,
+                            Some(request.headers),
+                        )
+                    } else if let Some(url) = config.branding.custom_landing_url.as_deref() {
+                        into_http(Response::redirect(url))
+                    } else {
+                        into_http(crate::handler::landing_shell())
+                    }
+                }
+            }
+        }
+        Err(response) => into_http(response),
     }
 }
 

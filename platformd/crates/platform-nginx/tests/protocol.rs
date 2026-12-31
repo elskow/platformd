@@ -51,15 +51,154 @@ fn an_unterminated_request_is_refused() {
 
 #[test]
 fn options_reject_unknown_flags_and_missing_values() {
-    assert!(platform_nginx::protocol::Options::from_args(&["--bogus".into()]).is_err());
-    assert!(platform_nginx::protocol::Options::from_args(&["--socket".into()]).is_err());
-    let opts = platform_nginx::protocol::Options::from_args(&[
-        "--socket=/tmp/test.sock".into(),
-        "--no-reload".into(),
-    ])
-    .expect("valid options");
+    use platform_nginx::protocol::Options;
+    assert!(Options::from_args(&["--bogus".into()]).is_err());
+    assert!(Options::from_args(&["--socket".into()]).is_err());
+    let err = Options::from_args(&["--socket".into(), "--no-reload".into()])
+        .expect_err("a following flag must not be consumed as a value");
+    assert!(err.contains("requires a value"), "{err}");
+    let err = Options::from_args(&["--console-upstream".into(), "--bogus".into()])
+        .expect_err("flag as value");
+    assert!(err.contains("requires a value"), "{err}");
+    let opts = Options::from_args(&["--socket=/tmp/test.sock".into(), "--no-reload".into()])
+        .expect("valid options");
     assert_eq!(opts.socket, "/tmp/test.sock");
     assert!(!opts.reload);
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table-driven test covers each option validator category"
+)]
+fn options_validate_hosts_addresses_paths_and_tls_pairs() {
+    use platform_nginx::protocol::Options;
+    assert!(Options::default().validate().is_ok());
+
+    for value in [
+        "bad_host.example.com",
+        "-bad.example.com",
+        "bad..example.com",
+        "host:8080",
+        "http://example.com",
+        "bad host",
+    ] {
+        let args = vec!["--console-host".to_string(), value.to_string()];
+        assert!(Options::from_args(&args).is_err(), "console-host {value}");
+        let args = vec!["--dns-suffix".to_string(), value.to_string()];
+        assert!(Options::from_args(&args).is_err(), "dns-suffix {value}");
+    }
+    for value in [
+        "127.0.0.1",
+        "127.0.0.1:0",
+        "127.0.0.1:70000",
+        "127.0.0.1:80;evil",
+        "http://127.0.0.1:80",
+        "[::1]:99999",
+        "::1:80",
+        "bad host:80",
+    ] {
+        let args = vec!["--console-upstream".to_string(), value.to_string()];
+        assert!(
+            Options::from_args(&args).is_err(),
+            "console-upstream {value}"
+        );
+        let args = vec!["--status-bind".to_string(), value.to_string()];
+        assert!(Options::from_args(&args).is_err(), "status-bind {value}");
+    }
+    let good = Options::from_args(&[
+        "--console-host".into(),
+        "console.example.com".into(),
+        "--dns-suffix".into(),
+        "apps.example.com".into(),
+        "--console-upstream".into(),
+        "[::1]:8200".into(),
+        "--status-bind".into(),
+        "localhost:8080".into(),
+    ])
+    .expect("valid host and address options");
+    assert!(good.validate().is_ok());
+
+    let path_flags = [
+        "--socket",
+        "--nginx-root",
+        "--waking-root",
+        "--acme-webroot",
+        "--acme-dir",
+        "--certbot-config-dir",
+        "--certbot-bin",
+        "--openssl-bin",
+        "--pages-dir",
+        "--branding-file",
+    ];
+    for flag in path_flags {
+        let args = vec![flag.to_string(), "/tmp/bad path".to_string()];
+        assert!(
+            Options::from_args(&args).is_err(),
+            "{flag} must reject unsafe paths"
+        );
+    }
+    for flag in ["--tls-cert", "--tls-key"] {
+        let cert_flag = if flag == "--tls-cert" {
+            flag.to_string()
+        } else {
+            "--tls-cert".to_string()
+        };
+        let key_flag = if flag == "--tls-key" {
+            flag.to_string()
+        } else {
+            "--tls-key".to_string()
+        };
+        let args = vec![
+            cert_flag,
+            "/tmp/bad cert".to_string(),
+            key_flag,
+            "/tmp/key.pem".to_string(),
+        ];
+        assert!(
+            Options::from_args(&args).is_err(),
+            "{flag} must validate path"
+        );
+    }
+
+    assert!(
+        Options::from_args(&["--tls-cert".into(), "/tmp/cert.pem".into()]).is_err(),
+        "cert without key"
+    );
+    assert!(
+        Options::from_args(&["--tls-key".into(), "/tmp/key.pem".into()]).is_err(),
+        "key without cert"
+    );
+    assert!(
+        Options::from_args(&["--tls-mode".into(), "wildcard".into()]).is_err(),
+        "wildcard requires cert, key, suffix"
+    );
+    assert!(
+        Options::from_args(&[
+            "--tls-mode".into(),
+            "wildcard".into(),
+            "--tls-cert".into(),
+            "/tmp/cert.pem".into(),
+            "--tls-key".into(),
+            "/tmp/key.pem".into(),
+        ])
+        .is_err(),
+        "wildcard requires suffix"
+    );
+    assert!(
+        Options::from_args(&[
+            "--tls-mode".into(),
+            "wildcard".into(),
+            "--tls-cert".into(),
+            "/tmp/cert.pem".into(),
+            "--tls-key".into(),
+            "/tmp/key.pem".into(),
+            "--dns-suffix".into(),
+            "apps.example.com".into(),
+        ])
+        .is_ok(),
+        "complete wildcard options are valid"
+    );
 }
 
 #[test]

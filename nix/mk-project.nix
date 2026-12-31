@@ -54,6 +54,7 @@
           defaultPort = if kind == "web" then 8080 else null;
           effectivePort = if hasPort then spec.port else defaultPort;
           healthPath = spec.health_path or null;
+          alwaysOn = spec.always_on or false;
           secrets = spec.secrets or (env != [ ]);
         in
         assert lib.assertMsg (validName name) "platformd: invalid component name '${name}'";
@@ -76,6 +77,7 @@
             volumes
             effectivePort
             healthPath
+            alwaysOn
             secrets
             ;
           package = spec.package or null;
@@ -104,6 +106,7 @@
         // lib.optionalAttrs (app.kind != "web") { kind = app.kind; }
         // lib.optionalAttrs (app.port != null) { port = app.port; }
         // lib.optionalAttrs (app.healthPath != null) { health_path = app.healthPath; }
+        // lib.optionalAttrs app.alwaysOn { always_on = true; }
         // lib.optionalAttrs (app.links != [ ]) { links = app.links; }
         // lib.optionalAttrs app.secrets { secrets = true; }
         // lib.optionalAttrs (app.env != [ ]) { env = app.env; }

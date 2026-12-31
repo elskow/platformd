@@ -1,4 +1,18 @@
+import { useBranding } from "@/lib/branding";
+
 export function BrandMark({ className = "size-6" }: { className?: string }) {
+  const branding = useBranding();
+
+  if (branding.has_logo) {
+    return (
+      <img
+        src={`/api/branding/logo?v=${branding.revision}`}
+        alt=""
+        className={`shrink-0 rounded-[5px] object-contain ${className}`}
+      />
+    );
+  }
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

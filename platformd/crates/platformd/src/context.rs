@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+mod branding;
+pub use branding::BrandingAsset;
 mod dashboard_cache;
 mod history_cache;
 mod spec_cache;
@@ -57,7 +59,8 @@ pub struct Api {
     pub spec_lock: Mutex<()>,
     pub settings_lock: Mutex<()>,
     pub registry_auth_lock: Mutex<()>,
-    pub(crate) applied_routes: Arc<Mutex<Option<Vec<platform_domain::Route>>>>,
+    branding_cache: branding::BrandingCache,
+    pub(crate) applied_publication: Arc<Mutex<Option<crate::runtime::branding::NginxPublication>>>,
     pub(crate) reconcile_wake: Arc<(Mutex<bool>, std::sync::Condvar)>,
     pub(crate) reconcile_serial: Arc<Mutex<()>>,
     pub daemon_active: Arc<AtomicBool>,
@@ -237,7 +240,8 @@ impl Api {
             spec_lock: Mutex::new(()),
             settings_lock: Mutex::new(()),
             registry_auth_lock: Mutex::new(()),
-            applied_routes: Arc::new(Mutex::new(None)),
+            branding_cache: branding::BrandingCache::default(),
+            applied_publication: Arc::new(Mutex::new(None)),
             reconcile_wake,
             reconcile_serial: Arc::new(Mutex::new(())),
             daemon_active,
@@ -266,6 +270,7 @@ impl Api {
     }
 
     pub fn apply_config(&self, updated: Config) {
+        self.branding_cache.invalidate();
         self.projects.apply_config(&updated);
         if let Ok(mut auth) = self.auth.write() {
             auth.allow_registration = updated.api.allow_registration;

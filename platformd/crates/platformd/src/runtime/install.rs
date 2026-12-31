@@ -1,4 +1,4 @@
-use crate::runtime::units::render_with_links;
+use crate::runtime::units::{render_with_limits, ResourceLimits};
 use platform_domain::{App, Name};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -152,7 +152,7 @@ pub fn install_network(
 
 pub fn install_fleet_slice(
     dirs: &InstallDirs,
-    budget_mib: u32,
+    budget_mib: Option<u32>,
     revision: &str,
 ) -> Result<(PathBuf, bool), InstallError> {
     let path = dirs.fleet_slice_path();
@@ -186,13 +186,34 @@ pub fn install_with_links(
     link_ports: &BTreeMap<&str, u16>,
     host_slot: Option<platform_domain::Port>,
 ) -> Result<UnitPaths, InstallError> {
-    let units = render_with_links(
+    install_with_limits(
+        app,
+        dirs,
+        revision,
+        service_ports,
+        link_ports,
+        host_slot,
+        ResourceLimits::Enforced,
+    )
+}
+
+pub fn install_with_limits(
+    app: &App,
+    dirs: &InstallDirs,
+    revision: &str,
+    service_ports: &BTreeMap<&str, u16>,
+    link_ports: &BTreeMap<&str, u16>,
+    host_slot: Option<platform_domain::Port>,
+    limits: ResourceLimits,
+) -> Result<UnitPaths, InstallError> {
+    let units = render_with_limits(
         app,
         revision,
         &dirs.env_file_dir(),
         service_ports,
         link_ports,
         host_slot,
+        limits,
     );
     let paths = dirs.paths_for(&app.name);
     let lastgood = dirs.lastgood_dir(&app.name);

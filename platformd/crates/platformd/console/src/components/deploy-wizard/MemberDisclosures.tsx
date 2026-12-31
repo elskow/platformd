@@ -4,6 +4,7 @@ import { CaretDown, CaretRight } from "@phosphor-icons/react";
 import type { MemberForm, MemberPatch } from "@/routes/member-form";
 import { LinkPicker } from "@/components/app-form/LinkPicker";
 import { StorageBackupFields } from "@/components/app-form/StorageBackupFields";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,7 +100,18 @@ export function MemberDisclosures({
           {advancedOpen || hasAdvancedError ? <CaretDown className="size-4" /> : <CaretRight className="size-4" />}
         </button>
         {advancedOpen || hasAdvancedError ? (
-          <div className="grid grid-cols-3 gap-4 border-t border-border p-3 [@media(max-width:820px)]:grid-cols-1">
+          <div className="flex flex-col gap-3 border-t border-border p-3">
+            {member.kind === "web" ? (
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-fg-2">
+                <Checkbox
+                  id={`member-${index}-always-on`}
+                  checked={member.always_on}
+                  onCheckedChange={(checked) => onChange({ always_on: checked === true })}
+                />
+                <span>Always on (never sleep when idle)</span>
+              </label>
+            ) : null}
+            <div className="grid grid-cols-3 gap-4 [@media(max-width:820px)]:grid-cols-1">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`member-${index}-cpu`} className="text-[12px] font-medium text-fg-2">
                 CPU cores
@@ -115,13 +127,14 @@ export function MemberDisclosures({
               {errors.cpu ? <p className="m-0 text-[12px] text-red">{errors.cpu}</p> : null}
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div className={`flex flex-col gap-1.5 ${member.always_on ? "opacity-60" : ""}`}>
               <Label htmlFor={`member-${index}-idle`} className="text-[12px] font-medium text-fg-2">
                 Idle timeout
               </Label>
               <Input
                 id={`member-${index}-idle`}
                 value={member.idle_timeout}
+                disabled={member.always_on}
                 placeholder="10m"
                 aria-invalid={errors.idle_timeout ? true : undefined}
                 onChange={(event) => onChange({ idle_timeout: event.target.value })}
@@ -152,6 +165,7 @@ export function MemberDisclosures({
               error={errors.links}
               onChange={(links) => onChange({ links })}
             />
+            </div>
           </div>
         ) : null}
       </div>

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { api, ApiError, redirectToLogin } from "./api/client";
 import { ToastProvider } from "./components/ui/toast";
+import { BrandingProvider } from "./lib/branding";
 import { ConsoleRouter } from "./router";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -29,9 +30,11 @@ async function boot() {
   root.render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <ConsoleRouter />
-        </ToastProvider>
+        <BrandingProvider>
+          <ToastProvider>
+            <ConsoleRouter />
+          </ToastProvider>
+        </BrandingProvider>
       </QueryClientProvider>
     </StrictMode>,
   );

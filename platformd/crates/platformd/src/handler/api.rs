@@ -352,6 +352,7 @@ pub(super) fn console_apps(api: &Api) -> Response {
         &config.dns.suffix,
         config.policy.fleet,
         config.policy.projects,
+        config.policy.sleep,
     );
     let attach = |row: &mut crate::views::apps::AppRow| {
         if matches!(

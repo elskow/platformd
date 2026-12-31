@@ -1,8 +1,4 @@
-use platform_nginx::{nginx, protocol, security};
-use std::time::Duration;
-
-const MAX_REQUEST_BYTES: usize = 32 * 1024;
-const GENERATION_FILE: &str = "generation.txt";
+use platform_nginx::{nginx, protocol, server};
 
 fn parse_options(args: &[String]) -> protocol::Options {
     match protocol::Options::from_args(args) {
@@ -37,7 +33,11 @@ fn main() {
             }
             "--render-check" => {
                 let options = parse_options(&args[1..]);
-                print!("{}", nginx::render(&sample_routes(), &options.waking_root));
+                let certs = std::collections::BTreeMap::new();
+                print!(
+                    "{}",
+                    nginx::render_generation_with_options(&sample_routes(), 0, &options, &certs)
+                );
                 return;
             }
             "--bootstrap-check" => {
@@ -55,127 +55,10 @@ fn main() {
         }
     }
 
-    serve(&parse_options(&args));
-}
-
-fn serve(options: &protocol::Options) {
-    let listener = match protocol::bind(&options.socket) {
-        Ok(listener) => listener,
-        Err(e) => {
-            eprintln!("platform-nginx: {e}");
-            std::process::exit(1);
-        }
-    };
-    let expected_uid = match security::expected_uid() {
-        Ok(uid) => uid,
-        Err(e) => {
-            eprintln!("platform-nginx: {e}");
-            std::process::exit(1);
-        }
-    };
-
-    for incoming in listener.incoming() {
-        let stream = match incoming {
-            Ok(stream) => stream,
-            Err(e) => {
-                eprintln!("platform-nginx: accept: {e}");
-                continue;
-            }
-        };
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-
-        if let Err(e) = security::authorize(&stream, expected_uid) {
-            let _ =
-                protocol::write_response(&stream, &platform_hpl::Response::Error { message: e });
-            continue;
-        }
-        if let Err(e) = handle(&stream, options) {
-            eprintln!("platform-nginx: {e}");
-        }
-    }
-}
-
-fn handle(
-    stream: &std::os::unix::net::UnixStream,
-    options: &protocol::Options,
-) -> Result<(), String> {
-    let raw = match protocol::read_request(stream, MAX_REQUEST_BYTES) {
-        Ok(raw) => raw,
-        Err(message) => {
-            let _ = protocol::write_response(
-                stream,
-                &platform_hpl::Response::Error {
-                    message: message.clone(),
-                },
-            );
-            return Err(message);
-        }
-    };
-    let parsed = match protocol::parse(&raw) {
-        Ok(req) => req,
-        Err(message) => {
-            let _ = protocol::write_response(
-                stream,
-                &platform_hpl::Response::Error {
-                    message: message.clone(),
-                },
-            );
-            return Err(message);
-        }
-    };
-    let response = match parsed {
-        platform_hpl::Request::Ping => platform_hpl::Response::Pong,
-        platform_hpl::Request::Apply { generation, routes } => apply(generation, &routes, options),
-    };
-    protocol::write_response(stream, &response)
-}
-
-fn read_last_generation(root: &std::path::Path) -> u64 {
-    std::fs::read_to_string(root.join(GENERATION_FILE))
-        .ok()
-        .and_then(|raw| raw.trim().parse::<u64>().ok())
-        .unwrap_or(0)
-}
-
-fn persist_generation(root: &std::path::Path, generation: u64) -> Result<(), String> {
-    nginx::routes::write_atomic(&root.join(GENERATION_FILE), format!("{generation}\n"))
-}
-
-fn apply(
-    generation: u64,
-    routes: &[platform_domain::Route],
-    options: &protocol::Options,
-) -> platform_hpl::Response {
-    let last = read_last_generation(&options.nginx_root);
-    if generation < last {
-        return platform_hpl::Response::Error {
-            message: format!("stale generation {generation} (last applied {last})"),
-        };
-    }
-    let layout = nginx::Layout::at(&options.nginx_root);
-    let publication = nginx::Publication {
-        layout: &layout,
-        routes,
-        config: nginx::render_generation(routes, generation, &options.waking_root),
-        default_server: nginx::bootstrap::default_server_block(&options.waking_root),
-        bootstrap: nginx::bootstrap::bootstrap_block(&layout.live(), &options.waking_root),
-        waking_page: Some((&options.waking_root, nginx::WAKING_PAGE)),
-        not_found_page: Some((&options.waking_root, nginx::NOT_FOUND_PAGE)),
-        server_error_page: Some((&options.waking_root, nginx::SERVER_ERROR_PAGE)),
-        validate: options.reload,
-    };
-    match nginx::publish(&publication) {
-        Ok(_) => {
-            if let Err(err) = persist_generation(&options.nginx_root, generation) {
-                return platform_hpl::Response::Error {
-                    message: format!(
-                        "applied generation {generation}, but failed to persist it: {err}"
-                    ),
-                };
-            }
-            platform_hpl::Response::Applied
-        }
-        Err(message) => platform_hpl::Response::Error { message },
+    let options = parse_options(&args);
+    if let Err(err) = server::serve(&options) {
+        eprintln!("platform-nginx: {err}");
+        std::process::exit(1);
     }
 }
 

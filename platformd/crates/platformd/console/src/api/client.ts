@@ -49,6 +49,10 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
+export function getCsrfToken(): string {
+  return csrfToken ?? "";
+}
+
 export async function request<T>(
   path: string,
   init: RequestInit & { method?: string } = {},
@@ -132,6 +136,8 @@ export const api = {
     request<{
       form: AppForm;
       project?: string;
+      enforce_limits?: boolean;
+      scale_to_zero?: boolean;
       existing_apps: ExistingAppInfo[];
       existing_deployments: string[];
     }>(`/api/apps/${encodeURIComponent(name)}/form`),

@@ -47,7 +47,7 @@ impl HelperClient {
                 path: self.socket.clone(),
                 source,
             })?;
-        let timeout = Some(std::time::Duration::from_secs(10));
+        let timeout = Some(std::time::Duration::from_secs(30));
         stream.set_read_timeout(timeout).map_err(HelperError::Io)?;
         stream.set_write_timeout(timeout).map_err(HelperError::Io)?;
         stream.write_all(wire.as_bytes()).map_err(HelperError::Io)?;

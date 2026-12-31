@@ -14,19 +14,19 @@ export type DemoTab = "apps" | "waking" | "backups";
 
 const DEMOS: Record<DemoTab, { url: string; video: string; poster: string; alt: string }> = {
   apps: {
-    url: "console.helmyl.com/apps",
+    url: "console.example.com/apps",
     video: demoAppsVideo,
     poster: demoAppsPoster,
     alt: "Real platformd Console Apps view filtering repositories, opening resource limits, and queuing a sync",
   },
   waking: {
-    url: "docs.helmyl.com",
+    url: "docs.example.com",
     video: demoWakingVideo,
     poster: demoWakingPoster,
     alt: "Real platformd waking page showing the 3D particle lattice and progress bar while starting a sleeping app",
   },
   backups: {
-    url: "console.helmyl.com/backups",
+    url: "console.example.com/backups",
     video: demoBackupsVideo,
     poster: demoBackupsPoster,
     alt: "Real platformd Console Backups view triggering an on-demand volume archive",

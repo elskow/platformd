@@ -1,15 +1,35 @@
 use crate::runtime::activation::{Activation, DeploymentAction, OperationError};
 use crate::runtime::workloads::state::State;
 use crate::trace::Trace;
-use platform_domain::{App, DesiredState, Kind, Name};
+use platform_domain::{App, DesiredState, Kind, Lifecycle, Name};
 use std::collections::BTreeSet;
 
-pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec<OperationError> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SleepMode {
+    Enabled,
+    Disabled,
+}
+
+#[derive(Debug, Clone)]
+pub struct InstalledUnit {
+    pub name: Name,
+    pub kind: Kind,
+    pub deployment: Option<String>,
+    pub always_on: bool,
+}
+
+pub fn heal(
+    node: &dyn Activation,
+    desired: &DesiredState,
+    state: &State,
+    sleep: SleepMode,
+) -> Vec<OperationError> {
     let mut errors = Vec::new();
     let deployed: Vec<&App> = desired.deployed().collect();
-    let needed = super::sleep::needed_services(&deployed, state);
+    let needed = super::sleep::needed_services(&deployed, state, sleep);
 
-    let mut services = Vec::new();
+    let mut to_start = Vec::new();
+    let mut to_thaw = Vec::new();
     for app in platform_domain::deployment::start_order(&deployed) {
         if app
             .deployment_name()
@@ -17,24 +37,30 @@ pub fn heal(node: &dyn Activation, desired: &DesiredState, state: &State) -> Vec
         {
             continue;
         }
-        if app.kind != Kind::Service {
+        let always_on_web =
+            app.kind == Kind::Web && (sleep == SleepMode::Disabled || app.always_on);
+        let needed_service = app.kind == Kind::Service && needed.contains(app.name.as_str());
+        if !always_on_web && !needed_service {
             continue;
         }
         let lifecycle = state.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
-        let skip = matches!(
-            lifecycle,
-            Some(
-                platform_domain::Lifecycle::Running
-                    | platform_domain::Lifecycle::Failed
-                    | platform_domain::Lifecycle::Waking
-                    | platform_domain::Lifecycle::Frozen
-            )
-        );
-        if needed.contains(app.name.as_str()) && !skip {
-            services.push(app.name.clone());
+        match lifecycle {
+            Some(Lifecycle::Frozen) => to_thaw.push(app.name.clone()),
+            Some(Lifecycle::Running | Lifecycle::Failed | Lifecycle::Waking) => {}
+            Some(Lifecycle::Asleep | Lifecycle::Stopped | Lifecycle::Unconfigured) | None => {
+                to_start.push(app.name.clone());
+            }
         }
     }
-    for (name, source) in node.start_units(&services) {
+    for name in to_thaw {
+        if let Err(source) = node.thaw_unit(&name) {
+            errors.push(OperationError {
+                target: name.to_string(),
+                source,
+            });
+        }
+    }
+    for (name, source) in node.start_units(&to_start) {
         errors.push(OperationError {
             target: name.to_string(),
             source,
@@ -116,17 +142,24 @@ pub fn control_deployment(
 
 pub fn activate(
     node: &dyn Activation,
-    installed: &[(Name, Kind, Option<String>)],
+    installed: &[InstalledUnit],
     stopped: &BTreeSet<String>,
 ) -> Vec<OperationError> {
-    activate_with_running(node, installed, stopped, &BTreeSet::new())
+    activate_with_running(
+        node,
+        installed,
+        stopped,
+        &BTreeSet::new(),
+        SleepMode::Enabled,
+    )
 }
 
 pub fn activate_with_running(
     node: &dyn Activation,
-    installed: &[(Name, Kind, Option<String>)],
+    installed: &[InstalledUnit],
     stopped: &BTreeSet<String>,
     running_before: &BTreeSet<Name>,
+    sleep: SleepMode,
 ) -> Vec<OperationError> {
     let mut errors = Vec::new();
     if installed.is_empty() {
@@ -146,30 +179,32 @@ pub fn activate_with_running(
         });
     }
 
-    let mut ordered: Vec<&(Name, Kind, Option<String>)> = installed.iter().collect();
-    ordered.sort_by_key(|(_, kind, _)| kind.auto_sleeps());
-    for (name, kind, deployment) in ordered {
-        if deployment
+    let mut ordered: Vec<&InstalledUnit> = installed.iter().collect();
+    ordered.sort_by_key(|unit| unit.kind == Kind::Web);
+    for unit in ordered {
+        if unit
+            .deployment
             .as_deref()
             .is_some_and(|group| stopped.contains(group))
         {
             continue;
         }
-        let _ = node.cleanup_legacy(name);
-        let outcome = if kind.auto_sleeps() {
-            if running_before.contains(name) {
-                node.restart_unit(name)
+        let _ = node.cleanup_legacy(&unit.name);
+        let auto_sleeps = unit.kind == Kind::Web && sleep == SleepMode::Enabled && !unit.always_on;
+        let outcome = if auto_sleeps {
+            if running_before.contains(&unit.name) {
+                node.restart_unit(&unit.name)
             } else {
                 Ok(())
             }
-        } else if *kind == Kind::Job && !running_before.contains(name) {
+        } else if unit.kind == Kind::Job && !running_before.contains(&unit.name) {
             Ok(())
         } else {
-            node.restart_unit(name)
+            node.restart_unit(&unit.name)
         };
         if let Err(source) = outcome {
             errors.push(OperationError {
-                target: name.to_string(),
+                target: unit.name.to_string(),
                 source,
             });
         }

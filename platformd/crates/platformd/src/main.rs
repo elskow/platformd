@@ -19,6 +19,7 @@ extern "C" {
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
 
+#[derive(Default)]
 struct CliFlags {
     dry_run: bool,
     daemon: bool,
@@ -27,15 +28,9 @@ struct CliFlags {
 }
 
 fn parse_flags(args: &[String]) -> Result<CliFlags, String> {
-    let mut flags = CliFlags {
-        dry_run: false,
-        daemon: false,
-        check: false,
-        config_path: None,
-    };
-    let mut index = 0;
-    while index < args.len() {
-        let arg = &args[index];
+    let mut flags = CliFlags::default();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
         if arg == "--dry-run" {
             flags.dry_run = true;
         } else if arg == "--daemon" {
@@ -43,14 +38,13 @@ fn parse_flags(args: &[String]) -> Result<CliFlags, String> {
         } else if arg == "--check" {
             flags.check = true;
         } else if arg == "--config" {
-            let Some(next) = args.get(index + 1) else {
+            let Some(next) = args.next() else {
                 return Err("--config requires a path".to_string());
             };
             if next.starts_with('-') {
                 return Err(format!("--config requires a path, got {next:?}"));
             }
             flags.config_path = Some(PathBuf::from(next));
-            index += 1;
         } else if let Some(value) = arg.strip_prefix("--config=") {
             if value.is_empty() {
                 return Err("--config= requires a non-empty path".to_string());
@@ -59,7 +53,6 @@ fn parse_flags(args: &[String]) -> Result<CliFlags, String> {
         } else {
             return Err(format!("unknown flag {arg:?} (run with --help)"));
         }
-        index += 1;
     }
     Ok(flags)
 }
@@ -69,10 +62,17 @@ fn main() {
     if args.first().is_some_and(|arg| arg == "wait-ready") {
         std::process::exit(platformd::runtime::wait_ready::run(&args[1..]));
     }
-    if args.first().is_some_and(|arg| arg == "routes") {
-        let (config, _) = load_config_from(extract_config_path(&args));
+    if args
+        .first()
+        .is_some_and(|arg| arg == "routes" || arg == "upgrade")
+    {
+        let config = if args[0] == "upgrade" {
+            Config::default()
+        } else {
+            load_config_from(extract_config_path(&args)).0
+        };
         let code = platformd::cli::run(&args, &config, &home()).unwrap_or_else(|| {
-            eprintln!("platformd: usage: platformd routes adopt [--check]");
+            eprintln!("platformd: usage: platformd routes adopt [--check] | upgrade [--check]");
             1
         });
         std::process::exit(code);
@@ -223,6 +223,9 @@ fn run_daemon(config: &Config, config_path: &Path) {
     let state_dir = dirs.accounts.parent().unwrap_or(Path::new("."));
     if let Err(e) = ensure_dir(state_dir) {
         fail(&format!("cannot secure {}: {e}", state_dir.display()));
+    }
+    if let Err(e) = platformd::runtime::branding::write_nginx_branding_file(&dirs.home, config) {
+        eprintln!("platformd: cannot publish branding pages: {e}");
     }
 
     let mut auth = AuthState::new(
@@ -448,25 +451,23 @@ fn ensure_dir(path: &Path) -> std::io::Result<()> {
 }
 
 fn extract_config_path(args: &[String]) -> Option<PathBuf> {
-    let mut index = 0;
-    while index < args.len() {
-        if args[index] == "--config" {
+    for (index, arg) in args.iter().enumerate() {
+        if arg == "--config" {
             return args.get(index + 1).map(PathBuf::from);
         }
-        if let Some(value) = args[index].strip_prefix("--config=") {
+        if let Some(value) = arg.strip_prefix("--config=") {
             return (!value.is_empty()).then(|| PathBuf::from(value));
         }
-        index += 1;
     }
     None
 }
 
 fn load_config_from(configured: Option<PathBuf>) -> (Config, PathBuf) {
     let path = configured.unwrap_or_else(|| home().join(".config/platformd/config.toml"));
-    match Config::load(&path) {
-        Ok(config) => (config, path),
-        Err(e) => fail(&e.to_string()),
-    }
+    (
+        Config::load(&path).unwrap_or_else(|e| fail(&e.to_string())),
+        path,
+    )
 }
 
 fn home() -> PathBuf {
@@ -480,6 +481,7 @@ platformd - single-server application platform
 
 Usage: platformd [OPTIONS]
        platformd routes adopt [--check]
+       platformd upgrade [--check] [--version <tag>]
 
 Options:
   --daemon          Run the reconciliation loop and web console server

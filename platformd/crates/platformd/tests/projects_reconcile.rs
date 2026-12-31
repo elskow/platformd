@@ -161,6 +161,7 @@ fn seed_state(fixture: &Fixture, rows: &[(&str, u16, Kind, Option<&str>)]) {
                 port: *port,
                 kind: *kind,
                 deployment: deployment.map(str::to_string),
+                always_on: false,
                 missing_env_file: None,
                 since: platformd::unix_now(),
                 last_active: 0,

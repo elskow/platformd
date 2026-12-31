@@ -282,6 +282,7 @@ mod tests {
             cpu: 0.25,
             idle_timeout: crate::Duration::secs(600),
             cold_start_budget: crate::Duration::secs(15),
+            always_on: false,
             health_path: "/healthz".into(),
             env: std::collections::BTreeMap::new(),
             required_env: Vec::new(),

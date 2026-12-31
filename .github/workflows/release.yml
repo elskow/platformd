@@ -1,0 +1,189 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  console:
+    name: build console
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: platformd/crates/platformd/console/pnpm-lock.yaml
+
+      - name: install & build console
+        working-directory: platformd/crates/platformd/console
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm build
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: console-dist
+          path: platformd/crates/platformd/console/dist
+          if-no-files-found: error
+
+  build:
+    name: build (${{ matrix.arch }})
+    needs: console
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: verify tag matches Cargo.toml version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' platformd/crates/platformd/Cargo.toml | head -n1)"
+          if [[ "${TAG}" != "v${version}" ]]; then
+            echo "::error::tag '${TAG}' does not match Cargo.toml version '${version}'"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: console-dist
+          path: platformd/crates/platformd/console/dist
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: platformd
+
+      - name: build release binaries
+        working-directory: platformd
+        env:
+          CONSOLE_SKIP: "1"
+        run: cargo build --release --workspace
+
+      - name: package tarball
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          PKG="platformd-${TAG}-linux-${ARCH}"
+          mkdir -p "dist/${PKG}/bin" "dist/${PKG}/share/systemd" "dist/${PKG}/scripts" "dist/${PKG}/docs"
+          cp platformd/target/release/platformd "dist/${PKG}/bin/"
+          cp platformd/target/release/platform-nginx "dist/${PKG}/bin/"
+          cp platformd/crates/platformd/platformd.toml.example "dist/${PKG}/share/"
+          cp packaging/systemd/platformd.service "dist/${PKG}/share/systemd/"
+          cp packaging/systemd/platform-nginx.service "dist/${PKG}/share/systemd/"
+          install -m 0755 scripts/install.sh "dist/${PKG}/scripts/install.sh"
+          cp -r docs/. "dist/${PKG}/docs/"
+          cp LICENSE "dist/${PKG}/"
+          cp README.md "dist/${PKG}/"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/platformd-*-linux-*.tar.gz
+          if-no-files-found: error
+
+  smoke:
+    name: smoke (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist
+
+      - name: run release binary smoke checks
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tar -C dist -xzf dist/platformd-*-linux-${ARCH}.tar.gz
+          bin_dir="$(find dist -maxdepth 3 -type f -path '*/bin/platformd' -print -quit | xargs dirname)"
+          "${bin_dir}/platformd" --version
+          "${bin_dir}/platformd" --help >/dev/null
+          "${bin_dir}/platform-nginx" --selftest
+
+  publish:
+    name: publish GitHub Release
+    needs: [ build, smoke ]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: verify tag matches Cargo.toml version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' platformd/crates/platformd/Cargo.toml | head -n1)"
+          if [[ "${TAG}" != "v${version}" ]]; then
+            echo "::error::tag '${TAG}' does not match Cargo.toml version '${version}'"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: generate checksums
+        working-directory: release-assets
+        run: sha256sum platformd-*.tar.gz > SHA256SUMS
+
+      - name: create GitHub Release
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa1b2ef23b03b # v2.2.1
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/platformd-*.tar.gz
+            release-assets/SHA256SUMS

@@ -56,6 +56,7 @@ pub(super) fn deploy_form(api: &Api, request: &impl RequestInfo) -> Response {
     super::api_auth::with_session_read(request, api, Role::Operator, |api| {
         let blank = crate::handler::appform::AppForm::blank();
         let context = spec_context(api, None);
+        let config = api.config();
         Response::json(
             200,
             serde_json::json!({
@@ -63,7 +64,9 @@ pub(super) fn deploy_form(api: &Api, request: &impl RequestInfo) -> Response {
                 "kinds": ["web", "service", "job"],
                 "healths": ["http", "tcp", "none"],
                 "max_members": crate::handler::deploy_wizard::BATCH_CAP,
-                "dns_suffix": api.config().dns.suffix,
+                "dns_suffix": config.dns.suffix,
+                "enforce_limits": config.policy.fleet.enforce_limits,
+                "scale_to_zero": config.policy.sleep.enabled,
                 "existing_apps": context.existing_apps,
                 "existing_deployments": context.existing_deployments,
             })
@@ -369,10 +372,13 @@ pub(super) fn edit_form(api: &Api, request: &Request, name: &str) -> Response {
             _ => None,
         };
         let context = spec_context(api, Some(name));
+        let config = api.config();
         let mut body = serde_json::json!({
             "form": crate::handler::appform::AppForm::from_app(app),
             "existing_apps": context.existing_apps,
             "existing_deployments": context.existing_deployments,
+            "enforce_limits": config.policy.fleet.enforce_limits,
+            "scale_to_zero": config.policy.sleep.enabled,
         });
         if let Some(project) = project {
             body["project"] = serde_json::json!(project);

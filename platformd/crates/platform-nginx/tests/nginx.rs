@@ -1,5 +1,12 @@
+mod support;
+
 use platform_domain::{Name, Port, Route};
 use platform_nginx::nginx::{self, Layout, Publication};
+use std::collections::BTreeMap;
+use std::os::unix::fs::MetadataExt;
+use std::sync::Mutex;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 fn route(name: &str, port: u16) -> Route {
     Route {
@@ -132,6 +139,7 @@ fn publish_promotes_and_keeps_the_previous_generation() {
 
 #[test]
 fn failed_validation_leaves_the_live_tree_untouched() {
+    let _lock = ENV_LOCK.lock().unwrap();
     let root = temp_root("reject");
     let layout = Layout::at(&root);
     let good = vec![route("go-hello", 8101)];
@@ -150,6 +158,9 @@ fn failed_validation_leaves_the_live_tree_untouched() {
 
     let before = std::fs::read_to_string(layout.live().join("routes.tbl")).unwrap();
     let bad = vec![route("other-app", 8102)];
+    let failing_nginx = root.join("failing-nginx");
+    support::write_script(&failing_nginx, "#!/bin/sh\necho rejected >&2\nexit 1\n");
+    std::env::set_var("PLATFORM_NGINX_BIN", &failing_nginx);
     let result = nginx::publish(&Publication {
         layout: &layout,
         routes: &bad,
@@ -161,6 +172,7 @@ fn failed_validation_leaves_the_live_tree_untouched() {
         server_error_page: None,
         validate: true,
     });
+    std::env::remove_var("PLATFORM_NGINX_BIN");
 
     assert!(
         result.is_err(),
@@ -203,6 +215,172 @@ fn publish_installs_the_waking_page() {
     assert!(
         leftovers.is_empty(),
         "temp files must be cleaned up: {leftovers:?}"
+    );
+}
+
+#[test]
+fn publish_skips_rewriting_unchanged_pages() {
+    let root = temp_root("waking-unchanged");
+    let waking = root.join("www/waking");
+    let layout = Layout::at(&root.join("nginx"));
+    let routes = vec![route("go-hello", 8101)];
+    let publish = || {
+        nginx::publish(&Publication {
+            layout: &layout,
+            routes: &routes,
+            config: nginx::render(&routes, default_root()),
+            bootstrap: String::from("# bootstrap\n"),
+            default_server: String::from("# default\n"),
+            waking_page: Some((&waking, "same page")),
+            not_found_page: Some((&waking, "same 404")),
+            server_error_page: Some((&waking, "same 500")),
+            validate: false,
+        })
+        .expect("publish");
+    };
+    publish();
+    let index = waking.join("index.html");
+    let before = std::fs::metadata(&index).unwrap();
+    publish();
+    let after = std::fs::metadata(&index).unwrap();
+    assert_eq!(
+        before.ino(),
+        after.ino(),
+        "unchanged page must not be rewritten"
+    );
+    assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+    assert_eq!(std::fs::read_to_string(&index).unwrap(), "same page");
+}
+
+#[test]
+fn reload_failure_restores_live_symlink_and_static_pages() {
+    let _lock = ENV_LOCK.lock().unwrap();
+    let root = temp_root("reload-rollback");
+    let waking = root.join("www/waking");
+    let layout = Layout::at(&root.join("nginx"));
+    let first = vec![route("go-hello", 8101)];
+    nginx::publish(&Publication {
+        layout: &layout,
+        routes: &first,
+        config: nginx::render(&first, default_root()),
+        bootstrap: String::from("# bootstrap\n"),
+        default_server: String::from("# default\n"),
+        waking_page: Some((&waking, "old waking")),
+        not_found_page: Some((&waking, "old 404")),
+        server_error_page: Some((&waking, "old 500")),
+        validate: false,
+    })
+    .expect("seed generation");
+
+    let ok_nginx = root.join("ok-nginx");
+    let failing_systemctl = root.join("failing-systemctl");
+    support::write_script(&ok_nginx, "#!/bin/sh\nexit 0\n");
+    support::write_script(&failing_systemctl, "#!/bin/sh\nexit 1\n");
+    let second = vec![route("py-worker", 8102)];
+    std::env::set_var("PLATFORM_NGINX_BIN", &ok_nginx);
+    std::env::set_var("PLATFORM_SYSTEMCTL_BIN", &failing_systemctl);
+    let result = nginx::publish(&Publication {
+        layout: &layout,
+        routes: &second,
+        config: nginx::render(&second, default_root()),
+        bootstrap: String::from("# bootstrap\n"),
+        default_server: String::from("# default\n"),
+        waking_page: Some((&waking, "new waking")),
+        not_found_page: Some((&waking, "new 404")),
+        server_error_page: Some((&waking, "new 500")),
+        validate: true,
+    });
+    std::env::remove_var("PLATFORM_NGINX_BIN");
+    std::env::remove_var("PLATFORM_SYSTEMCTL_BIN");
+
+    let err = result.expect_err("reload must fail");
+    assert!(err.contains("rolled back"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(layout.live().join("routes.tbl")).unwrap(),
+        "go-hello 8101\n",
+        "live symlink must point at the previous generation"
+    );
+    assert_eq!(
+        std::fs::read_to_string(waking.join("index.html")).unwrap(),
+        "old waking"
+    );
+    assert_eq!(
+        std::fs::read_to_string(waking.join("404.html")).unwrap(),
+        "old 404"
+    );
+    assert_eq!(
+        std::fs::read_to_string(waking.join("500.html")).unwrap(),
+        "old 500"
+    );
+}
+
+#[test]
+fn public_multi_host_config_has_one_default_tls_reject_server() {
+    let root = temp_root("multi-tls");
+    let cert = root.join("fullchain.pem");
+    let key = root.join("privkey.pem");
+    support::generate_cert(&key, &cert, "example.test", "example.test", 45);
+    let options = platform_nginx::protocol::Options {
+        ingress_mode: platform_nginx::protocol::IngressMode::Public,
+        tls_mode: platform_nginx::protocol::TlsMode::External,
+        acme_dir: root.clone(),
+        console_host: Some("console.example.test".into()),
+        ..platform_nginx::protocol::Options::default()
+    };
+    let routes = vec![route("go-hello", 8101), route("py-worker", 8102)];
+    let mut certs = BTreeMap::new();
+    for host in [
+        "go-hello.example.test",
+        "py-worker.example.test",
+        "console.example.test",
+    ] {
+        certs.insert(
+            host.to_string(),
+            nginx::CertOutcome::Ready(nginx::tls::CertPair {
+                cert: cert.clone(),
+                key: key.clone(),
+            }),
+        );
+    }
+    let rendered = nginx::render_generation_with_options(&routes, 7, &options, &certs);
+    let default = nginx::bootstrap::default_server_block_for(
+        std::path::Path::new("/var/www/waking"),
+        platform_nginx::protocol::IngressMode::Public,
+        &options.acme_webroot,
+        true,
+    );
+    let combined = format!("events {{}}\nhttp {{\n{default}\n{rendered}\n}}\n");
+    assert_eq!(
+        combined.matches("listen 443 ssl default_server;").count(),
+        1
+    );
+    assert_eq!(
+        combined
+            .matches("listen [::]:443 ssl default_server;")
+            .count(),
+        1
+    );
+    assert_eq!(combined.matches("ssl_reject_handshake on;").count(), 1);
+    assert_eq!(combined.matches("listen 443 ssl;").count(), 3);
+
+    let Ok(version) = std::process::Command::new("nginx").arg("-v").output() else {
+        return;
+    };
+    if !version.status.success() {
+        return;
+    }
+    let probe = root.join("probe.conf");
+    let pid = root.join("probe.pid");
+    std::fs::write(&probe, combined).unwrap();
+    let global = format!("pid {}; error_log stderr;", pid.display());
+    let check = std::process::Command::new("nginx")
+        .args(["-t", "-g", &global, "-c", probe.to_str().unwrap()])
+        .output()
+        .expect("run nginx -t");
+    assert!(
+        check.status.success(),
+        "nginx rejected public multi-host config: {}",
+        String::from_utf8_lossy(&check.stderr)
     );
 }
 

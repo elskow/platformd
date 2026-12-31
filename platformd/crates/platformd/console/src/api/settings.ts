@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { request } from "./client";
+import { getCsrfToken, request } from "./client";
 import { keys } from "./query-keys";
+import type { RootMode } from "@/lib/branding";
 
 export interface DnsSettings {
   suffix: string;
@@ -19,6 +20,8 @@ export interface FleetSettings {
   default_quota_mib: number;
   default_quota_apps: number;
   warm_after_secs: number;
+  enforce_limits: boolean;
+  scale_to_zero: boolean;
 }
 
 export interface ProjectsSettings {
@@ -41,12 +44,28 @@ export interface RetentionSettings {
   nix_gc_max_mib: number;
 }
 
+export interface BrandingSettings {
+  name: string;
+  root_mode: RootMode;
+  custom_landing_path: string | null;
+  custom_landing_url: string | null;
+  logo_path: string | null;
+  favicon_path: string | null;
+  accent_color: string | null;
+  custom_css_path: string | null;
+  support_url: string | null;
+  footer_text: string | null;
+  show_powered_by: boolean;
+  error_pages_dir: string | null;
+}
+
 export interface RuntimeSettings {
   dns: DnsSettings;
   api: ApiSettings;
   fleet: FleetSettings;
   projects: ProjectsSettings;
   retention: RetentionSettings;
+  branding: BrandingSettings;
 }
 
 export interface HostConfigSummary {
@@ -60,6 +79,10 @@ export interface HostConfigSummary {
   podman_bin: string;
   max_connections: number;
   max_contract_bytes: number;
+  ingress_mode?: "tunnel" | "public";
+  tls_mode?: "certbot" | "wildcard" | "external";
+  console_host?: string | null;
+  branding_pages?: string[];
 }
 
 export interface NixGcRecord {
@@ -106,6 +129,42 @@ export function saveSettings(settings: RuntimeSettings): Promise<SaveSettingsRes
 export function triggerNixGc(): Promise<{ queued: boolean; nix_gc: NixGcStatus }> {
   return request<{ queued: boolean; nix_gc: NixGcStatus }>("/api/settings/nix-gc", {
     method: "POST",
+  });
+}
+
+function uploadContentType(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".ico")) return "image/x-icon";
+  return "application/octet-stream";
+}
+
+export async function uploadBrandingAsset(
+  kind: "logo" | "favicon",
+  file: File,
+): Promise<{ saved: boolean; path: string }> {
+  const res = await fetch(`/api/settings/branding/${kind}`, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": uploadContentType(file),
+      "X-CSRF-Token": getCsrfToken(),
+    },
+    body: file,
+  });
+  const data = (await res.json().catch(() => ({}))) as { saved?: boolean; path?: string; error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Failed to upload ${kind}`);
+  }
+  return { saved: Boolean(data.saved), path: data.path ?? "" };
+}
+
+export function deleteBrandingAsset(kind: "logo" | "favicon"): Promise<{ removed: boolean }> {
+  return request<{ removed: boolean }>(`/api/settings/branding/${kind}`, {
+    method: "DELETE",
   });
 }
 

@@ -6,6 +6,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandingProvider, useBranding } from "@/lib/branding";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/theme.css";
@@ -94,7 +95,13 @@ async function postAuth(path: string, body: Record<string, string>): Promise<{ r
 function AuthPage() {
   const mode = serverMode();
   const copy = MODES[mode];
+  const branding = useBranding();
   const { light, toggle } = useTheme();
+  const footerHref = branding.support_url ?? (branding.show_powered_by ? GITHUB_URL : null);
+  const sub =
+    mode === "login"
+      ? `Sign in to your ${branding.name} console.`
+      : copy.sub;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -169,7 +176,7 @@ function AuthPage() {
         <div className="mx-auto my-auto w-full max-w-[320px] py-10">
           <div className="mb-6 text-center">
             <h1 className="m-0 text-[22px] font-semibold tracking-[-0.025em] text-fg">{copy.title}</h1>
-            <p className="m-0 mt-1.5 text-[13px] text-muted">{copy.sub}</p>
+            <p className="m-0 mt-1.5 text-[13px] text-muted">{sub}</p>
           </div>
 
           {error ? (
@@ -304,28 +311,31 @@ function AuthPage() {
         </div>
 
         {/* Bottom Console Footer */}
-        <footer className="flex items-center justify-center pb-1">
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="platformd — see the source on GitHub"
-            className="group relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium tracking-[-0.01em] text-muted no-underline transition-colors hover:text-fg hover:no-underline focus-visible:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          >
-            <span
-              role="tooltip"
-              className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 inline-flex -translate-x-1/2 translate-y-1 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-fg opacity-0 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none"
+        <footer className="flex flex-col items-center justify-center gap-1 pb-1">
+          {footerHref ? (
+            <a
+              href={footerHref}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={branding.name}
+              className="group relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium tracking-[-0.01em] text-muted no-underline transition-colors hover:text-fg hover:no-underline focus-visible:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
             >
-              <span>See the source</span>
-              <ArrowUpRight className="size-3" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 top-full size-[7px] -translate-x-1/2 -translate-y-[3.5px] rotate-45 border-b border-r border-border bg-surface"
-              />
+              <BrandMark className="size-4" />
+              <span>{branding.name}</span>
+              <ArrowUpRight className="size-3 opacity-60" aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium tracking-[-0.01em] text-muted">
+              <BrandMark className="size-4" />
+              <span>{branding.name}</span>
             </span>
-            <BrandMark className="size-4" />
-            <span>platformd</span>
-          </a>
+          )}
+          {branding.footer_text ? (
+            <span className="text-[11px] text-faint">{branding.footer_text}</span>
+          ) : null}
+          {branding.show_powered_by && branding.name !== "platformd" ? (
+            <span className="text-[11px] text-faint">Powered by platformd</span>
+          ) : null}
         </footer>
       </main>
 
@@ -348,6 +358,8 @@ function AuthPage() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <AuthPage />
+    <BrandingProvider>
+      <AuthPage />
+    </BrandingProvider>
   </StrictMode>,
 );

@@ -30,6 +30,7 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 jsonwebtoken = { workspace = true }
 aws-lc-rs = { workspace = true }
+libc = { workspace = true }
 password-hash = "0.6.1"
 zbus = { version = "5.13", default-features = false, features = ["async-io", "blocking-api"] }
 

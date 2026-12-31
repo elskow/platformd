@@ -376,7 +376,8 @@ impl Projects {
         contract: &ProjectContract,
     ) -> Result<(Vec<App>, String), String> {
         let apps = convert(source, contract).map_err(|error| error.to_string())?;
-        let quota = source.quota(self.runtime().defaults);
+        let rt = self.runtime();
+        let quota = source.quota(rt.defaults);
         let max_apps = NonZeroUsize::new(quota.apps)
             .ok_or_else(|| format!("{}: quota_apps must be at least 1", source.name))?;
         let apps = validate_with(
@@ -384,6 +385,7 @@ impl Projects {
             Limits {
                 max_apps,
                 budget_mib: quota.mib,
+                enforce_limits: rt.enforce_limits,
             },
         )
         .map_err(|error| error.to_string())?;

@@ -78,6 +78,7 @@ export function MemberRow({
               <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
                 {app.kind}
                 {app.port ? ` · :${app.port}` : ""}
+                {app.kind === "web" && app.always_on ? " · always on" : ""}
               </span>
             </div>
 

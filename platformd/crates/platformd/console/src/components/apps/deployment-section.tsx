@@ -78,11 +78,13 @@ export function DeploymentSection({
   canOperate,
   defaultExpanded = false,
   targeted = false,
+  enforceLimits = true,
 }: {
   card: DeploymentCard;
   canOperate: boolean;
   defaultExpanded?: boolean;
   targeted?: boolean;
+  enforceLimits?: boolean;
 }) {
   const proj = card.project;
   const activeBuild = proj?.build ?? null;
@@ -351,6 +353,7 @@ export function DeploymentSection({
           name={card.name}
           project={proj}
           members={card.members}
+          enforceLimits={enforceLimits}
           onClose={() => setEditingLimits(false)}
         />
       ) : null}

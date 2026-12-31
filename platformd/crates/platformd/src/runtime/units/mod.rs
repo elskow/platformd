@@ -26,14 +26,29 @@ pub fn network_unit(revision: &str) -> String {
     format!("{header}[Unit]\nDescription=Workload network\n\n[Network]\nNetworkName={NETWORK}\nDriver=bridge\n")
 }
 
-pub fn fleet_slice_unit(budget_mib: u32, revision: &str) -> String {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceLimits {
+    Enforced,
+    Uncapped,
+}
+
+pub fn fleet_slice_unit(budget_mib: Option<u32>, revision: &str) -> String {
     let header = header(revision);
-    let high = (u64::from(budget_mib) * 90 / 100)
-        .max(64)
-        .min(u64::from(budget_mib));
-    format!(
-        "{header}[Unit]\nDescription=platformd workload fleet memory slice\n\n[Slice]\nMemoryHigh={high}M\nMemoryMax={budget_mib}M\n"
-    )
+    match budget_mib {
+        Some(budget_mib) => {
+            let high = (u64::from(budget_mib) * 90 / 100)
+                .max(64)
+                .min(u64::from(budget_mib));
+            format!(
+                "{header}[Unit]\nDescription=platformd workload fleet memory slice\n\n[Slice]\nMemoryHigh={high}M\nMemoryMax={budget_mib}M\n"
+            )
+        }
+        None => {
+            format!(
+                "{header}[Unit]\nDescription=platformd workload fleet memory slice\n\n[Slice]\n"
+            )
+        }
+    }
 }
 
 pub fn deployment_target(revision: &str, deployment: &str, members: &[&App]) -> String {
@@ -81,9 +96,37 @@ pub fn render_with_links(
     link_ports: &BTreeMap<&str, u16>,
     host_slot: Option<Port>,
 ) -> Units {
+    render_with_limits(
+        app,
+        revision,
+        env_dir,
+        service_ports,
+        link_ports,
+        host_slot,
+        ResourceLimits::Enforced,
+    )
+}
+
+pub fn render_with_limits(
+    app: &App,
+    revision: &str,
+    env_dir: &str,
+    service_ports: &BTreeMap<&str, u16>,
+    link_ports: &BTreeMap<&str, u16>,
+    host_slot: Option<Port>,
+    limits: ResourceLimits,
+) -> Units {
     let header = header(revision);
     Units {
-        container: container_unit(app, &header, env_dir, service_ports, link_ports, host_slot),
+        container: container_unit(
+            app,
+            &header,
+            env_dir,
+            service_ports,
+            link_ports,
+            host_slot,
+            limits,
+        ),
     }
 }
 
@@ -134,6 +177,7 @@ fn container_unit(
     service_ports: &BTreeMap<&str, u16>,
     link_ports: &BTreeMap<&str, u16>,
     host_slot: Option<Port>,
+    limits: ResourceLimits,
 ) -> String {
     let mut unit = UnitWriter::new();
     unit.push(header.trim_end());
@@ -229,10 +273,7 @@ fn container_unit(
         );
     }
     unit.field("Slice", FLEET_SLICE);
-    unit.field("MemoryHigh", &memory_high(app.mem));
-    unit.field("MemoryMax", &memory_max(app.mem));
-    unit.field("MemorySwapMax", &memory_swap_max(app.mem));
-    unit.field("CPUQuota", &format!("{:.0}%", (app.cpu * 100.0).max(1.0)));
+    apply_resource_limits(&mut unit, app, limits);
     unit.field("Restart", restart_policy(app.kind));
     unit.field("RestartSec", "2");
     unit.field("TimeoutStopSec", &STOP_GRACE_SECS.to_string());
@@ -248,6 +289,15 @@ fn harden_container(unit: &mut UnitWriter) {
     unit.field("NoNewPrivileges", "true");
     unit.field("DropCapability", "NET_RAW");
     unit.field("PidsLimit", "256");
+}
+
+fn apply_resource_limits(unit: &mut UnitWriter, app: &App, limits: ResourceLimits) {
+    if limits == ResourceLimits::Enforced {
+        unit.field("MemoryHigh", &memory_high(app.mem));
+        unit.field("MemoryMax", &memory_max(app.mem));
+        unit.field("MemorySwapMax", &memory_swap_max(app.mem));
+        unit.field("CPUQuota", &format!("{:.0}%", (app.cpu * 100.0).max(1.0)));
+    }
 }
 
 fn readiness_gate(targets: &[String], budget: u64) -> String {
@@ -326,5 +376,46 @@ mod tests {
             "rev1",
         );
         assert!(!remote.container.contains("Pull="), "{}", remote.container);
+    }
+
+    #[test]
+    fn uncapped_limits_omit_memory_and_cpu_caps_but_keep_hardening() {
+        let hex = "a".repeat(64);
+        let app = sample_app(&format!("ghcr.io/acme/web@sha256:{hex}"));
+        let units = render_with_limits(
+            &app,
+            "rev1",
+            DEFAULT_ENV_DIR,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            None,
+            ResourceLimits::Uncapped,
+        );
+        assert!(
+            !units.container.contains("MemoryHigh="),
+            "{}",
+            units.container
+        );
+        assert!(
+            !units.container.contains("MemoryMax="),
+            "{}",
+            units.container
+        );
+        assert!(
+            !units.container.contains("MemorySwapMax="),
+            "{}",
+            units.container
+        );
+        assert!(
+            !units.container.contains("CPUQuota="),
+            "{}",
+            units.container
+        );
+        assert!(units.container.contains("NoNewPrivileges=true"));
+        assert!(units.container.contains("DropCapability=NET_RAW"));
+        assert!(units.container.contains("PidsLimit=256"));
+        let slice = fleet_slice_unit(None, "rev1");
+        assert!(!slice.contains("MemoryHigh="), "{slice}");
+        assert!(!slice.contains("MemoryMax="), "{slice}");
     }
 }

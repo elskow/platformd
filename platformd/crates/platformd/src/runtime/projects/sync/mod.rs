@@ -37,6 +37,7 @@ pub(super) struct ProjectRuntime {
     pub(super) builder: Builder,
     pub(super) poll: Duration,
     pub(super) defaults: QuotaDefaults,
+    pub(super) enforce_limits: bool,
     pub(super) retention: Retention,
 }
 
@@ -100,6 +101,7 @@ impl Projects {
             builder: Builder::from_app_config(config),
             poll: Duration::from_secs(config.projects.poll_interval_secs.clamp(60, 3600)),
             defaults: config.policy.projects,
+            enforce_limits: config.policy.fleet.enforce_limits,
             retention: config.retention,
         };
         let projects = Arc::new(Projects {
@@ -148,6 +150,7 @@ impl Projects {
             builder: Builder::from_app_config(&effective),
             poll: Duration::from_secs(effective.projects.poll_interval_secs.clamp(60, 3600)),
             defaults: effective.policy.projects,
+            enforce_limits: effective.policy.fleet.enforce_limits,
             retention: effective.retention,
         };
         *self.runtime.write().unwrap_or_else(PoisonError::into_inner) = next;

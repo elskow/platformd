@@ -15,7 +15,7 @@ impl Reconcile {
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: None,
-            applied_routes: Arc::new(Mutex::new(None)),
+            applied_publication: Arc::new(Mutex::new(None)),
             serial: Arc::new(Mutex::new(())),
             proxy: None,
         }
@@ -33,7 +33,7 @@ impl Reconcile {
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: Some(projects),
-            applied_routes: Arc::new(Mutex::new(None)),
+            applied_publication: Arc::new(Mutex::new(None)),
             serial: Arc::new(Mutex::new(())),
             proxy: None,
         }

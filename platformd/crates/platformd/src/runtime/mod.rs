@@ -1,6 +1,7 @@
 pub mod activation;
 pub mod atomic;
 pub mod backup;
+pub mod branding;
 pub mod config;
 pub mod dirs;
 pub mod envfiles;
@@ -20,6 +21,7 @@ pub mod snapshot;
 pub mod spec;
 pub mod spec_cache;
 pub mod spec_file;
+pub mod terminal;
 pub mod units;
 pub mod wait_ready;
 pub mod workloads;

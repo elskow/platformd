@@ -36,6 +36,11 @@ fn put_settings(api: &Api, request: &Request) -> Response {
         if let Err(fields) = validate_and_normalize(&mut incoming) {
             return Response::error_with_fields(400, "invalid settings", &fields);
         }
+        let mut path_errors = BTreeMap::new();
+        path_errors.extend(api.branding_validate_paths(&mut incoming.branding));
+        if !path_errors.is_empty() {
+            return Response::error_with_fields(400, "invalid settings", &path_errors);
+        }
         let _guard = api
             .settings_lock
             .lock()
@@ -56,6 +61,9 @@ fn put_settings(api: &Api, request: &Request) -> Response {
             Err(SettingsError::ReadOnly(message)) => return Response::error(409, &message),
             Err(SettingsError::Io(message)) => return Response::error(500, &message),
         };
+        if let Err(error) = api.branding_write_nginx_file(&updated) {
+            eprintln!("platformd: cannot publish branding pages: {error}");
+        }
         api.apply_config(updated.clone());
         let detail = if changed.is_empty() {
             "no keys changed".to_string()
@@ -105,6 +113,9 @@ fn trigger_nix_gc(api: &Api, request: &Request) -> Response {
 }
 
 fn check_fleet_fit(api: &Api, settings: &RuntimeSettings) -> Result<(), BTreeMap<String, String>> {
+    if !settings.fleet.enforce_limits {
+        return Ok(());
+    }
     let Ok(raw) = api.spec_file().read() else {
         return Ok(());
     };
@@ -123,6 +134,7 @@ fn check_fleet_fit(api: &Api, settings: &RuntimeSettings) -> Result<(), BTreeMap
     let limits = Limits {
         max_apps,
         budget_mib: settings.fleet.budget_mib,
+        enforce_limits: true,
     };
     let quota = QuotaDefaults {
         mib: settings.fleet.default_quota_mib,
@@ -173,9 +185,16 @@ fn usage_summary(api: &Api) -> serde_json::Value {
 
 fn payload(api: &Api, reconcile_triggered: Option<bool>) -> serde_json::Value {
     let config = api.config();
+    let mut host = serde_json::to_value(api.host_config_summary()).unwrap_or_default();
+    if let Some(obj) = host.as_object_mut() {
+        obj.insert(
+            "branding_pages".into(),
+            serde_json::json!(api.branding_detected_pages()),
+        );
+    }
     let mut value = serde_json::json!({
         "settings": RuntimeSettings::from_config(&config),
-        "host": api.host_config_summary(),
+        "host": host,
         "nix_gc": api.projects.nix_gc_status(),
         "usage": usage_summary(api),
     });

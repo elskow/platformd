@@ -298,13 +298,22 @@ export function AppsPage() {
             count={filteredDeployments.length}
             aside={
               view.limits ? (
-                <span
-                  title="Fleet capacity across all deployments and connected repositories"
-                  className="font-mono text-[12px] tabular-nums text-faint"
-                >
-                  {counts.all} / {view.limits.max_apps} apps
-                  <span className="hidden sm:inline"> · {view.limits.budget_mib} MiB cap</span>
-                </span>
+                view.limits.enforce_limits === false ? (
+                  <span
+                    title="Resource limits are disabled in Settings"
+                    className="font-mono text-[12px] tabular-nums text-faint"
+                  >
+                    {counts.all} apps · uncapped
+                  </span>
+                ) : (
+                  <span
+                    title="Fleet capacity across all deployments and connected repositories"
+                    className="font-mono text-[12px] tabular-nums text-faint"
+                  >
+                    {counts.all} / {view.limits.max_apps} apps
+                    <span className="hidden sm:inline"> · {view.limits.budget_mib} MiB cap</span>
+                  </span>
+                )
               ) : null
             }
           />
@@ -316,6 +325,7 @@ export function AppsPage() {
                 canOperate={canOperate}
                 defaultExpanded={autoExpandAll}
                 targeted={targetHashId === `deploy-${deployment.name}`}
+                enforceLimits={view.limits?.enforce_limits}
               />
             ))}
           </div>

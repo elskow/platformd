@@ -1,6 +1,6 @@
-import { Broom, Cpu, HardDrives, LockSimple, Warning } from "@phosphor-icons/react";
+import { Broom, Cpu, LockSimple, Warning } from "@phosphor-icons/react";
 
-import type { FleetUsage, HostConfigSummary, NixGcStatus } from "@/api/settings";
+import type { HostConfigSummary, NixGcStatus } from "@/api/settings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,87 +12,7 @@ import {
   type SectionProps,
 } from "./section-cards";
 
-export function FleetSection({
-  draft,
-  errors,
-  disabled,
-  dirty,
-  usage,
-  update,
-}: SectionProps & { usage: FleetUsage }) {
-  return (
-    <SectionCard
-      id="settings-fleet"
-      dirty={dirty}
-      icon={<HardDrives aria-hidden="true" className="size-4 text-muted" />}
-      title="Fleet & Project Quotas"
-      badge={
-        <span className="font-mono text-[12px] tabular-nums text-faint">
-          {usage.budget_mib_used} / {draft.fleet.budget_mib} MiB · {usage.apps} / {draft.fleet.max_apps} apps
-        </span>
-      }
-    >
-      <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-3">
-        <NumberField
-          id="settings-max-apps"
-          label="Max apps"
-          value={draft.fleet.max_apps}
-          min={1}
-          max={256}
-          hint="Maximum components across local apps and projects."
-          error={errors["fleet.max_apps"]}
-          disabled={disabled}
-          onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, max_apps: value } }))}
-        />
-        <NumberField
-          id="settings-budget-mib"
-          label="Fleet budget (MiB)"
-          value={draft.fleet.budget_mib}
-          min={64}
-          max={1_048_576}
-          hint="Total memory budget including per-kind overhead."
-          error={errors["fleet.budget_mib"]}
-          disabled={disabled}
-          onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, budget_mib: value } }))}
-        />
-        <NumberField
-          id="settings-warm-after"
-          label="Warm sleep delay (s)"
-          value={draft.fleet.warm_after_secs}
-          min={10}
-          max={86_400}
-          formatted={formatDuration(draft.fleet.warm_after_secs)}
-          hint="Idle seconds before freezing web workloads."
-          error={errors["fleet.warm_after_secs"]}
-          disabled={disabled}
-          onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, warm_after_secs: value } }))}
-        />
-        <NumberField
-          id="settings-default-quota-mib"
-          label="Default project quota (MiB)"
-          value={draft.fleet.default_quota_mib}
-          min={32}
-          max={draft.fleet.budget_mib}
-          hint="Default reserved memory for projects without an explicit quota."
-          error={errors["fleet.default_quota_mib"]}
-          disabled={disabled}
-          onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, default_quota_mib: value } }))}
-        />
-        <NumberField
-          id="settings-default-quota-apps"
-          label="Default project quota (apps)"
-          value={draft.fleet.default_quota_apps}
-          min={1}
-          max={draft.fleet.max_apps}
-          hint="Default component slot limit for projects without an explicit quota."
-          error={errors["fleet.default_quota_apps"]}
-          disabled={disabled}
-          onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, default_quota_apps: value } }))}
-        />
-      </div>
-    </SectionCard>
-  );
-}
+export { FleetSection } from "./fleet-section";
 
 export function BuildsSection({ draft, errors, disabled, dirty, update }: SectionProps) {
   return (
@@ -358,6 +278,9 @@ export function HostInfoSection({ host }: { host: HostConfigSummary }) {
     ["podman_bin", host.podman_bin],
     ["max_connections", String(host.max_connections)],
     ["max_contract_bytes", formatBytes(host.max_contract_bytes)],
+    ["ingress_mode", host.ingress_mode ?? "tunnel"],
+    ["tls_mode", host.tls_mode ?? "certbot"],
+    ["console_host", host.console_host || "unset"],
   ];
   return (
     <SectionCard

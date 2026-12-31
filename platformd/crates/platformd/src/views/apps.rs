@@ -26,6 +26,7 @@ pub struct AppRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route_host: Option<String>,
     pub has_backup: bool,
+    pub always_on: bool,
     #[serde(skip)]
     pub has_lastgood: bool,
     pub image: String,
@@ -111,6 +112,7 @@ pub fn app_row(
         routed: is_routed,
         route_host,
         has_backup: app.backup.is_some(),
+        always_on: app.always_on,
         has_lastgood,
         image: app.image.as_str().to_string(),
         deployment: app.deployment_name().map(ToString::to_string),

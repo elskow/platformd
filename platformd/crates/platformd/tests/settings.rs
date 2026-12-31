@@ -396,3 +396,65 @@ fn nix_gc_trigger_runs_and_persists_status_and_audit() {
         "{audit}"
     );
 }
+
+#[test]
+fn disabling_enforce_limits_and_scale_to_zero_round_trips_and_skips_fit_check() {
+    let home = unique_home("uncapped");
+    let cfg_path = home.join("config.toml");
+    let spec_path = home.join("apps.yaml");
+    std::fs::write(
+        &spec_path,
+        "apps:\n  - name: big-web\n    image: ghcr.io/x/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    mem: 512MiB\n",
+    )
+    .expect("spec");
+    let raw_cfg = format!(
+        "manage_systemd = false\n[spec]\npath = \"{}\"\n[paths]\nstate = \"state.json\"\n",
+        spec_path.display()
+    );
+    let api = make_api(&home, &cfg_path, &raw_cfg);
+    let (owner, csrf) = sign_in_as(&api, "owner", "correct-horse-battery");
+
+    let mut payload = RuntimeSettings::from_config(&api.config());
+    payload.fleet.budget_mib = 128;
+    payload.fleet.default_quota_mib = 128;
+    payload.fleet.enforce_limits = true;
+    let rejected = support::call(
+        &api,
+        support::json_request(
+            "PUT",
+            "/api/settings",
+            &serde_json::to_string(&payload).expect("json"),
+            &owner,
+            &csrf,
+        ),
+    );
+    assert_eq!(rejected.status, 400, "{}", rejected.body);
+    assert!(
+        rejected.body.contains("exceeds the proposed fleet limits"),
+        "{}",
+        rejected.body
+    );
+
+    payload.fleet.default_quota_mib = 256;
+    payload.fleet.enforce_limits = false;
+    payload.fleet.scale_to_zero = false;
+    let accepted = support::call(
+        &api,
+        support::json_request(
+            "PUT",
+            "/api/settings",
+            &serde_json::to_string(&payload).expect("json"),
+            &owner,
+            &csrf,
+        ),
+    );
+    assert_eq!(accepted.status, 200, "{}", accepted.body);
+    let body: serde_json::Value = serde_json::from_str(&accepted.body).expect("json");
+    assert_eq!(body["settings"]["fleet"]["enforce_limits"], false);
+    assert_eq!(body["settings"]["fleet"]["scale_to_zero"], false);
+    assert_eq!(body["reconcile_triggered"], true);
+
+    let reparsed = Config::load(&cfg_path).expect("reload config");
+    assert!(!reparsed.policy.fleet.enforce_limits);
+    assert!(!reparsed.policy.sleep.enabled);
+}

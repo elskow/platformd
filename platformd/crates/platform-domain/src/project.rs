@@ -46,6 +46,8 @@ pub struct ComponentOverrides {
     pub cold_start_budget: Option<Duration>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup: Option<Backup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_on: Option<bool>,
 }
 
 impl ComponentOverrides {
@@ -55,6 +57,7 @@ impl ComponentOverrides {
             && self.idle_timeout.is_none()
             && self.cold_start_budget.is_none()
             && self.backup.is_none()
+            && self.always_on.is_none()
     }
 }
 
@@ -327,6 +330,9 @@ pub fn local_limits(
     reserved: Quota,
     local_apps: usize,
 ) -> Result<Limits, QuotaPoolError> {
+    if !limits.enforce_limits {
+        return Ok(limits);
+    }
     let slots = limits
         .max_apps
         .get()
@@ -342,6 +348,7 @@ pub fn local_limits(
     Ok(Limits {
         max_apps: std::num::NonZeroUsize::new(slots.max(1)).expect("clamped to at least one"),
         budget_mib,
+        enforce_limits: true,
     })
 }
 
@@ -369,18 +376,20 @@ pub fn validate_projects(
         }
     }
 
-    let reserved = reserve(projects, defaults);
-    if reserved.mib > limits.budget_mib {
-        return Err(ProjectError::QuotaExceedsBudget {
-            reserved_mib: reserved.mib,
-            budget_mib: limits.budget_mib,
-        });
-    }
-    if reserved.apps > limits.max_apps.get() {
-        return Err(ProjectError::QuotaExceedsSlots {
-            reserved_apps: reserved.apps,
-            max_apps: limits.max_apps.get(),
-        });
+    if limits.enforce_limits {
+        let reserved = reserve(projects, defaults);
+        if reserved.mib > limits.budget_mib {
+            return Err(ProjectError::QuotaExceedsBudget {
+                reserved_mib: reserved.mib,
+                budget_mib: limits.budget_mib,
+            });
+        }
+        if reserved.apps > limits.max_apps.get() {
+            return Err(ProjectError::QuotaExceedsSlots {
+                reserved_apps: reserved.apps,
+                max_apps: limits.max_apps.get(),
+            });
+        }
     }
 
     let mut names: BTreeSet<&str> = BTreeSet::new();

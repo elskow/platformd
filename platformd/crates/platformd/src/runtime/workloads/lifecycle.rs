@@ -11,7 +11,7 @@ impl State {
         for validated in spec {
             let app = &validated.app;
             let current = self.workloads.get(app.name.as_str()).map(|w| w.lifecycle);
-            let target = next_from_readiness(&validated.readiness, current, app.kind);
+            let target = next_from_readiness(&validated.readiness, current, app.auto_sleeps());
             if let Some(to) = target {
                 out.push(Transition {
                     name: app.name.clone(),
@@ -52,11 +52,13 @@ impl State {
                 continue;
             };
             let kind_changed = workload.kind != app.kind;
+            let always_on_changed = workload.always_on != app.always_on;
             let deployment_changed = workload.deployment.as_deref() != app.deployment_name();
             let port = app.container_port().unwrap_or(0);
             let port_changed = workload.port != port;
-            if kind_changed || deployment_changed || port_changed {
+            if kind_changed || always_on_changed || deployment_changed || port_changed {
                 workload.kind = app.kind;
+                workload.always_on = app.always_on;
                 workload.deployment = app.deployment_name().map(str::to_string);
                 workload.port = port;
                 self.generation += 1;
@@ -86,6 +88,7 @@ impl State {
                         lifecycle,
                         port: app.container_port().unwrap_or(0),
                         kind: app.kind,
+                        always_on: app.always_on,
                         deployment: app.deployment_name().map(str::to_string),
                         missing_env_file,
                         since: now,
@@ -110,8 +113,8 @@ impl State {
             return Vec::new();
         };
         let current = workload.lifecycle;
-        let kind = workload.kind;
-        let target = next_from_status(status, current, kind);
+        let auto_sleeps = workload.auto_sleeps();
+        let target = next_from_status(status, current, auto_sleeps);
         let Some(target) = target else {
             return Vec::new();
         };

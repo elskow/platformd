@@ -54,7 +54,7 @@ impl Report {
     }
 }
 
-const TOOLS: [(&str, Need, &str); 7] = [
+const TOOLS: [(&str, Need, &str); 9] = [
     (
         "systemctl",
         Need::Required,
@@ -89,6 +89,16 @@ const TOOLS: [(&str, Need, &str); 7] = [
         "timeout",
         Need::Optional,
         "install coreutils for timeout; required only for projects",
+    ),
+    (
+        "certbot",
+        Need::Optional,
+        "install certbot for automated Let's Encrypt TLS in public ingress mode",
+    ),
+    (
+        "openssl",
+        Need::Optional,
+        "install openssl to validate TLS certificates in public ingress mode",
     ),
 ];
 

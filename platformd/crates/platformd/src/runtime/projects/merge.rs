@@ -97,7 +97,7 @@ pub fn merge(
                 continue;
             }
         };
-        if let Err(reason) = accept(project, &cached, quota, &names) {
+        if let Err(reason) = accept(project, &cached, quota, limits, &names) {
             errors.push(reason.clone());
             stale.push(Stale {
                 project: project.name.clone(),
@@ -156,12 +156,14 @@ fn accept(
     project: &ProjectSource,
     cached: &super::cache::CachedApps,
     quota: QuotaDefaults,
+    fleet_limits: Limits,
     names: &BTreeSet<Name>,
 ) -> Result<(), String> {
     let own = project.quota(quota);
     let limits = Limits {
         max_apps: NonZeroUsize::new(own.apps).unwrap_or(NonZeroUsize::MIN),
         budget_mib: own.mib,
+        enforce_limits: fleet_limits.enforce_limits,
     };
     validate_with(cached.apps.clone(), limits)
         .map_err(|violation| format!("{}: {violation}", project.name))?;

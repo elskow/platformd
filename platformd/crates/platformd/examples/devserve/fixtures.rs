@@ -257,6 +257,10 @@ case \"$1\" in\n\
     if [ \"$2\" = 'inspect' ]; then printf '%s\\n' '{IMAGE_HEX}'; else exit 1; fi\n\
     ;;\n\
   tag|untag) exit 0 ;;\n\
+  exec)\n\
+    printf '\\033[1;32mplatformd dev shell\\033[0m (mock container)\\r\\n'\n\
+    exec /bin/sh -i\n\
+    ;;\n\
   *) exit 0 ;;\n\
 esac\n",
         home = home.display(),

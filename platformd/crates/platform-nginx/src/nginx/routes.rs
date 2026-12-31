@@ -43,6 +43,12 @@ impl Layout {
 }
 
 #[derive(Debug)]
+struct PageSnapshot {
+    path: PathBuf,
+    bytes: Option<Vec<u8>>,
+}
+
+#[derive(Debug)]
 pub struct Publication<'a> {
     pub layout: &'a Layout,
     pub routes: &'a [Route],
@@ -71,22 +77,39 @@ pub fn publish(publication: &Publication<'_>) -> Result<PathBuf, String> {
     if publication.validate {
         validate(publication.layout)?;
     }
-    install_static_pages(publication)?;
-    promote(publication.layout)?;
+    let pages = page_targets(publication);
+    let snapshots = snapshot_pages(&pages)?;
+    install_static_pages(&pages, &snapshots)?;
+    if let Err(e) = promote(publication.layout) {
+        let _ = restore_pages(&snapshots);
+        return Err(e);
+    }
     if publication.validate {
         if let Err(e) = reload() {
-            return match rollback(publication.layout) {
-                Ok(()) => Err(format!("reload failed and was rolled back: {e}")),
-                Err(rb_err) => Err(format!(
-                    "reload failed ({e}) and rollback failed ({rb_err})"
-                )),
-            };
+            let live_result = rollback_live(publication.layout);
+            let pages_result = restore_pages(&snapshots);
+            if live_result.is_ok() && pages_result.is_ok() {
+                return match reload() {
+                    Ok(()) => Err(format!("reload failed and was rolled back: {e}")),
+                    Err(e2) => Err(format!(
+                        "reload failed and was rolled back, but reloading the restored config failed: {e2}"
+                    )),
+                };
+            }
+            return Err(format!(
+                "reload failed ({e}) and rollback failed (live: {live_result:?}, pages: {pages_result:?})"
+            ));
         }
     }
     Ok(publication.layout.live())
 }
 
 fn nginx_binary() -> PathBuf {
+    if let Ok(path) = std::env::var("PLATFORM_NGINX_BIN") {
+        if !path.is_empty() {
+            return PathBuf::from(path);
+        }
+    }
     for candidate in ["/usr/sbin/nginx", "/sbin/nginx", "/usr/bin/nginx"] {
         let path = Path::new(candidate);
         if path.is_file() {
@@ -97,6 +120,11 @@ fn nginx_binary() -> PathBuf {
 }
 
 fn systemctl_binary() -> PathBuf {
+    if let Ok(path) = std::env::var("PLATFORM_SYSTEMCTL_BIN") {
+        if !path.is_empty() {
+            return PathBuf::from(path);
+        }
+    }
     for candidate in ["/usr/bin/systemctl", "/bin/systemctl"] {
         let path = Path::new(candidate);
         if path.is_file() {
@@ -136,15 +164,64 @@ pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), Strin
     Ok(())
 }
 
-fn install_static_pages(publication: &Publication<'_>) -> Result<(), String> {
+fn page_targets<'a>(publication: &Publication<'a>) -> Vec<(PathBuf, &'a str)> {
+    let mut pages = Vec::new();
     if let Some((root, page)) = publication.waking_page {
-        write_atomic(&root.join("index.html"), page)?;
+        pages.push((root.join("index.html"), page));
     }
     if let Some((root, page)) = publication.not_found_page {
-        write_atomic(&root.join("404.html"), page)?;
+        pages.push((root.join("404.html"), page));
     }
     if let Some((root, page)) = publication.server_error_page {
-        write_atomic(&root.join("500.html"), page)?;
+        pages.push((root.join("500.html"), page));
+    }
+    pages
+}
+
+fn snapshot_pages(pages: &[(PathBuf, &str)]) -> Result<Vec<PageSnapshot>, String> {
+    let mut snapshots = Vec::with_capacity(pages.len());
+    for (path, _) in pages {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
+        snapshots.push(PageSnapshot {
+            path: path.clone(),
+            bytes,
+        });
+    }
+    Ok(snapshots)
+}
+
+fn install_static_pages(
+    pages: &[(PathBuf, &str)],
+    snapshots: &[PageSnapshot],
+) -> Result<(), String> {
+    for (idx, (path, contents)) in pages.iter().enumerate() {
+        if snapshots.get(idx).and_then(|snap| snap.bytes.as_deref()) == Some(contents.as_bytes()) {
+            continue;
+        }
+        write_atomic(path, contents)?;
+    }
+    Ok(())
+}
+
+fn restore_pages(snapshots: &[PageSnapshot]) -> Result<(), String> {
+    for snap in snapshots {
+        match &snap.bytes {
+            Some(bytes) => {
+                let current = std::fs::read(&snap.path).ok();
+                if current.as_deref() != Some(bytes.as_slice()) {
+                    write_atomic(&snap.path, bytes)?;
+                }
+            }
+            None => match std::fs::remove_file(&snap.path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("{}: {e}", snap.path.display())),
+            },
+        }
     }
     Ok(())
 }
@@ -317,12 +394,23 @@ fn prune_old_releases(layout: &Layout) {
     }
 }
 
-fn rollback(layout: &Layout) -> Result<(), String> {
+fn rollback_live(layout: &Layout) -> Result<(), String> {
     let previous = layout.previous();
-    let target = std::fs::read_link(&previous)
-        .map_err(|e| format!("no previous release symlink at {}: {e}", previous.display()))?;
-    replace_symlink(&layout.live(), &target)?;
-    reload()
+    let live = layout.live();
+    match std::fs::read_link(&previous) {
+        Ok(target) => replace_symlink(&live, &target),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            match std::fs::symlink_metadata(&live) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    std::fs::remove_file(&live).map_err(|err| format!("{}: {err}", live.display()))
+                }
+                Ok(_) => Err(format!("{} exists and is not a symlink", live.display())),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(err) => Err(format!("{}: {err}", live.display())),
+            }
+        }
+        Err(e) => Err(format!("{}: {e}", previous.display())),
+    }
 }
 
 pub fn reload() -> Result<(), String> {

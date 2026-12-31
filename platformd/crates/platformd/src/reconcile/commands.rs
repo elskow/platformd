@@ -24,7 +24,7 @@ impl Reconcile {
             dry_run: false,
             store: Arc::clone(&api.store),
             projects: Some(Arc::clone(&api.projects)),
-            applied_routes: Arc::clone(&api.applied_routes),
+            applied_publication: Arc::clone(&api.applied_publication),
             serial: Arc::clone(&api.reconcile_serial),
             proxy: Some(api.proxy.clone()),
         }

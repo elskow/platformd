@@ -28,6 +28,7 @@ pub struct App {
     pub cpu: f32,
     pub idle_timeout: Duration,
     pub cold_start_budget: Duration,
+    pub always_on: bool,
     pub health_path: String,
     pub env: BTreeMap<String, String>,
     pub required_env: Vec<String>,
@@ -63,6 +64,8 @@ struct RawApp {
     idle_timeout: Duration,
     #[serde(default = "default_cold_start_budget")]
     cold_start_budget: Duration,
+    #[serde(default)]
+    always_on: bool,
     #[serde(default = "default_health_path")]
     health_path: String,
     #[serde(default)]
@@ -97,6 +100,7 @@ impl<'de> Deserialize<'de> for App {
             cpu: raw.cpu,
             idle_timeout: raw.idle_timeout,
             cold_start_budget: raw.cold_start_budget,
+            always_on: raw.always_on,
             health_path: raw.health_path,
             env: raw.env,
             required_env: raw.required_env,
@@ -136,6 +140,10 @@ impl App {
 
     pub fn exposes_route(&self) -> bool {
         self.kind.serves_traffic()
+    }
+
+    pub fn auto_sleeps(&self) -> bool {
+        self.kind.auto_sleeps() && !self.always_on
     }
 
     pub fn container_port(&self) -> Option<u16> {

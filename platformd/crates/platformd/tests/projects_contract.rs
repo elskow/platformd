@@ -22,6 +22,7 @@ fn component(image: String) -> ContractApp {
         port: None,
         health: None,
         health_path: None,
+        always_on: false,
         links: Vec::new(),
         secrets: false,
         env: Vec::new(),
@@ -108,6 +109,7 @@ fn host_component_overrides_apply_mem_and_cpu_without_contract_changes() {
             idle_timeout: None,
             cold_start_budget: None,
             backup: None,
+            always_on: None,
         },
     );
     let apps = convert(&source, &contract(vec![("web", web)])).expect("convert");

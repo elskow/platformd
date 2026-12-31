@@ -8,7 +8,8 @@ use common::{Call, Recording};
 use platform_domain::{App, Kind, Lifecycle, Name};
 use platformd::runtime::activation::{DeploymentAction, Noop};
 use platformd::runtime::workloads::{
-    activate, activate_with_running, control_deployment, heal, warm_up, State, WorkloadState,
+    activate, activate_with_running, control_deployment, heal, warm_up, InstalledUnit, SleepMode,
+    State, WorkloadState,
 };
 use platformd::trace::Trace;
 use std::collections::BTreeSet;
@@ -140,7 +141,7 @@ fn heal_skips_stopped_deployments_and_started_targets() {
     };
     let mut state = State::default();
     state.stopped_deployments.insert("shop".into());
-    let errors = heal(&node, &desired, &state);
+    let errors = heal(&node, &desired, &state, SleepMode::Enabled);
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
         node.calls(),
@@ -173,12 +174,13 @@ fn heal_reasserts_an_running_deployment() {
             port: 8101,
             kind: Kind::Web,
             deployment: Some("shop".into()),
+            always_on: false,
             missing_env_file: None,
             since: 0,
             last_active: 0,
         },
     );
-    heal(&node, &desired, &state);
+    heal(&node, &desired, &state, SleepMode::Enabled);
     let calls = node.calls();
     assert!(
         calls.contains(&Call::Start(Name::new("shop-db").expect("name"))),
@@ -203,17 +205,16 @@ fn heal_reasserts_an_running_deployment() {
 fn heal_against_noop_is_a_noop() {
     let node = Noop;
     let desired = platform_domain::DesiredState { apps: Vec::new() };
-    assert!(heal(&node, &desired, &State::default()).is_empty());
+    assert!(heal(&node, &desired, &State::default(), SleepMode::Enabled).is_empty());
 }
 
-fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<(Name, Kind, Option<String>)> {
+fn installed(raw: &[(&str, Kind, Option<&str>)]) -> Vec<InstalledUnit> {
     raw.iter()
-        .map(|(name, kind, deployment)| {
-            (
-                Name::new(*name).expect("name"),
-                *kind,
-                deployment.map(str::to_string),
-            )
+        .map(|(name, kind, deployment)| InstalledUnit {
+            name: Name::new(*name).expect("name"),
+            kind: *kind,
+            deployment: deployment.map(str::to_string),
+            always_on: false,
         })
         .collect()
 }
@@ -245,7 +246,13 @@ fn activate_restarts_a_web_unit_that_was_running() {
     let node = Recording::new();
     let members = installed(&[("shop-web", Kind::Web, None)]);
     let running = BTreeSet::from([Name::new("shop-web").unwrap()]);
-    let errors = activate_with_running(&node, &members, &BTreeSet::new(), &running);
+    let errors = activate_with_running(
+        &node,
+        &members,
+        &BTreeSet::new(),
+        &running,
+        SleepMode::Enabled,
+    );
     assert!(errors.is_empty(), "{errors:?}");
     assert!(node
         .calls()
@@ -257,7 +264,13 @@ fn activate_skips_stopped_deployments() {
     let node = Recording::new();
     let members = installed(&[("shop-web", Kind::Web, Some("shop"))]);
     let stopped = BTreeSet::from(["shop".to_string()]);
-    activate_with_running(&node, &members, &stopped, &BTreeSet::new());
+    activate_with_running(
+        &node,
+        &members,
+        &stopped,
+        &BTreeSet::new(),
+        SleepMode::Enabled,
+    );
     assert!(
         !node
             .calls()
@@ -287,5 +300,136 @@ fn warm_up_reports_the_probe_outcome() {
         node.calls(),
         vec![Call::ProbeHealth { port: 9101 }],
         "warming up probes the published container port exactly once"
+    );
+}
+
+#[test]
+fn always_on_web_app_is_started_on_activate_and_skipped_by_sleep_and_evict() {
+    use platformd::runtime::workloads::{evict_lru_over_budget, sleep_services, warm_sleep};
+    let apps = platform_domain::parse(
+        "apps:\n\
+         \x20 - name: keep-db\n\
+         \x20   kind: service\n\
+         \x20   health: tcp\n\
+         \x20   image: ghcr.io/x/db@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
+         \x20   port: 5432\n\
+         \x20   deployment: keep\n\
+         \x20 - name: keep-web\n\
+         \x20   kind: web\n\
+         \x20   always_on: true\n\
+         \x20   image: ghcr.io/x/web@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\
+         \x20   port: 8101\n\
+         \x20   deployment: keep\n\
+         \x20   links: [keep-db]\n",
+    )
+    .expect("parse");
+    let desired = platform_domain::DesiredState {
+        apps: apps
+            .iter()
+            .cloned()
+            .map(|app| platform_domain::CheckedApp {
+                app,
+                readiness: platform_domain::Readiness::Ready,
+            })
+            .collect(),
+    };
+
+    let node = Recording::new();
+    let unit = InstalledUnit {
+        name: Name::new("keep-web").unwrap(),
+        kind: Kind::Web,
+        deployment: Some("keep".into()),
+        always_on: true,
+    };
+    activate_with_running(
+        &node,
+        &[unit],
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+        SleepMode::Enabled,
+    );
+    assert!(
+        node.calls()
+            .contains(&Call::Restart(Name::new("keep-web").unwrap())),
+        "always_on web app restarts immediately on install: {:?}",
+        node.calls()
+    );
+
+    let mut state = State::default();
+    for app in &apps {
+        state.workloads.insert(
+            app.name.to_string(),
+            WorkloadState {
+                lifecycle: Lifecycle::Running,
+                port: app.port.unwrap_or(0),
+                kind: app.kind,
+                deployment: app.deployment_name().map(str::to_string),
+                always_on: false,
+                missing_env_file: None,
+                since: 100,
+                last_active: 100,
+            },
+        );
+    }
+    let sleep_node = Recording::new();
+    let warmed = warm_sleep(&sleep_node, &desired, &mut state, 10_000, 120, None);
+    let slept = sleep_services(&sleep_node, &desired, &mut state, 10_000);
+    let evicted = evict_lru_over_budget(&sleep_node, &desired, &mut state, 64, 10_000);
+    assert_eq!(warmed.transitions, []);
+    assert_eq!(slept.transitions, []);
+    assert_eq!(evicted.transitions, []);
+    assert!(sleep_node.calls().is_empty(), "{:?}", sleep_node.calls());
+}
+
+#[test]
+fn sleep_mode_disabled_starts_and_thaws_web_workloads() {
+    let apps = shop();
+    let desired = platform_domain::DesiredState {
+        apps: apps
+            .iter()
+            .cloned()
+            .map(|app| platform_domain::CheckedApp {
+                app,
+                readiness: platform_domain::Readiness::Ready,
+            })
+            .collect(),
+    };
+    let mut state = State::default();
+    state.workloads.insert(
+        "shop-db".into(),
+        WorkloadState {
+            lifecycle: Lifecycle::Asleep,
+            port: 5432,
+            kind: Kind::Service,
+            deployment: Some("shop".into()),
+            always_on: false,
+            missing_env_file: None,
+            since: 0,
+            last_active: 0,
+        },
+    );
+    state.workloads.insert(
+        "shop-web".into(),
+        WorkloadState {
+            lifecycle: Lifecycle::Frozen,
+            port: 8101,
+            kind: Kind::Web,
+            deployment: Some("shop".into()),
+            always_on: false,
+            missing_env_file: None,
+            since: 0,
+            last_active: 0,
+        },
+    );
+    let node = Recording::new();
+    heal(&node, &desired, &state, SleepMode::Disabled);
+    let calls = node.calls();
+    assert!(
+        calls.contains(&Call::Start(Name::new("shop-db").unwrap())),
+        "{calls:?}"
+    );
+    assert!(
+        calls.contains(&Call::Thaw(Name::new("shop-web").unwrap())),
+        "{calls:?}"
     );
 }

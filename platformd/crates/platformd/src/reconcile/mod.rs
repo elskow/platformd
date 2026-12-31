@@ -5,19 +5,19 @@ pub mod report;
 
 use crate::runtime::activation::{Activation, Noop, Systemd};
 use crate::runtime::config::Config;
-use crate::runtime::install::{install_fleet_slice, install_with_links, uninstall, InstallDirs};
+use crate::runtime::install::{install_fleet_slice, install_with_limits, uninstall, InstallDirs};
 use crate::runtime::projects::{Fleet, Projects};
 use crate::runtime::spec_file::SpecFile;
-use crate::runtime::workloads::StateStore;
+use crate::runtime::units::{render_with_limits, ResourceLimits};
+use crate::runtime::workloads::{InstalledUnit, SleepMode, StateStore};
 use crate::runtime::Dirs;
 use crate::runtime::Ports;
 pub use commands::spawn;
 use maintenance::revision_for;
 pub use maintenance::TickError;
-use platform_domain::{Lifecycle, Name, Route};
+use platform_domain::{Lifecycle, Name};
 use report::Report;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 pub(super) struct Sources {
@@ -35,7 +35,7 @@ pub struct Reconcile {
     dry_run: bool,
     store: Arc<StateStore>,
     projects: Option<Arc<Projects>>,
-    applied_routes: Arc<Mutex<Option<Vec<Route>>>>,
+    applied_publication: Arc<Mutex<Option<crate::runtime::branding::NginxPublication>>>,
     serial: Arc<Mutex<()>>,
     proxy: Option<crate::proxy::Proxy>,
 }
@@ -73,7 +73,7 @@ impl Reconcile {
             Ok::<_, TickError>(desired)
         })?;
         if self.dry_run {
-            let ports = Ports::load(&self.ports_path())?;
+            let ports = Ports::load(&self.dirs.ports_tbl)?;
             let assigned = ports.preview_assign(desired.apps.iter().map(|c| &c.app))?;
             let (routes, route_warnings) = trace.step("plan", || {
                 maintenance::plan_routes(
@@ -124,11 +124,25 @@ impl Reconcile {
 
             let dirs = InstallDirs::from_config(&self.dirs.home, &self.dirs.env_files);
             let now = crate::unix_now();
+            let limits_policy = if config.policy.fleet.enforce_limits {
+                ResourceLimits::Enforced
+            } else {
+                ResourceLimits::Uncapped
+            };
+            let sleep_mode = if config.policy.sleep.enabled {
+                SleepMode::Enabled
+            } else {
+                SleepMode::Disabled
+            };
             let mut slice_changed = false;
             let mut slice_err = None;
             if config.manage_systemd {
-                match install_fleet_slice(&dirs, config.policy.fleet.budget_mib, &sources.revision)
-                {
+                let slice_budget = config
+                    .policy
+                    .fleet
+                    .enforce_limits
+                    .then_some(config.policy.fleet.budget_mib);
+                match install_fleet_slice(&dirs, slice_budget, &sources.revision) {
                     Ok((_, changed)) => slice_changed = changed,
                     Err(err) => slice_err = Some(format!("app-fleet.slice: {err}")),
                 }
@@ -142,9 +156,9 @@ impl Reconcile {
                     .filter(|(_, w)| matches!(w.lifecycle, Lifecycle::Running | Lifecycle::Frozen))
                     .filter_map(|(k, _)| Name::new(k.clone()).ok())
                     .collect();
-                let mut ports = Ports::load(&self.ports_path())?;
+                let mut ports = Ports::load(&self.dirs.ports_tbl)?;
                 let new_ports = ports.assign(desired.apps.iter().map(|checked| &checked.app))?;
-                Ports::append(&self.ports_path(), &new_ports)?;
+                Ports::append(&self.dirs.ports_tbl, &new_ports)?;
                 let (routes, route_warnings) = maintenance::plan_routes(
                     &desired,
                     &sources.fleet,
@@ -203,13 +217,14 @@ impl Reconcile {
                             }
                         }
                         (Some(_), Some(app)) => {
-                            install_with_links(
+                            install_with_limits(
                                 app,
                                 &dirs,
                                 revision_for(app, &sources.fleet, &sources.revision),
                                 &service_ports,
                                 &link_ports,
                                 ports.recorded(&app.name),
+                                limits_policy,
                             )?;
                             report.installed.push(app.name.clone());
                             just_installed.insert(app.name.clone());
@@ -244,25 +259,27 @@ impl Reconcile {
                         continue;
                     }
                     let revision = revision_for(app, &sources.fleet, &sources.revision);
-                    let drifted = crate::runtime::units::render_with_links(
+                    let drifted = render_with_limits(
                         app,
                         revision,
                         &dirs.env_file_dir(),
                         &service_ports,
                         &link_ports,
                         ports.recorded(&app.name),
+                        limits_policy,
                     );
                     let dirs_for_app = dirs.paths_for(&app.name);
                     let legacy = dirs.legacy_socket_path(&app.name).exists()
                         || dirs.legacy_bridge_path(&app.name).exists();
                     if legacy || !crate::runtime::install::is_current(&drifted, &dirs_for_app) {
-                        install_with_links(
+                        install_with_limits(
                             app,
                             &dirs,
                             revision,
                             &service_ports,
                             &link_ports,
                             ports.recorded(&app.name),
+                            limits_policy,
                         )?;
                         report.reinstalled.push(app.name.clone());
                         touched = true;
@@ -300,11 +317,17 @@ impl Reconcile {
                         .changed_units()
                         .iter()
                         .map(|name| {
-                            (
-                                name.clone(),
-                                report.kinds.get(name).copied().unwrap_or_default(),
-                                report.deployments.get(name).cloned(),
-                            )
+                            let always_on = desired
+                                .apps
+                                .iter()
+                                .find(|c| &c.app.name == name)
+                                .is_some_and(|c| c.app.always_on);
+                            InstalledUnit {
+                                name: name.clone(),
+                                kind: report.kinds.get(name).copied().unwrap_or_default(),
+                                deployment: report.deployments.get(name).cloned(),
+                                always_on,
+                            }
                         })
                         .collect::<Vec<_>>();
                     if installed.is_empty() {
@@ -320,6 +343,7 @@ impl Reconcile {
                             &installed,
                             &state.stopped_deployments,
                             &running_before,
+                            sleep_mode,
                         )
                         .into_iter()
                         .map(|error| error.to_string()),
@@ -344,37 +368,45 @@ impl Reconcile {
                         now,
                     );
                     report.transitions.extend(observed);
-                    let warmed = crate::runtime::workloads::warm_sleep(
-                        node,
-                        &desired,
-                        &mut *state,
-                        now,
-                        config.policy.sleep.warm_after_secs.get().as_secs(),
-                        self.proxy.as_ref(),
-                    );
-                    report.transitions.extend(warmed.transitions);
-                    report
-                        .activation_errors
-                        .extend(warmed.errors.into_iter().map(|error| error.to_string()));
-                    let sleeping =
-                        crate::runtime::workloads::sleep_services(node, &desired, &mut *state, now);
-                    report.transitions.extend(sleeping.transitions);
-                    report
-                        .activation_errors
-                        .extend(sleeping.errors.into_iter().map(|error| error.to_string()));
-                    let evicted = crate::runtime::workloads::evict_lru_over_budget(
-                        node,
-                        &desired,
-                        &mut *state,
-                        config.policy.fleet.budget_mib,
-                        now,
-                    );
-                    report.transitions.extend(evicted.transitions);
-                    report
-                        .activation_errors
-                        .extend(evicted.errors.into_iter().map(|error| error.to_string()));
+                    if sleep_mode == SleepMode::Enabled {
+                        let warmed = crate::runtime::workloads::warm_sleep(
+                            node,
+                            &desired,
+                            &mut *state,
+                            now,
+                            config.policy.sleep.warm_after_secs.get().as_secs(),
+                            self.proxy.as_ref(),
+                        );
+                        report.transitions.extend(warmed.transitions);
+                        report
+                            .activation_errors
+                            .extend(warmed.errors.into_iter().map(|error| error.to_string()));
+                        let sleeping = crate::runtime::workloads::sleep_services(
+                            node,
+                            &desired,
+                            &mut *state,
+                            now,
+                        );
+                        report.transitions.extend(sleeping.transitions);
+                        report
+                            .activation_errors
+                            .extend(sleeping.errors.into_iter().map(|error| error.to_string()));
+                        if config.policy.fleet.enforce_limits {
+                            let evicted = crate::runtime::workloads::evict_lru_over_budget(
+                                node,
+                                &desired,
+                                &mut *state,
+                                config.policy.fleet.budget_mib,
+                                now,
+                            );
+                            report.transitions.extend(evicted.transitions);
+                            report
+                                .activation_errors
+                                .extend(evicted.errors.into_iter().map(|error| error.to_string()));
+                        }
+                    }
                     report.activation_errors.extend(
-                        crate::runtime::workloads::heal(node, &desired, state)
+                        crate::runtime::workloads::heal(node, &desired, state, sleep_mode)
                             .into_iter()
                             .map(|error| error.to_string()),
                     );
@@ -423,6 +455,7 @@ impl Reconcile {
             report.unmanaged = crate::runtime::install::unmanaged_units(&dirs, &live_names);
 
             let should_cleanup = report.activation_errors.is_empty() && (touched || had_retired);
+            let pages_key = crate::runtime::branding::pages_key(&config);
             let outcome = maintenance::run_post_apply(
                 &maintenance::PostApply {
                     store: &self.store,
@@ -436,7 +469,8 @@ impl Reconcile {
                     desired: &desired,
                     live_names: &live_names,
                     routes: &routes,
-                    applied_routes: &self.applied_routes,
+                    pages_key: &pages_key,
+                    applied_publication: &self.applied_publication,
                     projects: self.projects.as_deref(),
                     should_cleanup,
                     now,
@@ -457,10 +491,6 @@ impl Reconcile {
             }
             Ok(report)
         })
-    }
-
-    fn ports_path(&self) -> PathBuf {
-        self.dirs.ports_tbl.clone()
     }
 
     fn spec_file(&self) -> SpecFile {

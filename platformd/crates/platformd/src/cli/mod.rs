@@ -1,3 +1,5 @@
+mod upgrade;
+
 use crate::runtime::config::Config;
 use crate::runtime::spec_file::SpecFile;
 use platform_domain::{render_fleet, RouteSource};
@@ -9,6 +11,7 @@ pub fn run(args: &[String], config: &Config, home: &Path) -> Option<i32> {
         args.get(1).map(String::as_str),
     ) {
         (Some("routes"), Some("adopt")) => Some(adopt(config, home, &args[2..])),
+        (Some("upgrade"), _) => Some(upgrade::run(&args[1..])),
         _ => None,
     }
 }

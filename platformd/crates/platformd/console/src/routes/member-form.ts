@@ -22,6 +22,7 @@ export interface MemberForm {
   cpu: string;
   idle_timeout: string;
   cold_start_budget: string;
+  always_on: boolean;
   health_path: string;
   env_file: boolean;
   volumes: VolumeForm[];
@@ -49,6 +50,7 @@ export function blankForm(blank: Record<string, string>): MemberForm {
     cpu: blank.cpu ?? "0.25",
     idle_timeout: blank.idle_timeout ?? "10m",
     cold_start_budget: blank.cold_start_budget ?? "15s",
+    always_on: false,
     health_path: blank.health_path ?? "/healthz",
     env_file: false,
     volumes: [],

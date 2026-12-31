@@ -34,6 +34,8 @@ struct RenderedApp<'a> {
     cpu: f32,
     idle_timeout: String,
     cold_start_budget: String,
+    #[serde(skip_serializing_if = "is_false")]
+    always_on: bool,
     health_path: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     env_file: Option<&'a str>,
@@ -111,6 +113,7 @@ fn render_one(app: &App) -> RenderedApp<'_> {
         cpu: app.cpu,
         idle_timeout: app.idle_timeout.to_string(),
         cold_start_budget: app.cold_start_budget.to_string(),
+        always_on: app.always_on,
         health_path: &app.health_path,
         env_file: app.env_file.as_deref(),
         env: &app.env,

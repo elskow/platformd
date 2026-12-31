@@ -60,6 +60,13 @@ default_quota_apps = 4
 # Components one spec may declare, and the memory it may commit.
 max_apps = 24
 budget_mib = 1536
+# Set false to skip fleet/app caps and run containers without MemoryMax/CPUQuota.
+# enforce_limits = true
+
+# [policy.sleep]
+# Set false to keep all web workloads running (no freeze, sleep, or LRU eviction).
+# enabled = true
+# warm_after_secs = 120
 
 [policy.refresh]
 # Observe while a console is polling, and once a minute when idle.
@@ -85,3 +92,30 @@ allow_registration = false
 [dns]
 # Workloads answer on <name>.<suffix>. Must be a zone you control.
 suffix = ""
+
+[ingress]
+# "tunnel" = local 127.0.0.1:80 behind Cloudflare Tunnel / external proxy (default).
+# "public" = direct ports 80/443 with automated TLS via platform-nginx.
+mode = "tunnel"
+# "certbot" | "wildcard" | "external" (used when mode = "public")
+tls_mode = "certbot"
+# console_host = "console.example.com"
+# acme_email = "ops@example.com"
+# tls_cert = "/etc/letsencrypt/live/example.com/fullchain.pem"
+# tls_key = "/etc/letsencrypt/live/example.com/privkey.pem"
+
+[branding]
+# White-label settings (also editable live under /admin/settings -> Branding).
+name = "platformd"
+# "landing" | "login" | "custom"
+root_mode = "landing"
+show_powered_by = true
+# custom_landing_path = "/var/lib/platformd/custom/landing.html"
+# custom_landing_url = "https://example.com"
+# logo_path = ""
+# favicon_path = ""
+# accent_color = "#2563eb"
+# custom_css_path = ""
+# support_url = "https://github.com/elskow/platformd"
+# footer_text = ""
+# error_pages_dir = ""

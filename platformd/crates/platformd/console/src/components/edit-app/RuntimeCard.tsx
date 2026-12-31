@@ -16,6 +16,7 @@ export function RuntimeCard({
   patch,
   existingDeployments,
   parsedCurrentMem,
+  enforceLimits = true,
 }: {
   current: AppForm;
   fieldErrors: Record<string, string>;
@@ -23,6 +24,7 @@ export function RuntimeCard({
   patch: (change: Partial<AppForm>) => void;
   existingDeployments: string[];
   parsedCurrentMem: number | null;
+  enforceLimits?: boolean;
 }) {
   return (
     <Card id="section-runtime" className="scroll-mt-6 overflow-hidden">
@@ -117,6 +119,13 @@ export function RuntimeCard({
                 : "Internal port on the shared network (e.g. 5432)."}
             </Hint>
             {fieldErrors.port ? <FieldError>{fieldErrors.port}</FieldError> : null}
+          </div>
+        ) : null}
+
+        {!enforceLimits ? (
+          <div className="rounded-control border border-border bg-surface-2/40 px-3 py-2 text-[12px] text-muted md:col-span-2">
+            Resource limits are currently turned off globally in Settings. Memory and CPU values
+            below are saved for later, but this container runs uncapped.
           </div>
         ) : null}
 

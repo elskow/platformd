@@ -41,6 +41,9 @@ pub(crate) fn form_from_request(request: &Request) -> AppForm {
         cpu: field("cpu"),
         idle_timeout: field("idle_timeout"),
         cold_start_budget: field("cold_start_budget"),
+        always_on: form
+            .get("always_on")
+            .is_some_and(|v| matches!(v.as_str(), "true" | "1" | "on")),
         health_path: field("health_path"),
         env_file: form.contains_key("env_file"),
         volumes: read_volumes(&form),

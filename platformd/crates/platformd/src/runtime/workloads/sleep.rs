@@ -30,7 +30,11 @@ pub fn warm_sleep(
     }
 
     let mut webs = Vec::new();
-    for app in apps.iter().copied().filter(|app| app.kind == Kind::Web) {
+    for app in apps
+        .iter()
+        .copied()
+        .filter(|app| app.kind == Kind::Web && !app.always_on)
+    {
         if is_stopped(app, state) || job_busy(&deployments, state, app.deployment_name()) {
             continue;
         }
@@ -93,7 +97,11 @@ pub fn sleep_services(
     }
 
     let mut cold_webs = Vec::new();
-    for app in apps.iter().copied().filter(|app| app.kind == Kind::Web) {
+    for app in apps
+        .iter()
+        .copied()
+        .filter(|app| app.kind == Kind::Web && !app.always_on)
+    {
         if is_stopped(app, state) {
             continue;
         }
@@ -145,7 +153,7 @@ pub fn sleep_services(
         stop_all(node, &candidates, state, now, &mut outcome);
     }
 
-    let needed = needed_services(&apps, state);
+    let needed = needed_services(&apps, state, super::control::SleepMode::Enabled);
     let candidates = apps
         .iter()
         .copied()
@@ -182,7 +190,7 @@ pub fn evict_lru_over_budget(
     let mut evictable: Vec<(&App, u64)> = apps
         .iter()
         .copied()
-        .filter(|app| app.kind == Kind::Web && !is_stopped(app, state) && resident(app, state))
+        .filter(|app| app.auto_sleeps() && !is_stopped(app, state) && resident(app, state))
         .filter_map(|app| {
             state
                 .workloads
@@ -375,7 +383,11 @@ fn needed_outside(apps: &[&App], state: &State, members: &[&App]) -> BTreeSet<St
     needed
 }
 
-pub(super) fn needed_services(apps: &[&App], state: &State) -> BTreeSet<String> {
+pub(super) fn needed_services(
+    apps: &[&App],
+    state: &State,
+    sleep: super::control::SleepMode,
+) -> BTreeSet<String> {
     let by_name = apps
         .iter()
         .map(|app| (app.name.as_str(), *app))
@@ -386,7 +398,11 @@ pub(super) fn needed_services(apps: &[&App], state: &State) -> BTreeSet<String> 
         .iter()
         .copied()
         .filter(|app| !is_stopped(app, state))
-        .filter(|app| active(app, state))
+        .filter(|app| {
+            active(app, state)
+                || (app.kind == Kind::Web
+                    && (sleep == super::control::SleepMode::Disabled || app.always_on))
+        })
         .collect::<VecDeque<_>>();
 
     while let Some(app) = queue.pop_front() {

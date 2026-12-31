@@ -365,6 +365,7 @@ fn the_local_pool_subtracts_the_reservation() {
     let limits = Limits {
         max_apps: std::num::NonZeroUsize::new(24).expect("slots"),
         budget_mib: 1536,
+        enforce_limits: true,
     };
     let pool = local_limits(limits, Quota { mib: 512, apps: 6 }, 3).expect("pool");
     assert_eq!(pool.max_apps.get(), 18);
@@ -376,6 +377,7 @@ fn the_local_pool_rejects_an_overdrawn_reservation() {
     let limits = Limits {
         max_apps: std::num::NonZeroUsize::new(4).expect("slots"),
         budget_mib: 512,
+        enforce_limits: true,
     };
     assert_eq!(
         local_limits(limits, Quota { mib: 600, apps: 1 }, 0),
@@ -388,6 +390,7 @@ fn the_local_pool_requires_a_slot_for_each_local_app() {
     let limits = Limits {
         max_apps: std::num::NonZeroUsize::new(4).expect("slots"),
         budget_mib: 512,
+        enforce_limits: true,
     };
     assert_eq!(
         local_limits(limits, Quota { mib: 128, apps: 4 }, 1),
@@ -400,4 +403,30 @@ fn the_local_pool_requires_a_slot_for_each_local_app() {
             .get(),
         1
     );
+}
+
+#[test]
+fn uncapped_limits_skip_quota_pool_and_project_budget_checks() {
+    let limits = Limits {
+        max_apps: std::num::NonZeroUsize::new(1).expect("slots"),
+        budget_mib: 64,
+        enforce_limits: false,
+    };
+    assert_eq!(
+        local_limits(
+            limits,
+            Quota {
+                mib: 1024,
+                apps: 10
+            },
+            5
+        )
+        .expect("uncapped pool"),
+        limits
+    );
+    let spec = parse_fleet(
+        "apps: []\nprojects:\n  - name: demo\n    repo: acme/demo\n    branch: main\n    quota_mib: 512\n    quota_apps: 8\n",
+    )
+    .expect("parse fleet");
+    assert!(validate_fleet(&spec, limits, QuotaDefaults::default()).is_ok());
 }

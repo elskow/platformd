@@ -1,4 +1,4 @@
-use crate::{has_flapped, Kind, Name, Readiness, UnitStatus};
+use crate::{has_flapped, Name, Readiness, UnitStatus};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -35,30 +35,41 @@ pub struct Transition {
     pub reason: String,
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the lifecycle contract passes effective auto-sleep as one explicit bool"
+)]
 pub fn next_from_readiness(
     readiness: &Readiness,
     current: Option<Lifecycle>,
-    kind: Kind,
+    auto_sleeps: bool,
 ) -> Option<Lifecycle> {
-    match (readiness, current) {
-        (
-            Readiness::Ready,
-            Some(
-                Lifecycle::Waking
-                | Lifecycle::Running
-                | Lifecycle::Frozen
-                | Lifecycle::Asleep
-                | Lifecycle::Stopped,
-            ),
-        )
-        | (Readiness::MissingEnvFile { .. }, Some(Lifecycle::Unconfigured)) => None,
-        (Readiness::Ready, _) if !kind.auto_sleeps() => Some(Lifecycle::Running),
-        (Readiness::Ready, _) => Some(Lifecycle::Asleep),
-        (Readiness::MissingEnvFile { .. }, _) => Some(Lifecycle::Unconfigured),
+    match readiness {
+        Readiness::Ready => match current {
+            Some(Lifecycle::Waking | Lifecycle::Running) => None,
+            Some(Lifecycle::Asleep | Lifecycle::Frozen | Lifecycle::Stopped) if auto_sleeps => None,
+            Some(Lifecycle::Asleep | Lifecycle::Frozen | Lifecycle::Stopped) => {
+                Some(Lifecycle::Running)
+            }
+            _ if auto_sleeps => Some(Lifecycle::Asleep),
+            _ => Some(Lifecycle::Running),
+        },
+        Readiness::MissingEnvFile { .. } => match current {
+            Some(Lifecycle::Unconfigured) => None,
+            _ => Some(Lifecycle::Unconfigured),
+        },
     }
 }
 
-pub fn next_from_status(status: &UnitStatus, current: Lifecycle, kind: Kind) -> Option<Lifecycle> {
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the lifecycle contract passes effective auto-sleep as one explicit bool"
+)]
+pub fn next_from_status(
+    status: &UnitStatus,
+    current: Lifecycle,
+    auto_sleeps: bool,
+) -> Option<Lifecycle> {
     if has_flapped(status) {
         return match current {
             Lifecycle::Failed => None,
@@ -82,14 +93,18 @@ pub fn next_from_status(status: &UnitStatus, current: Lifecycle, kind: Kind) -> 
         | Lifecycle::Stopped
         | Lifecycle::Frozen
         | Lifecycle::Failed
-            if status.serving(kind) =>
+            if status.active && !status.frozen =>
         {
             Some(Lifecycle::Running)
         }
         Lifecycle::Waking if status.activating => None,
-        Lifecycle::Waking => Some(Lifecycle::Asleep),
+        Lifecycle::Waking => Some(if auto_sleeps {
+            Lifecycle::Asleep
+        } else {
+            Lifecycle::Stopped
+        }),
         Lifecycle::Running | Lifecycle::Frozen if !status.active => {
-            if kind.auto_sleeps() {
+            if auto_sleeps {
                 Some(Lifecycle::Asleep)
             } else {
                 Some(Lifecycle::Stopped)

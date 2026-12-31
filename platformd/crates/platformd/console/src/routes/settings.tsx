@@ -11,6 +11,7 @@ import {
 } from "@/api/settings";
 import { Notice } from "@/components/notice";
 import { EmptyState, PageHead, PageStack, PageSub, RetryEmpty } from "@/components/page";
+import { BrandingSection } from "@/components/settings/branding-card";
 import { AccessSection, DomainSection } from "@/components/settings/section-cards";
 import {
   BuildsSection,
@@ -22,9 +23,10 @@ import { UnsavedBar } from "@/components/unsaved-bar";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { notifyBrandingUpdated } from "@/lib/branding";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 
-type SettingsTab = "general" | "builds" | "cleanup" | "host";
+type SettingsTab = "general" | "builds" | "cleanup" | "branding" | "host";
 
 export function SettingsPage() {
   const session = useSession();
@@ -70,6 +72,10 @@ export function SettingsPage() {
     draft !== null &&
     serverSettings !== null &&
     JSON.stringify(draft.retention) !== JSON.stringify(serverSettings.retention);
+  const brandingDirty =
+    draft !== null &&
+    serverSettings !== null &&
+    JSON.stringify(draft.branding) !== JSON.stringify(serverSettings.branding);
 
   const generalDirty = domainDirty || fleetDirty || accessDirty;
 
@@ -79,6 +85,7 @@ export function SettingsPage() {
     fleetDirty,
     buildsDirty,
     cleanupDirty,
+    brandingDirty,
   ].filter(Boolean).length;
 
   const dirty =
@@ -102,6 +109,7 @@ export function SettingsPage() {
     try {
       const result = await save.mutateAsync(draft);
       setDraft(result.settings);
+      notifyBrandingUpdated();
       toast.success(
         result.reconcile_triggered
           ? "Settings saved and reconcile triggered."
@@ -170,6 +178,7 @@ export function SettingsPage() {
     { id: "general", label: "General", dirty: generalDirty },
     { id: "builds", label: "Builds", dirty: buildsDirty },
     { id: "cleanup", label: "Cleanup", dirty: cleanupDirty },
+    { id: "branding", label: "Branding", dirty: brandingDirty },
     { id: "host", label: "Host", dirty: false },
   ];
 
@@ -346,6 +355,27 @@ export function SettingsPage() {
               gcPending={triggerGc.isPending}
               onTriggerGc={() => void handleTriggerGc()}
               update={update}
+            />
+          ) : null}
+
+          {tab === "branding" ? (
+            <BrandingSection
+              draft={draft}
+              errors={errors}
+              disabled={disabled}
+              dirty={brandingDirty}
+              detectedPages={query.data.host.branding_pages ?? []}
+              update={update}
+              onAssetChanged={(kind, path) => {
+                update((prev) => ({
+                  ...prev,
+                  branding: {
+                    ...prev.branding,
+                    [kind === "logo" ? "logo_path" : "favicon_path"]: path,
+                  },
+                }));
+                void query.refetch();
+              }}
             />
           ) : null}
 

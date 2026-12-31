@@ -960,6 +960,8 @@ version = "0.1.0"
 dependencies = [
  "platform-domain",
  "platform-hpl",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -977,6 +979,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonwebtoken",
+ "libc",
  "password-hash",
  "platform-domain",
  "platform-hpl",

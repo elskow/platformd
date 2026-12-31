@@ -19,6 +19,14 @@ pub struct BuildSpec {
     pub output: String,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes fields by reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ContractApp {
@@ -34,6 +42,8 @@ pub struct ContractApp {
     pub health: Option<Health>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_path: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub always_on: bool,
     #[serde(default)]
     pub links: Vec<String>,
     #[serde(default)]

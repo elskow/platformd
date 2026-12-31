@@ -3,6 +3,7 @@ import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 
 import { BrandMark } from "@/components/brand-mark";
+import { BrandingProvider, useBranding } from "@/lib/branding";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import { FaqSection } from "./landing/faq-section";
@@ -28,6 +29,8 @@ const DEMO_TABS: { id: DemoTab; label: string }[] = [
 
 function LandingPage() {
   const { light, toggle } = useTheme();
+  const branding = useBranding();
+  const repoUrl = branding.support_url ?? (branding.show_powered_by ? GITHUB_URL : null);
   const [activeTab, setActiveTab] = useState<DemoTab>("apps");
   const [offersRegister, setOffersRegister] = useState(false);
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -107,20 +110,22 @@ function LandingPage() {
               className="group inline-flex items-center gap-2.5 text-[14.5px] font-semibold tracking-[-0.015em] text-[#111110] no-underline hover:no-underline dark:text-[#f4f3ef]"
             >
               <BrandMark className="size-6" />
-              <span>platformd</span>
+              <span>{branding.name}</span>
             </a>
 
             <div className="flex items-center gap-2 sm:gap-2.5">
-              <a
-                href={GITHUB_URL}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="GitHub repository"
-                title="GitHub repository"
-                className="grid size-9 place-items-center rounded-full border border-black/10 bg-white/65 text-[#111110]/80 backdrop-blur-sm transition-colors hover:bg-white hover:text-[#111110] dark:border-white/12 dark:bg-white/[0.06] dark:text-[#f4f3ef]/80 dark:hover:bg-white/[0.12] dark:hover:text-[#f4f3ef]"
-              >
-                <GithubLogo className="size-4" aria-hidden="true" />
-              </a>
+              {repoUrl ? (
+                <a
+                  href={repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Support or repository link"
+                  title="Repository"
+                  className="grid size-9 place-items-center rounded-full border border-black/10 bg-white/65 text-[#111110]/80 backdrop-blur-sm transition-colors hover:bg-white hover:text-[#111110] dark:border-white/12 dark:bg-white/[0.06] dark:text-[#f4f3ef]/80 dark:hover:bg-white/[0.12] dark:hover:text-[#f4f3ef]"
+                >
+                  <GithubLogo className="size-4" aria-hidden="true" />
+                </a>
+              ) : null}
               <ThemeToggle
                 light={light}
                 onToggle={toggle}
@@ -252,19 +257,26 @@ function LandingPage() {
             className="group inline-flex items-center gap-2 text-[13px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
           >
             <BrandMark className="size-5" />
-            <span>platformd</span>
+            <span>{branding.name}</span>
           </a>
+          {branding.footer_text ? (
+            <p className="m-0 text-[12px] text-muted">{branding.footer_text}</p>
+          ) : null}
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.08em] text-faint">
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-faint no-underline hover:text-fg hover:underline"
-            >
-              <GithubLogo className="size-3.5" aria-hidden="true" />
-              <span>GitHub</span>
-            </a>
-            <span aria-hidden="true">·</span>
+            {repoUrl ? (
+              <>
+                <a
+                  href={repoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-faint no-underline hover:text-fg hover:underline"
+                >
+                  <GithubLogo className="size-3.5" aria-hidden="true" />
+                  <span>{branding.support_url ? "Support" : "GitHub"}</span>
+                </a>
+                <span aria-hidden="true">·</span>
+              </>
+            ) : null}
             <a href="/auth/login" className="text-faint no-underline hover:text-fg hover:underline">
               Sign in
             </a>
@@ -285,6 +297,8 @@ function LandingPage() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <LandingPage />
+    <BrandingProvider>
+      <LandingPage />
+    </BrandingProvider>
   </StrictMode>,
 );

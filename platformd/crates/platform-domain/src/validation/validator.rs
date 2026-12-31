@@ -14,6 +14,13 @@ pub struct Limits {
     pub max_apps: NonZeroUsize,
     /// Declared memory the spec may commit.
     pub budget_mib: u32,
+    /// When false, skip fleet/app cap checks and allow uncapped containers.
+    #[serde(default = "default_enforce_limits")]
+    pub enforce_limits: bool,
+}
+
+fn default_enforce_limits() -> bool {
+    true
 }
 
 impl Default for Limits {
@@ -21,6 +28,7 @@ impl Default for Limits {
         Limits {
             max_apps: nonzero(MAX_APPS),
             budget_mib: BUDGET_LIMIT_MIB,
+            enforce_limits: true,
         }
     }
 }
@@ -36,15 +44,16 @@ const fn nonzero(raw: usize) -> NonZeroUsize {
 struct SpecValidator {
     names: BTreeSet<String>,
     committed_mib: u32,
-    limit_mib: u32,
+    limit_mib: Option<u32>,
 }
 
 impl SpecValidator {
+    #[cfg(test)]
     fn new() -> Self {
-        SpecValidator::with_limit(BUDGET_LIMIT_MIB)
+        SpecValidator::with_limit(Some(BUDGET_LIMIT_MIB))
     }
 
-    fn with_limit(limit_mib: u32) -> Self {
+    fn with_limit(limit_mib: Option<u32>) -> Self {
         SpecValidator {
             names: BTreeSet::new(),
             committed_mib: 0,
@@ -54,7 +63,7 @@ impl SpecValidator {
 
     #[cfg(test)]
     fn limit_mib(&self) -> u32 {
-        self.limit_mib
+        self.limit_mib.unwrap_or(0)
     }
 
     fn add(&mut self, app: &App) -> Result<(), Violation> {
@@ -63,11 +72,13 @@ impl SpecValidator {
         }
         check(app)?;
         let app_cost = app.mem.mib_value().saturating_add(app.kind.overhead_mib());
-        if app_cost > self.limit_mib {
-            return Err(Violation::BudgetExceeded {
-                used: app_cost,
-                limit: self.limit_mib,
-            });
+        if let Some(limit) = self.limit_mib {
+            if app_cost > limit {
+                return Err(Violation::BudgetExceeded {
+                    used: app_cost,
+                    limit,
+                });
+            }
         }
         self.committed_mib = self.committed_mib.saturating_add(app_cost);
         Ok(())
@@ -79,7 +90,10 @@ impl SpecValidator {
     }
 
     fn check_budget(&self) -> Result<(), Violation> {
-        let overcommit_limit = self.limit_mib.saturating_mul(3);
+        let Some(limit_mib) = self.limit_mib else {
+            return Ok(());
+        };
+        let overcommit_limit = limit_mib.saturating_mul(3);
         if self.committed_mib > overcommit_limit {
             Err(Violation::BudgetExceeded {
                 used: self.committed_mib,
@@ -93,17 +107,18 @@ impl SpecValidator {
 
 impl Default for SpecValidator {
     fn default() -> Self {
-        SpecValidator::new()
+        SpecValidator::with_limit(Some(BUDGET_LIMIT_MIB))
     }
 }
 
 pub fn validate_with(apps: Vec<App>, limits: Limits) -> Result<Vec<App>, Violation> {
-    if apps.len() > limits.max_apps.get() {
+    if limits.enforce_limits && apps.len() > limits.max_apps.get() {
         return Err(Violation::TooManyApps {
             limit: limits.max_apps.get(),
         });
     }
-    let mut validator = SpecValidator::with_limit(limits.budget_mib);
+    let limit_mib = limits.enforce_limits.then_some(limits.budget_mib);
+    let mut validator = SpecValidator::with_limit(limit_mib);
     for app in &apps {
         validator.add(app)?;
     }
@@ -170,6 +185,7 @@ mod tests {
             cpu: 0.25,
             idle_timeout: crate::Duration::secs(600),
             cold_start_budget: crate::Duration::secs(15),
+            always_on: false,
             health_path: "/healthz".into(),
             env: std::collections::BTreeMap::new(),
             required_env: Vec::new(),
@@ -199,7 +215,7 @@ mod tests {
 
     #[test]
     fn the_limit_is_configurable() {
-        let mut validator = SpecValidator::with_limit(200);
+        let mut validator = SpecValidator::with_limit(Some(200));
         validator.add(&app("a-app", Kind::Web, 128, None)).unwrap();
         validator.add(&app("b-app", Kind::Web, 128, None)).unwrap();
         assert!(
@@ -224,5 +240,28 @@ mod tests {
     #[test]
     fn the_default_limit_matches_the_constant() {
         assert_eq!(SpecValidator::new().limit_mib(), BUDGET_LIMIT_MIB);
+    }
+
+    #[test]
+    fn disabling_enforce_limits_bypasses_caps_but_keeps_structural_checks() {
+        let limits = Limits {
+            max_apps: nonzero(1),
+            budget_mib: 64,
+            enforce_limits: false,
+        };
+        let apps = vec![
+            app("web-one", Kind::Web, 512, None),
+            app("web-two", Kind::Web, 512, None),
+        ];
+        assert!(validate_with(apps, limits).is_ok());
+
+        let dup = vec![
+            app("web-one", Kind::Web, 512, None),
+            app("web-one", Kind::Web, 512, None),
+        ];
+        assert!(matches!(
+            validate_with(dup, limits),
+            Err(Violation::DuplicateName(_))
+        ));
     }
 }

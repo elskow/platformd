@@ -23,6 +23,7 @@ import {
 } from "@/components/sheet-header";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
+import { useBranding } from "@/lib/branding";
 import { CommandPalette } from "./palette";
 import { ThemeToggle, useTheme } from "./theme-toggle";
 
@@ -74,6 +75,7 @@ function SignOutButton({ className = "" }: { className?: string }) {
 }
 
 function BrandLink({ onClick }: { onClick?: () => void }) {
+  const branding = useBranding();
   return (
     <Link
       className="group flex items-center gap-2 text-[14px] font-semibold tracking-[-0.015em] text-fg no-underline hover:no-underline"
@@ -81,7 +83,7 @@ function BrandLink({ onClick }: { onClick?: () => void }) {
       onClick={onClick}
     >
       <BrandMark className="size-6" />
-      <span>platformd</span>
+      <span>{branding.name}</span>
     </Link>
   );
 }
