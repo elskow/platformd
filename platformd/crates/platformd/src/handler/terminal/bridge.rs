@@ -20,6 +20,13 @@ const IDLE_TIMEOUT_SECS: u64 = 30 * 60;
 const WRITE_TIMEOUT_SECS: u64 = 5;
 const INPUT_TIMEOUT_SECS: u64 = 2;
 
+fn trace(message: &str) {
+    use std::io::Write as _;
+    if let Ok(mut file) = std::fs::OpenOptions::new().write(true).open("/dev/stderr") {
+        let _ = writeln!(file, "TRACE bridge {message}");
+    }
+}
+
 struct BridgeLimits {
     write_timeout: Duration,
     input_timeout: Duration,
@@ -53,10 +60,14 @@ async fn write_ws<W: AsyncWrite + Unpin>(
     frame: &WsFrame,
     limits: &BridgeLimits,
 ) -> bool {
-    matches!(
+    let result = matches!(
         tokio::time::timeout(limits.write_timeout, ws::write_frame(writer, frame)).await,
         Ok(Ok(()))
-    )
+    );
+    if !result {
+        trace("write_ws failed or timed out");
+    }
+    result
 }
 
 async fn send_json<W: AsyncWrite + Unpin>(
@@ -169,10 +180,13 @@ pub(super) async fn run(
     mut session: TerminalSession,
     _slot: TerminalSlot,
 ) {
+    trace("waiting on_upgrade");
     let Ok(upgraded) = on_upgrade.await else {
+        trace("on_upgrade failed");
         session.shutdown();
         return;
     };
+    trace("upgraded");
     let limits = BridgeLimits {
         write_timeout: Duration::from_secs(env_secs(
             "PLATFORMD_TERMINAL_WRITE_SECS",
@@ -182,6 +196,7 @@ pub(super) async fn run(
     };
     let (ws_read, mut ws_write) = split(TokioIo::new(upgraded));
 
+    trace("sending ready");
     if !send_json(
         &mut ws_write,
         &serde_json::json!({
@@ -193,9 +208,11 @@ pub(super) async fn run(
     )
     .await
     {
+        trace("ready failed");
         session.shutdown();
         return;
     }
+    trace("ready sent");
 
     let (frame_tx, mut frame_rx) =
         mpsc::channel::<Result<Option<WsFrame>, WsError>>(FRAME_CHANNEL_CAPACITY);
@@ -220,6 +237,7 @@ pub(super) async fn run(
     revalidate.tick().await;
     let mut last_client_activity = Instant::now();
     let mut exit_rx = session.take_exit_rx();
+    let mut output_frames = 0u64;
 
     loop {
         tokio::select! {
@@ -255,10 +273,15 @@ pub(super) async fn run(
             }
             chunk = session.output_rx().recv() => {
                 if let Some(bytes) = chunk {
+                    output_frames += 1;
+                    if output_frames == 1 || output_frames.is_multiple_of(1024) {
+                        trace(&format!("output frame {output_frames} len={}", bytes.len()));
+                    }
                     if !write_ws(&mut ws_write, &WsFrame::Binary(bytes), &limits).await {
                         break;
                     }
                 } else {
+                    trace("output closed; sending exit");
                     send_exit(&mut ws_write, &mut exit_rx, &limits).await;
                     break;
                 }
@@ -282,7 +305,10 @@ pub(super) async fn run(
         }
     }
 
+    trace("loop ended; aborting reader");
     reader_task.abort();
     let _ = reader_task.await;
+    trace("calling session.shutdown");
     session.shutdown();
+    trace("session.shutdown done");
 }

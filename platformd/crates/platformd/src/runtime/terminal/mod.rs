@@ -154,9 +154,21 @@ pub fn spawn_container_shell(
 }
 
 fn kill_child(slot: &Arc<Mutex<Option<Child>>>) {
+    use std::io::Write as _;
+    let trace = |msg: &str| {
+        if let Ok(mut file) = std::fs::OpenOptions::new().write(true).open("/dev/stderr") {
+            let _ = writeln!(file, "TRACE kill {msg}");
+        }
+    };
+    trace("locking");
     if let Some(mut child) = slot.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        trace("killing");
         let _ = child.kill();
+        trace("waiting");
         let _ = child.wait();
+        trace("waited");
+    } else {
+        trace("no child");
     }
 }
 
