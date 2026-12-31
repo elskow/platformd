@@ -1,3 +1,7 @@
+mod validate;
+
+pub use validate::validate_and_normalize;
+
 use crate::runtime::config::Config;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -138,102 +142,6 @@ impl HostConfigSummary {
     }
 }
 
-pub fn validate_and_normalize(
-    settings: &mut RuntimeSettings,
-) -> Result<(), BTreeMap<String, String>> {
-    let mut errors = BTreeMap::new();
-
-    let suffix = settings.dns.suffix.trim().trim_matches('.');
-    if suffix.is_empty() {
-        settings.dns.suffix.clear();
-    } else {
-        match platform_domain::Host::new(suffix) {
-            Ok(host) => settings.dns.suffix = host.to_string(),
-            Err(_) => {
-                errors.insert(
-                    "dns.suffix".into(),
-                    "must be empty or a valid domain name (e.g. example.com)".into(),
-                );
-            }
-        }
-    }
-
-    if let Some(raw) = settings.api.public_url.take() {
-        let trimmed = raw.trim().trim_end_matches('/');
-        if !trimmed.is_empty() {
-            let valid = (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
-                && trimmed.len() <= 512
-                && !trimmed.bytes().any(|b| b.is_ascii_whitespace());
-            if valid {
-                settings.api.public_url = Some(trimmed.to_string());
-            } else {
-                errors.insert(
-                    "api.public_url".into(),
-                    "must be an http:// or https:// URL without spaces (max 512 chars)".into(),
-                );
-            }
-        }
-    }
-
-    if let Some(ttl) = settings.api.session_ttl_secs {
-        check_u64(&mut errors, "api.session_ttl_secs", ttl, 300, 31_536_000, "seconds");
-    }
-
-    let fleet = &settings.fleet;
-    check_usize(&mut errors, "fleet.max_apps", fleet.max_apps, 1, 256);
-    check_u64(&mut errors, "fleet.budget_mib", u64::from(fleet.budget_mib), 64, 1_048_576, "MiB");
-    check_u64(
-        &mut errors,
-        "fleet.default_quota_mib",
-        u64::from(fleet.default_quota_mib),
-        32,
-        u64::from(fleet.budget_mib.max(32)),
-        "MiB (at most fleet budget)",
-    );
-    check_usize(
-        &mut errors,
-        "fleet.default_quota_apps",
-        fleet.default_quota_apps,
-        1,
-        fleet.max_apps.max(1),
-    );
-    check_u64(&mut errors, "fleet.warm_after_secs", fleet.warm_after_secs, 10, 86_400, "seconds");
-
-    let proj = &settings.projects;
-    check_u64(&mut errors, "projects.poll_interval_secs", proj.poll_interval_secs, 60, 3_600, "seconds");
-    check_u64(&mut errors, "projects.nix_timeout_secs", proj.nix_timeout_secs, 10, 3_600, "seconds");
-    check_u64(&mut errors, "projects.build_timeout_secs", proj.build_timeout_secs, 30, 7_200, "seconds");
-    check_usize(&mut errors, "projects.max_build_log_bytes", proj.max_build_log_bytes, 4_096, 16_777_216);
-    check_usize(&mut errors, "projects.build_max_jobs", proj.build_max_jobs, 1, 16);
-    check_usize(&mut errors, "projects.build_cores", proj.build_cores, 1, 64);
-    if proj.build_mem_mib != 0 && !(128..=1_048_576).contains(&proj.build_mem_mib) {
-        errors.insert("projects.build_mem_mib".into(), "must be 0 (unlimited) or 128..=1048576 MiB".into());
-    }
-    check_u64(&mut errors, "projects.build_cpu_percent", u64::from(proj.build_cpu_percent), 0, 6_400, "%");
-
-    let ret = &settings.retention;
-    check_u64(&mut errors, "retention.nix_gc_interval_secs", ret.nix_gc_interval_secs, 300, 2_592_000, "seconds");
-    check_u64(&mut errors, "retention.nix_gc_max_mib", ret.nix_gc_max_mib, 0, 10_485_760, "MiB");
-
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors)
-    }
-}
-
-fn check_u64(errors: &mut BTreeMap<String, String>, key: &str, val: u64, min: u64, max: u64, unit: &str) {
-    if !(min..=max).contains(&val) {
-        errors.insert(key.into(), format!("must be between {min} and {max} {unit}"));
-    }
-}
-
-fn check_usize(errors: &mut BTreeMap<String, String>, key: &str, val: usize, min: usize, max: usize) {
-    if !(min..=max).contains(&val) {
-        errors.insert(key.into(), format!("must be between {min} and {max}"));
-    }
-}
-
 pub fn is_writable(path: &Path) -> bool {
     resolve_write_target(path).is_ok()
 }
@@ -243,7 +151,9 @@ pub fn resolve_write_target(path: &Path) -> Result<PathBuf, SettingsError> {
         Ok(meta) => {
             let target = if meta.file_type().is_symlink() {
                 std::fs::canonicalize(path).map_err(|error| {
-                    SettingsError::ReadOnly(format!("config symlink target cannot be resolved: {error}"))
+                    SettingsError::ReadOnly(format!(
+                        "config symlink target cannot be resolved: {error}"
+                    ))
                 })?
             } else {
                 path.to_path_buf()
@@ -252,23 +162,30 @@ pub fn resolve_write_target(path: &Path) -> Result<PathBuf, SettingsError> {
                 SettingsError::ReadOnly(format!("config file is not accessible: {error}"))
             })?;
             if !target_meta.is_file() {
-                return Err(SettingsError::ReadOnly("config path is not a regular file".into()));
+                return Err(SettingsError::ReadOnly(
+                    "config path is not a regular file".into(),
+                ));
             }
             if !meta_writable(&target_meta) {
                 return Err(SettingsError::ReadOnly("config file is read-only".into()));
             }
-            OpenOptions::new().append(true).open(&target).map_err(|error| match error.kind() {
-                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                    SettingsError::ReadOnly("config file is read-only".into())
-                }
-                _ => SettingsError::Io(format!("cannot open config for writing: {error}")),
-            })?;
+            OpenOptions::new()
+                .append(true)
+                .open(&target)
+                .map_err(|error| match error.kind() {
+                    ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+                        SettingsError::ReadOnly("config file is read-only".into())
+                    }
+                    _ => SettingsError::Io(format!("cannot open config for writing: {error}")),
+                })?;
             if let Some(parent) = target.parent() {
                 let pmeta = std::fs::metadata(parent).map_err(|error| {
                     SettingsError::ReadOnly(format!("config directory is not accessible: {error}"))
                 })?;
                 if !meta_writable(&pmeta) {
-                    return Err(SettingsError::ReadOnly("config directory is read-only".into()));
+                    return Err(SettingsError::ReadOnly(
+                        "config directory is read-only".into(),
+                    ));
                 }
             }
             Ok(target)
@@ -281,7 +198,9 @@ pub fn resolve_write_target(path: &Path) -> Result<PathBuf, SettingsError> {
                         if meta_writable(&meta) {
                             return Ok(path.to_path_buf());
                         }
-                        return Err(SettingsError::ReadOnly("config directory is read-only".into()));
+                        return Err(SettingsError::ReadOnly(
+                            "config directory is read-only".into(),
+                        ));
                     }
                     Err(err) if err.kind() == ErrorKind::NotFound => ancestor = dir.parent(),
                     Err(err) => {
@@ -291,9 +210,13 @@ pub fn resolve_write_target(path: &Path) -> Result<PathBuf, SettingsError> {
                     }
                 }
             }
-            Err(SettingsError::ReadOnly("config directory is not writable".into()))
+            Err(SettingsError::ReadOnly(
+                "config directory is not writable".into(),
+            ))
         }
-        Err(error) => Err(SettingsError::ReadOnly(format!("config file is not accessible: {error}"))),
+        Err(error) => Err(SettingsError::ReadOnly(format!(
+            "config file is not accessible: {error}"
+        ))),
     }
 }
 
@@ -332,10 +255,13 @@ fn to_i64_usize(val: usize, key: &str) -> Result<i64, SettingsError> {
     i64::try_from(val).map_err(|_| SettingsError::Io(format!("{key} exceeds TOML integer range")))
 }
 
-pub fn patch_toml(existing: &str, settings: &RuntimeSettings) -> Result<(String, Config), SettingsError> {
-    let mut doc: DocumentMut = existing
-        .parse()
-        .map_err(|error| SettingsError::Io(format!("cannot parse existing config.toml: {error}")))?;
+pub fn patch_toml(
+    existing: &str,
+    settings: &RuntimeSettings,
+) -> Result<(String, Config), SettingsError> {
+    let mut doc: DocumentMut = existing.parse().map_err(|error| {
+        SettingsError::Io(format!("cannot parse existing config.toml: {error}"))
+    })?;
 
     let dns = ensure_table(doc.as_table_mut(), "dns");
     dns["suffix"] = value(settings.dns.suffix.as_str());
@@ -365,32 +291,65 @@ pub fn patch_toml(existing: &str, settings: &RuntimeSettings) -> Result<(String,
     fleet["max_apps"] = value(to_i64_usize(settings.fleet.max_apps, "fleet.max_apps")?);
     fleet["budget_mib"] = value(i64::from(settings.fleet.budget_mib));
     let sleep = ensure_table(policy, "sleep");
-    sleep["warm_after_secs"] = value(to_i64(settings.fleet.warm_after_secs, "fleet.warm_after_secs")?);
+    sleep["warm_after_secs"] = value(to_i64(
+        settings.fleet.warm_after_secs,
+        "fleet.warm_after_secs",
+    )?);
     if has_policy_projects {
         let pp = ensure_table(policy, "projects");
         pp["mib"] = value(i64::from(settings.fleet.default_quota_mib));
-        pp["apps"] = value(to_i64_usize(settings.fleet.default_quota_apps, "fleet.default_quota_apps")?);
+        pp["apps"] = value(to_i64_usize(
+            settings.fleet.default_quota_apps,
+            "fleet.default_quota_apps",
+        )?);
     }
 
     let projects = ensure_table(doc.as_table_mut(), "projects");
-    projects["poll_interval_secs"] = value(to_i64(settings.projects.poll_interval_secs, "projects.poll_interval_secs")?);
-    projects["nix_timeout_secs"] = value(to_i64(settings.projects.nix_timeout_secs, "projects.nix_timeout_secs")?);
-    projects["build_timeout_secs"] = value(to_i64(settings.projects.build_timeout_secs, "projects.build_timeout_secs")?);
-    projects["max_build_log_bytes"] = value(to_i64_usize(settings.projects.max_build_log_bytes, "projects.max_build_log_bytes")?);
-    projects["build_max_jobs"] = value(to_i64_usize(settings.projects.build_max_jobs, "projects.build_max_jobs")?);
-    projects["build_cores"] = value(to_i64_usize(settings.projects.build_cores, "projects.build_cores")?);
+    projects["poll_interval_secs"] = value(to_i64(
+        settings.projects.poll_interval_secs,
+        "projects.poll_interval_secs",
+    )?);
+    projects["nix_timeout_secs"] = value(to_i64(
+        settings.projects.nix_timeout_secs,
+        "projects.nix_timeout_secs",
+    )?);
+    projects["build_timeout_secs"] = value(to_i64(
+        settings.projects.build_timeout_secs,
+        "projects.build_timeout_secs",
+    )?);
+    projects["max_build_log_bytes"] = value(to_i64_usize(
+        settings.projects.max_build_log_bytes,
+        "projects.max_build_log_bytes",
+    )?);
+    projects["build_max_jobs"] = value(to_i64_usize(
+        settings.projects.build_max_jobs,
+        "projects.build_max_jobs",
+    )?);
+    projects["build_cores"] = value(to_i64_usize(
+        settings.projects.build_cores,
+        "projects.build_cores",
+    )?);
     projects["build_mem_mib"] = value(i64::from(settings.projects.build_mem_mib));
     projects["build_cpu_percent"] = value(i64::from(settings.projects.build_cpu_percent));
     projects["allow_ifd"] = value(settings.projects.allow_ifd);
     projects["default_quota_mib"] = value(i64::from(settings.fleet.default_quota_mib));
-    projects["default_quota_apps"] = value(to_i64_usize(settings.fleet.default_quota_apps, "fleet.default_quota_apps")?);
+    projects["default_quota_apps"] = value(to_i64_usize(
+        settings.fleet.default_quota_apps,
+        "fleet.default_quota_apps",
+    )?);
 
     let retention = ensure_table(doc.as_table_mut(), "retention");
     retention["images"] = value(settings.retention.images);
     retention["data"] = value(settings.retention.data);
     retention["nix"] = value(settings.retention.nix);
-    retention["nix_gc_interval_secs"] = value(to_i64(settings.retention.nix_gc_interval_secs, "retention.nix_gc_interval_secs")?);
-    retention["nix_gc_max_mib"] = value(to_i64(settings.retention.nix_gc_max_mib, "retention.nix_gc_max_mib")?);
+    retention["nix_gc_interval_secs"] = value(to_i64(
+        settings.retention.nix_gc_interval_secs,
+        "retention.nix_gc_interval_secs",
+    )?);
+    retention["nix_gc_max_mib"] = value(to_i64(
+        settings.retention.nix_gc_max_mib,
+        "retention.nix_gc_max_mib",
+    )?);
 
     let rendered = doc.to_string();
     let parsed = Config::parse(&rendered)
@@ -428,7 +387,10 @@ pub fn changed_keys(before: &RuntimeSettings, after: &RuntimeSettings) -> Vec<&'
     cmp!(retention.images, "retention.images");
     cmp!(retention.data, "retention.data");
     cmp!(retention.nix, "retention.nix");
-    cmp!(retention.nix_gc_interval_secs, "retention.nix_gc_interval_secs");
+    cmp!(
+        retention.nix_gc_interval_secs,
+        "retention.nix_gc_interval_secs"
+    );
     cmp!(retention.nix_gc_max_mib, "retention.nix_gc_max_mib");
     keys
 }
@@ -450,15 +412,21 @@ pub fn save(
     let existing = match std::fs::read_to_string(&target) {
         Ok(raw) => raw,
         Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(SettingsError::Io(format!("cannot read config.toml: {error}"))),
+        Err(error) => {
+            return Err(SettingsError::Io(format!(
+                "cannot read config.toml: {error}"
+            )))
+        }
     };
     let (rendered, parsed) = patch_toml(&existing, settings)?;
-    crate::runtime::atomic::write_atomic(&target, rendered.as_bytes()).map_err(|error| match error.kind() {
-        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-            SettingsError::ReadOnly("config file is read-only".into())
-        }
-        _ => SettingsError::Io(format!("cannot write config.toml: {error}")),
-    })?;
+    crate::runtime::atomic::write_atomic(&target, rendered.as_bytes()).map_err(
+        |error| match error.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+                SettingsError::ReadOnly("config file is read-only".into())
+            }
+            _ => SettingsError::Io(format!("cannot write config.toml: {error}")),
+        },
+    )?;
     let changed = changed_keys(&RuntimeSettings::from_config(before), settings);
     Ok((parsed, changed))
 }

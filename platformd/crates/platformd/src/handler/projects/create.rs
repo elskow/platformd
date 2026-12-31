@@ -31,22 +31,16 @@ pub(super) fn create(api: &Api, request: &Request) -> Response {
         let name = source.name.clone();
         document.projects.push(source);
         let config = api.config();
-        if let Err(error) = validate_fleet(
-            &document,
-            config.policy.fleet,
-            config.policy.projects,
-        ) {
+        if let Err(error) = validate_fleet(&document, config.policy.fleet, config.policy.projects) {
             return crate::handler::project_error(&error);
         }
         let reserved = platform_domain::reserve(&document.projects, config.policy.projects);
-        let local_limits = match platform_domain::local_limits(
-            config.policy.fleet,
-            reserved,
-            document.apps.len(),
-        ) {
-            Ok(limits) => limits,
-            Err(error) => return Response::error(400, &error.to_string()),
-        };
+        let local_limits =
+            match platform_domain::local_limits(config.policy.fleet, reserved, document.apps.len())
+            {
+                Ok(limits) => limits,
+                Err(error) => return Response::error(400, &error.to_string()),
+            };
         if let Err(error) = platform_domain::validate_with(document.apps.clone(), local_limits) {
             return Response::error(400, &error.to_string());
         }

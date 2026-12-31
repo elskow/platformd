@@ -194,7 +194,7 @@ fn missing_nginx_status_is_reported_not_faked() {
 fn chart_rejects_a_single_sample() {
     let chart = Chart::build(&history_with(1), Point::memory_percent);
     assert!(!chart.has_data);
-    assert!(chart.points.is_empty());
+    assert_eq!(chart.points.len(), 0);
 }
 
 #[test]
@@ -261,9 +261,8 @@ const DIGEST: &str = "@sha256:11111111111111111111111111111111111111111111111111
 
 fn app(kind: platform_domain::Kind, name: &str) -> platform_domain::App {
     let port_line = match kind {
-        platform_domain::Kind::Web => "",
+        platform_domain::Kind::Web | platform_domain::Kind::Job => "",
         platform_domain::Kind::Service => "    port: 5432\n",
-        platform_domain::Kind::Job => "",
     };
     let raw = format!(
         "apps:\n  - name: {name}\n    kind: {}\n    image: registry/{name}:1{DIGEST}\n{port_line}",

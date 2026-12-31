@@ -347,7 +347,7 @@ fn local_only_validates_against_the_reduced_pool() {
     .expect("local fleet");
     assert_eq!(fleet.apps.len(), 1);
     assert_eq!(fleet.routes.len(), 1);
-    assert!(fleet.revisions.is_empty());
+    assert_eq!(fleet.revisions.len(), 0);
 
     let too_big = local_only(
         spec(vec![], vec![project("prospectus", 2000, 4)], vec![]),

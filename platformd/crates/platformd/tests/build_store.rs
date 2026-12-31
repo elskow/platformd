@@ -72,7 +72,9 @@ fn ring_cap_truncates_lines_and_drops_oldest() {
     let dir = root("cap");
     let store = Arc::new(BuildStore::new(dir.clone(), 4096));
     let key = BuildKey::Project(Name::new("prospectus").expect("name"));
-    let (id, sink) = store.start(&key, Some("abcdef1234567890"), 10).expect("start");
+    let (id, sink) = store
+        .start(&key, Some("abcdef1234567890"), 10)
+        .expect("start");
     sink.line("x".repeat(5000));
     sink.line("y".repeat(2000));
     sink.line("final-line");
@@ -82,7 +84,10 @@ fn ring_cap_truncates_lines_and_drops_oldest() {
 
     let sub = store.subscribe(&key, &id).expect("sub");
     assert!(sub.lines.iter().all(|(_, line)| line.len() <= 4096));
-    assert_eq!(sub.lines.last().map(|(_, s)| s.as_str()), Some("final-line"));
+    assert_eq!(
+        sub.lines.last().map(|(_, s)| s.as_str()),
+        Some("final-line")
+    );
     assert_eq!(sub.lines.len(), 2, "oldest 4096-byte line must be dropped");
     let _ = std::fs::remove_dir_all(dir);
 }

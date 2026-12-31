@@ -67,11 +67,7 @@ pub(super) fn remove(api: &Api, request: &Request, raw_name: &str) -> Response {
         if let Err(error) = validate_with(document.apps.clone(), config.policy.fleet) {
             return Response::error(409, &error.to_string());
         }
-        if let Err(error) = validate_fleet(
-            &document,
-            config.policy.fleet,
-            config.policy.projects,
-        ) {
+        if let Err(error) = validate_fleet(&document, config.policy.fleet, config.policy.projects) {
             return Response::error(409, &error.to_string());
         }
         if let Err(error) = spec.write(&render_fleet(

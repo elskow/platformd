@@ -57,7 +57,8 @@ fn a_service_derives_tcp_health_from_port_and_none_without() {
 
 #[test]
 fn a_service_cannot_use_an_http_health_path() {
-    let error = parse(&yaml(&service("db-1", Some(5432), Some("http"), ""))).expect_err("must reject");
+    let error =
+        parse(&yaml(&service("db-1", Some(5432), Some("http"), ""))).expect_err("must reject");
     assert!(
         matches!(error, Violation::HealthKindMismatch { .. }),
         "{error}"
@@ -67,14 +68,15 @@ fn a_service_cannot_use_an_http_health_path() {
 #[test]
 fn a_service_with_tcp_health_requires_a_port() {
     let error = parse(&yaml(&service("db-1", None, Some("tcp"), ""))).expect_err("must reject");
-    assert!(matches!(error, Violation::TcpRequiresPort { .. }), "{error}");
+    assert!(
+        matches!(error, Violation::TcpRequiresPort { .. }),
+        "{error}"
+    );
 }
 
 #[test]
 fn a_job_needs_no_health_check_and_rejects_a_port() {
-    let job = format!(
-        "  - name: migrate\n    kind: job\n    image: ghcr.io/x/a@sha256:{DIGEST}\n"
-    );
+    let job = format!("  - name: migrate\n    kind: job\n    image: ghcr.io/x/a@sha256:{DIGEST}\n");
     let apps = parse(&yaml(&job)).expect("valid");
     assert_eq!(apps[0].kind, Kind::Job);
     assert_eq!(apps[0].health, Health::None);
@@ -106,7 +108,8 @@ fn a_link_to_a_missing_workload_is_rejected() {
 
 #[test]
 fn a_self_link_is_rejected() {
-    let error = parse(&yaml(&web("web-app", None, "    links: [web-app]"))).expect_err("must reject");
+    let error =
+        parse(&yaml(&web("web-app", None, "    links: [web-app]"))).expect_err("must reject");
     assert!(matches!(error, Violation::SelfLink { .. }), "{error}");
 }
 

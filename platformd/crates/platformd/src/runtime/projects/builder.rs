@@ -57,8 +57,11 @@ impl Builder {
     }
 
     pub fn image_exists(&self, reference: &str) -> bool {
-        self.podman_exec(&["image", "inspect", "--format", "{{.Id}}", reference], None)
-            .is_ok_and(|stdout| !stdout.trim().is_empty())
+        self.podman_exec(
+            &["image", "inspect", "--format", "{{.Id}}", reference],
+            None,
+        )
+        .is_ok_and(|stdout| !stdout.trim().is_empty())
     }
 
     #[expect(
@@ -116,7 +119,13 @@ impl Builder {
             message: "podman load did not report a loaded image".to_string(),
         })?;
         let inspect_out = self.podman_exec(
-            &["image", "inspect", "--format", "{{.Id}}", loaded.reference()],
+            &[
+                "image",
+                "inspect",
+                "--format",
+                "{{.Id}}",
+                loaded.reference(),
+            ],
             Some(sink),
         )?;
         let hex = normalize_image_id(&inspect_out).ok_or_else(|| BuildFailure {
@@ -145,9 +154,7 @@ impl Builder {
     pub fn prune_store_archive(&self, archive: &Path, component: &str, sink: &LogSink) {
         match self.nix.delete_store_path(archive) {
             Ok(()) => sink.line(format!("{component}: pruned build archive from nix store")),
-            Err(reason) => sink.line(format!(
-                "{component}: skipped nix store delete ({reason})"
-            )),
+            Err(reason) => sink.line(format!("{component}: skipped nix store delete ({reason})")),
         }
     }
 

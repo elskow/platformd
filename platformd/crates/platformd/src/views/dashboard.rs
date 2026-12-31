@@ -204,10 +204,9 @@ pub(crate) fn history_summary(history: &crate::history::History) -> HistorySumma
             super::super::history::Point::memory_percent,
             |point| Some(format_mib(point.memory_used_kib)),
         ),
-        requests_chart: Chart::build(
-            history,
-            |point| crate::runtime::metrics::count_as_f32(point.requests_delta),
-        ),
+        requests_chart: Chart::build(history, |point| {
+            crate::runtime::metrics::count_as_f32(point.requests_delta)
+        }),
     }
 }
 
@@ -314,4 +313,3 @@ pub struct WorkloadRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deployment: Option<String>,
 }
-

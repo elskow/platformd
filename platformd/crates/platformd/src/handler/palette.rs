@@ -60,8 +60,7 @@ pub fn search(api: &Api, role: crate::auth::Role, request: &impl RequestInfo) ->
             url: &row.url,
         })
         .collect();
-    serde_json::to_string(&Palette { rows })
-        .unwrap_or_else(|_| r#"{"rows":[]}"#.to_string())
+    serde_json::to_string(&Palette { rows }).unwrap_or_else(|_| r#"{"rows":[]}"#.to_string())
 }
 
 fn contains_ci(value: &str, lowercase_query: &str) -> bool {

@@ -365,7 +365,9 @@ fn cached_metric(
     name: &str,
     read: fn(&str) -> Option<u64>,
 ) -> Option<u64> {
-    let mut guard = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(entry) = guard.get(name) {
         if entry.at.elapsed() < WORKLOAD_METRICS_TTL {
             return entry.value;

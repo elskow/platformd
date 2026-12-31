@@ -83,7 +83,7 @@ fn a_web_and_db_contract_converts_to_full_names_with_aliases_and_defaults() {
         Some("prospectus")
     );
     assert_eq!(web.required_env, vec!["DATABASE_URL".to_string()]);
-    assert!(web.env.is_empty());
+    assert_eq!(web.env.len(), 0);
     assert_eq!(web.health, Health::Http);
     assert_eq!(web.mem, Mem::mib(128));
     assert!((web.cpu - 0.25).abs() < f32::EPSILON);
@@ -252,7 +252,10 @@ fn mk_project_minimal_contract_json_parses_validates_and_converts() {
         "b".repeat(64)
     ));
     let apps = convert(&project(), &resolved).expect("converts cleanly");
-    let web = apps.iter().find(|a| a.name.as_str() == "prospectus-web").unwrap();
+    let web = apps
+        .iter()
+        .find(|a| a.name.as_str() == "prospectus-web")
+        .unwrap();
     assert_eq!(web.container_port(), Some(8080));
     assert_eq!(web.health, Health::Http);
     assert_eq!(web.link_env_key(&Name::new("prospectus-db").unwrap()), "DB");

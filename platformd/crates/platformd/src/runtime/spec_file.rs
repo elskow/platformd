@@ -32,12 +32,12 @@ impl SpecFile {
     }
 
     pub fn write(&self, yaml: &str) -> Result<(), SpecError> {
-        crate::runtime::atomic::write_atomic(self.path.as_ref(), yaml.as_bytes()).map_err(|source| {
-            SpecError::Io {
+        crate::runtime::atomic::write_atomic(self.path.as_ref(), yaml.as_bytes()).map_err(
+            |source| SpecError::Io {
                 path: self.path.to_path_buf(),
                 source,
-            }
-        })
+            },
+        )
     }
 }
 

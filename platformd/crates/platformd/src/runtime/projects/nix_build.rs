@@ -314,7 +314,9 @@ fn parse_archive_path(out_text: &str, out_link: &Path) -> Result<PathBuf, NixErr
     let archive_path = PathBuf::from(single);
     if !archive_path.is_absolute() {
         let _ = std::fs::remove_file(out_link);
-        return Err(NixError::BadBuildOutput("output path is not absolute".into()));
+        return Err(NixError::BadBuildOutput(
+            "output path is not absolute".into(),
+        ));
     }
     if !archive_path.is_file() {
         let _ = std::fs::remove_file(out_link);

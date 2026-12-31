@@ -275,7 +275,7 @@ fn removal_retires_and_uninstalls() {
         !lastgood.exists(),
         "a retired workload must not leave a last-good directory behind"
     );
-    assert!(fixture.state().workloads.is_empty());
+    assert_eq!(fixture.state().workloads.len(), 0);
     assert!(fixture.snapshot().contains("\"apps\":[]"));
     assert_eq!(
         fixture.ports(),

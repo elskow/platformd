@@ -178,7 +178,9 @@ fn prune_user_cache(home: &Path, max_age_secs: u64, now: u64) -> usize {
         }
         if meta.is_dir() {
             removed += prune_dir(&path, cutoff);
-        } else if meta.is_file() && is_older_than(&meta, cutoff) && std::fs::remove_file(&path).is_ok()
+        } else if meta.is_file()
+            && is_older_than(&meta, cutoff)
+            && std::fs::remove_file(&path).is_ok()
         {
             removed += 1;
         }
@@ -201,7 +203,9 @@ fn prune_dir(dir: &Path, cutoff: u64) -> usize {
         }
         if meta.is_dir() {
             removed += prune_dir(&path, cutoff);
-        } else if meta.is_file() && is_older_than(&meta, cutoff) && std::fs::remove_file(&path).is_ok()
+        } else if meta.is_file()
+            && is_older_than(&meta, cutoff)
+            && std::fs::remove_file(&path).is_ok()
         {
             removed += 1;
         }

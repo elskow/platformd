@@ -80,7 +80,7 @@ fn removed_apps_retire_and_drop_from_state() {
     let transitions = state.transitions(&[]);
     assert_eq!(transitions[0].to, None);
     state.apply(&transitions[0], None, None, 2);
-    assert!(state.workloads.is_empty());
+    assert_eq!(state.workloads.len(), 0);
 }
 
 #[test]

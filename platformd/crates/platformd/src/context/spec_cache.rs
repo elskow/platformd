@@ -26,7 +26,8 @@ impl Api {
     pub(crate) fn spec_json(&self) -> Result<Arc<str>, String> {
         let spec = self.spec_file();
         let path = spec.path();
-        let metadata = std::fs::metadata(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let metadata =
+            std::fs::metadata(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let key = spec_key(&metadata);
         if let Some((mtime_ns, len)) = key {
             let guard = self

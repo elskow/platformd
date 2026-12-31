@@ -343,10 +343,7 @@ static RESPONSE_HOP_HEADERS: LazyLock<[hyper::header::HeaderName; 9]> = LazyLock
     ]
 });
 
-fn clean_request_headers(
-    headers: &mut hyper::HeaderMap,
-    names: &[hyper::header::HeaderName],
-) {
+fn clean_request_headers(headers: &mut hyper::HeaderMap, names: &[hyper::header::HeaderName]) {
     for name in names {
         headers.remove(name);
     }

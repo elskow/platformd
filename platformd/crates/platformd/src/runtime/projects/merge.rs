@@ -1,7 +1,7 @@
 use super::cache::Cache;
 use platform_domain::{
-    reserve, validate_with, App, FleetSpec, Limits, Name, ProjectSource, QuotaDefaults, RouteSource,
-    Violation,
+    reserve, validate_with, App, FleetSpec, Limits, Name, ProjectSource, QuotaDefaults,
+    RouteSource, Violation,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -168,11 +168,7 @@ fn accept(
     check_collisions(&project.name, &cached.apps, names)
 }
 
-fn check_collisions(
-    project: &Name,
-    apps: &[App],
-    names: &BTreeSet<Name>,
-) -> Result<(), String> {
+fn check_collisions(project: &Name, apps: &[App], names: &BTreeSet<Name>) -> Result<(), String> {
     let mut seen_names = BTreeSet::new();
     for app in apps {
         if names.contains(&app.name) || !seen_names.insert(&app.name) {

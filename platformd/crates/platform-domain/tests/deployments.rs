@@ -91,5 +91,5 @@ fn workloads_without_a_deployment_keep_working() {
     );
     parse(&yaml(&spec)).expect("ungrouped workloads behave as before");
     let apps = platform_domain::parse(&yaml(&spec)).expect("yaml");
-    assert!(groups(&apps).is_empty());
+    assert_eq!(groups(&apps).len(), 0);
 }

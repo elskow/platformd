@@ -63,14 +63,12 @@ pub(super) fn update(api: &Api, request: &Request, raw_name: &str) -> Response {
             return crate::handler::project_error(&error);
         }
         let reserved = platform_domain::reserve(&document.projects, config.policy.projects);
-        let local_limits = match platform_domain::local_limits(
-            config.policy.fleet,
-            reserved,
-            document.apps.len(),
-        ) {
-            Ok(limits) => limits,
-            Err(error) => return Response::error(400, &error.to_string()),
-        };
+        let local_limits =
+            match platform_domain::local_limits(config.policy.fleet, reserved, document.apps.len())
+            {
+                Ok(limits) => limits,
+                Err(error) => return Response::error(400, &error.to_string()),
+            };
         if let Err(error) = platform_domain::validate_with(document.apps.clone(), local_limits) {
             return Response::error(400, &error.to_string());
         }

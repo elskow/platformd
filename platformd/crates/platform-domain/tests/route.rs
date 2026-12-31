@@ -50,7 +50,7 @@ fn auto_routes_web_apps_from_the_suffix() {
 fn skips_silently_when_suffix_is_empty_and_no_explicit_route() {
     let (state, ports) = desired(&["go-hello"]);
     let table = build(&state, &[], &ports, "").expect("routes");
-    assert!(table.is_empty());
+    assert_eq!(table, Vec::new());
 }
 
 #[test]
@@ -85,8 +85,8 @@ fn rejects_duplicate_hosts() {
         host: Some(Host::new("shared.example.com").unwrap()),
         disabled: false,
     };
-    let error = build(&state, &[r1, r2], &ports, "example.com")
-        .expect_err("duplicate hosts must fail");
+    let error =
+        build(&state, &[r1, r2], &ports, "example.com").expect_err("duplicate hosts must fail");
     assert_eq!(
         error.to_string(),
         "two workloads would answer on shared.example.com"

@@ -100,15 +100,16 @@ fn routes_api_upserts_and_removes_without_touching_the_rest() {
     assert_eq!(removed.status, 200, "{}", removed.body);
     let after_disable = support::call(&api, with_cookie(request("GET", "/api/routes"), &id));
     assert_eq!(
-        json(&after_disable)["routes"].as_array().expect("routes").len(),
+        json(&after_disable)["routes"]
+            .as_array()
+            .expect("routes")
+            .len(),
         0,
         "DELETE disables auto-route for go-hello"
     );
-    assert!(
-        std::fs::read_to_string(dir.join("apps.yaml"))
-            .expect("spec")
-            .contains("disabled: true")
-    );
+    assert!(std::fs::read_to_string(dir.join("apps.yaml"))
+        .expect("spec")
+        .contains("disabled: true"));
 
     let saved = support::call(
         &api,
@@ -510,10 +511,7 @@ fn console_apps_includes_pending_projects_and_honest_routes() {
     assert_eq!(deployments[0]["name"], "prospectus");
     assert_eq!(deployments[0]["project"]["state"], "pending");
     assert_eq!(body["ungrouped"][0]["routed"], true);
-    assert_eq!(
-        body["ungrouped"][0]["url"],
-        "https://go-hello.helmyl.com"
-    );
+    assert_eq!(body["ungrouped"][0]["url"], "https://go-hello.helmyl.com");
 }
 
 #[test]
@@ -616,13 +614,7 @@ fn updating_project_components_rerenders_cache_without_rebuild() {
     .to_string();
     let resp = support::call(
         &api,
-        json_request(
-            "PUT",
-            "/api/projects/prospectus",
-            &update_body,
-            &id,
-            &csrf,
-        ),
+        json_request("PUT", "/api/projects/prospectus", &update_body, &id, &csrf),
     );
     assert_eq!(resp.status, 200, "{}", resp.body);
 

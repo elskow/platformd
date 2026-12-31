@@ -165,9 +165,11 @@ pub fn require_page(api: &Api, request: &Request, needed: Role) -> Result<Sessio
     };
     match finish_session(api, lookup, now) {
         Some(current) if current.account.role >= needed => Ok(current),
-        Some(current) if request.method == "GET" => {
-            Err(forbidden::page(current.account.role, &current.account.username, needed))
-        }
+        Some(current) if request.method == "GET" => Err(forbidden::page(
+            current.account.role,
+            &current.account.username,
+            needed,
+        )),
         Some(_) => Err(Response::error(
             403,
             "You do not have access to that. This page needs a higher role.",
@@ -226,8 +228,8 @@ fn authorize_api(
         }
         lookup
     };
-    let current = finish_session(api, lookup, now)
-        .ok_or_else(|| Response::error(401, "sign in required"))?;
+    let current =
+        finish_session(api, lookup, now).ok_or_else(|| Response::error(401, "sign in required"))?;
     if current.account.role < needed {
         return Err(Response::error(403, "insufficient role"));
     }

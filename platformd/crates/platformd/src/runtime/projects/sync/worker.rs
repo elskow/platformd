@@ -14,7 +14,6 @@ pub enum ProjectChange {
     FleetChanged,
 }
 
-
 #[derive(Debug, Default)]
 pub(super) struct DeliveryRing {
     order: VecDeque<String>,
@@ -64,11 +63,7 @@ struct ActiveJobGuard<'a>(&'a Projects);
 
 impl Drop for ActiveJobGuard<'_> {
     fn drop(&mut self) {
-        *self
-            .0
-            .active
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+        *self.0.active.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 

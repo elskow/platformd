@@ -130,7 +130,10 @@ fn check_fleet_fit(api: &Api, settings: &RuntimeSettings) -> Result<(), BTreeMap
     };
     if let Err(error) = crate::runtime::projects::merge::local_only(spec, limits, quota) {
         let message = error.to_string();
-        let field = if message.contains("component") || message.contains("slot") || message.contains("max_apps") {
+        let field = if message.contains("component")
+            || message.contains("slot")
+            || message.contains("max_apps")
+        {
             "fleet.max_apps"
         } else {
             "fleet.budget_mib"

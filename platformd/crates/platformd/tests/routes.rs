@@ -49,7 +49,7 @@ fn builds_hosts_from_the_suffix() {
 fn skips_auto_route_without_a_suffix() {
     let (state, ports) = desired(&["go-hello"]);
     let table = route::build(&state, &[], &ports, "").unwrap();
-    assert!(table.is_empty());
+    assert_eq!(table.len(), 0);
 }
 
 #[test]

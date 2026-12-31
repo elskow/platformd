@@ -56,7 +56,6 @@ fn parse_push(body: &[u8]) -> Result<Hook, String> {
     })
 }
 
-
 fn required_str<'a>(root: &'a Value, path: &[&str]) -> Result<&'a str, String> {
     let mut current = root;
     for key in path {

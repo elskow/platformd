@@ -18,7 +18,7 @@ fn basic_auth_encodes_user_and_password() {
 #[test]
 fn missing_file_loads_empty() {
     let file = load(&dir("missing").join("auth.json")).expect("load");
-    assert!(file.auths.is_empty());
+    assert_eq!(file.auths.len(), 0);
 }
 
 #[test]

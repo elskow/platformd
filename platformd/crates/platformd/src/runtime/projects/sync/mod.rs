@@ -226,7 +226,6 @@ impl Projects {
         self.enqueue(Job::Project(parsed));
     }
 
-
     pub fn request_nix_gc(&self) {
         self.enqueue(Job::NixGc);
     }

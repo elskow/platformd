@@ -53,11 +53,7 @@ impl ProofPool {
     fn new(policy: AuthPolicy) -> Self {
         configure_allocator();
         let max_workers = policy.workers();
-        let cap = policy
-            .proof_queue
-            .get()
-            .saturating_mul(max_workers)
-            .max(8);
+        let cap = policy.proof_queue.get().saturating_mul(max_workers).max(8);
         let queue = Arc::new(SharedQueue {
             state: Mutex::new(QueueState {
                 jobs: VecDeque::with_capacity(cap),

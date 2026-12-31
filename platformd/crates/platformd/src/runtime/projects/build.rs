@@ -403,7 +403,12 @@ impl BuildStore {
     pub fn keys_for(&self, project_names: &[Name]) -> Vec<(Name, Fingerprint)> {
         project_names
             .iter()
-            .map(|name| (name.clone(), self.fingerprint(&BuildKey::Project(name.clone()))))
+            .map(|name| {
+                (
+                    name.clone(),
+                    self.fingerprint(&BuildKey::Project(name.clone())),
+                )
+            })
             .collect()
     }
 

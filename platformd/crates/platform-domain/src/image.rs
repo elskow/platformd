@@ -148,7 +148,10 @@ mod tests {
         let app = crate::Name::new("prospectus-web").unwrap();
         let built = Image::local(&app, &hex).unwrap();
         assert!(built.is_local());
-        assert_eq!(built.as_str(), format!("{LOCAL_PREFIX}prospectus-web:{hex}"));
+        assert_eq!(
+            built.as_str(),
+            format!("{LOCAL_PREFIX}prospectus-web:{hex}")
+        );
         assert_eq!(Image::new(built.as_str()).unwrap(), built);
 
         assert!(Image::local(&app, &"A".repeat(64)).is_err());

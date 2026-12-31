@@ -6,7 +6,8 @@ const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 fn app(name: &str, kind: &str, port: Option<u16>) -> App {
     let port_line = port.map_or_else(String::new, |p| format!("port: {p}\n"));
-    let yaml = format!("name: {name}\nkind: {kind}\nimage: ghcr.io/x/a@sha256:{DIGEST}\n{port_line}");
+    let yaml =
+        format!("name: {name}\nkind: {kind}\nimage: ghcr.io/x/a@sha256:{DIGEST}\n{port_line}");
     serde_yaml::from_str(&yaml).expect("fixture app")
 }
 
@@ -91,7 +92,10 @@ fn preview_assign_does_not_mutate_the_ledger() {
 fn services_and_jobs_stay_out_of_the_ledger() {
     let mut ports = table(&[]);
     let entries = ports
-        .assign(&[app("shop-db", "service", Some(5432)), app("nightly", "job", None)])
+        .assign(&[
+            app("shop-db", "service", Some(5432)),
+            app("nightly", "job", None),
+        ])
         .expect("no conflict");
     assert_eq!(entries, Vec::new());
 }

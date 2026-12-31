@@ -219,7 +219,11 @@ fn hex_digit(byte: u8) -> Option<u8> {
 }
 
 fn url_decode_cow(raw: &str) -> std::borrow::Cow<'_, str> {
-    if !raw.as_bytes().iter().any(|&byte| byte == b'%' || byte == b'+') {
+    if !raw
+        .as_bytes()
+        .iter()
+        .any(|&byte| byte == b'%' || byte == b'+')
+    {
         return std::borrow::Cow::Borrowed(raw);
     }
     let bytes = raw.as_bytes();
@@ -250,7 +254,9 @@ fn url_decode_cow(raw: &str) -> std::borrow::Cow<'_, str> {
     }
     match String::from_utf8(out) {
         Ok(decoded) => std::borrow::Cow::Owned(decoded),
-        Err(error) => std::borrow::Cow::Owned(String::from_utf8_lossy(error.as_bytes()).into_owned()),
+        Err(error) => {
+            std::borrow::Cow::Owned(String::from_utf8_lossy(error.as_bytes()).into_owned())
+        }
     }
 }
 

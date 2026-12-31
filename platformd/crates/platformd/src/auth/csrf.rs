@@ -150,7 +150,7 @@ mod tests {
         let mut store = CsrfTokens::default();
         let token = store.issue("session-a", 100, 3600);
         store.forget_session("session-a");
-        assert!(store.is_empty());
+        assert_eq!(store.len(), 0);
         assert!(!store.is_valid(&token, "session-a", 3600, 100));
     }
 }

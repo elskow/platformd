@@ -37,10 +37,8 @@ fn sign(secret: &str, body: &str) -> String {
 fn unique_home() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-    let home = std::env::temp_dir().join(format!(
-        "platformd-webhook-{}-{serial}",
-        std::process::id()
-    ));
+    let home =
+        std::env::temp_dir().join(format!("platformd-webhook-{}-{serial}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("home");
     home
@@ -83,7 +81,8 @@ fn send_webhook(
 ) -> platformd::transport::Response {
     let mut req = support::request("POST", "/api/github/webhook");
     req.body = body.to_string();
-    req.headers.insert("content-type".into(), "application/json".into());
+    req.headers
+        .insert("content-type".into(), "application/json".into());
     if let Some(ev) = event {
         req.headers.insert("x-github-event".into(), ev.into());
     }
@@ -103,12 +102,24 @@ fn json(resp: &platformd::transport::Response) -> Value {
 #[test]
 fn webhook_auth_validation_and_dedup() {
     let (no_secret, _) = webhook_api(None);
-    assert_eq!(send_webhook(&no_secret, Some("ping"), "{}", None, None).status, 503);
+    assert_eq!(
+        send_webhook(&no_secret, Some("ping"), "{}", None, None).status,
+        503
+    );
 
     let (api, _) = webhook_api(Some(SECRET));
-    assert_eq!(send_webhook(&api, None, "{}", Some("sha256=bad"), None).status, 400);
-    assert_eq!(send_webhook(&api, Some("ping"), "{}", None, None).status, 401);
-    assert_eq!(send_webhook(&api, Some("ping"), "{}", Some("sha256=00"), None).status, 401);
+    assert_eq!(
+        send_webhook(&api, None, "{}", Some("sha256=bad"), None).status,
+        400
+    );
+    assert_eq!(
+        send_webhook(&api, Some("ping"), "{}", None, None).status,
+        401
+    );
+    assert_eq!(
+        send_webhook(&api, Some("ping"), "{}", Some("sha256=00"), None).status,
+        401
+    );
 
     let body = "{}";
     let sig = sign(SECRET, body);
@@ -121,7 +132,13 @@ fn webhook_auth_validation_and_dedup() {
     assert_eq!(json(&dup)["duplicate"], true);
 
     let bad_json = "{bad";
-    let bad = send_webhook(&api, Some("push"), bad_json, Some(&sign(SECRET, bad_json)), None);
+    let bad = send_webhook(
+        &api,
+        Some("push"),
+        bad_json,
+        Some(&sign(SECRET, bad_json)),
+        None,
+    );
     assert_eq!(bad.status, 400);
 
     let huge = "a".repeat(1_048_577);
@@ -141,7 +158,14 @@ fn push_webhook_matches_case_insensitively_and_enforces_guards() {
     })
     .to_string();
     assert_eq!(
-        send_webhook(&api, Some("push"), &wrong_inst, Some(&sign(SECRET, &wrong_inst)), None).status,
+        send_webhook(
+            &api,
+            Some("push"),
+            &wrong_inst,
+            Some(&sign(SECRET, &wrong_inst)),
+            None
+        )
+        .status,
         403
     );
 
@@ -166,7 +190,13 @@ fn push_webhook_matches_case_insensitively_and_enforces_guards() {
         }
     })
     .to_string();
-    let resp = send_webhook(&api, Some("pull_request"), &pr, Some(&sign(SECRET, &pr)), None);
+    let resp = send_webhook(
+        &api,
+        Some("pull_request"),
+        &pr,
+        Some(&sign(SECRET, &pr)),
+        None,
+    );
     assert_eq!(resp.status, 200);
     assert_eq!(json(&resp)["ignored"], "event");
 }
@@ -175,20 +205,35 @@ fn push_webhook_matches_case_insensitively_and_enforces_guards() {
 fn settings_api_manages_webhook_secret() {
     let (api, _) = webhook_api(Some(SECRET));
     let (id, csrf) = support::login(&api);
-    let get = support::call(&api, support::with_cookie(support::request("GET", "/api/github/settings"), &id));
+    let get = support::call(
+        &api,
+        support::with_cookie(support::request("GET", "/api/github/settings"), &id),
+    );
     let get_json = json(&get);
     assert_eq!(get_json["has_webhook_secret"], true);
-    assert_eq!(get_json["webhook_url"], "https://platform.example.com/api/github/webhook");
+    assert_eq!(
+        get_json["webhook_url"],
+        "https://platform.example.com/api/github/webhook"
+    );
     assert!(!get.body.contains(SECRET));
 
-    let bad_save = json!({ "app_id": 7, "slug": "platformd-test", "webhook_secret": "short" }).to_string();
+    let bad_save =
+        json!({ "app_id": 7, "slug": "platformd-test", "webhook_secret": "short" }).to_string();
     assert_eq!(
-        support::call(&api, support::json_request("PUT", "/api/github/settings", &bad_save, &id, &csrf)).status,
+        support::call(
+            &api,
+            support::json_request("PUT", "/api/github/settings", &bad_save, &id, &csrf)
+        )
+        .status,
         400
     );
 
-    let keep_secret = json!({ "app_id": 7, "slug": "platformd-test", "webhook_secret": "" }).to_string();
-    let kept = support::call(&api, support::json_request("PUT", "/api/github/settings", &keep_secret, &id, &csrf));
+    let keep_secret =
+        json!({ "app_id": 7, "slug": "platformd-test", "webhook_secret": "" }).to_string();
+    let kept = support::call(
+        &api,
+        support::json_request("PUT", "/api/github/settings", &keep_secret, &id, &csrf),
+    );
     assert_eq!(kept.status, 200);
     assert_eq!(json(&kept)["has_webhook_secret"], true);
 }

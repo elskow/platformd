@@ -86,8 +86,7 @@ fn a_service_is_not_routable() {
     state.apps[0].app.kind = Kind::Service;
     state.apps[0].app.health = Health::Tcp;
     state.apps[0].app.port = Some(9001);
-    let error = build(&state, &[routed("go-hello")], &ports, "example.com")
-        .expect_err("a service");
+    let error = build(&state, &[routed("go-hello")], &ports, "example.com").expect_err("a service");
     assert_eq!(
         error,
         RouteError::NotRoutable {
@@ -99,8 +98,7 @@ fn a_service_is_not_routable() {
 #[test]
 fn an_unknown_name_is_rejected() {
     let (state, ports) = desired(&["go-hello"]);
-    let error = build(&state, &[routed("go-missing")], &ports, "example.com")
-        .expect_err("no app");
+    let error = build(&state, &[routed("go-missing")], &ports, "example.com").expect_err("no app");
     assert_eq!(
         error,
         RouteError::UnknownApp {

@@ -21,11 +21,7 @@ fn unique_home(tag: &str) -> PathBuf {
     path
 }
 
-fn make_api(
-    home: &std::path::Path,
-    config_path: &std::path::Path,
-    raw_config: &str,
-) -> Arc<Api> {
+fn make_api(home: &std::path::Path, config_path: &std::path::Path, raw_config: &str) -> Arc<Api> {
     platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
     if !config_path.exists() {
         if let Some(parent) = config_path.parent() {
@@ -65,7 +61,10 @@ fn sign_in_as(api: &Api, username: &str, password: &str) -> (String, String) {
 }
 
 fn get_json(api: &Arc<Api>, path: &str, session: &str) -> serde_json::Value {
-    let res = support::call(api, support::with_cookie(support::request("GET", path), session));
+    let res = support::call(
+        api,
+        support::with_cookie(support::request("GET", path), session),
+    );
     assert_eq!(res.status, 200, "{path}: {}", res.body);
     serde_json::from_str(&res.body).expect("json")
 }
@@ -86,9 +85,15 @@ fn patch_toml_preserves_comments_host_keys_and_syncs_policy_projects() {
     assert!(rendered.contains("# header comment"), "{rendered}");
     assert!(rendered.contains("# custom nix path"), "{rendered}");
     assert!(rendered.contains("nix_bin = \"/custom/nix\""), "{rendered}");
-    assert!(rendered.contains("podman_bin = \"/custom/podman\""), "{rendered}");
+    assert!(
+        rendered.contains("podman_bin = \"/custom/podman\""),
+        "{rendered}"
+    );
     assert_eq!(parsed.dns.suffix, "example.com");
-    assert_eq!(parsed.api.public_url.as_deref(), Some("https://app.example.com"));
+    assert_eq!(
+        parsed.api.public_url.as_deref(),
+        Some("https://app.example.com")
+    );
     assert_eq!(parsed.policy.projects.mib, 512);
     assert_eq!(parsed.policy.projects.apps, 6);
     assert_eq!(parsed.projects.build_cores, 4);
@@ -112,38 +117,65 @@ fn validate_rejects_bad_bounds_and_url() {
 fn settings_api_enforces_owner_role_and_csrf() {
     let home = unique_home("rbac");
     let cfg_path = home.join("config.toml");
-    let api = make_api(&home, &cfg_path, "manage_systemd = false\n[paths]\nstate = \"state.json\"\n");
+    let api = make_api(
+        &home,
+        &cfg_path,
+        "manage_systemd = false\n[paths]\nstate = \"state.json\"\n",
+    );
 
     let anon = support::call(&api, support::request("GET", "/api/settings"));
     assert_eq!(anon.status, 401);
 
     let (viewer, viewer_csrf) = sign_in_as(&api, "viewer", "viewer-viewer-viewer-pw");
     assert_eq!(
-        support::call(&api, support::with_cookie(support::request("GET", "/api/settings"), &viewer)).status,
+        support::call(
+            &api,
+            support::with_cookie(support::request("GET", "/api/settings"), &viewer)
+        )
+        .status,
         403
     );
     let body = serde_json::to_string(&RuntimeSettings::from_config(&api.config())).expect("json");
     assert_eq!(
-        support::call(&api, support::json_request("PUT", "/api/settings", &body, &viewer, &viewer_csrf)).status,
+        support::call(
+            &api,
+            support::json_request("PUT", "/api/settings", &body, &viewer, &viewer_csrf)
+        )
+        .status,
         403
     );
 
     let (ops, ops_csrf) = sign_in_as(&api, "ops", "operator-operator-operator");
     assert_eq!(
-        support::call(&api, support::with_cookie(support::request("GET", "/api/settings"), &ops)).status,
+        support::call(
+            &api,
+            support::with_cookie(support::request("GET", "/api/settings"), &ops)
+        )
+        .status,
         403
     );
     assert_eq!(
-        support::call(&api, support::json_request("PUT", "/api/settings", &body, &ops, &ops_csrf)).status,
+        support::call(
+            &api,
+            support::json_request("PUT", "/api/settings", &body, &ops, &ops_csrf)
+        )
+        .status,
         403
     );
 
     let (owner, csrf) = sign_in_as(&api, "owner", "correct-horse-battery");
     assert_eq!(
-        support::call(&api, support::json_request("PUT", "/api/settings", &body, &owner, "")).status,
+        support::call(
+            &api,
+            support::json_request("PUT", "/api/settings", &body, &owner, "")
+        )
+        .status,
         403
     );
-    let ok = support::call(&api, support::json_request("PUT", "/api/settings", &body, &owner, &csrf));
+    let ok = support::call(
+        &api,
+        support::json_request("PUT", "/api/settings", &body, &owner, &csrf),
+    );
     assert_eq!(ok.status, 200, "{}", ok.body);
 }
 
@@ -187,7 +219,10 @@ fn live_reload_updates_routes_webhook_auth_fleet_and_audit() {
     let on_disk = std::fs::read_to_string(&cfg_path).expect("read config.toml");
     assert!(on_disk.contains("# keep this comment"), "{on_disk}");
     assert!(on_disk.contains("nix_bin = \"/host/nix\""), "{on_disk}");
-    assert!(on_disk.contains("podman_bin = \"/host/podman\""), "{on_disk}");
+    assert!(
+        on_disk.contains("podman_bin = \"/host/podman\""),
+        "{on_disk}"
+    );
     assert!(on_disk.contains("suffix = \"new.example\""), "{on_disk}");
 
     assert_eq!(api.session_ttl_secs(), 86_400);
@@ -198,7 +233,10 @@ fn live_reload_updates_routes_webhook_auth_fleet_and_audit() {
     let auth_mode = support::call(&api, support::request("GET", "/api/auth/mode"));
     assert_eq!(auth_mode.status, 200);
     let gh = get_json(&api, "/api/github/settings", &owner);
-    assert_eq!(gh["webhook_url"], "https://plat.new.example/api/github/webhook");
+    assert_eq!(
+        gh["webhook_url"],
+        "https://plat.new.example/api/github/webhook"
+    );
     let apps = get_json(&api, "/api/apps", &owner);
     assert_eq!(apps["ungrouped"][0]["url"], "https://hello.new.example");
     let audit = get_json(&api, "/api/audit", &owner);
@@ -229,7 +267,13 @@ fn invalid_and_under_budget_settings_fail_without_touching_disk() {
     bad.api.public_url = Some("not-a-url".into());
     let res = support::call(
         &api,
-        support::json_request("PUT", "/api/settings", &serde_json::to_string(&bad).unwrap(), &owner, &csrf),
+        support::json_request(
+            "PUT",
+            "/api/settings",
+            &serde_json::to_string(&bad).unwrap(),
+            &owner,
+            &csrf,
+        ),
     );
     assert_eq!(res.status, 400, "{}", res.body);
     assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), raw_cfg);
@@ -277,7 +321,13 @@ fn readonly_config_and_readonly_symlink_return_409() {
     next.dns.suffix = "blocked.example".into();
     let res = support::call(
         &api,
-        support::json_request("PUT", "/api/settings", &serde_json::to_string(&next).unwrap(), &owner, &csrf),
+        support::json_request(
+            "PUT",
+            "/api/settings",
+            &serde_json::to_string(&next).unwrap(),
+            &owner,
+            &csrf,
+        ),
     );
     assert_eq!(res.status, 409, "{}", res.body);
     assert_eq!(api.config().dns.suffix, "");
@@ -290,8 +340,11 @@ fn nix_gc_trigger_runs_and_persists_status_and_audit() {
 
     let home = unique_home("gc");
     let fake_nix = home.join("fake-nix.sh");
-    std::fs::write(&fake_nix, "#!/bin/sh\nif [ \"$1\" = \"store\" ]; then exit 0; fi\nexit 1\n")
-        .expect("fake nix");
+    std::fs::write(
+        &fake_nix,
+        "#!/bin/sh\nif [ \"$1\" = \"store\" ]; then exit 0; fi\nexit 1\n",
+    )
+    .expect("fake nix");
     let mut perms = std::fs::metadata(&fake_nix).expect("stat").permissions();
     perms.set_mode(0o755);
     std::fs::set_permissions(&fake_nix, perms).expect("chmod");

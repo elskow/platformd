@@ -317,9 +317,18 @@ async fn a_build_contract_builds_loads_prunes_archive_and_caches_local_image() {
 
     let sys = platformd::runtime::projects::host_system();
     let nix_log = f.nix_log();
-    assert!(nix_log.contains("--print-build-logs --log-format raw"), "{nix_log}");
-    assert!(nix_log.contains("--option max-jobs 1 --option cores 2"), "{nix_log}");
-    assert!(nix_log.contains(&format!("#packages.{sys}.image")), "{nix_log}");
+    assert!(
+        nix_log.contains("--print-build-logs --log-format raw"),
+        "{nix_log}"
+    );
+    assert!(
+        nix_log.contains("--option max-jobs 1 --option cores 2"),
+        "{nix_log}"
+    );
+    assert!(
+        nix_log.contains(&format!("#packages.{sys}.image")),
+        "{nix_log}"
+    );
     assert!(nix_log.contains("store delete"), "{nix_log}");
     assert!(!nix_log.contains(TOKEN), "token must not appear in argv");
 
@@ -327,21 +336,36 @@ async fn a_build_contract_builds_loads_prunes_archive_and_caches_local_image() {
     let local_ref = format!("localhost/platformd/prospectus-web:{IMAGE_HEX}");
     let load_pos = podman_log.find("load -i").expect("load");
     let inspect_pos = podman_log.find("image inspect").expect("inspect");
-    let tag_pos = podman_log.find(&format!("tag localhost/platformd/prospectus-web:built {local_ref}")).expect("tag");
-    let untag_pos = podman_log.find(&format!("untag {local_ref} localhost/platformd/prospectus-web:built")).expect("two-arg untag");
-    assert!(load_pos < inspect_pos && inspect_pos < tag_pos && tag_pos < untag_pos, "{podman_log}");
+    let tag_pos = podman_log
+        .find(&format!(
+            "tag localhost/platformd/prospectus-web:built {local_ref}"
+        ))
+        .expect("tag");
+    let untag_pos = podman_log
+        .find(&format!(
+            "untag {local_ref} localhost/platformd/prospectus-web:built"
+        ))
+        .expect("two-arg untag");
+    assert!(
+        load_pos < inspect_pos && inspect_pos < tag_pos && tag_pos < untag_pos,
+        "{podman_log}"
+    );
 
     let cached = f.cache_json();
     assert_eq!(cached["commit"], SHA);
     assert!(cached["contract"]["apps"]["web"]["build"].is_object());
     assert!(cached["contract"]["apps"]["web"].get("image").is_none());
     assert_eq!(cached["pinned_images"]["web"], local_ref);
-    assert!(cached["pinned_images"]["db"].as_str().expect("db").contains("@sha256:"));
+    assert!(cached["pinned_images"]["db"]
+        .as_str()
+        .expect("db")
+        .contains("@sha256:"));
 
     let build = projects.build(&name());
     assert_eq!(build.state, BuildState::Succeeded);
     assert_eq!(build.commit.as_deref(), Some(SHA));
-    let log = std::fs::read_to_string(f.projects_root().join("builds/projects/prospectus.log")).expect("log");
+    let log = std::fs::read_to_string(f.projects_root().join("builds/projects/prospectus.log"))
+        .expect("log");
     assert!(log.contains("compiling"), "{log}");
     assert!(log.contains("copying path"), "{log}");
     assert!(log.contains("build succeeded"), "{log}");
@@ -358,7 +382,10 @@ async fn id_only_podman_load_never_calls_untag() {
     projects.sync("prospectus").expect("sync");
     let podman_log = f.podman_log();
     assert!(podman_log.contains("tag sha256:"), "{podman_log}");
-    assert!(!podman_log.contains("untag"), "ID-only load must NOT call untag: {podman_log}");
+    assert!(
+        !podman_log.contains("untag"),
+        "ID-only load must NOT call untag: {podman_log}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -372,14 +399,26 @@ async fn same_commit_reuses_local_image_and_missing_image_rebuilds() {
     f.clear_logs();
 
     projects.sync("prospectus").expect("second sync");
-    assert!(!f.nix_log().contains("build "), "must reuse without rebuilding");
-    assert!(f.podman_log().contains("image inspect"), "must verify local image exists");
+    assert!(
+        !f.nix_log().contains("build "),
+        "must reuse without rebuilding"
+    );
+    assert!(
+        f.podman_log().contains("image inspect"),
+        "must verify local image exists"
+    );
 
     f.clear_logs();
     std::fs::write(f.home.join("missing-image"), b"").expect("marker");
     projects.sync("prospectus").expect("rebuild sync");
-    assert!(f.nix_log().contains("build "), "missing local image must trigger rebuild");
-    assert!(f.podman_log().contains("tag "), "rebuilt image must be retagged");
+    assert!(
+        f.nix_log().contains("build "),
+        "missing local image must trigger rebuild"
+    );
+    assert!(
+        f.podman_log().contains("tag "),
+        "rebuilt image must be retagged"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -430,11 +469,18 @@ async fn failed_build_timeout_and_load_failure_keep_previous_cache() {
     f.set_commit(NEXT_SHA);
     std::fs::write(f.home.join("fail-build"), b"").expect("marker");
     let err = projects.sync("prospectus").expect_err("build fail");
-    assert!(err.contains("web:") && err.contains("nix build exited 1"), "{err}");
+    assert!(
+        err.contains("web:") && err.contains("nix build exited 1"),
+        "{err}"
+    );
     assert_eq!(std::fs::read(f.cache_path()).expect("cache"), before);
     assert_eq!(projects.build(&name()).state, BuildState::Failed);
-    let log = std::fs::read_to_string(f.projects_root().join("builds/projects/prospectus.log")).expect("log");
-    assert!(log.contains("<redacted>"), "secret token in stderr must be redacted: {log}");
+    let log = std::fs::read_to_string(f.projects_root().join("builds/projects/prospectus.log"))
+        .expect("log");
+    assert!(
+        log.contains("<redacted>"),
+        "secret token in stderr must be redacted: {log}"
+    );
     assert!(!log.contains(TOKEN), "{log}");
 
     let _ = std::fs::remove_file(f.home.join("fail-build"));
@@ -450,7 +496,10 @@ async fn failed_build_timeout_and_load_failure_keep_previous_cache() {
 
     std::fs::write(f.home.join("fail-load"), b"").expect("marker");
     let err = projects.sync("prospectus").expect_err("load fail");
-    assert!(err.contains("web:") && err.contains("podman load failed"), "{err}");
+    assert!(
+        err.contains("web:") && err.contains("podman load failed"),
+        "{err}"
+    );
     assert_eq!(std::fs::read(f.cache_path()).expect("cache"), before);
 }
 
@@ -469,7 +518,10 @@ async fn nix_gc_handles_permission_denied_and_prunes_stale_cache() {
     std::fs::write(f.home.join("gc-denied"), b"").expect("marker");
     let future = platformd::unix_now().saturating_add(100_000);
     let report = projects.run_nix_gc(future);
-    assert!(matches!(report.store, NixGcStatus::PermissionDenied(_)), "{report:?}");
+    assert!(
+        matches!(report.store, NixGcStatus::PermissionDenied(_)),
+        "{report:?}"
+    );
     assert_eq!(report.cache_files_removed, 1);
     assert!(!old_file.exists());
 }
@@ -496,27 +548,47 @@ fn build_log_sse_streams_snapshot_and_enforces_operator_auth() {
         .to_string(),
     )
     .expect("build json");
-    std::fs::write(build_dir.join("prospectus.log"), "compiling\nbuild succeeded\n").expect("log");
+    std::fs::write(
+        build_dir.join("prospectus.log"),
+        "compiling\nbuild succeeded\n",
+    )
+    .expect("log");
 
     platformd::auth::init_proof_pool(platformd::auth::AuthPolicy::default());
     let mut auth = AuthState::new(Accounts::default(), Sessions::default());
     let now = platformd::unix_now();
-    auth.bootstrap_owner("owner", "correct-horse-battery", now).expect("owner");
-    auth.accounts.register("viewer", "viewer-viewer-viewer", Role::Viewer, now).expect("viewer");
-    let owner_cookie = match auth.login("owner", "correct-horse-battery", now).expect("login") {
+    auth.bootstrap_owner("owner", "correct-horse-battery", now)
+        .expect("owner");
+    auth.accounts
+        .register("viewer", "viewer-viewer-viewer", Role::Viewer, now)
+        .expect("viewer");
+    let owner_cookie = match auth
+        .login("owner", "correct-horse-battery", now)
+        .expect("login")
+    {
         platformd::auth::LoginOutcome::Session(id) => id,
         other => panic!("unexpected: {other:?}"),
     };
-    let viewer_cookie = match auth.login("viewer", "viewer-viewer-viewer", now).expect("login") {
+    let viewer_cookie = match auth
+        .login("viewer", "viewer-viewer-viewer", now)
+        .expect("login")
+    {
         platformd::auth::LoginOutcome::Session(id) => id,
         other => panic!("unexpected: {other:?}"),
     };
     let api = support::api(home, auth);
     let url = "/api/projects/prospectus/builds/b-1/logs/stream";
 
-    assert_eq!(support::call(&api, support::request("GET", url)).status, 401);
     assert_eq!(
-        support::call(&api, support::with_cookie(support::request("GET", url), &viewer_cookie)).status,
+        support::call(&api, support::request("GET", url)).status,
+        401
+    );
+    assert_eq!(
+        support::call(
+            &api,
+            support::with_cookie(support::request("GET", url), &viewer_cookie)
+        )
+        .status,
         403
     );
     assert_eq!(
@@ -530,11 +602,18 @@ fn build_log_sse_streams_snapshot_and_enforces_operator_auth() {
         .status,
         404
     );
-    let resp = support::call(&api, support::with_cookie(support::request("GET", url), &owner_cookie));
+    let resp = support::call(
+        &api,
+        support::with_cookie(support::request("GET", url), &owner_cookie),
+    );
     assert_eq!(resp.status, 200, "{}", resp.body);
     assert_eq!(resp.content_type, "text/event-stream");
     assert!(resp.body.contains("event: log"), "{}", resp.body);
     assert!(resp.body.contains("compiling"), "{}", resp.body);
     assert!(resp.body.contains("event: done"), "{}", resp.body);
-    assert!(resp.body.contains("\"state\":\"succeeded\""), "{}", resp.body);
+    assert!(
+        resp.body.contains("\"state\":\"succeeded\""),
+        "{}",
+        resp.body
+    );
 }

@@ -238,8 +238,7 @@ fn status_from_path(
 }
 
 fn list_units(manager: &Proxy<'_>, units: &[String]) -> Option<Vec<UnitEntry>> {
-    let result: Result<Vec<UnitEntry>, zbus::Error> =
-        manager.call("ListUnitsByNames", &(units,));
+    let result: Result<Vec<UnitEntry>, zbus::Error> = manager.call("ListUnitsByNames", &(units,));
     match result {
         Ok(entries) => Some(entries),
         Err(error) => {
@@ -450,8 +449,10 @@ pub(super) fn inspect_many(names: &[Name]) -> Vec<(Name, UnitStatus)> {
     };
     let unit_names: Vec<String> = names.iter().map(unit_for_name).collect();
     if let Some(listed) = list_units(&manager, &unit_names) {
-        let by_name: BTreeMap<&str, &UnitEntry> =
-            listed.iter().map(|entry| (entry.0.as_str(), entry)).collect();
+        let by_name: BTreeMap<&str, &UnitEntry> = listed
+            .iter()
+            .map(|entry| (entry.0.as_str(), entry))
+            .collect();
         return names
             .iter()
             .filter_map(|name| {

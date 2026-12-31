@@ -15,7 +15,6 @@ use super::{ProjectChange, Projects};
 pub(super) const NOT_CONFIGURED: &str = "the GitHub App is not configured";
 pub(super) const NO_INSTALLATION: &str = "the GitHub App installation is not selected";
 
-
 impl Projects {
     pub(super) fn sync_inner(&self, name: &str, now: u64) -> Result<(), String> {
         let raw = self.spec.read().map_err(|error| error.to_string())?;
@@ -72,7 +71,10 @@ impl Projects {
         let has_builds = raw.has_builds();
         for (component, app) in &raw.apps {
             if app.build.is_some() {
-                let Some(local_ref) = resolved.apps.get(component).and_then(|a| a.image.as_deref())
+                let Some(local_ref) = resolved
+                    .apps
+                    .get(component)
+                    .and_then(|a| a.image.as_deref())
                 else {
                     return Ok(false);
                 };
@@ -100,8 +102,11 @@ impl Projects {
                 self.cache.write(&source.name, &cached)?;
                 self.write_success(&source.name, now, &old.commit, Some(old.evaluated_at))?;
                 if has_builds {
-                    self.builds
-                        .mark_reused(&BuildKey::Project(source.name.clone()), &old.commit, now);
+                    self.builds.mark_reused(
+                        &BuildKey::Project(source.name.clone()),
+                        &old.commit,
+                        now,
+                    );
                 }
                 drop(publish);
                 self.changed(ProjectChange::FleetChanged);
@@ -168,7 +173,15 @@ impl Projects {
             None
         };
 
-        let result = self.run_refresh(source, token, &resolved, &raw_contract, &auth, started.as_ref(), now);
+        let result = self.run_refresh(
+            source,
+            token,
+            &resolved,
+            &raw_contract,
+            &auth,
+            started.as_ref(),
+            now,
+        );
         match result {
             Ok(built_archives) => {
                 if let Some((build_id, sink)) = &started {
@@ -178,9 +191,9 @@ impl Projects {
                     }
                     sink.line("build succeeded");
                     let finished = crate::unix_now();
-                    let _ = self
-                        .builds
-                        .finish(&key, build_id, BuildState::Succeeded, None, finished);
+                    let _ =
+                        self.builds
+                            .finish(&key, build_id, BuildState::Succeeded, None, finished);
                 }
                 self.changed(ProjectChange::FleetChanged);
                 Ok(())
@@ -190,9 +203,13 @@ impl Projects {
                     sink.line(&message);
                     sink.line("build failed");
                     let finished = crate::unix_now();
-                    let _ = self
-                        .builds
-                        .finish(&key, build_id, BuildState::Failed, Some(&message), finished);
+                    let _ = self.builds.finish(
+                        &key,
+                        build_id,
+                        BuildState::Failed,
+                        Some(&message),
+                        finished,
+                    );
                 }
                 Err(message)
             }
@@ -407,7 +424,9 @@ impl Projects {
     }
 }
 
-pub(super) fn pinned_images(contract: &ProjectContract) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn pinned_images(
+    contract: &ProjectContract,
+) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     for (component, app) in &contract.apps {
         let image = app

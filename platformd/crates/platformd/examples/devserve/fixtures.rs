@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const OLD_SHA: &str = "1111111111111111111111111111111111111111";
 pub(crate) const CONTRACT: &str = r#"{"version":1,"apps":{"web":{"build":{"output":"packages.{system}.image"},"links":["db"],"health_path":"/healthz","env":["DATABASE_URL"]},"db":{"kind":"service","image":"docker.io/library/postgres:16@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","port":5442}}}"#;
-pub(crate) const METADATA: &str = r#"{"locked":{"rev":"2222222222222222222222222222222222222222","narHash":"sha256-devnar"}}"#;
+pub(crate) const METADATA: &str =
+    r#"{"locked":{"rev":"2222222222222222222222222222222222222222","narHash":"sha256-devnar"}}"#;
 const IMAGE_HEX: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 pub(crate) const APPS_YAML: &str = r"apps:
@@ -189,7 +190,6 @@ pub(crate) fn seed(home: &Path) -> Seeded {
         "orbit.status.json",
         status_json("3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c", None, now),
     );
-
 
     let settings = home.join(".config/platformd");
     std::fs::create_dir_all(&settings).expect("github settings dir");

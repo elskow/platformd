@@ -271,7 +271,7 @@ fn activate_skips_stopped_deployments() {
 fn activate_against_noop_makes_no_calls() {
     let members = installed(&[("shop-web", Kind::Web, None)]);
     let errors = activate(&Noop, &members, &BTreeSet::new());
-    assert!(errors.is_empty());
+    assert_eq!(errors.len(), 0);
 }
 
 #[test]

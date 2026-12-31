@@ -63,8 +63,7 @@ impl Api {
                 return Arc::clone(&entry.units);
             }
         }
-        let live: Vec<platform_domain::Name> =
-            apps.iter().map(|app| app.name.clone()).collect();
+        let live: Vec<platform_domain::Name> = apps.iter().map(|app| app.name.clone()).collect();
         let dirs = self.install_dirs();
         let units: Arc<[String]> = crate::runtime::install::unmanaged_units(&dirs, &live).into();
         *cache = Some(UnmanagedCache {

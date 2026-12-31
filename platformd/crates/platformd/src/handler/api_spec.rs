@@ -29,22 +29,17 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
             }
         };
         let config = api.config();
-        if let Err(error) = platform_domain::validate_fleet(
-            &fleet,
-            config.policy.fleet,
-            config.policy.projects,
-        ) {
+        if let Err(error) =
+            platform_domain::validate_fleet(&fleet, config.policy.fleet, config.policy.projects)
+        {
             return Response::error(400, &error.to_string());
         }
         let reserved = platform_domain::reserve(&fleet.projects, config.policy.projects);
-        let local_limits = match platform_domain::local_limits(
-            config.policy.fleet,
-            reserved,
-            fleet.apps.len(),
-        ) {
-            Ok(limits) => limits,
-            Err(error) => return Response::error(400, &error.to_string()),
-        };
+        let local_limits =
+            match platform_domain::local_limits(config.policy.fleet, reserved, fleet.apps.len()) {
+                Ok(limits) => limits,
+                Err(error) => return Response::error(400, &error.to_string()),
+            };
         if let Err(error) = platform_domain::validate_with(fleet.apps.clone(), local_limits) {
             return Response::error(400, &error.to_string());
         }

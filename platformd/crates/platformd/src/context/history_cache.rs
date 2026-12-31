@@ -11,10 +11,7 @@ impl Api {
         Arc::new(crate::views::history_summary(&history))
     }
 
-    pub(crate) fn history_summary(
-        &self,
-        history: &crate::history::History,
-    ) -> Arc<HistorySummary> {
+    pub(crate) fn history_summary(&self, history: &crate::history::History) -> Arc<HistorySummary> {
         let revision = history.revision();
         if let Ok(cache) = self.summary_cache.lock() {
             if let Some((cached_revision, derived)) = cache.as_ref() {

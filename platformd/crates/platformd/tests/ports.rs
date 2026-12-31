@@ -55,9 +55,12 @@ fn assigns_stable_slots_for_life() {
     let path = dir.join("ports.tbl");
     std::fs::write(&path, "go-hello 8101\n").unwrap();
     let mut ports = Ports::load(&path).unwrap();
-    assert!(ports.assign(&[app("go-hello")]).unwrap().is_empty());
+    assert_eq!(ports.assign(&[app("go-hello")]).unwrap().len(), 0);
     assert_eq!(
-        ports.recorded(&Name::new("go-hello").unwrap()).unwrap().get(),
+        ports
+            .recorded(&Name::new("go-hello").unwrap())
+            .unwrap()
+            .get(),
         8101
     );
     let entries = ports.assign(&[app("second")]).unwrap();

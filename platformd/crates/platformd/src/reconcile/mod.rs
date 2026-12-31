@@ -1,4 +1,5 @@
 mod commands;
+mod construct;
 mod maintenance;
 pub mod report;
 
@@ -40,59 +41,6 @@ pub struct Reconcile {
 }
 
 impl Reconcile {
-    pub fn new(config: Config, home: impl Into<PathBuf>) -> Self {
-        let home = home.into();
-        Reconcile {
-            dirs: Dirs::new(&home, &config.paths),
-            config: Arc::new(RwLock::new(Arc::new(config))),
-            dry_run: false,
-            store: Arc::new(StateStore::new()),
-            projects: None,
-            applied_routes: Arc::new(Mutex::new(None)),
-            serial: Arc::new(Mutex::new(())),
-            proxy: None,
-        }
-    }
-
-    pub fn with_projects(
-        config: Config,
-        home: impl Into<PathBuf>,
-        projects: Arc<Projects>,
-    ) -> Self {
-        let home = home.into();
-        Reconcile {
-            dirs: Dirs::new(&home, &config.paths),
-            config: Arc::new(RwLock::new(Arc::new(config))),
-            dry_run: false,
-            store: Arc::new(StateStore::new()),
-            projects: Some(projects),
-            applied_routes: Arc::new(Mutex::new(None)),
-            serial: Arc::new(Mutex::new(())),
-            proxy: None,
-        }
-    }
-
-    pub(super) fn current_config(&self) -> Arc<Config> {
-        self.config
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-
-    pub fn dry_run(config: Config, home: impl Into<PathBuf>) -> Self {
-        let mut reconcile = Reconcile::new(config, home);
-        reconcile.dry_run = true;
-        reconcile
-    }
-
-    pub fn state_path(&self) -> PathBuf {
-        self.dirs.state.clone()
-    }
-
-    pub(super) fn state_path_ref(&self) -> &std::path::Path {
-        &self.dirs.state
-    }
-
     pub fn tick(&self) -> Result<Report, TickError> {
         self.tick_traced().0
     }
@@ -128,17 +76,35 @@ impl Reconcile {
             let ports = Ports::load(&self.ports_path())?;
             let assigned = ports.preview_assign(desired.apps.iter().map(|c| &c.app))?;
             let (routes, route_warnings) = trace.step("plan", || {
-                maintenance::plan_routes(&desired, &sources.fleet, assigned.as_table(), &config.dns.suffix)
-                    .map_err(TickError::from)
+                maintenance::plan_routes(
+                    &desired,
+                    &sources.fleet,
+                    assigned.as_table(),
+                    &config.dns.suffix,
+                )
+                .map_err(TickError::from)
             })?;
-            return self.store.read(self.state_path_ref(), |state| {
-                let mut report = Report::from_desired(&desired, Some(sources.revision.clone()), state.transitions(&desired.apps), routes.len());
-                report.project_errors.clone_from(&sources.fleet.errors);
-                report.project_errors.extend(route_warnings);
-                report.stale_projects = sources.fleet.stale.iter().map(|s| s.project.to_string()).collect();
-                report.generation = state.generation;
-                report
-            }).map_err(TickError::from);
+            return self
+                .store
+                .read(self.state_path_ref(), |state| {
+                    let mut report = Report::from_desired(
+                        &desired,
+                        Some(sources.revision.clone()),
+                        state.transitions(&desired.apps),
+                        routes.len(),
+                    );
+                    report.project_errors.clone_from(&sources.fleet.errors);
+                    report.project_errors.extend(route_warnings);
+                    report.stale_projects = sources
+                        .fleet
+                        .stale
+                        .iter()
+                        .map(|s| s.project.to_string())
+                        .collect();
+                    report.generation = state.generation;
+                    report
+                })
+                .map_err(TickError::from);
         }
 
         trace.step("apply", || {
@@ -161,11 +127,8 @@ impl Reconcile {
             let mut slice_changed = false;
             let mut slice_err = None;
             if config.manage_systemd {
-                match install_fleet_slice(
-                    &dirs,
-                    config.policy.fleet.budget_mib,
-                    &sources.revision,
-                ) {
+                match install_fleet_slice(&dirs, config.policy.fleet.budget_mib, &sources.revision)
+                {
                     Ok((_, changed)) => slice_changed = changed,
                     Err(err) => slice_err = Some(format!("app-fleet.slice: {err}")),
                 }
@@ -214,11 +177,7 @@ impl Reconcile {
                     .collect();
 
                 let mut touched = slice_changed;
-                let node: &dyn Activation = if config.manage_systemd {
-                    &NODE
-                } else {
-                    &NOOP
-                };
+                let node: &dyn Activation = if config.manage_systemd { &NODE } else { &NOOP };
 
                 let transitions = report.transitions.clone();
                 let service_ports = crate::runtime::units::service_ports(desired.deployed());
@@ -425,13 +384,28 @@ impl Reconcile {
                 let snapshot_changed = !state.snapshot_equal(&prev_state);
                 let snapshot_state = state.clone();
                 report.generation = state.generation;
-                Ok::<_, TickError>((report, touched, had_retired, snapshot_state, snapshot_changed, ports, routes))
+                Ok::<_, TickError>((
+                    report,
+                    touched,
+                    had_retired,
+                    snapshot_state,
+                    snapshot_changed,
+                    ports,
+                    routes,
+                ))
             });
             if let Some(proxy) = &self.proxy {
                 proxy.clear_freezing();
             }
-            let (mut report, touched, had_retired, post_state, snapshot_changed, assigned_ports, routes) =
-                update_result?;
+            let (
+                mut report,
+                touched,
+                had_retired,
+                post_state,
+                snapshot_changed,
+                assigned_ports,
+                routes,
+            ) = update_result?;
 
             if config.manage_systemd {
                 crate::runtime::workloads::reclaim_frozen(&NODE, &report.transitions);

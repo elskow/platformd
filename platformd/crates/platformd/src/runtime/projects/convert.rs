@@ -37,7 +37,10 @@ struct PlannedApp {
     backup: Option<platform_domain::Backup>,
 }
 
-pub fn convert(project: &ProjectSource, contract: &ProjectContract) -> Result<Vec<App>, ContractError> {
+pub fn convert(
+    project: &ProjectSource,
+    contract: &ProjectContract,
+) -> Result<Vec<App>, ContractError> {
     let mut apps = Vec::with_capacity(contract.apps.len());
     for (component, declared) in &contract.apps {
         apps.push(convert_one(project, contract, component, declared)?);
@@ -140,7 +143,10 @@ fn plan_one(
             component: component.to_string(),
         });
     }
-    if kind == Kind::Service && declared.health == Some(platform_domain::Health::Tcp) && declared.port.is_none() {
+    if kind == Kind::Service
+        && declared.health == Some(platform_domain::Health::Tcp)
+        && declared.port.is_none()
+    {
         return Err(ContractError::MissingPort {
             component: component.to_string(),
         });

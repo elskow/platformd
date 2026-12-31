@@ -452,7 +452,11 @@ pub(super) fn backups(api: &Api, request: &impl crate::transport::RequestInfo) -
                     workload: app.name.as_str(),
                     hour: backup.hour,
                     keep: backup.keep,
-                    volumes: app.volumes.iter().map(|volume| volume.name.as_str()).collect(),
+                    volumes: app
+                        .volumes
+                        .iter()
+                        .map(|volume| volume.name.as_str())
+                        .collect(),
                     last_run: state.backups.get(app.name.as_str()).copied(),
                     archives: crate::runtime::backup::count_archives(root, app.name.as_str()),
                 })

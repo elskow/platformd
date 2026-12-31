@@ -195,7 +195,8 @@ exit 1\n",
     ))
     .expect("config");
     let runtime_dirs = platformd::runtime::Dirs::new(&home, &config.paths);
-    let cache = platformd::runtime::projects::Cache::new(home.join(".local/state/platformd/projects"));
+    let cache =
+        platformd::runtime::projects::Cache::new(home.join(".local/state/platformd/projects"));
     let project = Name::new("prospectus").expect("name");
     cache
         .write(

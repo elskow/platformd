@@ -1,5 +1,5 @@
 use super::SESSION_COOKIE;
-use crate::auth::{Account, AuthState, CSRF_TTL_SECS, Role};
+use crate::auth::{Account, AuthState, Role, CSRF_TTL_SECS};
 use crate::context::Api;
 use crate::transport::{RequestInfo, Response};
 
@@ -51,11 +51,7 @@ pub(crate) fn with_session_view(
     handler(account, &csrf)
 }
 
-fn session_account<'a>(
-    guard: &'a AuthState,
-    session_id: &str,
-    now: u64,
-) -> Option<&'a Account> {
+fn session_account<'a>(guard: &'a AuthState, session_id: &str, now: u64) -> Option<&'a Account> {
     let account = guard.account_for(session_id, now)?;
     (!account.disabled).then_some(account)
 }

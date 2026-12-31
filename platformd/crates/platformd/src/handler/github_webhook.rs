@@ -29,7 +29,10 @@ pub(crate) async fn webhook(
     let headers = collect_headers(&headers);
     match tokio::task::spawn_blocking(move || handle_webhook(&api, &headers, &body)).await {
         Ok(response) => into_http(response),
-        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "webhook handler panicked"),
+        Err(_) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "webhook handler panicked",
+        ),
     }
 }
 
@@ -89,7 +92,14 @@ fn handle_webhook(api: &Api, headers: &BTreeMap<String, String>, body: &[u8]) ->
             branch,
             after,
             installation,
-        } => handle_push(api, settings.installation_id, installation, &repo, &branch, &after),
+        } => handle_push(
+            api,
+            settings.installation_id,
+            installation,
+            &repo,
+            &branch,
+            &after,
+        ),
     }
 }
 
@@ -143,4 +153,3 @@ fn handle_push(
     }
     Response::json(200, serde_json::json!({ "accepted": accepted }).to_string())
 }
-

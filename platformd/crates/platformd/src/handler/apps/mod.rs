@@ -86,9 +86,7 @@ fn mutate(
             Some(&outcome.notice),
             None,
         )),
-        Err(error @ EditError::ManagedByProject { .. }) => {
-            Response::error(409, &error.to_string())
-        }
+        Err(error @ EditError::ManagedByProject { .. }) => Response::error(409, &error.to_string()),
         Err(error) => edit_error_response(&target, &error),
     }
 }

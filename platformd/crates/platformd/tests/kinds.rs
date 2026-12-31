@@ -39,7 +39,10 @@ fn every_kind_renders_only_a_container_unit() {
 #[test]
 fn web_publishes_to_the_host_but_services_do_not() {
     let web_unit = platformd::runtime::units::render(&web(), "c").container;
-    assert!(web_unit.contains("PublishPort=127.0.0.1:9100:8080"), "{web_unit}");
+    assert!(
+        web_unit.contains("PublishPort=127.0.0.1:9100:8080"),
+        "{web_unit}"
+    );
     let service_unit = platformd::runtime::units::render(&service(), "c").container;
     assert!(
         !service_unit.contains("PublishPort"),

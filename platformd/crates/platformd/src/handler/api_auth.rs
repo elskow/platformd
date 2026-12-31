@@ -38,4 +38,3 @@ pub(super) fn with_session_read(
         Err(response) => response,
     }
 }
-

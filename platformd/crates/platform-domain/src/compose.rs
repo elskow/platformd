@@ -1056,9 +1056,7 @@ fn parse_limits(
                     if clamped != parsed {
                         warnings.push(ImportNotice::for_service(
                             svc_key,
-                            format!(
-                                "Raised memory limit from {parsed}MiB to minimum floor 32MiB"
-                            ),
+                            format!("Raised memory limit from {parsed}MiB to minimum floor 32MiB"),
                         ));
                     }
                     mem_mib = clamped;

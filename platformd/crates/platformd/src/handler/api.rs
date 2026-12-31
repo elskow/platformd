@@ -88,9 +88,7 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
     let nginx = api.cached_nginx();
     let derived = api.history_summary_cached();
     let fleet = api.fleet().ok();
-    let unmanaged = fleet
-        .as_ref()
-        .map(|fleet| api.unmanaged_units(&fleet.apps));
+    let unmanaged = fleet.as_ref().map(|fleet| api.unmanaged_units(&fleet.apps));
     let key = crate::context::DashboardKey {
         state: Arc::clone(&state),
         history: Arc::clone(&derived),
@@ -182,7 +180,10 @@ pub(super) fn users_api(api: &Api) -> Response {
                 disabled: account.disabled,
             })
             .collect(),
-        roles: crate::auth::Role::ALL.iter().map(|role| role.as_str()).collect(),
+        roles: crate::auth::Role::ALL
+            .iter()
+            .map(|role| role.as_str())
+            .collect(),
     };
     match serde_json::to_string(&view) {
         Ok(body) => Response::json(200, body),
