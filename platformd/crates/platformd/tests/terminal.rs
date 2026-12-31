@@ -231,7 +231,10 @@ async fn send_upgrade_with_recvbuf(
 
     let mut reader = BufReader::new(stream);
     let mut status_line = String::new();
-    reader.read_line(&mut status_line).await.expect("status");
+    tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut status_line))
+        .await
+        .expect("status timeout")
+        .expect("status");
     let status: u16 = status_line
         .split_whitespace()
         .nth(1)
@@ -241,7 +244,10 @@ async fn send_upgrade_with_recvbuf(
     let mut headers = Vec::new();
     loop {
         let mut line = String::new();
-        reader.read_line(&mut line).await.expect("header");
+        tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut line))
+            .await
+            .expect("header timeout")
+            .expect("header");
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
@@ -415,8 +421,9 @@ async fn terminal_streams_pty_output_handles_resize_exit_and_audits() {
         .map(|(_, v)| v.as_str());
     assert_eq!(accept, Some("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
 
-    let ready = read_server_frame(&mut reader)
+    let ready = tokio::time::timeout(Duration::from_secs(5), read_server_frame(&mut reader))
         .await
+        .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
     match ready {
@@ -538,8 +545,9 @@ async fn terminal_handles_fragmented_input_with_interleaved_ping() {
     )
     .await;
     assert_eq!(st, 101);
-    let ready = read_server_frame(&mut reader)
+    let ready = tokio::time::timeout(Duration::from_secs(5), read_server_frame(&mut reader))
         .await
+        .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
     assert!(matches!(ready, WsFrame::Text(_)));
@@ -653,8 +661,9 @@ exit 0\n";
     )
     .await;
     assert_eq!(st, 101);
-    let ready = read_server_frame(&mut reader)
+    let ready = tokio::time::timeout(Duration::from_secs(5), read_server_frame(&mut reader))
         .await
+        .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
     assert!(matches!(ready, WsFrame::Text(_)));
@@ -699,8 +708,9 @@ async fn terminal_closes_on_session_revocation_and_shutdown() {
     )
     .await;
     assert_eq!(st, 101);
-    let ready = read_server_frame(&mut reader)
+    let ready = tokio::time::timeout(Duration::from_secs(5), read_server_frame(&mut reader))
         .await
+        .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
     assert!(matches!(ready, WsFrame::Text(_)));
@@ -789,8 +799,9 @@ exit 0\n";
     )
     .await;
     assert_eq!(st, 101);
-    let ready = read_server_frame(&mut reader)
+    let ready = tokio::time::timeout(Duration::from_secs(5), read_server_frame(&mut reader))
         .await
+        .expect("ready timeout")
         .expect("ready frame")
         .expect("some ready");
     assert!(matches!(ready, WsFrame::Text(_)));
@@ -822,7 +833,7 @@ async fn terminal_stalled_write_disconnects() {
     let _write = EnvGuard::set("PLATFORMD_TERMINAL_WRITE_SECS", "1");
     let script = "#!/bin/sh\n\
 if [ \"$1\" = \"exec\" ]; then\n\
-  exec yes 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n\
+  exec cat /dev/zero\n\
 fi\n\
 exit 0\n";
     let h = start_harness_with_script("stalled-output", script).await;
@@ -837,16 +848,18 @@ exit 0\n";
     .await;
     assert_eq!(st, 101);
     tokio::time::sleep(Duration::from_millis(2500)).await;
-    let drain = async {
-        loop {
-            match read_server_frame(&mut reader).await {
-                Ok(Some(_)) => {}
-                Ok(None) | Err(_) => return true,
-            }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    let mut ended = false;
+    while tokio::time::Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if let Ok(Ok(Some(_))) =
+            tokio::time::timeout(remaining, read_server_frame(&mut reader)).await
+        {
+            tokio::task::yield_now().await;
+        } else {
+            ended = true;
+            break;
         }
-    };
-    let ended = tokio::time::timeout(Duration::from_secs(3), drain)
-        .await
-        .unwrap_or(false);
+    }
     assert!(ended, "bridge did not close stalled websocket");
 }
