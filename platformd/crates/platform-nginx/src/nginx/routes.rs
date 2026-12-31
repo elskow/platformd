@@ -259,7 +259,7 @@ fn validate(layout: &Layout) -> Result<(), String> {
     let probe = layout.root.join("probe.conf");
     let probe_pid = layout.root.join("probe.pid");
     let contents = format!(
-        "events {{}}\nhttp {{\n  include {staging}/routes.conf;\n  include {staging}/bootstrap.conf;\n  include {staging}/default.conf;\n}}\n",
+        "events {{}}\nhttp {{\n  access_log off;\n  include {staging}/routes.conf;\n  include {staging}/bootstrap.conf;\n  include {staging}/default.conf;\n}}\n",
         staging = layout.staging().display()
     );
     write(&probe, contents)?;

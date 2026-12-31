@@ -349,7 +349,7 @@ fn public_multi_host_config_has_one_default_tls_reject_server() {
         &options.acme_webroot,
         true,
     );
-    let combined = format!("events {{}}\nhttp {{\n{default}\n{rendered}\n}}\n");
+    let combined = format!("events {{}}\nhttp {{\naccess_log off;\n{default}\n{rendered}\n}}\n");
     assert_eq!(
         combined.matches("listen 443 ssl default_server;").count(),
         1

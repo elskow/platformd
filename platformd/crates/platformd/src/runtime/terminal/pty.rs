@@ -43,15 +43,7 @@ pub fn open_pty(size: WinSize) -> io::Result<(PtyMaster, PtySlave)> {
         return Err(io::Error::last_os_error());
     }
 
-    let mut name_buf: [libc::c_char; 128] = [0; 128];
-    // SAFETY: `name_buf` is a valid writable buffer of `name_buf.len()` bytes and `master.0` is open.
-    let rc =
-        unsafe { libc::ptsname_r(master.0.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()) };
-    if rc != 0 {
-        return Err(io::Error::from_raw_os_error(rc));
-    }
-    // SAFETY: `ptsname_r` succeeded and guarantees a NUL-terminated path inside `name_buf`.
-    let slave_path = unsafe { CStr::from_ptr(name_buf.as_ptr()) };
+    let slave_path = slave_name(&master)?;
 
     // SAFETY: `slave_path` is a valid NUL-terminated C string pointing to the unlocked PTY slave.
     let raw_slave = unsafe {
@@ -68,6 +60,34 @@ pub fn open_pty(size: WinSize) -> io::Result<(PtyMaster, PtySlave)> {
 
     set_winsize(&master, size)?;
     Ok((master, slave))
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn slave_name(master: &PtyMaster) -> io::Result<std::ffi::CString> {
+    let mut name_buf: [libc::c_char; 128] = [0; 128];
+    // SAFETY: `name_buf` is a valid writable buffer of `name_buf.len()` bytes and `master.0` is open.
+    let rc =
+        unsafe { libc::ptsname_r(master.0.as_raw_fd(), name_buf.as_mut_ptr(), name_buf.len()) };
+    if rc != 0 {
+        return Err(io::Error::from_raw_os_error(rc));
+    }
+    // SAFETY: `ptsname_r` succeeded and guarantees a NUL-terminated path inside `name_buf`.
+    Ok(unsafe { CStr::from_ptr(name_buf.as_ptr()) }.to_owned())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn slave_name(master: &PtyMaster) -> io::Result<std::ffi::CString> {
+    use std::sync::{Mutex, PoisonError};
+
+    static PTSNAME_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = PTSNAME_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    // SAFETY: `ptsname` returns a NUL-terminated path owned by libc, or null on error.
+    let path = unsafe { libc::ptsname(master.0.as_raw_fd()) };
+    if path.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the returned pointer is non-null and valid while the libc lock above is held.
+    Ok(unsafe { CStr::from_ptr(path) }.to_owned())
 }
 
 pub fn set_winsize(master: &PtyMaster, size: WinSize) -> io::Result<()> {
@@ -108,6 +128,9 @@ pub fn spawn_in_pty(command: &mut Command, slave: PtySlave) -> io::Result<Child>
             if libc::setsid() == -1 {
                 return Err(io::Error::last_os_error());
             }
+            #[cfg(target_vendor = "apple")]
+            let _ = libc::ioctl(0, libc::TIOCSCTTY.into(), 0);
+            #[cfg(not(target_vendor = "apple"))]
             let _ = libc::ioctl(0, libc::TIOCSCTTY, 0);
             Ok(())
         });
