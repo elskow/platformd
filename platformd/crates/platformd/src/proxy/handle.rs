@@ -1,7 +1,8 @@
 use super::upstream::UpstreamPool;
+use super::wake::Wake;
 use platform_domain::{App, Name};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,9 @@ pub(super) struct RouteRuntime {
     last_active: AtomicU64,
     inflight: AtomicUsize,
     freezing: AtomicBool,
+    ready_revision: AtomicU64,
+    ready_state: AtomicU8,
+    freeze_notify: tokio::sync::Notify,
     upstream: UpstreamPool,
 }
 
@@ -28,12 +32,17 @@ impl RouteRuntime {
             last_active: AtomicU64::new(0),
             inflight: AtomicUsize::new(0),
             freezing: AtomicBool::new(false),
+            ready_revision: AtomicU64::new(u64::MAX),
+            ready_state: AtomicU8::new(0),
+            freeze_notify: tokio::sync::Notify::new(),
         }
     }
 
     pub(super) fn begin_request(self: &Arc<Self>, now: u64) -> RequestGuard {
         self.inflight.fetch_add(1, Ordering::SeqCst);
-        self.last_active.fetch_max(now, Ordering::SeqCst);
+        if self.last_active.load(Ordering::Relaxed) < now {
+            self.last_active.store(now, Ordering::Relaxed);
+        }
         RequestGuard {
             runtime: Arc::clone(self),
         }
@@ -41,6 +50,40 @@ impl RouteRuntime {
 
     pub(super) fn is_freezing(&self) -> bool {
         self.freezing.load(Ordering::SeqCst)
+    }
+
+    pub(super) async fn wait_until_not_freezing(&self) {
+        loop {
+            let notified = self.freeze_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if !self.is_freezing() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    pub(super) fn cached_wake(&self, revision: u64) -> Option<Wake> {
+        if self.ready_revision.load(Ordering::Acquire) != revision {
+            return None;
+        }
+        match self.ready_state.load(Ordering::Relaxed) {
+            1 => Some(Wake::Ready),
+            2 => Some(Wake::Starting),
+            3 => Some(Wake::Unavailable),
+            _ => None,
+        }
+    }
+
+    pub(super) fn cache_wake(&self, revision: u64, wake: Wake) {
+        let state = match wake {
+            Wake::Ready => 1,
+            Wake::Starting => 2,
+            Wake::Unavailable => 3,
+        };
+        self.ready_state.store(state, Ordering::Relaxed);
+        self.ready_revision.store(revision, Ordering::Release);
     }
 
     fn try_begin_freezing(&self) -> bool {
@@ -59,11 +102,15 @@ impl RouteRuntime {
     }
 
     fn end_freezing(&self) {
-        self.freezing.store(false, Ordering::SeqCst);
+        if self.freezing.swap(false, Ordering::SeqCst) {
+            self.freeze_notify.notify_waiters();
+        }
     }
 
     fn clear_freezing(&self) {
-        self.freezing.store(false, Ordering::SeqCst);
+        if self.freezing.swap(false, Ordering::SeqCst) {
+            self.freeze_notify.notify_waiters();
+        }
     }
 
     pub(super) fn upstream_authority(&self) -> &hyper::http::uri::Authority {
@@ -174,7 +221,7 @@ impl Proxy {
                 .unwrap_or_else(PoisonError::into_inner);
             *guard = runtimes;
         }
-        self.inner.notify.notify_waiters();
+        self.inner.notify.notify_one();
     }
 
     pub fn routes(&self) -> Vec<Route> {
@@ -258,7 +305,7 @@ impl Proxy {
                 .unwrap_or_else(PoisonError::into_inner);
             for runtime in registry.values() {
                 let busy = runtime.inflight.load(Ordering::SeqCst) > 0;
-                let last_active = runtime.last_active.load(Ordering::SeqCst);
+                let last_active = runtime.last_active.load(Ordering::Relaxed);
                 let entry = rows
                     .entry(runtime.route.name.to_string())
                     .or_insert((0, false));
@@ -275,7 +322,7 @@ impl Proxy {
             retiring.retain(|runtime| runtime.inflight.load(Ordering::SeqCst) > 0);
             for runtime in retiring.iter() {
                 let busy = runtime.inflight.load(Ordering::SeqCst) > 0;
-                let last_active = runtime.last_active.load(Ordering::SeqCst);
+                let last_active = runtime.last_active.load(Ordering::Relaxed);
                 let entry = rows
                     .entry(runtime.route.name.to_string())
                     .or_insert((0, false));
@@ -353,9 +400,6 @@ pub struct RequestGuard {
 impl Drop for RequestGuard {
     fn drop(&mut self) {
         self.runtime.inflight.fetch_sub(1, Ordering::SeqCst);
-        self.runtime
-            .last_active
-            .fetch_max(crate::unix_now(), Ordering::SeqCst);
     }
 }
 

@@ -96,6 +96,57 @@ pub fn check_all() -> Report {
     check_tools(&TOOLS)
 }
 
+fn check_present(tools: &[(&'static str, Need, &'static str)]) -> Report {
+    Report {
+        checks: tools
+            .iter()
+            .filter(|(_, need, _)| *need == Need::Required)
+            .map(|(name, need, remedy)| Check {
+                name,
+                need: *need,
+                present: resolve(name).is_some(),
+                version: None,
+                remedy,
+            })
+            .collect(),
+    }
+}
+
+#[derive(Debug)]
+pub struct DaemonCheck {
+    pub report: Report,
+    pub systemd: Result<(), String>,
+    pub podman: Result<(), String>,
+}
+
+pub fn check_daemon() -> DaemonCheck {
+    let report = check_present(&TOOLS);
+    if !report.is_healthy() {
+        return DaemonCheck {
+            report,
+            systemd: Ok(()),
+            podman: Ok(()),
+        };
+    }
+    let (systemd, podman) = std::thread::scope(|scope| {
+        let systemd = scope.spawn(systemd_user_ready);
+        let podman = scope.spawn(podman_can_run);
+        (
+            systemd
+                .join()
+                .unwrap_or_else(|_| Err("systemd readiness check panicked".into())),
+            podman
+                .join()
+                .unwrap_or_else(|_| Err("podman readiness check panicked".into())),
+        )
+    });
+    DaemonCheck {
+        report,
+        systemd,
+        podman,
+    }
+}
+
 pub fn check_tools(tools: &[(&'static str, Need, &'static str)]) -> Report {
     Report {
         checks: tools

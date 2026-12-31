@@ -4,9 +4,11 @@ use super::api::{
 };
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::api_auth::with_session;
+use crate::handler::api_auth::{with_session, with_session_read};
 use crate::handler::api_spec;
-use crate::handler::http::{api_bridge, api_bridge_with_limit, named_route, route};
+use crate::handler::http::{
+    api_bridge, api_bridge_with_limit, inline_route, named_route, route, RequestView,
+};
 use crate::transport::{Request, Response};
 use axum::{
     extract::{Path, Request as HttpRequest, State},
@@ -40,7 +42,7 @@ struct RegistryBody {
 )]
 pub(crate) fn routes() -> Router<Arc<Api>> {
     let router = Router::new();
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/auth/mode",
@@ -70,7 +72,9 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         "/api/auth/logout",
         |api: &Api, request: &Request| crate::handler::auth::logout_api(api, request)
     );
-    let router = route!(router, get, "/api/spec", api_spec::get);
+    let router = inline_route!(router, get, "/api/spec", |api: &Api, request: &RequestView<'_>| {
+        api_spec::get(api, request)
+    });
     let router = router.route(
         "/api/spec",
         put(
@@ -87,46 +91,49 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             with_session(request, api, Role::Operator, |api, _| reconcile_api(api))
         }
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/session",
-        |api: &Api, request: &Request| {
-            with_session(request, api, Role::Viewer, |_, current| {
-                session_api(current)
-            })
+        |api: &Api, request: &RequestView<'_>| {
+            crate::handler::auth::with_session_view(
+                api,
+                request,
+                Role::Viewer,
+                session_api,
+            )
         }
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/palette",
         crate::handler::api_apps::palette
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/backups",
-        crate::handler::api_apps::backups
+        |api: &Api, request: &RequestView<'_>| crate::handler::api_apps::backups(api, request)
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/snapshot",
-        |api: &Api, request: &Request| {
-            with_session(request, api, Role::Viewer, |api, _| list_apps(api))
+        |api: &Api, request: &RequestView<'_>| {
+            with_session_read(request, api, Role::Viewer, list_apps)
         }
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/dashboard",
-        |api: &Api, request: &Request| {
-            with_session(request, api, Role::Viewer, |api, _| dashboard_api(api))
+        |api: &Api, request: &RequestView<'_>| {
+            with_session_read(request, api, Role::Viewer, dashboard_api)
         }
     );
-    let router = route!(router, get, "/api/users", |api: &Api, request: &Request| {
-        with_session(request, api, Role::Owner, |api, _| users_api(api))
+    let router = inline_route!(router, get, "/api/users", |api: &Api, request: &RequestView<'_>| {
+        with_session_read(request, api, Role::Owner, users_api)
     });
     let router = route!(
         router,
@@ -152,12 +159,12 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             })
         }
     );
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/registries",
-        |api: &Api, request: &Request| {
-            with_session(request, api, Role::Owner, |api, _| registries_api(api))
+        |api: &Api, request: &RequestView<'_>| {
+            with_session_read(request, api, Role::Owner, registries_api)
         }
     );
     let router = route!(
@@ -213,17 +220,19 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             })
         }
     );
-    let router = route!(router, get, "/api/audit", |api: &Api, request: &Request| {
-        with_session(request, api, Role::Owner, |api, _| audit_api(api))
+    let router = inline_route!(router, get, "/api/audit", |api: &Api, request: &RequestView<'_>| {
+        with_session_read(request, api, Role::Owner, audit_api)
     });
-    let router = route!(router, get, "/api/trace", |api: &Api, request: &Request| {
-        with_session(request, api, Role::Operator, |api, _| traces_api(api))
+    let router = inline_route!(router, get, "/api/trace", |api: &Api, request: &RequestView<'_>| {
+        with_session_read(request, api, Role::Operator, traces_api)
     });
-    let router = route!(
+    let router = inline_route!(
         router,
         get,
         "/api/deployments/new",
-        crate::handler::api_apps::deploy_form
+        |api: &Api, request: &RequestView<'_>| {
+            crate::handler::api_apps::deploy_form(api, request)
+        }
     );
     let router = router.route(
         "/api/deployments/import-compose",
@@ -245,8 +254,8 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
         "/api/deployments",
         crate::handler::api_apps::create_deployment
     );
-    let router = route!(router, get, "/api/apps", |api: &Api, request: &Request| {
-        with_session(request, api, Role::Viewer, |api, _| console_apps(api))
+    let router = inline_route!(router, get, "/api/apps", |api: &Api, request: &RequestView<'_>| {
+        with_session_read(request, api, Role::Viewer, console_apps)
     });
     let router = route!(
         router,

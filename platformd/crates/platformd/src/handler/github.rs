@@ -46,6 +46,7 @@ fn webhook_url(api: &Api) -> Option<String> {
     api.config()
         .api
         .public_url
+        .clone()
         .map(|base| format!("{base}/api/github/webhook"))
 }
 

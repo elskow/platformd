@@ -1,9 +1,9 @@
 use crate::context::Api;
-use crate::transport::{Request, Response};
+use crate::transport::{Request, RequestInfo, Response};
 
 use super::{auth_shell, provision_and_sign_in, session_cookie, Provision, ProvisionError};
 
-pub fn setup_page(api: &Api, request: &Request) -> Response {
+pub fn setup_page(api: &Api, request: &impl RequestInfo) -> Response {
     let _ = request;
     let claimed = api.auth.read().is_ok_and(|auth| !auth.accounts.is_empty());
     if claimed {
@@ -23,7 +23,7 @@ pub fn setup_submit(api: &Api, request: &Request) -> Response {
     )
 }
 
-pub fn register_page(api: &Api, request: &Request) -> Response {
+pub fn register_page(api: &Api, request: &impl RequestInfo) -> Response {
     let closed = api
         .auth
         .read()

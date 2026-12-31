@@ -49,9 +49,14 @@ impl CsrfTokens {
     }
 
     pub fn current(&self, session_id: &str, ttl_secs: u64, now: u64) -> Option<String> {
+        self.current_str(session_id, ttl_secs, now)
+            .map(str::to_owned)
+    }
+
+    pub fn current_str(&self, session_id: &str, ttl_secs: u64, now: u64) -> Option<&str> {
         let current = self.by_session.get(session_id)?;
         let issued = self.issued.get(current)?;
-        (issued.issued_at.saturating_add(ttl_secs) > now).then(|| current.clone())
+        (issued.issued_at.saturating_add(ttl_secs) > now).then_some(current.as_str())
     }
 
     pub fn is_valid(&self, token: &str, session_id: &str, ttl_secs: u64, now: u64) -> bool {

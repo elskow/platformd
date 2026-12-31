@@ -80,8 +80,8 @@ pub fn app_row(
             let guidance = crate::views::guidance::for_workload(workload);
             (
                 workload.lifecycle,
-                guidance.detail_text(),
-                guidance.remedy_text(),
+                guidance.detail_text().to_string(),
+                guidance.remedy_text().to_string(),
             )
         }
         None => (

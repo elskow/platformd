@@ -1,14 +1,14 @@
 use crate::auth::LoginOutcome;
 use crate::context::Api;
 use crate::handler::auth::authenticate;
-use crate::handler::auth::{provision_and_sign_in, session_cookie, Provision};
-use crate::handler::session;
+use crate::handler::auth::{provision_and_sign_in, session_cookie, signed_in, Provision};
+use crate::handler::http::RequestView;
 use crate::transport::{Request, Response};
 use serde::Deserialize;
 
-pub(crate) fn mode(api: &Api, request: &Request) -> Response {
+pub(crate) fn mode(api: &Api, request: &RequestView<'_>) -> Response {
     let next = crate::handler::safe_next(request, "/");
-    if session(api, request).is_some() {
+    if signed_in(api, request) {
         return Response::json(200, serde_json::json!({ "redirect": "/" }).to_string());
     }
     let Ok(auth) = api.auth.read() else {

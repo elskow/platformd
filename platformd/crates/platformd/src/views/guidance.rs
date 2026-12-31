@@ -2,28 +2,28 @@ use crate::runtime::workloads::{Lifecycle, WorkloadState};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Guidance {
-    pub remedy: Option<String>,
+    pub remedy: Option<&'static str>,
     pub detail: Option<&'static str>,
 }
 
 impl Guidance {
-    pub fn remedy_text(&self) -> String {
-        self.remedy.clone().unwrap_or_default()
+    pub fn remedy_text(&self) -> &'static str {
+        self.remedy.unwrap_or_default()
     }
 
-    pub fn detail_text(&self) -> String {
-        self.detail.unwrap_or_default().to_string()
+    pub fn detail_text(&self) -> &'static str {
+        self.detail.unwrap_or_default()
     }
 }
 
 pub fn for_workload(workload: &WorkloadState) -> Guidance {
     match workload.lifecycle {
         Lifecycle::Unconfigured => Guidance {
-            remedy: Some("Add its secrets, then retry.".into()),
+            remedy: Some("Add its secrets, then retry."),
             detail: Some("No traffic until the secrets file exists."),
         },
         Lifecycle::Failed => Guidance {
-            remedy: Some("Read the logs, then retry.".into()),
+            remedy: Some("Read the logs, then retry."),
             detail: Some("The container keeps crashing."),
         },
         Lifecycle::Waking => Guidance {
@@ -42,7 +42,7 @@ pub fn for_workload(workload: &WorkloadState) -> Guidance {
             }),
         },
         Lifecycle::Stopped => Guidance {
-            remedy: Some("Start the deployment to resume traffic.".into()),
+            remedy: Some("Start the deployment to resume traffic."),
             detail: Some("Stopped by an operator."),
         },
         Lifecycle::Running => Guidance::default(),

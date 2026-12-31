@@ -36,7 +36,7 @@ fn list(api: &Api, request: &Request) -> Response {
             Ok(fleet) => fleet,
             Err(message) => return Response::error(400, &message),
         };
-        let suffix = api.config().dns.suffix;
+        let suffix = api.config().dns.suffix.clone();
         let rows: Vec<_> = fleet
             .apps
             .iter()

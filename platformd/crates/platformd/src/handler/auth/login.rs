@@ -1,13 +1,14 @@
 use crate::auth::LoginOutcome;
 use crate::context::Api;
-use crate::transport::{Request, Response};
+use crate::transport::{Request, RequestInfo, Response};
 
 use super::{
-    auth_shell, authenticate, clear_cookie, persist, session, session_cookie, verify_csrf,
+    auth_shell, authenticate, clear_cookie, persist, session, session_cookie, signed_in,
+    verify_csrf,
 };
 
-pub fn login_page(api: &Api, request: &Request) -> Response {
-    if session(api, request).is_some() {
+pub fn login_page(api: &Api, request: &impl RequestInfo) -> Response {
+    if signed_in(api, request) {
         return Response::redirect(&crate::handler::safe_next(request, "/"));
     }
     let empty = api.auth.read().is_ok_and(|auth| auth.accounts.is_empty());

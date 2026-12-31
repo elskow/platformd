@@ -1,5 +1,6 @@
 use super::port::ActivationError;
 use platform_domain::{Name, UnitStatus};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -13,6 +14,19 @@ const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
 const UNIT_INTERFACE: &str = "org.freedesktop.systemd1.Unit";
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
 const JOB_TIMEOUT_SECS: u64 = 30;
+
+type UnitEntry = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    OwnedObjectPath,
+    u32,
+    String,
+    OwnedObjectPath,
+);
 
 static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
 
@@ -193,19 +207,46 @@ fn load_unit_path(
 fn unit_status(connection: &Connection, manager: &Proxy<'_>, unit: &str) -> Option<UnitStatus> {
     let path = load_unit_path(manager, unit).ok().flatten()?;
     let path = path.as_str().to_string();
-    let unit_proxy = object_proxy(connection, path.clone(), UNIT_INTERFACE).ok()?;
-    let active: String = unit_proxy.get_property("ActiveState").ok()?;
+    status_from_path(connection, &path, None)
+}
+
+fn status_from_path(
+    connection: &Connection,
+    path: &str,
+    active: Option<&str>,
+) -> Option<UnitStatus> {
+    let unit_proxy = object_proxy(connection, path.to_string(), UNIT_INTERFACE).ok()?;
+    let active = match active {
+        Some(active) => active.to_string(),
+        None => unit_proxy.get_property::<String>("ActiveState").ok()?,
+    };
     let freezer: String = unit_proxy.get_property("FreezerState").ok()?;
-    let restarts = object_proxy(connection, path, SERVICE_INTERFACE)
-        .ok()
-        .and_then(|service| service.get_property::<u32>("NRestarts").ok())
-        .unwrap_or(0);
+    let restarts = if active == "active" {
+        0
+    } else {
+        object_proxy(connection, path.to_string(), SERVICE_INTERFACE)
+            .ok()
+            .and_then(|service| service.get_property::<u32>("NRestarts").ok())
+            .unwrap_or(0)
+    };
     Some(UnitStatus {
         active: active == "active",
         activating: active == "activating",
         frozen: freezer == "frozen",
         restart_count: restarts,
     })
+}
+
+fn list_units(manager: &Proxy<'_>, units: &[String]) -> Option<Vec<UnitEntry>> {
+    let result: Result<Vec<UnitEntry>, zbus::Error> =
+        manager.call("ListUnitsByNames", &(units,));
+    match result {
+        Ok(entries) => Some(entries),
+        Err(error) => {
+            let _ = activation_error(error);
+            None
+        }
+    }
 }
 
 pub(super) fn daemon_reload() -> Result<(), ActivationError> {
@@ -333,18 +374,33 @@ pub(super) fn start_deployments(deployments: &[String]) -> Vec<(String, Activati
             return deployment_errors(deployments, &error);
         }
     };
+    let units: Vec<String> = deployments
+        .iter()
+        .map(|deployment| format!("deployment-{deployment}.target"))
+        .collect();
+    let listed = list_units(&manager, &units);
+    let states = listed.as_ref().map(|entries| {
+        entries
+            .iter()
+            .map(|entry| (entry.0.as_str(), entry.3.as_str()))
+            .collect::<BTreeMap<_, _>>()
+    });
     let mut errors = Vec::new();
-    for deployment in deployments {
-        let unit = format!("deployment-{deployment}.target");
-        let active = load_unit_path(&manager, &unit)
-            .ok()
-            .flatten()
-            .and_then(|path| {
-                object_proxy(&connection, path.as_str().to_string(), UNIT_INTERFACE)
-                    .ok()
-                    .and_then(|proxy| proxy.get_property::<String>("ActiveState").ok())
-            })
-            .is_some_and(|state| state == "active" || state == "activating");
+    for (deployment, unit) in deployments.iter().zip(units) {
+        let active = match &states {
+            Some(states) => states
+                .get(unit.as_str())
+                .is_some_and(|state| *state == "active" || *state == "activating"),
+            None => load_unit_path(&manager, &unit)
+                .ok()
+                .flatten()
+                .and_then(|path| {
+                    object_proxy(&connection, path.as_str().to_string(), UNIT_INTERFACE)
+                        .ok()
+                        .and_then(|proxy| proxy.get_property::<String>("ActiveState").ok())
+                })
+                .is_some_and(|state| state == "active" || state == "activating"),
+        };
         if active {
             continue;
         }
@@ -392,6 +448,21 @@ pub(super) fn inspect_many(names: &[Name]) -> Vec<(Name, UnitStatus)> {
     let Ok(manager) = manager_proxy(&connection) else {
         return Vec::new();
     };
+    let unit_names: Vec<String> = names.iter().map(unit_for_name).collect();
+    if let Some(listed) = list_units(&manager, &unit_names) {
+        let by_name: BTreeMap<&str, &UnitEntry> =
+            listed.iter().map(|entry| (entry.0.as_str(), entry)).collect();
+        return names
+            .iter()
+            .filter_map(|name| {
+                let unit = unit_for_name(name);
+                let entry = by_name.get(unit.as_str())?;
+                let status =
+                    status_from_path(&connection, entry.6.as_str(), Some(entry.3.as_str()))?;
+                Some((name.clone(), status))
+            })
+            .collect();
+    }
     names
         .iter()
         .filter_map(|name| {

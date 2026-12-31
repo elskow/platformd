@@ -6,7 +6,6 @@ use axum::{
         IntoResponse, Response as HttpResponse,
     },
 };
-use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -17,9 +16,6 @@ use tokio::sync::mpsc;
 
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::http::collect_headers;
-use crate::runtime::logs::LogLine;
-use crate::transport::Request;
 
 const DEFAULT_LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
@@ -41,24 +37,10 @@ pub(crate) struct LogsQuery {
     lines: Option<usize>,
 }
 
-fn check_session_sync(
-    api: &Api,
-    headers: &BTreeMap<String, String>,
-    needed: Role,
-) -> Result<String, u16> {
-    let dto = Request {
-        method: "GET".to_string(),
-        path: "/api/events".to_string(),
-        query: BTreeMap::new(),
-        headers: headers.clone(),
-        body: String::new(),
-        client_ip: None,
-    };
-    match crate::handler::auth::session(api, &dto) {
-        Some(current) if current.account.role >= needed => Ok(current.id),
-        Some(_) => Err(403),
-        None => Err(401),
-    }
+#[derive(serde::Serialize)]
+struct LogPayload<'a> {
+    timestamp: &'a str,
+    message: &'a str,
 }
 
 fn session_still_valid(api: &Api, session_id: &str, needed: Role) -> bool {
@@ -69,31 +51,54 @@ fn session_still_valid(api: &Api, session_id: &str, needed: Role) -> bool {
     })
 }
 
-async fn check_session(
-    api: Arc<Api>,
-    headers: &HeaderMap,
-    needed: Role,
-) -> Result<String, HttpResponse> {
-    let map = collect_headers(headers);
-    let outcome = tokio::task::spawn_blocking(move || check_session_sync(&api, &map, needed)).await;
-    match outcome {
-        Ok(Ok(id)) => Ok(id),
-        Ok(Err(403)) => Err((
-            StatusCode::FORBIDDEN,
-            axum::Json(serde_json::json!({ "error": "forbidden" })),
-        )
-            .into_response()),
-        Ok(Err(_)) => Err((
+fn check_session(api: &Api, headers: &HeaderMap, needed: Role) -> Result<String, HttpResponse> {
+    let Some(id) = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|raw| {
+            crate::auth::parse_cookie_value(Some(raw), crate::handler::auth::SESSION_COOKIE)
+        })
+    else {
+        return Err((
             StatusCode::UNAUTHORIZED,
             axum::Json(serde_json::json!({ "error": "authentication required" })),
         )
-            .into_response()),
-        Err(_) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            axum::Json(serde_json::json!({ "error": "session check failed" })),
+            .into_response());
+    };
+    let Ok(guard) = api.auth.read() else {
+        return Err(session_check_failed());
+    };
+    let Some(account) = guard.account_for(id, crate::unix_now()) else {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({ "error": "authentication required" })),
         )
-            .into_response()),
+            .into_response());
+    };
+    if account.disabled {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({ "error": "authentication required" })),
+        )
+            .into_response());
     }
+    if account.role < needed {
+        return Err((
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({ "error": "forbidden" })),
+        )
+            .into_response());
+    }
+    Ok(id.to_string())
+}
+
+fn session_check_failed() -> HttpResponse {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        axum::Json(serde_json::json!({ "error": "session check failed" })),
+    )
+        .into_response()
 }
 
 fn into_sse_response(rx: mpsc::Receiver<Event>) -> HttpResponse {
@@ -110,7 +115,7 @@ fn into_sse_response(rx: mpsc::Receiver<Event>) -> HttpResponse {
 }
 
 pub(crate) async fn events(State(api): State<Arc<Api>>, headers: HeaderMap) -> HttpResponse {
-    let session_id = match check_session(Arc::clone(&api), &headers, Role::Viewer).await {
+    let session_id = match check_session(&api, &headers, Role::Viewer) {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -134,9 +139,6 @@ pub(crate) async fn events(State(api): State<Arc<Api>>, headers: HeaderMap) -> H
                 }
                 received = broadcast.recv() => match received {
                     Ok(()) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        if !session_still_valid(&api, &session_id, Role::Viewer) {
-                            break;
-                        }
                         if tx.send(Event::default().event("state").data("1")).await.is_err() {
                             break;
                         }
@@ -155,7 +157,7 @@ pub(crate) async fn logs_stream(
     Query(query): Query<LogsQuery>,
     headers: HeaderMap,
 ) -> HttpResponse {
-    let session_id = match check_session(Arc::clone(&api), &headers, Role::Operator).await {
+    let session_id = match check_session(&api, &headers, Role::Operator) {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -211,16 +213,10 @@ pub(crate) async fn logs_stream(
                         if line.trim().is_empty() {
                             continue;
                         }
-                        if !session_still_valid(&api, &session_id, Role::Operator) {
-                            break;
-                        }
                         let Some((timestamp, message)) = line.split_once(' ') else {
                             continue;
                         };
-                        let payload = LogLine {
-                            timestamp: timestamp.to_string(),
-                            message: message.to_string(),
-                        };
+                        let payload = LogPayload { timestamp, message };
                         if let Ok(event) = Event::default().event("log").json_data(payload) {
                             if tx.send(event).await.is_err() {
                                 break;
@@ -278,7 +274,7 @@ pub(crate) async fn build_stream_response(
     key: crate::runtime::projects::BuildKey,
     build_id: String,
 ) -> HttpResponse {
-    let session_id = match check_session(Arc::clone(&api), &headers, Role::Operator).await {
+    let session_id = match check_session(&api, &headers, Role::Operator) {
         Ok(id) => id,
         Err(response) => return response,
     };

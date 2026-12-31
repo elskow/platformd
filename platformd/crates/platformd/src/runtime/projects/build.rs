@@ -8,6 +8,8 @@ use tokio::sync::broadcast;
 
 use super::cache::{fingerprint, Fingerprint};
 
+static BUILD_WRITES: AtomicU64 = AtomicU64::new(0);
+
 const MAX_LOG_LINE_BYTES: usize = 4096;
 const MIN_LOG_BYTES: usize = 4096;
 const BROADCAST_CAP: usize = 1024;
@@ -94,6 +96,7 @@ pub struct BuildStore {
     max_log_bytes: AtomicUsize,
     streams: Mutex<BTreeMap<BuildKey, Stream>>,
     serial: AtomicU64,
+    revision: AtomicU64,
 }
 
 impl BuildStore {
@@ -103,7 +106,19 @@ impl BuildStore {
             max_log_bytes: AtomicUsize::new(max_log_bytes.max(MIN_LOG_BYTES)),
             streams: Mutex::new(BTreeMap::new()),
             serial: AtomicU64::new(1),
+            revision: AtomicU64::new(0),
         }
+    }
+
+    fn note_write(&self) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        BUILD_WRITES.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+            .load(Ordering::Relaxed)
+            .wrapping_add(BUILD_WRITES.load(Ordering::Relaxed))
     }
 
     pub fn set_max_log_bytes(&self, bytes: usize) {
@@ -173,6 +188,7 @@ impl BuildStore {
             }
         }
         write_record(&self.json_path(key), &record)?;
+        self.note_write();
         Ok((
             id.clone(),
             LogSink {
@@ -241,6 +257,7 @@ impl BuildStore {
         write_record(&self.json_path(key), &record)?;
         crate::runtime::atomic::write_atomic(&self.log_path(key), &log_bytes)
             .map_err(|err| format!("{}: {err}", self.log_path(key).display()))?;
+        self.note_write();
         Ok(record)
     }
 
@@ -266,6 +283,7 @@ impl BuildStore {
         }
         remove_if_exists(&self.json_path(key));
         remove_if_exists(&self.log_path(key));
+        self.note_write();
     }
 
     pub fn mark_reused(&self, key: &BuildKey, commit: &str, now: u64) {
@@ -295,6 +313,7 @@ impl BuildStore {
         }
         drop(streams);
         let _ = write_record(&self.json_path(key), &updated);
+        self.note_write();
     }
 
     pub fn subscribe(&self, key: &BuildKey, build_id: &str) -> Option<BuildSubscription> {
@@ -346,6 +365,7 @@ impl BuildStore {
         }
         remove_if_exists(&self.json_path(key));
         remove_if_exists(&self.log_path(key));
+        self.note_write();
     }
 
     pub fn recover(&self, now: u64) {
@@ -363,7 +383,9 @@ impl BuildStore {
                     record.state = BuildState::Failed;
                     record.finished_at = now;
                     record.error = Some("build interrupted by daemon restart".to_string());
-                    let _ = write_record(&path, &record);
+                    if write_record(&path, &record).is_ok() {
+                        self.note_write();
+                    }
                 }
             }
         }

@@ -70,8 +70,9 @@ fn project_summary(
     projects: &Projects,
     defaults: QuotaDefaults,
 ) -> ProjectSummary {
-    let status = projects.status(&source.name);
-    let cached = projects.cached(&source.name);
+    let snapshot = projects.view_snapshot(&source.name);
+    let status = snapshot.status;
+    let cached = snapshot.cached;
     let proj_state = ProjectState::of(&status, cached.as_deref(), &fleet.stale, &source.name);
     let commit = status
         .commit
@@ -81,8 +82,7 @@ fn project_summary(
         .evaluated_at
         .or_else(|| cached.as_ref().map(|item| item.evaluated_at));
     let quota = source.quota(defaults);
-    let build_record = projects.build(&source.name);
-    let build = (build_record.state != BuildState::Idle).then_some(build_record);
+    let build = (snapshot.build.state != BuildState::Idle).then_some(snapshot.build);
     ProjectSummary {
         repo: source.repo.to_string(),
         branch: source.branch.clone(),

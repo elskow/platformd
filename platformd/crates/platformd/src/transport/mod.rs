@@ -6,4 +6,4 @@
 
 pub mod protocol;
 
-pub use protocol::{Request, Response, MAX_BODY_BYTES};
+pub use protocol::{query_value_cow, Request, RequestInfo, Response, MAX_BODY_BYTES};

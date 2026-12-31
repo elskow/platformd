@@ -28,9 +28,16 @@ impl Point {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default, Clone)]
 pub struct History {
     points: VecDeque<Point>,
+    revision: u64,
+}
+
+impl PartialEq for History {
+    fn eq(&self, other: &Self) -> bool {
+        self.points == other.points
+    }
 }
 
 impl History {
@@ -73,7 +80,10 @@ impl History {
         while points.len() > SAMPLE_CAPACITY {
             points.pop_front();
         }
-        History { points }
+        History {
+            points,
+            revision: 0,
+        }
     }
 
     pub fn record(&mut self, point: Point) {
@@ -81,6 +91,11 @@ impl History {
         while self.points.len() > SAMPLE_CAPACITY {
             self.points.pop_front();
         }
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn store(&self, path: &Path) -> std::io::Result<()> {
@@ -100,7 +115,7 @@ impl History {
             );
             body
         });
-        crate::runtime::atomic::write_atomic(path, body.as_bytes())
+        crate::runtime::atomic::write_atomic_derived(path, body.as_bytes())
     }
 
     pub fn points(&self) -> &VecDeque<Point> {
@@ -116,25 +131,16 @@ impl History {
     }
 
     pub fn spark(&self, value: fn(Point) -> f32, width: usize) -> String {
-        let points = self
-            .points
-            .iter()
-            .rev()
-            .take(width)
-            .rev()
-            .collect::<Vec<_>>();
-        if points.is_empty() {
-            return String::new();
-        }
+        let start = self.points.len().saturating_sub(width);
+        let points = self.points.iter().skip(start);
         let max = points
-            .iter()
-            .map(|p| value(**p))
+            .clone()
+            .map(|point| value(*point))
             .fold(0.0f32, f32::max)
             .max(1.0);
         points
-            .iter()
             .map(|point| {
-                let ratio = (value(**point) / max).clamp(0.0, 1.0);
+                let ratio = (value(*point) / max).clamp(0.0, 1.0);
                 #[expect(
                     clippy::as_conversions,
                     clippy::cast_possible_truncation,

@@ -67,7 +67,7 @@ impl Reconcile {
         let config = self.current_config();
         let fleet = match self.projects.as_ref() {
             Some(projects) if !self.dry_run => {
-                projects.poll(crate::unix_now());
+                projects.poll_fleet(crate::unix_now(), &spec);
                 projects.merge(spec, config.policy.fleet, config.policy.projects)?
             }
             _ => merge::local_only(spec, config.policy.fleet, config.policy.projects)?,
@@ -107,9 +107,18 @@ impl Reconcile {
         if !self.current_config().manage_systemd {
             return Ok(Vec::new());
         }
+        let names = {
+            let state = self.store.load_shared(self.state_path_ref())?;
+            state
+                .workloads
+                .keys()
+                .filter_map(|name| platform_domain::Name::new(name.clone()).ok())
+                .collect::<Vec<_>>()
+        };
+        let inspected = NODE.inspect_many(&names);
         let (observed, snapshot) = self.store.update(self.state_path_ref(), |state| {
             let observed =
-                crate::runtime::workloads::observe_recorded(&NODE, &mut *state, crate::unix_now());
+                crate::runtime::workloads::apply_inspected(&inspected, state, crate::unix_now());
             Ok::<_, TickError>((observed, state.snapshot()))
         })?;
         if observed.is_empty() {

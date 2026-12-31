@@ -27,7 +27,7 @@ impl Snapshot {
 
 pub fn write(path: &Path, snapshot: &Snapshot) -> Result<(), SnapshotError> {
     let body = format!("{}\n", snapshot.to_json());
-    crate::runtime::atomic::write_atomic(path, body.as_bytes()).map_err(|source| {
+    crate::runtime::atomic::write_atomic_derived(path, body.as_bytes()).map_err(|source| {
         SnapshotError::Io {
             path: path.to_path_buf(),
             source,

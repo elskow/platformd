@@ -1,11 +1,16 @@
 use crate::auth::Role;
 use crate::context::{Api, Session};
-use crate::transport::{Request, Response};
+use crate::handler::http::RequestView;
+use crate::transport::{Request, RequestInfo, Response};
 
-pub(super) fn palette(api: &Api, request: &Request) -> Response {
-    super::api_auth::with_session(request, api, Role::Viewer, |api, current| {
-        Response::json(200, crate::handler::palette::search(api, current, request))
-    })
+pub(super) fn palette(api: &Api, request: &RequestView<'_>) -> Response {
+    match crate::handler::auth::require_api_role(api, request, Role::Viewer) {
+        Ok(role) => {
+            api.note_read();
+            Response::json(200, crate::handler::palette::search(api, role, request))
+        }
+        Err(response) => response,
+    }
 }
 
 struct SpecContext {
@@ -47,8 +52,8 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
     }
 }
 
-pub(super) fn deploy_form(api: &Api, request: &Request) -> Response {
-    super::api_auth::with_session(request, api, Role::Operator, |api, _| {
+pub(super) fn deploy_form(api: &Api, request: &impl RequestInfo) -> Response {
+    super::api_auth::with_session_read(request, api, Role::Operator, |api| {
         let blank = crate::handler::appform::AppForm::blank();
         let context = spec_context(api, None);
         Response::json(
@@ -412,32 +417,50 @@ pub(super) fn save_form(api: &Api, request: &Request, name: &str) -> Response {
     })
 }
 
-pub(super) fn backups(api: &Api, request: &Request) -> Response {
-    super::api_auth::with_session(request, api, Role::Viewer, |api, _| {
-        let plans = match crate::handler::load_plans(api) {
-            Ok(plans) => plans,
+#[derive(serde::Serialize)]
+struct BackupsResponse<'a> {
+    rows: Vec<BackupRow<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct BackupRow<'a> {
+    workload: &'a str,
+    hour: u8,
+    keep: u32,
+    volumes: Vec<&'a str>,
+    last_run: Option<u64>,
+    archives: usize,
+}
+
+pub(super) fn backups(api: &Api, request: &impl crate::transport::RequestInfo) -> Response {
+    super::api_auth::with_session_read(request, api, Role::Viewer, |api| {
+        let fleet = match api.fleet() {
+            Ok(fleet) => fleet,
             Err(error) => return Response::server_error(error),
         };
         let state = match api.store.load_shared(api.state_path_ref()) {
             Ok(state) => state,
             Err(error) => return Response::server_error(error),
         };
-        let rows: Vec<_> = plans
+        let root = &api.dirs.backups;
+        let rows: Vec<BackupRow<'_>> = fleet
+            .apps
             .iter()
-            .map(|plan| {
-                serde_json::json!({
-                    "workload": plan.name,
-                    "hour": plan.hour,
-                    "keep": plan.keep,
-                    "volumes": plan.volumes,
-                    "last_run": state.backups.get(&plan.name).copied(),
-                    "archives": crate::runtime::backup::count_archives(
-                        &api.backups_root(),
-                        &plan.name,
-                    ),
+            .filter_map(|app| {
+                let backup = app.backup.as_ref()?;
+                Some(BackupRow {
+                    workload: app.name.as_str(),
+                    hour: backup.hour,
+                    keep: backup.keep,
+                    volumes: app.volumes.iter().map(|volume| volume.name.as_str()).collect(),
+                    last_run: state.backups.get(app.name.as_str()).copied(),
+                    archives: crate::runtime::backup::count_archives(root, app.name.as_str()),
                 })
             })
             .collect();
-        Response::json(200, serde_json::json!({ "rows": rows }).to_string())
+        match serde_json::to_string(&BackupsResponse { rows }) {
+            Ok(body) => Response::json(200, body),
+            Err(error) => Response::server_error(error),
+        }
     })
 }

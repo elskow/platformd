@@ -1,6 +1,6 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::auth::require_page;
+use crate::handler::auth::require_page_access;
 use crate::transport::{Request, Response};
 const LOG_LINES: usize = 100;
 const MAX_LOG_LINES: usize = 500;
@@ -72,7 +72,7 @@ impl DetailView {
             crate::runtime::projects::Origin::Project(project) => Some(project.clone()),
             crate::runtime::projects::Origin::Local => None,
         };
-        let suffix = api.config().dns.suffix;
+        let suffix = api.config().dns.suffix.clone();
         let mut row = crate::views::apps::app_row(
             app,
             state.workloads.get(name),
@@ -155,10 +155,9 @@ fn absent_env(content: &str, declared: &[String]) -> Vec<String> {
 }
 
 pub fn logs(api: &Api, request: &Request, name: &str) -> Response {
-    let _current = match require_page(api, request, Role::Operator) {
-        Ok(current) => current,
-        Err(response) => return response,
-    };
+    if let Err(response) = require_page_access(api, request, Role::Operator) {
+        return response;
+    }
     let Ok(name) = platform_domain::Name::new(name) else {
         return Response::error(400, "invalid app name");
     };

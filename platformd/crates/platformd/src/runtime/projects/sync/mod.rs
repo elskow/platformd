@@ -1,11 +1,12 @@
 mod project;
+mod view;
 mod worker;
 
 use crate::runtime::config::{Config, Retention};
 use crate::runtime::spec_file::SpecFile;
 use crate::runtime::Dirs;
 use platform_domain::{parse_fleet, FleetSpec, Limits, Name, ProjectSource, QuotaDefaults};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, Weak};
@@ -61,6 +62,7 @@ pub struct Projects {
     weak: OnceLock<Weak<Projects>>,
     hook: Mutex<Option<ChangeHook>>,
     deliveries: Mutex<DeliveryRing>,
+    view_cache: Mutex<BTreeMap<Name, view::ViewEntry>>,
 }
 
 impl std::fmt::Debug for Projects {
@@ -122,6 +124,7 @@ impl Projects {
             weak: OnceLock::new(),
             hook: Mutex::new(None),
             deliveries: Mutex::new(DeliveryRing::default()),
+            view_cache: Mutex::new(BTreeMap::new()),
         });
         let _ = projects.weak.set(Arc::downgrade(&projects));
         projects
@@ -168,36 +171,51 @@ impl Projects {
     }
 
     pub fn poll(&self, now: u64) {
-        let rt = self.runtime();
         if let Ok(raw) = self.spec.read() {
             if let Ok(fleet) = parse_fleet(&raw) {
-                let interval = rt.poll.as_secs();
-                let active_job = self
-                    .active
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                for project in &fleet.projects {
-                    if active_job.as_ref() == Some(&Job::Project(project.name.clone())) {
-                        continue;
-                    }
-                    let status = self.cache.status(&project.name);
-                    let due = status.last_attempt == 0
-                        || now >= status.last_attempt.saturating_add(interval);
-                    if due {
-                        self.request(project.name.as_str());
-                    }
-                }
+                self.request_due_projects(now, &fleet);
             }
         }
-        if rt.retention.nix {
-            let stamp_path = self.builds.gc_stamp_path();
-            let last_gc = nix_gc::read_last_gc(&stamp_path);
-            if last_gc == 0 {
-                nix_gc::write_last_gc(&stamp_path, now);
-            } else if now >= last_gc.saturating_add(rt.retention.nix_gc_interval_secs.max(60)) {
-                self.request_nix_gc();
+        self.poll_retention(now);
+    }
+
+    pub fn poll_fleet(&self, now: u64, fleet: &FleetSpec) {
+        self.request_due_projects(now, fleet);
+        self.poll_retention(now);
+    }
+
+    fn request_due_projects(&self, now: u64, fleet: &FleetSpec) {
+        let rt = self.runtime();
+        let interval = rt.poll.as_secs();
+        let active_job = self
+            .active
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for project in &fleet.projects {
+            if active_job.as_ref() == Some(&Job::Project(project.name.clone())) {
+                continue;
             }
+            let status = self.cache.status(&project.name);
+            let due =
+                status.last_attempt == 0 || now >= status.last_attempt.saturating_add(interval);
+            if due {
+                self.request(project.name.as_str());
+            }
+        }
+    }
+
+    fn poll_retention(&self, now: u64) {
+        let rt = self.runtime();
+        if !rt.retention.nix {
+            return;
+        }
+        let stamp_path = self.builds.gc_stamp_path();
+        let last_gc = nix_gc::read_last_gc(&stamp_path);
+        if last_gc == 0 {
+            nix_gc::write_last_gc(&stamp_path, now);
+        } else if now >= last_gc.saturating_add(rt.retention.nix_gc_interval_secs.max(60)) {
+            self.request_nix_gc();
         }
     }
 
@@ -306,6 +324,10 @@ impl Projects {
             projects: self.cache.keys(project_names),
             builds: self.builds.keys_for(project_names),
         }
+    }
+
+    pub fn state_revision(&self) -> (u64, u64) {
+        (self.cache.revision(), self.builds.revision())
     }
 
     pub fn sync(&self, name: &str) -> Result<(), String> {

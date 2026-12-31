@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::error::Error;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
@@ -95,7 +95,7 @@ pub(super) async fn run(api: Arc<Api>) {
                     break;
                 }
             }
-            () = tokio::time::sleep(Duration::from_millis(500)) => {}
+            () = tokio::time::sleep(Duration::from_secs(30)) => {}
         }
     }
     for (_, (_, handle)) in listeners {
@@ -136,10 +136,10 @@ async fn handle_request(
     request: Request<Incoming>,
 ) -> Result<Response<ProxyBody>, Infallible> {
     let guard = route.begin_request(crate::unix_now());
-    while route.is_freezing() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
+    if route.is_freezing() {
+        route.wait_until_not_freezing().await;
     }
-    let wake = ensure_ready(Arc::clone(&api), &route.route.name).await;
+    let wake = ensure_ready(&api, &route).await;
     match wake {
         Wake::Unavailable => Ok(error_response(StatusCode::SERVICE_UNAVAILABLE, guard)),
         Wake::Starting => {
@@ -206,7 +206,7 @@ async fn forward_plain(
     guard: RequestGuard,
 ) -> Response<ProxyBody> {
     let (mut parts, body) = request.into_parts();
-    clean_request_headers(&mut parts.headers, PLAIN_HOP_HEADERS);
+    clean_request_headers(&mut parts.headers, &PLAIN_HOP_HEADERS[..]);
     let uri = std::mem::take(&mut parts.uri);
     let Some(uri) = upstream_uri(uri, route.upstream_authority()) else {
         return error_response(StatusCode::BAD_GATEWAY, guard);
@@ -229,7 +229,7 @@ async fn forward_upgrade(
 ) -> Response<ProxyBody> {
     let downstream_upgrade = hyper::upgrade::on(&mut request);
     let (mut parts, body) = request.into_parts();
-    clean_request_headers(&mut parts.headers, UPGRADE_HOP_HEADERS);
+    clean_request_headers(&mut parts.headers, &UPGRADE_HOP_HEADERS[..]);
     let uri = std::mem::take(&mut parts.uri);
     let Some(uri) = origin_uri(uri) else {
         return error_response(StatusCode::BAD_GATEWAY, guard);
@@ -295,8 +295,8 @@ fn guarded_response(
     body: Incoming,
     guard: RequestGuard,
 ) -> Response<ProxyBody> {
-    for name in RESPONSE_HOP_HEADERS {
-        parts.headers.remove(*name);
+    for name in RESPONSE_HOP_HEADERS.iter() {
+        parts.headers.remove(name);
     }
     Response::from_parts(
         parts,
@@ -307,39 +307,48 @@ fn guarded_response(
     )
 }
 
-const UPGRADE_HOP_HEADERS: &[&str] = &[
-    "proxy-connection",
-    "keep-alive",
-    "transfer-encoding",
-    "te",
-    "trailer",
-];
+static UPGRADE_HOP_HEADERS: LazyLock<[hyper::header::HeaderName; 5]> = LazyLock::new(|| {
+    [
+        hyper::header::HeaderName::from_static("proxy-connection"),
+        hyper::header::HeaderName::from_static("keep-alive"),
+        hyper::header::HeaderName::from_static("transfer-encoding"),
+        hyper::header::HeaderName::from_static("te"),
+        hyper::header::HeaderName::from_static("trailer"),
+    ]
+});
 
-const PLAIN_HOP_HEADERS: &[&str] = &[
-    "connection",
-    "proxy-connection",
-    "keep-alive",
-    "transfer-encoding",
-    "te",
-    "trailer",
-    "upgrade",
-];
+static PLAIN_HOP_HEADERS: LazyLock<[hyper::header::HeaderName; 7]> = LazyLock::new(|| {
+    [
+        hyper::header::HeaderName::from_static("connection"),
+        hyper::header::HeaderName::from_static("proxy-connection"),
+        hyper::header::HeaderName::from_static("keep-alive"),
+        hyper::header::HeaderName::from_static("transfer-encoding"),
+        hyper::header::HeaderName::from_static("te"),
+        hyper::header::HeaderName::from_static("trailer"),
+        hyper::header::HeaderName::from_static("upgrade"),
+    ]
+});
 
-const RESPONSE_HOP_HEADERS: &[&str] = &[
-    "connection",
-    "proxy-connection",
-    "keep-alive",
-    "transfer-encoding",
-    "te",
-    "trailer",
-    "upgrade",
-    "proxy-authenticate",
-    "proxy-authorization",
-];
+static RESPONSE_HOP_HEADERS: LazyLock<[hyper::header::HeaderName; 9]> = LazyLock::new(|| {
+    [
+        hyper::header::HeaderName::from_static("connection"),
+        hyper::header::HeaderName::from_static("proxy-connection"),
+        hyper::header::HeaderName::from_static("keep-alive"),
+        hyper::header::HeaderName::from_static("transfer-encoding"),
+        hyper::header::HeaderName::from_static("te"),
+        hyper::header::HeaderName::from_static("trailer"),
+        hyper::header::HeaderName::from_static("upgrade"),
+        hyper::header::HeaderName::from_static("proxy-authenticate"),
+        hyper::header::HeaderName::from_static("proxy-authorization"),
+    ]
+});
 
-fn clean_request_headers(headers: &mut hyper::HeaderMap, names: &[&str]) {
+fn clean_request_headers(
+    headers: &mut hyper::HeaderMap,
+    names: &[hyper::header::HeaderName],
+) {
     for name in names {
-        headers.remove(*name);
+        headers.remove(name);
     }
 }
 

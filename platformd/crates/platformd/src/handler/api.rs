@@ -1,6 +1,7 @@
 use crate::context::Api;
 use crate::transport::{Request, Response};
 use platform_domain::Name;
+use std::sync::Arc;
 
 #[derive(serde::Deserialize)]
 struct GroupBody {
@@ -66,7 +67,7 @@ struct DashboardResponse<'a> {
     attention: Vec<crate::views::WorkloadRow>,
     attention_total: usize,
     project_issues: Vec<ProjectIssue<'a>>,
-    unmanaged: Vec<String>,
+    unmanaged: &'a [String],
 }
 
 #[derive(serde::Serialize)]
@@ -83,34 +84,35 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
         Ok(state) => state,
         Err(e) => return Response::server_error(e),
     };
-    let mine = crate::views::Dashboard::build(&state);
-    let mut metrics = crate::runtime::metrics::read();
-    metrics.nginx = api.nginx_metrics();
-    let render = |history: &crate::history::History| {
-        crate::views::summarise(
-            &state,
-            history,
-            metrics.nginx,
-            metrics.memory,
-            metrics.load,
-            metrics.uptime,
-        )
-    };
-    let summary = match api.history.read() {
-        Ok(history) => render(&history),
-        Err(_) => render(&crate::history::History::default()),
-    };
+    let (memory, load, uptime) = api.host_metrics();
+    let nginx = api.cached_nginx();
+    let derived = api.history_summary_cached();
     let fleet = api.fleet().ok();
-    let unmanaged = fleet.as_ref().map_or_default(|fleet| {
-        let names: Vec<Name> = fleet.apps.iter().map(|app| app.name.clone()).collect();
-        crate::runtime::install::unmanaged_units(&api.install_dirs(), &names)
-    });
+    let unmanaged = fleet
+        .as_ref()
+        .map(|fleet| api.unmanaged_units(&fleet.apps));
+    let key = crate::context::DashboardKey {
+        state: Arc::clone(&state),
+        history: Arc::clone(&derived),
+        fleet: fleet.as_ref().map(Arc::clone),
+        unmanaged: unmanaged.as_ref().map(Arc::clone),
+        memory,
+        load,
+        uptime,
+        nginx,
+        projects_revision: api.projects.state_revision(),
+    };
+    if let Some(body) = api.cached_dashboard(&key) {
+        return Response::json_shared(200, body);
+    }
+    let mine = crate::views::Dashboard::build(&state);
+    let summary = crate::views::summarise_with(&state, &derived, nginx, memory, load, uptime);
     let project_issues: Vec<_> = fleet.as_ref().map_or_default(|fleet| {
         fleet
             .projects
             .iter()
             .filter_map(|source| {
-                let status = api.projects.status(&source.name);
+                let status = api.projects.view_snapshot(&source.name).status;
                 let stale_reason = fleet
                     .stale
                     .iter()
@@ -139,38 +141,53 @@ pub(super) fn dashboard_api(api: &Api) -> Response {
         attention: mine.attention,
         attention_total: mine.attention_total,
         project_issues,
-        unmanaged,
+        unmanaged: unmanaged.as_deref().unwrap_or(&[]),
     };
     match serde_json::to_string(&response) {
-        Ok(body) => Response::json(200, body),
+        Ok(body) => {
+            let body: Arc<str> = Arc::from(body);
+            api.store_dashboard(key, Arc::clone(&body));
+            Response::json_shared(200, body)
+        }
         Err(error) => Response::server_error(error),
     }
+}
+
+#[derive(serde::Serialize)]
+struct UserRow<'a> {
+    username: &'a str,
+    role: &'static str,
+    created_at: u64,
+    disabled: bool,
+}
+
+#[derive(serde::Serialize)]
+struct UsersView<'a> {
+    users: Vec<UserRow<'a>>,
+    roles: Vec<&'static str>,
 }
 
 pub(super) fn users_api(api: &Api) -> Response {
     let Ok(guard) = api.auth.read() else {
         return Response::server_error("auth state poisoned");
     };
-    let users: Vec<_> = guard
-        .accounts
-        .iter()
-        .map(|account| {
-            serde_json::json!({
-                "username": account.username,
-                "role": account.role.as_str(),
-                "created_at": account.created_at,
-                "disabled": account.disabled,
+    let view = UsersView {
+        users: guard
+            .accounts
+            .iter()
+            .map(|account| UserRow {
+                username: &account.username,
+                role: account.role.as_str(),
+                created_at: account.created_at,
+                disabled: account.disabled,
             })
-        })
-        .collect();
-    Response::json(
-        200,
-        serde_json::json!({
-            "users": users,
-            "roles": crate::auth::Role::ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
-        })
-        .to_string(),
-    )
+            .collect(),
+        roles: crate::auth::Role::ALL.iter().map(|role| role.as_str()).collect(),
+    };
+    match serde_json::to_string(&view) {
+        Ok(body) => Response::json(200, body),
+        Err(error) => Response::server_error(error),
+    }
 }
 
 pub(super) fn registries_api(api: &Api) -> Response {
@@ -188,32 +205,47 @@ pub(super) fn registries_api(api: &Api) -> Response {
 }
 
 pub(super) fn traces_api(api: &Api) -> Response {
-    Response::json(
-        200,
-        serde_json::to_string(&api.traces()).unwrap_or_else(|_| "[]".to_string()),
-    )
+    Response::json(200, api.traces_json())
+}
+
+#[derive(serde::Serialize)]
+struct AuditEntryView<'a> {
+    at: u64,
+    actor: &'a str,
+    action: &'a str,
+    failed: bool,
+    subject: Option<&'a str>,
+    detail: Option<&'a str>,
+}
+
+#[derive(serde::Serialize)]
+struct AuditView<'a> {
+    entries: Vec<AuditEntryView<'a>>,
 }
 
 pub(super) fn audit_api(api: &Api) -> Response {
-    let entries: Vec<_> = match api.auth.read() {
-        Ok(guard) => guard
+    let Ok(guard) = api.auth.read() else {
+        return Response::server_error("auth state poisoned");
+    };
+    let view = AuditView {
+        entries: guard
             .audit
             .recent(200)
             .iter()
-            .map(|entry| {
-                serde_json::json!({
-                    "at": entry.at,
-                    "actor": entry.actor,
-                    "action": entry.action,
-                    "failed": entry.action.starts_with("failed"),
-                    "subject": entry.subject,
-                    "detail": entry.detail,
-                })
+            .map(|entry| AuditEntryView {
+                at: entry.at,
+                actor: &entry.actor,
+                action: &entry.action,
+                failed: entry.action.starts_with("failed"),
+                subject: entry.subject.as_deref(),
+                detail: entry.detail.as_deref(),
             })
             .collect(),
-        Err(_) => return Response::server_error("auth state poisoned"),
     };
-    Response::json(200, serde_json::json!({ "entries": entries }).to_string())
+    match serde_json::to_string(&view) {
+        Ok(body) => Response::json(200, body),
+        Err(error) => Response::server_error(error),
+    }
 }
 
 pub(super) fn user_action_api(
@@ -267,15 +299,25 @@ pub(super) fn user_action_api(
     }
 }
 
-pub(super) fn session_api(current: &crate::context::Session) -> Response {
-    let body = serde_json::json!({
-        "user": current.account.username,
-        "role": current.account.role.as_str(),
-        "csrf": current.csrf,
-        "can_operate": current.account.can_operate(),
-        "can_administer": current.account.can_administer_users(),
-    });
-    Response::json(200, body.to_string())
+#[derive(serde::Serialize)]
+struct SessionResponse<'a> {
+    user: &'a str,
+    role: &'a str,
+    csrf: &'a str,
+    can_operate: bool,
+    can_administer: bool,
+}
+
+pub(super) fn session_api(account: &crate::auth::Account, csrf: &str) -> Response {
+    let body = serde_json::to_string(&SessionResponse {
+        user: &account.username,
+        role: account.role.as_str(),
+        csrf,
+        can_operate: account.can_operate(),
+        can_administer: account.can_administer_users(),
+    })
+    .unwrap_or_else(|_| "{}".to_string());
+    Response::json(200, body)
 }
 
 pub(super) fn reconcile_api(api: &Api) -> Response {
@@ -286,8 +328,8 @@ pub(super) fn reconcile_api(api: &Api) -> Response {
 }
 
 pub(super) fn list_apps(api: &Api) -> Response {
-    match api.store.load_shared(api.state_path_ref()) {
-        Ok(state) => Response::json(200, state.snapshot().to_json()),
+    match api.store.snapshot_shared(api.state_path_ref()) {
+        Ok(body) => Response::json_shared(200, body),
         Err(e) => Response::server_error(e),
     }
 }

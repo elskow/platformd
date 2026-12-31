@@ -73,7 +73,7 @@ fn from_http(response: &axum::response::Response, body: &bytes::Bytes) -> Respon
     Response {
         status,
         content_type,
-        body: String::from_utf8_lossy(body).into_owned(),
+        body: String::from_utf8_lossy(body).into_owned().into(),
         headers,
     }
 }

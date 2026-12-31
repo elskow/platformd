@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+
+static CACHE_WRITES: AtomicU64 = AtomicU64::new(0);
 
 use super::contract::ProjectContract;
 
@@ -74,6 +77,7 @@ struct Memory {
 pub struct Cache {
     root: PathBuf,
     memory: Arc<RwLock<Memory>>,
+    revision: Arc<AtomicU64>,
 }
 
 impl Cache {
@@ -81,7 +85,19 @@ impl Cache {
         Cache {
             root,
             memory: Arc::new(RwLock::new(Memory::default())),
+            revision: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    fn note_write(&self) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        CACHE_WRITES.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+            .load(Ordering::Relaxed)
+            .wrapping_add(CACHE_WRITES.load(Ordering::Relaxed))
     }
 
     pub fn read(&self, name: &Name) -> Result<Option<CachedProject>, String> {
@@ -115,6 +131,7 @@ impl Cache {
                 value: Arc::clone(&value),
             },
         );
+        self.note_write();
         Ok(Some(value))
     }
 
@@ -129,6 +146,7 @@ impl Cache {
                 value: Arc::new(cached.clone()),
             },
         );
+        self.note_write();
         Ok(())
     }
 
@@ -136,7 +154,9 @@ impl Cache {
         let path = self.status_path(name);
         let stamp = fingerprint(&path);
         if stamp == (0, 0) {
-            self.memory_write().statuses.remove(name);
+            if self.memory_write().statuses.remove(name).is_some() {
+                self.note_write();
+            }
             return ProjectStatus::default();
         }
         if let Some(value) = self.cached_status(name, stamp) {
@@ -153,6 +173,7 @@ impl Cache {
                 value: Arc::clone(&value),
             },
         );
+        self.note_write();
         (*value).clone()
     }
 
@@ -167,6 +188,7 @@ impl Cache {
                 value: Arc::new(status.clone()),
             },
         );
+        self.note_write();
         Ok(())
     }
 
@@ -239,6 +261,7 @@ impl Cache {
         let mut memory = self.memory_write();
         memory.projects.remove(name);
         memory.statuses.remove(name);
+        self.note_write();
         Ok(())
     }
 
@@ -261,7 +284,9 @@ impl Cache {
     }
 
     fn evict_project(&self, name: &Name) {
-        self.memory_write().projects.remove(name);
+        if self.memory_write().projects.remove(name).is_some() {
+            self.note_write();
+        }
     }
 
     fn memory_read(&self) -> std::sync::RwLockReadGuard<'_, Memory> {
@@ -308,7 +333,7 @@ fn read_file_json<T: serde::de::DeserializeOwned>(
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let raw =
         serde_json::to_vec_pretty(value).map_err(|error| format!("{}: {error}", path.display()))?;
-    crate::runtime::atomic::write_atomic(path, &raw)
+    crate::runtime::atomic::write_atomic_derived(path, &raw)
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 

@@ -6,15 +6,24 @@ pub struct Dashboard {
 
 impl Dashboard {
     pub fn build(state: &crate::runtime::workloads::State) -> Self {
-        let workloads = rows(state);
-        let attention = workloads
-            .iter()
-            .filter(|workload| !workload.remedy.is_empty())
-            .cloned()
-            .collect();
+        let mut attention = Vec::new();
+        for (name, workload) in &state.workloads {
+            let guidance = crate::views::guidance::for_workload(workload);
+            let remedy = guidance.remedy_text();
+            if remedy.is_empty() {
+                continue;
+            }
+            attention.push(WorkloadRow {
+                name: name.clone(),
+                lifecycle: workload.lifecycle.as_str(),
+                remedy: remedy.to_string(),
+                detail: guidance.detail_text().to_string(),
+                deployment: workload.deployment.clone(),
+            });
+        }
         Dashboard {
             attention,
-            attention_total: workloads.len(),
+            attention_total: state.workloads.len(),
         }
     }
 }
@@ -60,10 +69,41 @@ pub struct ChartPoint {
     pub detail: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartPoints(std::sync::Arc<[ChartPoint]>);
+
+impl std::ops::Deref for ChartPoints {
+    type Target = [ChartPoint];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<'a> IntoIterator for &'a ChartPoints {
+    type Item = &'a ChartPoint;
+    type IntoIter = std::slice::Iter<'a, ChartPoint>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl serde::Serialize for ChartPoints {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq as _;
+        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+        for point in self.0.iter() {
+            seq.serialize_element(point)?;
+        }
+        seq.end()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Chart {
     pub has_data: bool,
-    pub points: Vec<ChartPoint>,
+    pub points: ChartPoints,
 }
 
 impl Chart {
@@ -82,7 +122,7 @@ impl Chart {
         if history.points().len() < 2 {
             return Chart::default();
         }
-        let points = history
+        let points: Vec<ChartPoint> = history
             .points()
             .iter()
             .map(|point| ChartPoint {
@@ -93,7 +133,7 @@ impl Chart {
             .collect();
         Chart {
             has_data: true,
-            points,
+            points: ChartPoints(points.into()),
         }
     }
 }
@@ -115,19 +155,30 @@ fn push_u128(out: &mut String, mut value: u128) {
     }
 }
 
-pub fn summarise(
-    state: &crate::runtime::workloads::State,
-    history: &crate::history::History,
-    nginx: Option<crate::runtime::metrics::Nginx>,
-    memory: crate::runtime::metrics::Memory,
-    load: crate::runtime::metrics::Load,
-    uptime: crate::runtime::metrics::Uptime,
-) -> Summary {
-    let counts = crate::runtime::workloads::count_lifecycles(state.lifecycles());
-    let recent = history.points().iter().rev().take(10).collect::<Vec<_>>();
-    let requests_recent = recent.iter().map(|point| point.requests_delta).sum::<u64>();
-    let span_secs = match (recent.last(), recent.first()) {
-        (Some(oldest), Some(newest)) if newest.at > oldest.at => newest.at - oldest.at,
+#[derive(Debug, Clone, Default)]
+pub(crate) struct HistorySummary {
+    memory_spark: String,
+    load_spark: String,
+    requests_spark: String,
+    requests_window: String,
+    window_minutes: String,
+    samples: String,
+    has_history: bool,
+    memory_chart: Chart,
+    requests_chart: Chart,
+}
+
+pub(crate) fn history_summary(history: &crate::history::History) -> HistorySummary {
+    let points = history.points();
+    let recent_start = points.len().saturating_sub(10);
+    let requests_recent = points
+        .iter()
+        .skip(recent_start)
+        .map(|point| point.requests_delta)
+        .sum::<u64>();
+    let span_secs = match (points.back(), points.get(recent_start)) {
+        (Some(newest), Some(oldest)) if newest.at > oldest.at => newest.at - oldest.at,
+        (Some(newest), Some(oldest)) => newest.at.saturating_sub(oldest.at),
         _ => 0,
     };
     let window_minutes = if span_secs == 0 {
@@ -137,6 +188,50 @@ pub fn summarise(
     } else {
         format!("{}m", span_secs / 60)
     };
+    HistorySummary {
+        memory_spark: history.spark(super::super::history::Point::memory_percent, 40),
+        load_spark: history.spark(|point| point.cpu_load, 40),
+        requests_spark: history.spark(
+            |point| crate::runtime::metrics::count_as_f32(point.requests_delta),
+            40,
+        ),
+        requests_window: requests_recent.to_string(),
+        window_minutes,
+        samples: points.len().to_string(),
+        has_history: !history.is_empty(),
+        memory_chart: Chart::build_detailed(
+            history,
+            super::super::history::Point::memory_percent,
+            |point| Some(format_mib(point.memory_used_kib)),
+        ),
+        requests_chart: Chart::build(
+            history,
+            |point| crate::runtime::metrics::count_as_f32(point.requests_delta),
+        ),
+    }
+}
+
+pub fn summarise(
+    state: &crate::runtime::workloads::State,
+    history: &crate::history::History,
+    nginx: Option<crate::runtime::metrics::Nginx>,
+    memory: crate::runtime::metrics::Memory,
+    load: crate::runtime::metrics::Load,
+    uptime: crate::runtime::metrics::Uptime,
+) -> Summary {
+    let derived = history_summary(history);
+    summarise_with(state, &derived, nginx, memory, load, uptime)
+}
+
+pub(crate) fn summarise_with(
+    state: &crate::runtime::workloads::State,
+    derived: &HistorySummary,
+    nginx: Option<crate::runtime::metrics::Nginx>,
+    memory: crate::runtime::metrics::Memory,
+    load: crate::runtime::metrics::Load,
+    uptime: crate::runtime::metrics::Uptime,
+) -> Summary {
+    let counts = crate::runtime::workloads::count_lifecycles(state.lifecycles());
     Summary {
         running: counts.running,
         asleep: counts.asleep,
@@ -147,7 +242,7 @@ pub fn summarise(
         memory_total: format_mib(memory.total_kib),
         memory_percent: format!("{:.0}%", memory.used_percent()),
         memory_bar_percent: memory.used_percent().clamp(0.0, 100.0),
-        memory_spark: history.spark(super::super::history::Point::memory_percent, 40),
+        memory_spark: derived.memory_spark.clone(),
         swap_used: (memory.swap_total_kib > 0).then(|| {
             if memory.swap_used_kib() == 0 {
                 "0 MiB".to_string()
@@ -160,27 +255,17 @@ pub fn summarise(
         load_five: format!("{:.2}", load.five),
         load_fifteen: format!("{:.2}", load.fifteen),
         load_percent: (load.one * 100.0).clamp(0.0, 100.0),
-        load_spark: history.spark(|point| point.cpu_load, 40),
-        requests_spark: history.spark(
-            |point| crate::runtime::metrics::count_as_f32(point.requests_delta),
-            40,
-        ),
-        requests_window: requests_recent.to_string(),
-        window_minutes,
+        load_spark: derived.load_spark.clone(),
+        requests_spark: derived.requests_spark.clone(),
+        requests_window: derived.requests_window.clone(),
+        window_minutes: derived.window_minutes.clone(),
         active_connections: nginx.map_or_else(|| "-".into(), |nginx| nginx.active.to_string()),
         uptime: format_uptime(uptime.seconds),
-        samples: history.points().len().to_string(),
-        has_history: !history.is_empty(),
+        samples: derived.samples.clone(),
+        has_history: derived.has_history,
         has_nginx: nginx.is_some(),
-        memory_chart: Chart::build_detailed(
-            history,
-            super::super::history::Point::memory_percent,
-            |point| Some(format_mib(point.memory_used_kib)),
-        ),
-        requests_chart: Chart::build(
-            history,
-            |point| crate::runtime::metrics::count_as_f32(point.requests_delta),
-        ),
+        memory_chart: derived.memory_chart.clone(),
+        requests_chart: derived.requests_chart.clone(),
     }
 }
 
@@ -230,19 +315,3 @@ pub struct WorkloadRow {
     pub deployment: Option<String>,
 }
 
-fn rows(state: &crate::runtime::workloads::State) -> Vec<WorkloadRow> {
-    state
-        .workloads
-        .iter()
-        .map(|(name, workload)| {
-            let guidance = crate::views::guidance::for_workload(workload);
-            WorkloadRow {
-                name: name.clone(),
-                lifecycle: workload.lifecycle.as_str(),
-                remedy: guidance.remedy_text(),
-                detail: guidance.detail_text(),
-                deployment: workload.deployment.clone(),
-            }
-        })
-        .collect()
-}

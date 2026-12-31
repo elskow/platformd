@@ -57,8 +57,9 @@ fn body(api: &Api) -> Result<serde_json::Value, String> {
 }
 
 fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
-    let status = api.projects.status(&source.name);
-    let cached = api.projects.cached(&source.name);
+    let snapshot = api.projects.view_snapshot(&source.name);
+    let status = snapshot.status;
+    let cached = snapshot.cached;
     let label = ProjectState::of(&status, cached.as_deref(), &fleet.stale, &source.name).label();
     let commit = status
         .commit
@@ -96,7 +97,7 @@ fn row(api: &Api, fleet: &Fleet, source: &ProjectSource) -> serde_json::Value {
                 })
         })
         .collect();
-    let build = api.projects.build(&source.name);
+    let build = snapshot.build;
     let build = (build.state != crate::runtime::projects::BuildState::Idle).then_some(build);
     serde_json::json!({
         "name": source.name.as_str(),

@@ -29,7 +29,7 @@ const NOOP: Noop = Noop;
 
 #[derive(Debug)]
 pub struct Reconcile {
-    config: Arc<RwLock<Config>>,
+    config: Arc<RwLock<Arc<Config>>>,
     dirs: Dirs,
     dry_run: bool,
     store: Arc<StateStore>,
@@ -44,7 +44,7 @@ impl Reconcile {
         let home = home.into();
         Reconcile {
             dirs: Dirs::new(&home, &config.paths),
-            config: Arc::new(RwLock::new(config)),
+            config: Arc::new(RwLock::new(Arc::new(config))),
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: None,
@@ -62,7 +62,7 @@ impl Reconcile {
         let home = home.into();
         Reconcile {
             dirs: Dirs::new(&home, &config.paths),
-            config: Arc::new(RwLock::new(config)),
+            config: Arc::new(RwLock::new(Arc::new(config))),
             dry_run: false,
             store: Arc::new(StateStore::new()),
             projects: Some(projects),
@@ -72,7 +72,7 @@ impl Reconcile {
         }
     }
 
-    pub(super) fn current_config(&self) -> Config {
+    pub(super) fn current_config(&self) -> Arc<Config> {
         self.config
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -422,15 +422,15 @@ impl Reconcile {
                 }
 
                 let had_retired = !state.retired.is_empty();
-                let changed = *state != prev_state;
+                let snapshot_changed = !state.snapshot_equal(&prev_state);
                 let snapshot_state = state.clone();
                 report.generation = state.generation;
-                Ok::<_, TickError>((report, touched, had_retired, snapshot_state, changed, ports, routes))
+                Ok::<_, TickError>((report, touched, had_retired, snapshot_state, snapshot_changed, ports, routes))
             });
             if let Some(proxy) = &self.proxy {
                 proxy.clear_freezing();
             }
-            let (mut report, touched, had_retired, post_state, state_changed, assigned_ports, routes) =
+            let (mut report, touched, had_retired, post_state, snapshot_changed, assigned_ports, routes) =
                 update_result?;
 
             if config.manage_systemd {
@@ -468,7 +468,7 @@ impl Reconcile {
                     now,
                 },
                 &post_state,
-                if state_changed {
+                if snapshot_changed {
                     maintenance::StateDelta::Changed
                 } else {
                     maintenance::StateDelta::Unchanged

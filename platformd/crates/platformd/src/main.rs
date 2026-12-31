@@ -176,21 +176,21 @@ fn run_check() -> i32 {
 )]
 fn run_daemon(config: &Config, config_path: &Path) {
     let dirs = platformd::runtime::Dirs::new(&home(), &config.paths);
-    let preflight = platformd::runtime::preflight::check_all();
-    if !preflight.is_healthy() {
-        eprintln!("platformd: {}", preflight.summary());
-        for check in preflight.blocking() {
+    let preflight = platformd::runtime::preflight::check_daemon();
+    if !preflight.report.is_healthy() {
+        eprintln!("platformd: {}", preflight.report.summary());
+        for check in preflight.report.blocking() {
             eprintln!("  {} - {}", check.name, check.remedy);
         }
         eprintln!("run `platformd --check` for the full report; refusing to start");
         std::process::exit(1);
     }
-    if let Err(e) = platformd::runtime::preflight::systemd_user_ready() {
+    if let Err(e) = preflight.systemd {
         eprintln!("platformd: {e}");
         eprintln!("  start a user systemd session, or run the daemon from a login shell");
         std::process::exit(1);
     }
-    if let Err(e) = platformd::runtime::preflight::podman_can_run() {
+    if let Err(e) = preflight.podman {
         eprintln!("platformd: {e}");
         eprintln!(
             "  check `podman info` as this user; rootless podman needs subuid/subgid mappings"
@@ -257,7 +257,8 @@ fn run_daemon(config: &Config, config_path: &Path) {
                 let runtime = match tokio::runtime::Builder::new_multi_thread()
                     .worker_threads(2)
                     .enable_all()
-                    .max_blocking_threads(16)
+                    .max_blocking_threads(8)
+                    .thread_keep_alive(std::time::Duration::from_secs(5))
                     .build()
                 {
                     Ok(runtime) => runtime,
@@ -316,21 +317,27 @@ fn run_daemon(config: &Config, config_path: &Path) {
         );
         sweep(api_handle.as_ref());
         let refresh = config.policy.refresh;
-        let quantum = refresh.quantum.get();
         let status_every = refresh.watched.get();
         let mut slept = std::time::Duration::ZERO;
         let mut since_status = std::time::Duration::ZERO;
         while slept < interval && !SHUTDOWN.load(Ordering::SeqCst) {
-            if api_handle.wait_reconcile_or_timeout(quantum) {
+            let wait = interval
+                .saturating_sub(slept)
+                .min(status_every.saturating_sub(since_status))
+                .min(std::time::Duration::from_secs(1))
+                .max(std::time::Duration::from_millis(1));
+            let started = std::time::Instant::now();
+            if api_handle.wait_reconcile_or_timeout(wait) {
                 break;
             }
             if SHUTDOWN.load(Ordering::SeqCst) {
                 api_handle.signal_shutdown();
                 break;
             }
-            slept += quantum;
-            since_status += quantum;
-            since_refresh += quantum;
+            let elapsed = started.elapsed();
+            slept += elapsed;
+            since_status += elapsed;
+            since_refresh += elapsed;
             if since_status >= status_every {
                 since_status = std::time::Duration::ZERO;
                 let seen = api_handle.reads();
@@ -393,7 +400,7 @@ enum HistoryMode {
 
 fn sample(api: &Api, history_path: &Path, last_requests: &mut u64, mode: HistoryMode) {
     let mut sample = platformd::runtime::metrics::read();
-    sample.nginx = api.nginx_metrics();
+    sample.nginx = api.cached_nginx();
     let now = platformd::unix_now();
     let point = platformd::history::sample_point(&sample, *last_requests, now);
     if let Some(nginx) = sample.nginx {

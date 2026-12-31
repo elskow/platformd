@@ -1,20 +1,22 @@
 use crate::runtime::config::Config;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpecFile {
-    path: PathBuf,
+    path: Arc<Path>,
 }
 
 impl SpecFile {
     pub fn open(config: &Config, home: &Path) -> Self {
         let declared = Path::new(&config.spec.path);
+        let path = if declared.is_absolute() {
+            declared.to_path_buf()
+        } else {
+            home.join(declared)
+        };
         Self {
-            path: if declared.is_absolute() {
-                declared.to_path_buf()
-            } else {
-                home.join(declared)
-            },
+            path: Arc::from(path),
         }
     }
 
@@ -23,16 +25,16 @@ impl SpecFile {
     }
 
     pub fn read(&self) -> Result<String, SpecError> {
-        std::fs::read_to_string(&self.path).map_err(|source| SpecError::Io {
-            path: self.path.clone(),
+        std::fs::read_to_string(self.path.as_ref()).map_err(|source| SpecError::Io {
+            path: self.path.to_path_buf(),
             source,
         })
     }
 
     pub fn write(&self, yaml: &str) -> Result<(), SpecError> {
-        crate::runtime::atomic::write_atomic(&self.path, yaml.as_bytes()).map_err(|source| {
+        crate::runtime::atomic::write_atomic(self.path.as_ref(), yaml.as_bytes()).map_err(|source| {
             SpecError::Io {
-                path: self.path.clone(),
+                path: self.path.to_path_buf(),
                 source,
             }
         })

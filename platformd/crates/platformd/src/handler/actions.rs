@@ -41,7 +41,7 @@ pub(crate) fn retry_workload(api: &Api, request: &Request, raw_name: &str) -> Re
 
 pub(crate) fn load_plans(api: &Api) -> Result<Vec<crate::runtime::backup::BackupPlan>, String> {
     let fleet = api.fleet()?;
-    Ok(crate::runtime::backup::plans(fleet.apps.iter().cloned()))
+    Ok(crate::runtime::backup::plans(fleet.apps.iter()))
 }
 
 pub(crate) fn restore_workload(api: &Api, request: &Request, name: &str) -> Response {

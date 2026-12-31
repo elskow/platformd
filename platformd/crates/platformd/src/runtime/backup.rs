@@ -11,9 +11,9 @@ pub struct BackupPlan {
     pub volumes: Vec<String>,
 }
 
-pub fn plans(apps: impl Iterator<Item = App>) -> Vec<BackupPlan> {
+pub fn plans<'a>(apps: impl Iterator<Item = &'a App>) -> Vec<BackupPlan> {
     apps.filter_map(|app| {
-        let backup = app.backup?;
+        let backup = app.backup.as_ref()?;
         Some(BackupPlan {
             name: app.name.to_string(),
             hour: backup.hour,
@@ -28,7 +28,11 @@ pub fn count_archives(root: &Path, name: &str) -> usize {
     std::fs::read_dir(root.join(name)).map_or(0, |entries| {
         entries
             .flatten()
-            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "gz"))
+            .filter(|entry| {
+                Path::new(&entry.file_name())
+                    .extension()
+                    .is_some_and(|ext| ext == "gz")
+            })
             .count()
     })
 }
@@ -91,7 +95,7 @@ pub fn run_due(
     root: &Path,
     now: u64,
 ) -> (Vec<String>, Vec<(String, u64)>) {
-    let plans = plans(desired.apps.iter().map(|checked| checked.app.clone()));
+    let plans = plans(desired.apps.iter().map(|checked| &checked.app));
     let mut lines = Vec::new();
     let mut updates = Vec::new();
     for plan in &plans {

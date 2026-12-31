@@ -385,10 +385,16 @@ pub enum LoginOutcome {
     Locked { retry_after_secs: u64 },
 }
 
-pub fn parse_cookie(header: Option<&str>, name: &str) -> Option<String> {
+pub fn parse_cookie_value<'a>(header: Option<&'a str>, name: &str) -> Option<&'a str> {
     let header = header?;
     header.split(';').find_map(|pair| {
         let (key, value) = pair.split_once('=')?;
-        (key.trim() == name && !value.trim().is_empty()).then(|| value.trim().to_string())
+        (key.trim() == name)
+            .then(|| value.trim())
+            .filter(|value| !value.is_empty())
     })
+}
+
+pub fn parse_cookie(header: Option<&str>, name: &str) -> Option<String> {
+    parse_cookie_value(header, name).map(str::to_owned)
 }

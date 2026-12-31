@@ -1,28 +1,18 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::api_auth::with_session;
+use crate::handler::api_auth::{with_session, with_session_read};
 use crate::handler::apps::audit_record;
-use crate::transport::{Request, Response};
+use crate::transport::{Request, RequestInfo, Response};
 
 #[derive(serde::Deserialize)]
 struct SpecBody {
     yaml: String,
 }
 
-pub(super) fn get(api: &Api, request: &Request) -> Response {
-    with_session(request, api, Role::Operator, |api, _| {
-        let spec = api.spec_file();
-        match spec.read() {
-            Ok(yaml) => Response::json(
-                200,
-                serde_json::json!({
-                    "path": spec.path().display().to_string(),
-                    "yaml": yaml,
-                })
-                .to_string(),
-            ),
-            Err(error) => Response::error(500, &error.to_string()),
-        }
+pub(super) fn get(api: &Api, request: &impl RequestInfo) -> Response {
+    with_session_read(request, api, Role::Operator, |api| match api.spec_json() {
+        Ok(body) => Response::json_shared(200, body),
+        Err(error) => Response::error(500, &error),
     })
 }
 
@@ -77,6 +67,7 @@ pub(super) fn save(api: &Api, request: &Request) -> Response {
         if let Err(error) = spec.write(&body.yaml) {
             return Response::error(500, &error.to_string());
         }
+        api.clear_spec_cache();
         drop(spec_guard);
         for project in &fleet.projects {
             if !old_projects.contains(&project.name) {

@@ -1,13 +1,18 @@
-use crate::auth::{Account, AuthState};
+use crate::auth::{Account, AuthState, Role};
 use crate::runtime::config::Config;
 use crate::runtime::projects::{Fleet, Projects};
 use crate::runtime::workloads::StateStore;
 use crate::runtime::{Dirs, FleetCache};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-const TRACE_RING: usize = 20;
+mod dashboard_cache;
+mod history_cache;
+mod spec_cache;
+mod telemetry;
+mod traces;
+pub(crate) use dashboard_cache::DashboardKey;
 
 /// Requests that read state, counted so the refresh loop can tell a console
 /// from a probe: a liveness check must not keep the observation hot.
@@ -25,7 +30,7 @@ impl Interest {
 }
 
 pub struct Api {
-    live_config: Arc<RwLock<Config>>,
+    live_config: Arc<RwLock<Arc<Config>>>,
     config_path: PathBuf,
     pub home: PathBuf,
     pub dirs: Dirs,
@@ -36,7 +41,15 @@ pub struct Api {
     pub proxy: crate::proxy::Proxy,
     pub projects: Arc<Projects>,
     pub history: RwLock<crate::history::History>,
+    summary_cache: Mutex<Option<(u64, Arc<crate::views::HistorySummary>)>>,
     nginx: Mutex<crate::runtime::metrics::NginxClient>,
+    pub(crate) nginx_last: RwLock<Option<crate::runtime::metrics::Nginx>>,
+    host_metrics: Mutex<Option<telemetry::HostMetricsCache>>,
+    unmanaged: Mutex<Option<telemetry::UnmanagedCache>>,
+    spec_file: crate::runtime::spec_file::SpecFile,
+    spec_cache: spec_cache::SpecCache,
+    dashboard_cache: dashboard_cache::DashboardCache,
+    max_connections: AtomicUsize,
     events: tokio::sync::broadcast::Sender<()>,
     shutdown_tx: tokio::sync::watch::Sender<bool>,
 
@@ -165,9 +178,11 @@ impl Api {
         mut auth: AuthState,
     ) -> Self {
         let secure_cookies = config.api.secure_cookies;
+        let max_connections = config.policy.api.max_connections.get();
         let home = home.into();
         let config_path = config_path.into();
         let dirs = Dirs::new(&home, &config.paths);
+        let spec_file = crate::runtime::spec_file::SpecFile::open(&config, &home);
         auth.install_files(crate::auth::AuthFiles {
             accounts: dirs.accounts.clone(),
             sessions: dirs.sessions.clone(),
@@ -196,7 +211,7 @@ impl Api {
             }));
         }
         Api {
-            live_config: Arc::new(RwLock::new(config)),
+            live_config: Arc::new(RwLock::new(Arc::new(config))),
             config_path,
             home,
             dirs,
@@ -207,7 +222,15 @@ impl Api {
             proxy: crate::proxy::Proxy::new(),
             projects,
             history: RwLock::new(history),
+            summary_cache: Mutex::new(None),
             nginx: Mutex::new(crate::runtime::metrics::NginxClient::new()),
+            nginx_last: RwLock::new(None),
+            host_metrics: Mutex::new(None),
+            unmanaged: Mutex::new(None),
+            spec_file,
+            spec_cache: spec_cache::SpecCache::default(),
+            dashboard_cache: dashboard_cache::DashboardCache::default(),
+            max_connections: AtomicUsize::new(max_connections),
             events,
             shutdown_tx,
             traces: Mutex::new(std::collections::VecDeque::new()),
@@ -223,14 +246,14 @@ impl Api {
         }
     }
 
-    pub fn config(&self) -> Config {
+    pub fn config(&self) -> Arc<Config> {
         self.live_config
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
-    pub(crate) fn shared_config(&self) -> Arc<RwLock<Config>> {
+    pub(crate) fn shared_config(&self) -> Arc<RwLock<Arc<Config>>> {
         Arc::clone(&self.live_config)
     }
 
@@ -251,25 +274,17 @@ impl Api {
                 .session_ttl_secs
                 .unwrap_or(crate::runtime::settings::DEFAULT_SESSION_TTL_SECS);
         }
+        self.max_connections
+            .store(updated.policy.api.max_connections.get(), Ordering::Relaxed);
         *self
             .live_config
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = updated;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(updated);
         self.notify_state();
     }
 
-    pub fn record_trace(&self, trace: crate::trace::Trace) {
-        let Ok(mut traces) = self.traces.lock() else {
-            return;
-        };
-        traces.push_front(trace);
-        traces.truncate(TRACE_RING);
-    }
-
-    pub fn traces(&self) -> Vec<crate::trace::Trace> {
-        self.traces
-            .lock()
-            .map_or_else(|_| Vec::new(), |traces| traces.iter().cloned().collect())
+    pub fn max_connections(&self) -> usize {
+        self.max_connections.load(Ordering::Relaxed)
     }
 
     pub fn state_path(&self) -> PathBuf {
@@ -325,15 +340,27 @@ impl Api {
     }
 
     pub fn nginx_status(&self) -> String {
-        self.config().paths.nginx_status
+        self.config().paths.nginx_status.clone()
     }
 
     pub fn nginx_metrics(&self) -> Option<crate::runtime::metrics::Nginx> {
         let status = self.nginx_status();
-        self.nginx
+        let value = self
+            .nginx
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .fetch(&status)
+            .fetch(&status);
+        if let Ok(mut last) = self.nginx_last.write() {
+            *last = value;
+        }
+        value
+    }
+
+    pub fn cached_nginx(&self) -> Option<crate::runtime::metrics::Nginx> {
+        *self
+            .nginx_last
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn install_dirs(&self) -> crate::runtime::install::InstallDirs {
@@ -341,13 +368,13 @@ impl Api {
     }
 
     pub fn spec_file(&self) -> crate::runtime::spec_file::SpecFile {
-        crate::runtime::spec_file::SpecFile::open(&self.config(), &self.dirs.home)
+        self.spec_file.clone()
     }
 
     pub fn fleet(&self) -> Result<Arc<Fleet>, String> {
         let config = self.config();
         self.fleet_cache.get(
-            &crate::runtime::spec_file::SpecFile::open(&config, &self.dirs.home),
+            &self.spec_file,
             &self.projects,
             config.policy.fleet,
             config.policy.projects,
@@ -355,10 +382,39 @@ impl Api {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct SessionAccount {
+    pub username: String,
+    pub role: Role,
+    pub created_at: u64,
+}
+
+impl SessionAccount {
+    pub(crate) fn from_account(account: &Account) -> Self {
+        SessionAccount {
+            username: account.username.clone(),
+            role: account.role,
+            created_at: account.created_at,
+        }
+    }
+
+    pub fn can_view(&self) -> bool {
+        self.role.can_view()
+    }
+
+    pub fn can_operate(&self) -> bool {
+        self.role.can_operate()
+    }
+
+    pub fn can_administer_users(&self) -> bool {
+        self.role.can_administer_users()
+    }
+}
+
 #[derive(Clone)]
 pub struct Session {
     pub id: String,
-    pub account: Account,
+    pub account: SessionAccount,
     pub csrf: String,
 }
 

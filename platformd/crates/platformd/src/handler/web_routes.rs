@@ -1,6 +1,6 @@
 use crate::auth::Role;
 use crate::context::Api;
-use crate::handler::http::{api_bridge, error, gate_shell, route, viewer_shell};
+use crate::handler::http::{api_bridge, api_bridge_inline, error, gate_shell, route, viewer_shell};
 use crate::handler::{actions, apps, deploy_wizard, deployments};
 use crate::transport::{Request, Response};
 use axum::{
@@ -20,7 +20,14 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
             "/deployments/validate",
             route!(post, deploy_wizard::validate),
         )
-        .route("/apps/{name}", route!(get, viewer_shell))
+        .route(
+            "/apps/{name}",
+            get(
+                |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                    api_bridge_inline(api, request, viewer_shell).await
+                },
+            ),
+        )
         .route(
             "/apps/{name}/{action}",
             get(
@@ -35,7 +42,7 @@ pub(crate) fn routes() -> Router<Arc<Api>> {
                             .await
                         }
                         "edit" | "delete" | "env" | "restore" => {
-                            api_bridge(api, request, |api, request| {
+                            api_bridge_inline(api, request, |api, request| {
                                 gate_shell(api, request, Role::Operator)
                             })
                             .await

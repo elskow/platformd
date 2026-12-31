@@ -1,38 +1,82 @@
 pub(crate) use crate::auth::account::Role;
 use crate::auth::LoginOutcome;
-use crate::context::{Api, Session};
-use crate::transport::{Request, Response};
+use crate::context::{Api, Session, SessionAccount};
+use crate::transport::{Request, RequestInfo, Response};
 
 mod login;
 pub use login::*;
 mod setup;
 pub use setup::*;
+mod access;
+pub use access::signed_in;
+pub(crate) use access::{require_api_read, require_api_role, require_page_access, root_access};
+mod forbidden;
+mod session_view;
+pub(crate) use session_view::with_session_view;
 
 pub const SESSION_COOKIE: &str = "platformd_session";
 
-pub fn session(api: &Api, request: &Request) -> Option<Session> {
-    let id = request.cookie(SESSION_COOKIE)?;
-    let now = crate::unix_now();
+enum Lookup {
+    Found(Session),
+    NeedsCsrf { id: String, account: SessionAccount },
+    None,
+}
 
-    let guard = api.auth.read().ok()?;
-    let account = guard.account_for(&id, now)?.clone();
-    if account.disabled {
-        return None;
+pub(super) fn request_account<'a, 'b, R: RequestInfo + ?Sized>(
+    guard: &'b crate::auth::AuthState,
+    request: &'a R,
+    now: u64,
+) -> Option<(&'b crate::auth::Account, &'a str)> {
+    let id = request.cookie_value(SESSION_COOKIE)?;
+    let account = guard.account_for(id, now)?;
+    (!account.disabled).then_some((account, id))
+}
+
+fn lookup_session<R: RequestInfo + ?Sized>(
+    guard: &crate::auth::AuthState,
+    request: &R,
+    now: u64,
+) -> Lookup {
+    let Some((account, id)) = request_account(guard, request, now) else {
+        return Lookup::None;
+    };
+    let id = id.to_string();
+    let account = SessionAccount::from_account(account);
+    match guard.csrf_for(&id, now) {
+        Some(csrf) => Lookup::Found(Session { id, account, csrf }),
+        None => Lookup::NeedsCsrf { id, account },
     }
-    if let Some(csrf) = guard.csrf_for(&id, now) {
-        return Some(Session { id, account, csrf });
+}
+
+fn finish_session(api: &Api, lookup: Lookup, now: u64) -> Option<Session> {
+    match lookup {
+        Lookup::Found(session) => Some(session),
+        Lookup::NeedsCsrf { id, account } => {
+            let csrf = api.auth.write().ok()?.issue_csrf(&id, now);
+            Some(Session { id, account, csrf })
+        }
+        Lookup::None => None,
     }
-    drop(guard);
-    let csrf = api.auth.write().ok()?.issue_csrf(&id, now);
-    Some(Session { id, account, csrf })
+}
+
+fn csrf_token(request: &Request) -> Option<std::borrow::Cow<'_, str>> {
+    request
+        .header("x-csrf-token")
+        .map(std::borrow::Cow::Borrowed)
+        .or_else(|| request.form("csrf").map(std::borrow::Cow::Owned))
+}
+
+pub fn session(api: &Api, request: &Request) -> Option<Session> {
+    let now = crate::unix_now();
+    let lookup = {
+        let guard = api.auth.read().ok()?;
+        lookup_session(&guard, request, now)
+    };
+    finish_session(api, lookup, now)
 }
 
 pub fn verify_csrf(api: &Api, request: &Request, session: &Session) -> Result<(), Response> {
-    let Some(token) = request
-        .header("x-csrf-token")
-        .map(str::to_owned)
-        .or_else(|| request.form("csrf"))
-    else {
+    let Some(token) = csrf_token(request) else {
         return Err(csrf_missing(request));
     };
     let valid = api
@@ -66,103 +110,128 @@ fn csrf_expired(request: &Request) -> Response {
 }
 
 pub fn require_page_csrf(api: &Api, request: &Request, needed: Role) -> Result<Session, Response> {
-    let current = require_page(api, request, needed)?;
-    verify_csrf(api, request, &current)?;
-    Ok(current)
+    let now = crate::unix_now();
+    let guard = api
+        .auth
+        .read()
+        .map_err(|_| Response::error(500, "auth state unavailable"))?;
+    if guard.accounts.is_empty() {
+        return Err(Response::redirect("/auth/setup"));
+    }
+    let Some((account, id)) = request_account(&guard, request, now) else {
+        return Err(login_redirect(request));
+    };
+    if account.role < needed {
+        return Err(if request.method == "GET" {
+            forbidden::page(account.role, &account.username, needed)
+        } else {
+            Response::error(
+                403,
+                "You do not have access to that. This page needs a higher role.",
+            )
+        });
+    }
+    let Some(token) = csrf_token(request) else {
+        return Err(csrf_missing(request));
+    };
+    if !guard.csrf_valid(&token, id, now) {
+        return Err(csrf_expired(request));
+    }
+    Ok(Session {
+        id: id.to_string(),
+        account: SessionAccount::from_account(account),
+        csrf: token.into_owned(),
+    })
+}
+
+pub(super) fn login_redirect(request: &impl RequestInfo) -> Response {
+    Response::redirect(&format!(
+        "/auth/login?next={}",
+        url_encode(request.path_str())
+    ))
 }
 
 pub fn require_page(api: &Api, request: &Request, needed: Role) -> Result<Session, Response> {
-    let unclaimed = api.auth.read().is_ok_and(|auth| auth.accounts.is_empty());
-    if unclaimed {
-        return Err(Response::redirect("/auth/setup"));
-    }
-    match session(api, request) {
+    let now = crate::unix_now();
+    let lookup = {
+        let guard = api
+            .auth
+            .read()
+            .map_err(|_| Response::error(500, "auth state unavailable"))?;
+        if guard.accounts.is_empty() {
+            return Err(Response::redirect("/auth/setup"));
+        }
+        lookup_session(&guard, request, now)
+    };
+    match finish_session(api, lookup, now) {
         Some(current) if current.account.role >= needed => Ok(current),
-        Some(current) if request.method == "GET" => Err(forbidden_page(&current, needed)),
+        Some(current) if request.method == "GET" => {
+            Err(forbidden::page(current.account.role, &current.account.username, needed))
+        }
         Some(_) => Err(Response::error(
             403,
             "You do not have access to that. This page needs a higher role.",
         )),
-        None => Err(Response::redirect(&format!(
-            "/auth/login?next={}",
-            url_encode(&request.path)
-        ))),
+        None => Err(login_redirect(request)),
     }
-}
-
-fn forbidden_page(current: &Session, needed: Role) -> Response {
-    let role = current.account.role.as_str();
-    let required = needed.as_str();
-    let user = html_escape(&current.account.username);
-    let body = format!(
-        r#"<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="robots" content="noindex,nofollow" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Access restricted - platformd</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <script>try{{var t=localStorage.getItem("platformd-theme")||localStorage.getItem("theme");if(t==="light")document.documentElement.dataset.theme="light"}}catch(e){{}}</script>
-    <style>
-      :root{{--bg:#000;--surface:#0c0c0d;--border:#232326;--fg:#fafafa;--muted:#a1a1aa;--accent:#fafafa;--accent-fg:#0a0a0a}}
-      html[data-theme="light"]{{--bg:#fafafa;--surface:#fff;--border:#e5e5e7;--fg:#0a0a0a;--muted:#52525b;--accent:#0a0a0a;--accent-fg:#fff}}
-      body{{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}}
-      main{{width:min(420px,100%);border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:24px}}
-      h1{{margin:0 0 8px;font-size:18px;font-weight:600}}
-      p{{margin:0 0 18px;color:var(--muted);font-size:13.5px}}
-      code{{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--fg)}}
-      .actions{{display:flex;gap:10px;flex-wrap:wrap}}
-      a{{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:6px;font-size:13px;font-weight:500;text-decoration:none}}
-      .primary{{background:var(--accent);color:var(--accent-fg)}}
-      .ghost{{border:1px solid var(--border);color:var(--fg)}}
-    </style>
-  </head>
-  <body>
-    <main role="alert">
-      <h1>Access restricted</h1>
-      <p>Signed in as <code>{user}</code> (<code>{role}</code>). This page requires the <code>{required}</code> role.</p>
-      <div class="actions">
-        <a class="primary" href="/">Back to dashboard</a>
-        <a class="ghost" href="/apps">View apps</a>
-      </div>
-    </main>
-  </body>
-</html>"#
-    );
-    Response {
-        status: 403,
-        content_type: "text/html; charset=utf-8",
-        body,
-        headers: vec![("Cache-Control".into(), "no-cache".into())],
-    }
-}
-
-fn html_escape(raw: &str) -> String {
-    raw.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 pub fn require_api(api: &Api, request: &Request, needed: Role) -> Result<Session, Response> {
-    let unclaimed = api.auth.read().is_ok_and(|auth| auth.accounts.is_empty());
-    if unclaimed {
-        return Err(Response::error(
-            401,
-            "no owner exists yet; finish /auth/setup",
-        ));
-    }
-    match session(api, request) {
-        Some(current) if current.account.role >= needed => Ok(current),
-        Some(_) => Err(Response::error(403, "insufficient role")),
-        None => Err(Response::error(401, "sign in required")),
-    }
+    authorize_api(api, request, needed, ApiAccess::Read)
 }
 
 pub fn require_api_write(api: &Api, request: &Request, needed: Role) -> Result<Session, Response> {
-    let current = require_api(api, request, needed)?;
-    if request.method != "GET" {
+    authorize_api(api, request, needed, ApiAccess::Write)
+}
+
+#[derive(Clone, Copy)]
+enum ApiAccess {
+    Read,
+    Write,
+}
+
+fn authorize_api(
+    api: &Api,
+    request: &Request,
+    needed: Role,
+    access: ApiAccess,
+) -> Result<Session, Response> {
+    let write = matches!(access, ApiAccess::Write);
+    let now = crate::unix_now();
+    let lookup = {
+        let guard = api
+            .auth
+            .read()
+            .map_err(|_| Response::error(500, "auth state unavailable"))?;
+        if guard.accounts.is_empty() {
+            return Err(Response::error(
+                401,
+                "no owner exists yet; finish /auth/setup",
+            ));
+        }
+        let lookup = lookup_session(&guard, request, now);
+        if write && request.method != "GET" {
+            if let Lookup::Found(current) = &lookup {
+                if current.account.role < needed {
+                    return Err(Response::error(403, "insufficient role"));
+                }
+                return match csrf_token(request) {
+                    None => Err(csrf_missing(request)),
+                    Some(token) if guard.csrf_valid(&token, &current.id, now) => {
+                        Ok(current.clone())
+                    }
+                    Some(_) => Err(csrf_expired(request)),
+                };
+            }
+        }
+        lookup
+    };
+    let current = finish_session(api, lookup, now)
+        .ok_or_else(|| Response::error(401, "sign in required"))?;
+    if current.account.role < needed {
+        return Err(Response::error(403, "insufficient role"));
+    }
+    if write && request.method != "GET" {
         verify_csrf(api, request, &current)?;
     }
     Ok(current)
@@ -351,7 +420,7 @@ fn render_error(screen: &'static str, next: &str, message: &str) -> Response {
     ))
 }
 
-fn auth_shell(request: &Request) -> Response {
+fn auth_shell(request: &impl RequestInfo) -> Response {
     let _ = request;
     Response::html(crate::views::assets::auth())
 }

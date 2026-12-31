@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Memory {
@@ -187,9 +188,9 @@ pub fn parse_nginx_status(raw: &str) -> Option<Nginx> {
     })
 }
 
-const NGINX_TIMEOUT: Duration = Duration::from_millis(500);
-const NGINX_RESPONSE_LIMIT: usize = 8192;
-const NGINX_REQUEST: &[u8] =
+pub(crate) const NGINX_TIMEOUT: Duration = Duration::from_millis(500);
+pub(crate) const NGINX_RESPONSE_LIMIT: usize = 8192;
+pub(crate) const NGINX_REQUEST: &[u8] =
     b"GET /nginx_status HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n";
 
 #[derive(Debug, Default)]
@@ -329,12 +330,22 @@ fn exchange(stream: &mut TcpStream) -> Option<(Nginx, bool)> {
     Some((status, keep_alive))
 }
 
+fn cgroup_prefixes() -> Option<&'static (String, String)> {
+    static PREFIXES: LazyLock<Option<(String, String)>> = LazyLock::new(|| {
+        let uid = current_uid()?;
+        let base = format!("/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/");
+        Some((
+            format!("{base}app.slice/app-fleet.slice/"),
+            format!("{base}app.slice/"),
+        ))
+    });
+    PREFIXES.as_ref()
+}
+
 fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {
-    let uid = current_uid()?;
-    for slice in ["app.slice/app-fleet.slice", "app.slice"] {
-        let path = format!(
-            "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/{slice}/app-{name}.service/{file}"
-        );
+    let (fleet, base) = cgroup_prefixes()?;
+    for prefix in [fleet, base] {
+        let path = format!("{prefix}app-{name}.service/{file}");
         if let Ok(raw) = std::fs::read_to_string(path) {
             return Some(raw);
         }
@@ -342,20 +353,60 @@ fn workload_cgroup_file(name: &str, file: &str) -> Option<String> {
     None
 }
 
+const WORKLOAD_METRICS_TTL: Duration = Duration::from_secs(1);
+
+struct MetricEntry {
+    at: Instant,
+    value: Option<u64>,
+}
+
+fn cached_metric(
+    cache: &LazyLock<Mutex<BTreeMap<String, MetricEntry>>>,
+    name: &str,
+    read: fn(&str) -> Option<u64>,
+) -> Option<u64> {
+    let mut guard = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(entry) = guard.get(name) {
+        if entry.at.elapsed() < WORKLOAD_METRICS_TTL {
+            return entry.value;
+        }
+    }
+    let value = read(name);
+    if guard.len() >= 256 {
+        guard.clear();
+    }
+    guard.insert(
+        name.to_string(),
+        MetricEntry {
+            at: Instant::now(),
+            value,
+        },
+    );
+    value
+}
+
 pub fn workload_memory_mib(name: &str) -> Option<u64> {
-    let raw = workload_cgroup_file(name, "memory.current")?;
-    let bytes = raw.trim().parse::<u64>().ok()?;
-    Some(bytes / (1024 * 1024))
+    static CACHE: LazyLock<Mutex<BTreeMap<String, MetricEntry>>> =
+        LazyLock::new(|| Mutex::new(BTreeMap::new()));
+    cached_metric(&CACHE, name, |name| {
+        let raw = workload_cgroup_file(name, "memory.current")?;
+        let bytes = raw.trim().parse::<u64>().ok()?;
+        Some(bytes / (1024 * 1024))
+    })
 }
 
 pub fn workload_oom_kills(name: &str) -> Option<u64> {
-    let raw = workload_cgroup_file(name, "memory.events")?;
-    for line in raw.lines() {
-        if let Some(rest) = line.strip_prefix("oom_kill ") {
-            return rest.trim().parse::<u64>().ok();
+    static CACHE: LazyLock<Mutex<BTreeMap<String, MetricEntry>>> =
+        LazyLock::new(|| Mutex::new(BTreeMap::new()));
+    cached_metric(&CACHE, name, |name| {
+        let raw = workload_cgroup_file(name, "memory.events")?;
+        for line in raw.lines() {
+            if let Some(rest) = line.strip_prefix("oom_kill ") {
+                return rest.trim().parse::<u64>().ok();
+            }
         }
-    }
-    None
+        None
+    })
 }
 
 fn current_uid() -> Option<u32> {

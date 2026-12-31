@@ -27,9 +27,18 @@ fn observe_names(
     state: &mut State,
     now: u64,
 ) -> Vec<Transition> {
+    let inspected = node.inspect_many(names);
+    apply_inspected(&inspected, state, now)
+}
+
+pub fn apply_inspected(
+    inspected: &[(Name, platform_domain::UnitStatus)],
+    state: &mut State,
+    now: u64,
+) -> Vec<Transition> {
     let mut out = Vec::new();
-    for (name, status) in node.inspect_many(names) {
-        for transition in state.observe(&name, &status, now) {
+    for (name, status) in inspected {
+        for transition in state.observe(name, status, now) {
             if transition.to.is_some() {
                 out.push(transition);
             }

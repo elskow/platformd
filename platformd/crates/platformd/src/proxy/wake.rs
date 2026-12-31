@@ -1,3 +1,4 @@
+use super::handle::RouteRuntime;
 use crate::context::Api;
 use crate::runtime::activation::{Activation, Systemd};
 use crate::runtime::workloads::{Lifecycle, State, StateError};
@@ -19,20 +20,31 @@ enum Quick {
     Other,
 }
 
-pub(super) async fn ensure_ready(api: Arc<Api>, name: &Name) -> Wake {
+pub(super) async fn ensure_ready(api: &Arc<Api>, route: &RouteRuntime) -> Wake {
+    let revision = api.store.revision();
+    if let Some(wake) = route.cached_wake(revision) {
+        return wake;
+    }
+    let name = &route.route.name;
     let quick = api
         .store
         .read(api.state_path_ref(), |state| quick_state(state, name));
-    match quick {
-        Ok(Quick::Running) => return Wake::Ready,
-        Ok(Quick::Waking) => return Wake::Starting,
-        Ok(Quick::Unavailable) => return Wake::Unavailable,
-        Ok(Quick::Other) | Err(_) => {}
+    let wake = match quick {
+        Ok(Quick::Running) => Wake::Ready,
+        Ok(Quick::Waking) => Wake::Starting,
+        Ok(Quick::Unavailable) => Wake::Unavailable,
+        Ok(Quick::Other) | Err(_) => {
+            let owned = name.clone();
+            let api = Arc::clone(api);
+            tokio::task::spawn_blocking(move || wake_blocking(&api, &owned))
+                .await
+                .unwrap_or(Wake::Unavailable)
+        }
+    };
+    if api.store.revision() == revision {
+        route.cache_wake(revision, wake);
     }
-    let owned = name.clone();
-    tokio::task::spawn_blocking(move || wake_blocking(&api, &owned))
-        .await
-        .unwrap_or(Wake::Unavailable)
+    wake
 }
 
 fn quick_state(state: &State, name: &Name) -> Quick {

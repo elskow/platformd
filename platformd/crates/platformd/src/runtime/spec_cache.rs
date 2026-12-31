@@ -2,8 +2,18 @@ use crate::runtime::projects::{merge, Fleet, FleetStateKey, Projects};
 use crate::runtime::spec_file::SpecFile;
 use platform_domain::{FleetSpec, Limits, Name, QuotaDefaults};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-type Cache = Mutex<Option<(FleetKey, Vec<Name>, Result<Arc<Fleet>, String>)>>;
+const FLEET_EXTERNAL_CHECK_TTL: Duration = Duration::from_secs(1);
+
+#[derive(Debug)]
+struct CachedFleet {
+    key: FleetKey,
+    names: Vec<Name>,
+    outcome: Result<Arc<Fleet>, String>,
+    revisions: (u64, u64),
+    validated_at: Instant,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FleetKey {
@@ -52,7 +62,7 @@ fn empty_fleet(limits: Limits, quota: QuotaDefaults) -> Result<Arc<Fleet>, Strin
 
 #[derive(Debug, Default)]
 pub struct FleetCache {
-    cache: Cache,
+    cache: Mutex<Option<CachedFleet>>,
 }
 
 impl FleetCache {
@@ -74,14 +84,23 @@ impl FleetCache {
         let Some(spec_key) = SpecKey::of(&meta) else {
             return empty_fleet(limits, quota);
         };
-        if let Ok(cache) = self.cache.lock() {
-            if let Some((cached, project_names, outcome)) = cache.as_ref() {
-                if cached.spec == spec_key
-                    && cached.limits == limits
-                    && cached.quota == quota
-                    && cached.state == projects.fleet_keys(project_names)
+        if let Ok(mut cache) = self.cache.lock() {
+            if let Some(cached) = cache.as_mut() {
+                if cached.key.spec == spec_key
+                    && cached.key.limits == limits
+                    && cached.key.quota == quota
                 {
-                    return outcome.clone();
+                    let revision = projects.state_revision();
+                    if cached.revisions == revision
+                        && cached.validated_at.elapsed() < FLEET_EXTERNAL_CHECK_TTL
+                    {
+                        return cached.outcome.clone();
+                    }
+                    if projects.fleet_keys(&cached.names) == cached.key.state {
+                        cached.revisions = projects.state_revision();
+                        cached.validated_at = Instant::now();
+                        return cached.outcome.clone();
+                    }
                 }
             }
         }
@@ -112,6 +131,7 @@ impl FleetCache {
                 .map(|project| project.name.clone())
                 .collect()
         });
+        let revisions = projects.state_revision();
         let key = FleetKey {
             spec: file_key,
             state: projects.fleet_keys(&names),
@@ -126,7 +146,13 @@ impl FleetCache {
                 .map_err(|error| error.to_string()),
         };
         if let Ok(mut cache) = self.cache.lock() {
-            *cache = Some((key, names, outcome.clone()));
+            *cache = Some(CachedFleet {
+                key,
+                names,
+                outcome: outcome.clone(),
+                revisions,
+                validated_at: Instant::now(),
+            });
         }
         outcome
     }

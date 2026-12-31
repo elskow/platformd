@@ -1,11 +1,21 @@
 use super::state::{State, StateError};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
+
+#[derive(Debug)]
+struct SnapshotEntry {
+    path: PathBuf,
+    state: Arc<State>,
+    json: Arc<str>,
+}
 
 #[derive(Debug)]
 pub struct StateStore {
     write_lock: Mutex<()>,
     cache: RwLock<Option<(PathBuf, Arc<State>)>>,
+    snapshot: Mutex<Option<SnapshotEntry>>,
+    revision: AtomicU64,
 }
 
 impl StateStore {
@@ -13,6 +23,8 @@ impl StateStore {
         StateStore {
             write_lock: Mutex::new(()),
             cache: RwLock::new(None),
+            snapshot: Mutex::new(None),
+            revision: AtomicU64::new(0),
         }
     }
 
@@ -36,7 +48,12 @@ impl StateStore {
             }
         }
         *guard = Some((path.to_path_buf(), Arc::clone(&loaded)));
+        self.revision.fetch_add(1, Ordering::Release);
         Ok(loaded)
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Acquire)
     }
 
     pub fn update<T, E>(
@@ -55,6 +72,7 @@ impl StateStore {
             next.store(path)?;
             let mut guard = self.cache.write().expect("state cache poisoned");
             *guard = Some((path.to_path_buf(), Arc::new(next)));
+            self.revision.fetch_add(1, Ordering::Release);
         }
         Ok(out)
     }
@@ -65,6 +83,30 @@ impl StateStore {
 
     pub fn load_shared(&self, path: &Path) -> Result<Arc<State>, StateError> {
         self.load_arc(path)
+    }
+
+    pub fn snapshot_json(&self, path: &Path) -> Result<String, StateError> {
+        Ok(self.snapshot_shared(path)?.as_ref().to_owned())
+    }
+
+    pub fn snapshot_shared(&self, path: &Path) -> Result<Arc<str>, StateError> {
+        let state = self.load_arc(path)?;
+        if let Ok(cache) = self.snapshot.lock() {
+            if let Some(entry) = cache.as_ref() {
+                if entry.path == path && Arc::ptr_eq(&entry.state, &state) {
+                    return Ok(Arc::clone(&entry.json));
+                }
+            }
+        }
+        let json: Arc<str> = Arc::from(state.snapshot().to_json());
+        if let Ok(mut cache) = self.snapshot.lock() {
+            *cache = Some(SnapshotEntry {
+                path: path.to_path_buf(),
+                state: Arc::clone(&state),
+                json: Arc::clone(&json),
+            });
+        }
+        Ok(json)
     }
 
     pub fn read<T>(&self, path: &Path, f: impl FnOnce(&State) -> T) -> Result<T, StateError> {

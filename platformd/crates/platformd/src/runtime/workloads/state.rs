@@ -66,6 +66,21 @@ impl State {
         self.workloads.values().map(|w| w.lifecycle)
     }
 
+    pub fn snapshot_equal(&self, other: &State) -> bool {
+        self.generation == other.generation
+            && self.workloads.len() == other.workloads.len()
+            && self.workloads.iter().zip(&other.workloads).all(
+                |((name, left), (other_name, right))| {
+                    name == other_name
+                        && left.lifecycle == right.lifecycle
+                        && left.port == right.port
+                        && left.since == right.since
+                        && left.kind == right.kind
+                        && left.deployment == right.deployment
+                },
+            )
+    }
+
     pub fn snapshot(&self) -> crate::runtime::snapshot::Snapshot {
         crate::runtime::snapshot::Snapshot {
             generation: self.generation,

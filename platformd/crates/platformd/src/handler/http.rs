@@ -2,43 +2,72 @@ use axum::{
     body::Body,
     extract::{ConnectInfo, Request as HttpRequest},
     http::{header, HeaderValue, StatusCode},
-    response::{IntoResponse, Response as HttpResponse},
+    response::Response as HttpResponse,
 };
 use http_body_util::{BodyExt, Limited};
+use std::borrow::Cow;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use crate::auth::Role;
 use crate::context::Api;
 use crate::transport::protocol::parse_pairs;
-use crate::transport::{Request, Response, MAX_BODY_BYTES};
+use crate::transport::{query_value_cow, Request, RequestInfo, Response, MAX_BODY_BYTES};
 
-pub(crate) fn root_shell(api: &Api, request: &Request) -> Response {
-    let unclaimed = api.auth.read().is_ok_and(|auth| auth.accounts.is_empty());
-    if unclaimed {
-        return Response::redirect("/auth/setup");
+pub(crate) struct RequestView<'a> {
+    method: &'a str,
+    path: &'a str,
+    query: Option<&'a str>,
+    headers: &'a axum::http::HeaderMap,
+}
+
+impl RequestInfo for RequestView<'_> {
+    fn method_str(&self) -> &str {
+        self.method
     }
-    if crate::handler::auth::session(api, request).is_some() {
-        crate::handler::spa_shell()
-    } else {
-        crate::handler::landing_shell()
+
+    fn path_str(&self) -> &str {
+        self.path
+    }
+
+    fn cookie_value(&self, name: &str) -> Option<&str> {
+        for value in self.headers.get_all(header::COOKIE) {
+            if let Ok(raw) = value.to_str() {
+                if let Some(found) = crate::auth::parse_cookie_value(Some(raw), name) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+
+    fn query_value_cow(&self, name: &str) -> Option<Cow<'_, str>> {
+        self.query.and_then(|raw| query_value_cow(raw, name))
     }
 }
 
-pub(crate) fn gate_shell(api: &Api, request: &Request, role: Role) -> Response {
-    match crate::handler::auth::require_page(api, request, role) {
-        Ok(_) => crate::handler::spa_shell(),
+pub(crate) fn root_shell(api: &Api, request: &RequestView<'_>) -> Response {
+    match crate::handler::auth::root_access(api, request) {
+        Ok(true) => crate::handler::spa_shell(),
+        Ok(false) => crate::handler::landing_shell(),
         Err(response) => response,
     }
 }
 
-pub(crate) fn viewer_shell(api: &Api, request: &Request) -> Response {
+pub(crate) fn gate_shell(api: &Api, request: &RequestView<'_>, role: Role) -> Response {
+    match crate::handler::auth::require_page_access(api, request, role) {
+        Ok(()) => crate::handler::spa_shell(),
+        Err(response) => response,
+    }
+}
+
+pub(crate) fn viewer_shell(api: &Api, request: &RequestView<'_>) -> Response {
     gate_shell(api, request, Role::Viewer)
 }
 
-pub(crate) fn gate_not_found(api: &Api, request: &Request) -> Response {
-    match crate::handler::auth::require_page(api, request, Role::Viewer) {
-        Ok(_) => crate::handler::spa_shell_with_status(404),
+pub(crate) fn gate_not_found(api: &Api, request: &RequestView<'_>) -> Response {
+    match crate::handler::auth::require_page_access(api, request, Role::Viewer) {
+        Ok(()) => crate::handler::spa_shell_with_status(404),
         Err(response) => response,
     }
 }
@@ -57,16 +86,10 @@ pub(crate) async fn api_bridge_with_limit(
     limit: usize,
     handler: impl FnOnce(&Api, &Request) -> Response + Send + 'static,
 ) -> HttpResponse {
-    let client_ip = request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
-    let (parts, body) = request.into_parts();
-    let body = match Limited::new(body, limit).collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"),
+    let dto = match request_dto(request, limit).await {
+        Ok(dto) => dto,
+        Err(response) => return response,
     };
-    let dto = to_dto(&parts, &body, client_ip);
     match tokio::task::spawn_blocking(move || handler(&api, &dto)).await {
         Ok(response) => into_http(response),
         Err(_) => error(
@@ -74,6 +97,47 @@ pub(crate) async fn api_bridge_with_limit(
             "request handler panicked",
         ),
     }
+}
+
+pub(crate) async fn api_bridge_inline(
+    api: Arc<Api>,
+    request: HttpRequest,
+    handler: impl FnOnce(&Api, &RequestView<'_>) -> Response,
+) -> HttpResponse {
+    let (parts, body) = request.into_parts();
+    if parts.method == axum::http::Method::GET {
+        drop(body);
+    } else if Limited::new(body, MAX_BODY_BYTES).collect().await.is_err() {
+        return error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "request body too large",
+        );
+    }
+    let view = RequestView {
+        method: parts.method.as_str(),
+        path: parts.uri.path(),
+        query: parts.uri.query(),
+        headers: &parts.headers,
+    };
+    into_http(handler(&api, &view))
+}
+
+async fn request_dto(request: HttpRequest, limit: usize) -> Result<Request, HttpResponse> {
+    let client_ip = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip());
+    let (parts, body) = request.into_parts();
+    let body = match Limited::new(body, limit).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(_) => {
+            return Err(error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body too large",
+            ))
+        }
+    };
+    Ok(to_dto(&parts, &body, client_ip))
 }
 
 macro_rules! route {
@@ -90,6 +154,21 @@ macro_rules! route {
 }
 
 pub(crate) use route;
+
+macro_rules! inline_route {
+    ($router:expr, $method:ident, $path:expr, $handler:expr) => {
+        $router.route($path, inline_route!($method, $handler))
+    };
+    ($method:ident, $handler:expr) => {
+        $method(
+            |State(api): State<Arc<Api>>, request: HttpRequest| async move {
+                $crate::handler::http::api_bridge_inline(api, request, $handler).await
+            },
+        )
+    };
+}
+
+pub(crate) use inline_route;
 
 macro_rules! named_route {
     ($router:expr, $method:ident, $path:expr, $handler:path) => {
@@ -114,20 +193,20 @@ pub(crate) use named_route;
 pub(crate) fn collect_headers(
     header_map: &axum::http::HeaderMap,
 ) -> std::collections::BTreeMap<String, String> {
-    let mut headers = std::collections::BTreeMap::new();
+    let mut headers: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
     for (name, value) in header_map {
         let Ok(val) = value.to_str() else {
             continue;
         };
-        let key = name.as_str().to_ascii_lowercase();
+        let key = name.as_str();
         let sep = if key == "cookie" { "; " } else { ", " };
-        headers
-            .entry(key)
-            .and_modify(|existing: &mut String| {
-                existing.push_str(sep);
-                existing.push_str(val);
-            })
-            .or_insert_with(|| val.to_string());
+        if let Some(existing) = headers.get_mut(key) {
+            existing.push_str(sep);
+            existing.push_str(val);
+        } else {
+            headers.insert(key.to_string(), val.to_string());
+        }
     }
     headers
 }
@@ -143,7 +222,11 @@ fn to_dto(parts: &axum::http::request::Parts, body: &[u8], client_ip: Option<IpA
         path: parts.uri.path().to_string(),
         query,
         headers,
-        body: String::from_utf8_lossy(body).into_owned(),
+        body: if body.is_empty() {
+            String::new()
+        } else {
+            String::from_utf8_lossy(body).into_owned()
+        },
         client_ip,
     }
 }
@@ -163,10 +246,10 @@ pub(crate) fn into_http(response: Response) -> HttpResponse {
         built = built.header(name, value);
     }
     built
-        .body(Body::from(response.body))
+        .body(Body::from(response.body.into_bytes()))
         .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "invalid response"))
 }
 
 pub(crate) fn error(status: StatusCode, message: &str) -> HttpResponse {
-    (status, axum::Json(serde_json::json!({ "error": message }))).into_response()
+    into_http(crate::transport::Response::error(status.as_u16(), message))
 }

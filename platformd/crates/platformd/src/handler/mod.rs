@@ -1,6 +1,6 @@
 pub(crate) mod api;
 pub(crate) mod api_routes;
-pub(crate) use actions::{declared_apps, load_plans, run_backup};
+pub(crate) use actions::{declared_apps, run_backup};
 pub(crate) mod actions;
 pub(crate) mod api_apps;
 pub(crate) mod api_auth;
@@ -27,28 +27,28 @@ pub mod users;
 pub(crate) mod web_routes;
 
 use crate::context::Api;
-use crate::transport::{Request, Response};
+use crate::transport::{RequestInfo, Response};
 
-pub(crate) fn page(api: &Api, request: &Request) -> Response {
-    match auth::require_page(api, request, auth::Role::Owner) {
-        Ok(_) => spa_shell(),
+pub(crate) fn page(api: &Api, request: &impl RequestInfo) -> Response {
+    match auth::require_page_access(api, request, auth::Role::Owner) {
+        Ok(()) => spa_shell(),
         Err(response) => response,
     }
 }
 
 pub use auth::{require_api_write, session};
 
-pub(crate) fn safe_next(request: &Request, fallback: &str) -> String {
+pub(crate) fn safe_next(request: &impl RequestInfo, fallback: &str) -> String {
     let raw = request
-        .form("next")
-        .or_else(|| request.query_value("next").map(str::to_string))
-        .unwrap_or_else(|| fallback.to_string());
+        .form_value_cow("next")
+        .or_else(|| request.query_value_cow("next"))
+        .unwrap_or(std::borrow::Cow::Borrowed(fallback));
     let clean = raw.starts_with('/')
         && !raw.starts_with("//")
         && !raw.contains('\\')
         && raw.bytes().all(|byte| byte > 0x20 && byte < 0x7f);
     if clean {
-        raw
+        raw.into_owned()
     } else {
         fallback.to_string()
     }
@@ -62,7 +62,7 @@ pub(crate) fn spa_shell_with_status(status: u16) -> Response {
     Response {
         status,
         content_type: "text/html; charset=utf-8",
-        body: crate::views::assets::index().to_string(),
+        body: crate::views::assets::index().into(),
         headers: vec![("Cache-Control".into(), "no-cache".into())],
     }
 }
@@ -71,7 +71,7 @@ pub(crate) fn landing_shell() -> Response {
     Response {
         status: 200,
         content_type: "text/html; charset=utf-8",
-        body: crate::views::assets::landing().to_string(),
+        body: crate::views::assets::landing().into(),
         headers: vec![("Cache-Control".into(), "no-cache".into())],
     }
 }
