@@ -100,11 +100,13 @@ export function LogsSection({
 
   const visibleLogs = useMemo(() => {
     const q = filter.trim().toLowerCase();
+    const indexed = activeLogs.map((line, idx) => ({ line, number: idx + 1 }));
+    indexed.reverse();
 
-    if (!q) return activeLogs;
+    if (!q) return indexed;
 
-    return activeLogs.filter(
-      (line) => line.message.toLowerCase().includes(q) || line.timestamp.toLowerCase().includes(q),
+    return indexed.filter(
+      ({ line }) => line.message.toLowerCase().includes(q) || line.timestamp.toLowerCase().includes(q),
     );
   }, [activeLogs, filter]);
 
@@ -113,7 +115,7 @@ export function LogsSection({
       return;
     }
 
-    const text = visibleLogs.map((line) => `[${line.timestamp}] ${line.message}`).join("\n");
+    const text = visibleLogs.map(({ line }) => `[${line.timestamp}] ${line.message}`).join("\n");
 
     void navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
@@ -320,12 +322,12 @@ export function LogsSection({
             className="min-h-0 flex-1 overflow-y-auto overflow-x-auto overscroll-contain bg-surface-2/30 py-2"
           >
             <div className="min-w-full font-mono text-[12px] leading-[1.6]">
-              {visibleLogs.map((line, index) => (
+              {visibleLogs.map(({ line, number }) => (
                 <div
-                  key={`${line.timestamp}-${index}`}
+                  key={`${line.timestamp}-${number}`}
                   className="grid grid-cols-[2.5rem_minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-3 px-4 py-0.5 hover:bg-fg/[0.03]"
                 >
-                  <span className="select-none text-right text-[11px] text-faint">{index + 1}</span>
+                  <span className="select-none text-right text-[11px] text-faint">{number}</span>
 
                   <span className="select-none whitespace-nowrap text-[11px] text-muted">{line.timestamp}</span>
 
@@ -352,8 +354,6 @@ export function LogsSection({
                 ? `Showing ${visibleLogs.length} of ${activeLogs.length} buffered lines`
                 : `Showing ${activeLogs.length} buffered ${activeLogs.length === 1 ? "line" : "lines"}`}
             </span>
-
-            <span className="font-mono text-[11px] text-muted/85">stdout / stderr</span>
           </div>
         ) : null}
       </CardContent>

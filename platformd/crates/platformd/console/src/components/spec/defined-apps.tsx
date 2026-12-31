@@ -37,7 +37,6 @@ export function DefinedApps({ entries, activeAppName, onJump }: DefinedAppsProps
           );
         })}
       </div>
-      <span className="hidden font-mono text-[11px] text-muted/80 sm:inline">Jump to section</span>
     </div>
   );
 }

@@ -246,5 +246,5 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
     applying.current = false;
   }, [value]);
 
-  return <div ref={host} className="min-h-0 flex-1 overflow-hidden bg-surface-2/50" />;
+  return <div ref={host} className="h-full min-h-0 flex-1 overflow-hidden bg-surface-2/50" />;
 });

@@ -166,11 +166,11 @@ export function SpecPage() {
   };
 
   return (
-    <div className="flex min-h-[26rem] flex-1 flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:min-h-[32rem]">
-      <PageHead className="mb-5">
+    <div className="flex min-h-[26rem] flex-col [@media(min-width:821px)]:h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:max-h-[calc(100dvh-8.5rem)] [@media(min-width:821px)]:overflow-hidden">
+      <PageHead className="mb-5 shrink-0">
         <div>
           <h1>Manifest</h1>
-          <PageSub>Edit apps.yaml directly. Your changes are validated before they&apos;re applied.</PageSub>
+          <PageSub>Edit apps.yaml directly.</PageSub>
         </div>
         {spec.data ? (
           <PageActions>
@@ -246,8 +246,8 @@ export function SpecPage() {
           <Card
             className={
               isExpanded
-                ? "fixed inset-4 z-50 flex flex-col shadow-pop"
-                : "flex min-h-0 flex-1 flex-col"
+                ? "fixed inset-4 z-50 flex flex-col overflow-hidden shadow-pop"
+                : "flex min-h-0 flex-1 flex-col overflow-hidden"
             }
           >
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
@@ -272,7 +272,7 @@ export function SpecPage() {
               ) : null}
 
               {/* Full-Height CodeMirror Viewport */}
-              <div className="relative flex min-h-[20rem] flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:overflow-auto [@media(min-width:821px)]:min-h-0">
+              <div className="relative flex min-h-[20rem] flex-1 flex-col overflow-hidden [&_.cm-editor]:h-full [&_.cm-editor]:min-h-0 [&_.cm-editor]:flex-1 [&_.cm-editor]:outline-none [&_.cm-scroller]:min-h-0 [&_.cm-scroller]:overflow-auto [@media(min-width:821px)]:min-h-0">
                 <Suspense fallback={<Skeleton className="min-h-0 flex-1 rounded-none" />}>
                   <YamlEditor
                     ref={editorRef}
@@ -286,12 +286,8 @@ export function SpecPage() {
               </div>
 
               {/* Status Footer Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
-                <span>
-                  {dirty
-                    ? "Validation runs across the entire schema before atomic replacement."
-                    : "Edit directly or paste YAML."}
-                </span>
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
+                <span>{dirty ? "Unsaved changes" : ""}</span>
 
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-[11px] text-muted/85">

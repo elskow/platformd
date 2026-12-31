@@ -82,9 +82,8 @@ export function RoutePanel({
           <CardTitle>Routes</CardTitle>
           <span className="font-mono text-[11px] text-faint">auto-routed</span>
         </CardHeader>
-        <CardContent className="pt-3">
-          <Skeleton className="h-3 w-full max-w-md" />
-          <div className="mt-3 divide-y divide-border">
+        <CardContent className="pt-2">
+          <div className="divide-y divide-border">
             {[0, 1].map((index) => (
               <div key={index} className="grid gap-2 py-3 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.5fr)_auto] sm:items-end">
                 <Skeleton className="h-4 w-24" />
@@ -107,23 +106,18 @@ export function RoutePanel({
         <CardTitle>Routes</CardTitle>
         <span className="font-mono text-[11px] text-faint">auto-routed</span>
       </CardHeader>
-      <CardContent className="pt-3">
-        <p className="m-0 text-[12px] leading-relaxed text-muted">
-          Web apps are auto-routed at <code className="font-mono text-fg-2">&lt;app&gt;.&lt;suffix&gt;</code> by default.
-          Set a custom host or disable the route to keep it internal.
-        </p>
-
+      <CardContent className="pt-2">
         {!canOperate ? (
-          <p className="m-0 mt-1 text-[12px] text-muted">Read-only: managing routes requires the operator role.</p>
+          <p className="m-0 mb-2 text-[12px] text-muted">Read-only: managing routes requires the operator role.</p>
         ) : null}
 
         {routes.isError ? (
-          <p role="alert" className="m-0 mt-2 text-[12px] text-red">
+          <p role="alert" className="m-0 mb-2 text-[12px] text-red">
             {routes.error instanceof ApiError ? routes.error.message : "Could not load routes."}
           </p>
         ) : null}
 
-        <ul className="m-0 mt-2 list-none divide-y divide-border p-0">
+        <ul className="m-0 list-none divide-y divide-border p-0">
           {names.map((name) => {
             const route = routeByName.get(name);
             const current = route?.host ?? "";

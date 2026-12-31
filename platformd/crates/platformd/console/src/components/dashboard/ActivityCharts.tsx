@@ -71,9 +71,7 @@ export function ActivityCharts({ summary }: { summary: Summary }) {
   return (
     <section aria-label="Server activity" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[12px] text-muted">
-          Hover either chart to inspect synced timestamps
-        </span>
+        <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Activity</h2>
         <SegmentedFilter
           ariaLabel="Chart time range"
           size="sm"

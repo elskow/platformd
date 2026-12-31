@@ -320,7 +320,6 @@ export function TerminalSection({
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-2 text-[12px] text-muted">
           <span className="font-mono text-[11px]">systemd-app-{app.name}</span>
-          <span className="text-[11px] text-faint">Click viewport to type · Ctrl+C copies when text is selected</span>
         </div>
       </CardContent>
     </Card>
