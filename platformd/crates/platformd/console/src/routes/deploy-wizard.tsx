@@ -84,7 +84,7 @@ export function DeployWizardPage() {
     );
   }
 
-  const { kinds, max_members, existing_deployments } = form.data;
+  const { kinds, max_members } = form.data;
 
   return (
     <PageStack>
@@ -93,7 +93,7 @@ export function DeployWizardPage() {
           <PageBreadcrumb items={[{ label: "Apps", to: "/apps" }, { label: "New deployment" }]} />
           <h1>New deployment</h1>
           <PageSub>
-            {step === 1 ? "Choose a deployment slug or add to an existing deployment." : null}
+            {step === 1 ? "Choose a unique name for this deployment." : null}
             {step === 2 ? `Configure apps for ${deployment}. Image tags resolve to sha256 automatically.` : null}
             {step === 3 ? `Review ${deployment} before deploying.` : null}
           </PageSub>
@@ -123,7 +123,7 @@ export function DeployWizardPage() {
         <StepName
           deployment={deployment}
           nameValid={wizard.nameValid}
-          existingDeployments={existing_deployments}
+          nameTaken={wizard.nameTaken}
           onDeploymentChange={wizard.setDeployment}
           onContinue={() => wizard.setStep(2)}
         />

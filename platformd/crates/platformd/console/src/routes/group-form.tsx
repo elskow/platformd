@@ -17,10 +17,12 @@ const DEPLOYMENT_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 export function GroupForm({
   apps,
   canOperate,
+  existingDeployments = [],
   onGrouped,
 }: {
   apps: AppRow[];
   canOperate: boolean;
+  existingDeployments?: string[];
   onGrouped: (message: string) => void;
 }) {
   const group = useGroupApps();
@@ -70,7 +72,7 @@ export function GroupForm({
         count={apps.length}
         aside={
           canOperate && !grouping ? (
-            <Button type="button" variant="ghost" size="xs" onClick={() => setGrouping(true)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setGrouping(true)}>
               <Stack aria-hidden="true" />
               Group into deployment
             </Button>
@@ -79,6 +81,7 @@ export function GroupForm({
       />
 
       <form
+        noValidate
         className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
         onSubmit={(event) => {
           event.preventDefault();
@@ -118,9 +121,12 @@ export function GroupForm({
                 <Input
                   id="group-name"
                   name="deployment"
-                  list="deployment-names"
                   placeholder="deployment-name"
                   aria-label="Deployment name"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
                   value={deployment}
                   onChange={(event) => setDeployment(event.target.value.trim().toLowerCase())}
                   className="h-7 w-44 bg-bg font-mono text-[12px]"
@@ -144,8 +150,28 @@ export function GroupForm({
               </div>
             </div>
 
+            {existingDeployments.length > 0 ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
+                <span className="text-muted">Existing local:</span>
+                {existingDeployments.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setDeployment(name)}
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
+                      deployment === name
+                        ? "font-semibold text-fg underline underline-offset-4"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {deployment.length > 0 && !validName ? (
-              <p className="m-0 mt-1.5 text-[11.5px] text-amber">
+              <p className="m-0 mt-1.5 text-[12px] text-amber">
                 Use 3–32 lowercase letters, numbers, or hyphens, starting with a letter.
               </p>
             ) : null}

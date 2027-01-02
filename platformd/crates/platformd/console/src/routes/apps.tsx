@@ -20,6 +20,7 @@ import { EmptyState, PageActions, PageHead, PageStack, PageSub } from "@/compone
 import { Button } from "@/components/ui/button";
 import { NoMatchesState, SearchInput, SegmentedFilter } from "@/components/ui/filter-bar";
 import { useToast } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import { AppsSkeleton } from "@/components/skeletons-collections";
 import { errorMessage } from "@/lib/errors";
 
@@ -45,8 +46,11 @@ export function AppsPage() {
   const [filter, setFilter] = useState<FilterState>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
 
-  const known = useMemo(() => {
-    const names = apps.data?.deployments.map((deployment) => deployment.name) ?? [];
+  const localDeployments = useMemo(() => {
+    const names =
+      apps.data?.deployments
+        .filter((deployment) => !deployment.project)
+        .map((deployment) => deployment.name) ?? [];
     return [...new Set(names)].sort();
   }, [apps.data]);
 
@@ -155,7 +159,7 @@ export function AppsPage() {
   const isFiltering = query.trim() !== "" || filter !== "all" || sourceFilter !== "all";
   const noMatches = !isEmpty && filteredDeployments.length === 0 && filteredUngrouped.length === 0;
   const hasResults = !isEmpty && !noMatches;
-  const autoExpandAll = isFiltering || filteredDeployments.length <= 4;
+  const forceExpand = isFiltering;
 
   return (
     <PageStack>
@@ -169,29 +173,30 @@ export function AppsPage() {
 
         {canOperate ? (
           <PageActions className="w-full flex-nowrap sm:w-auto">
-            <Button
-              type="button"
-              variant="default"
-              aria-label="Sync now"
-              title="Sync now"
-              className="shrink-0 [@media(max-width:480px)]:px-2.5"
-              disabled={reconcile.isPending}
-              onClick={() => {
-                reconcile.mutate(undefined, {
-                  onSuccess: () => toast.success("All apps have been synced with their configuration."),
-                  onError: (error) => toast.error(errorMessage(error, "Could not sync apps. Please try again.")),
-                });
-              }}
-            >
-              {reconcile.isPending ? (
-                <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
-              ) : (
-                <ArrowsClockwise aria-hidden="true" />
-              )}
-              <span className="[@media(max-width:480px)]:sr-only">
-                {reconcile.isPending ? "Syncing…" : "Sync now"}
-              </span>
-            </Button>
+            <Tooltip content={reconcile.isPending ? "Syncing…" : "Sync now"} side="bottom">
+              <Button
+                type="button"
+                variant="default"
+                aria-label="Sync now"
+                className="shrink-0 [@media(max-width:480px)]:px-2.5"
+                disabled={reconcile.isPending}
+                onClick={() => {
+                  reconcile.mutate(undefined, {
+                    onSuccess: () => toast.success("All apps have been synced with their configuration."),
+                    onError: (error) => toast.error(errorMessage(error, "Could not sync apps. Please try again.")),
+                  });
+                }}
+              >
+                {reconcile.isPending ? (
+                  <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
+                ) : (
+                  <ArrowsClockwise aria-hidden="true" />
+                )}
+                <span className="[@media(max-width:480px)]:sr-only">
+                  {reconcile.isPending ? "Syncing…" : "Sync now"}
+                </span>
+              </Button>
+            </Tooltip>
 
             <Button variant="default" className="flex-1 sm:flex-initial" asChild>
               <Link to="/projects/new">
@@ -323,7 +328,7 @@ export function AppsPage() {
                 key={deployment.name}
                 card={deployment}
                 canOperate={canOperate}
-                defaultExpanded={autoExpandAll}
+                defaultExpanded={forceExpand}
                 targeted={targetHashId === `deploy-${deployment.name}`}
                 enforceLimits={view.limits?.enforce_limits}
               />
@@ -334,14 +339,12 @@ export function AppsPage() {
 
       {hasResults && filteredUngrouped.length > 0 ? (
         <section aria-label="Standalone apps" className="min-w-0">
-          <GroupForm apps={filteredUngrouped} canOperate={canOperate} onGrouped={(message) => toast.success(message)} />
-          {known.length > 0 ? (
-            <datalist id="deployment-names">
-              {known.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          ) : null}
+          <GroupForm
+            apps={filteredUngrouped}
+            canOperate={canOperate}
+            existingDeployments={localDeployments}
+            onGrouped={(message) => toast.success(message)}
+          />
         </section>
       ) : null}
     </PageStack>

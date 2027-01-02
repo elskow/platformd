@@ -948,6 +948,40 @@ fn a_deployment_is_created_from_json_and_committed() {
 }
 
 #[test]
+fn a_duplicate_deployment_name_is_refused() {
+    let dir = committed_home("api-deploy-duplicate");
+    std::fs::remove_file(dir.join("apps.yaml")).ok();
+    std::fs::write(dir.join("apps.yaml"), "apps: []\n").unwrap();
+    let api = api_with_auth(owner(), dir);
+    let (id, csrf) = login(&api);
+    let first = format!(
+        r#"{{"deployment":"storefront","members":[{}]}}"#,
+        member("shop-web", 8101, "web")
+    );
+    let created = support::call(
+        &api,
+        json_request("POST", "/api/deployments", &first, &id, &csrf),
+    );
+    assert_eq!(created.status, 201, "{}", created.body);
+
+    let second = format!(
+        r#"{{"deployment":"storefront","members":[{}]}}"#,
+        member("shop-worker", 8102, "service")
+    );
+    let duplicate = support::call(
+        &api,
+        json_request("POST", "/api/deployments", &second, &id, &csrf),
+    );
+    assert_eq!(duplicate.status, 400, "{}", duplicate.body);
+    assert_json(&duplicate);
+    let msg = json(&duplicate)["fields"]["deployment"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(msg.contains("already exists"), "{msg}");
+}
+
+#[test]
 fn a_deployment_with_no_apps_is_refused() {
     let dir = committed_home("api-deploy-empty");
     let api = api_with_auth(owner(), dir);

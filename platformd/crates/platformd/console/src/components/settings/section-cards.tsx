@@ -65,6 +65,7 @@ export function NumberField({
   hint,
   error,
   disabled,
+  readOnly = false,
   min,
   max,
   formatted,
@@ -76,6 +77,7 @@ export function NumberField({
   hint: string;
   error?: string;
   disabled: boolean;
+  readOnly?: boolean;
   min?: number;
   max?: number;
   formatted?: string;
@@ -83,6 +85,7 @@ export function NumberField({
 }) {
   const [text, setText] = useState(() => (Number.isFinite(value) ? String(value) : ""));
   const [focused, setFocused] = useState(false);
+  const descId = `${id}-desc`;
 
   useEffect(() => {
     if (!focused) {
@@ -104,6 +107,9 @@ export function NumberField({
         min={min}
         max={max}
         disabled={disabled}
+        readOnly={readOnly}
+        aria-readonly={readOnly || undefined}
+        aria-describedby={descId}
         value={text}
         aria-invalid={error ? true : undefined}
         className="font-mono tabular-nums"
@@ -115,6 +121,7 @@ export function NumberField({
           }
         }}
         onChange={(event) => {
+          if (readOnly) return;
           const raw = event.target.value;
           setText(raw);
           if (raw.trim() === "") return;
@@ -124,7 +131,13 @@ export function NumberField({
           }
         }}
       />
-      {error ? <FieldError>{error}</FieldError> : <p className="m-0 text-[12px] text-faint">{hint}</p>}
+      {error ? (
+        <FieldError id={descId}>{error}</FieldError>
+      ) : (
+        <p id={descId} className="m-0 text-[12px] text-faint">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
@@ -167,11 +180,20 @@ export interface SectionProps {
   draft: RuntimeSettings;
   errors: Record<string, string>;
   disabled: boolean;
+  readOnly?: boolean;
+  pending?: boolean;
   dirty?: boolean;
   update: (fn: (prev: RuntimeSettings) => RuntimeSettings) => void;
 }
 
-export function DomainSection({ draft, errors, disabled, dirty, update }: SectionProps) {
+export function DomainSection({
+  draft,
+  errors,
+  readOnly = false,
+  pending = false,
+  dirty,
+  update,
+}: SectionProps) {
   const cleanSuffix = draft.dns.suffix.trim().replace(/^\.+|\.+$/g, "");
   const cleanPublicUrl = draft.api.public_url?.trim().replace(/\/+$/, "") || "";
   return (
@@ -186,20 +208,27 @@ export function DomainSection({ draft, errors, disabled, dirty, update }: Sectio
           <Label htmlFor="settings-dns-suffix">DNS suffix</Label>
           <Input
             id="settings-dns-suffix"
-            disabled={disabled}
+            disabled={pending}
+            readOnly={readOnly}
+            aria-readonly={readOnly || undefined}
+            aria-describedby="settings-dns-suffix-desc"
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             value={draft.dns.suffix}
             placeholder="example.com"
             aria-invalid={errors["dns.suffix"] ? true : undefined}
             className="font-mono"
             onChange={(event) => {
+              if (readOnly) return;
               const value = event.target.value;
               update((prev) => ({ ...prev, dns: { suffix: value } }));
             }}
           />
           {errors["dns.suffix"] ? (
-            <FieldError>{errors["dns.suffix"]}</FieldError>
+            <FieldError id="settings-dns-suffix-desc">{errors["dns.suffix"]}</FieldError>
           ) : (
-            <p className="m-0 text-[12px] text-faint">
+            <p id="settings-dns-suffix-desc" className="m-0 text-[12px] text-faint">
               App route preview:{" "}
               <code className="font-mono text-fg-2">
                 {cleanSuffix ? `https://my-app.${cleanSuffix}` : "not configured"}
@@ -211,12 +240,19 @@ export function DomainSection({ draft, errors, disabled, dirty, update }: Sectio
           <Label htmlFor="settings-public-url">Public URL</Label>
           <Input
             id="settings-public-url"
-            disabled={disabled}
+            disabled={pending}
+            readOnly={readOnly}
+            aria-readonly={readOnly || undefined}
+            aria-describedby="settings-public-url-desc"
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             value={draft.api.public_url ?? ""}
             placeholder="https://platform.example.com"
             aria-invalid={errors["api.public_url"] ? true : undefined}
             className="font-mono"
             onChange={(event) => {
+              if (readOnly) return;
               const value = event.target.value;
               update((prev) => ({
                 ...prev,
@@ -225,9 +261,9 @@ export function DomainSection({ draft, errors, disabled, dirty, update }: Sectio
             }}
           />
           {errors["api.public_url"] ? (
-            <FieldError>{errors["api.public_url"]}</FieldError>
+            <FieldError id="settings-public-url-desc">{errors["api.public_url"]}</FieldError>
           ) : (
-            <p className="m-0 text-[12px] text-faint">
+            <p id="settings-public-url-desc" className="m-0 text-[12px] text-faint">
               Webhook URL:{" "}
               <code className="font-mono text-fg-2">
                 {cleanPublicUrl ? `${cleanPublicUrl}/api/github/webhook` : "unset"}
@@ -246,7 +282,15 @@ const TTL_PRESETS = [
   { label: "30d", secs: 2_592_000 },
 ];
 
-export function AccessSection({ draft, errors, disabled, dirty, update }: SectionProps) {
+export function AccessSection({
+  draft,
+  errors,
+  disabled,
+  readOnly = false,
+  pending = false,
+  dirty,
+  update,
+}: SectionProps) {
   const [ttlText, setTtlText] = useState(() =>
     draft.api.session_ttl_secs === null ? "" : String(draft.api.session_ttl_secs),
   );
@@ -277,14 +321,14 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
         onChange={(checked) => update((prev) => ({ ...prev, api: { ...prev.api, allow_registration: checked } }))}
       />
       <div className="flex max-w-md flex-col gap-1.5">
-        <div className="flex min-h-4 items-center justify-between gap-2">
+        <div className="flex min-h-4 flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Label htmlFor="settings-session-ttl">Session TTL (seconds)</Label>
             {ttlHuman ? (
               <span className="font-mono text-[11px] leading-none tabular-nums text-muted">{ttlHuman}</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-2.5 text-[11.5px]">
+          <div className="flex items-center gap-1 text-[12px]">
             {TTL_PRESETS.map((preset) => {
               const active =
                 draft.api.session_ttl_secs === preset.secs ||
@@ -299,7 +343,7 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
                     update((prev) => ({ ...prev, api: { ...prev.api, session_ttl_secs: preset.secs } }));
                   }}
                   className={cn(
-                    "cursor-pointer bg-transparent p-0 font-mono transition-colors disabled:pointer-events-none disabled:opacity-40",
+                    "inline-flex min-h-6 cursor-pointer items-center rounded-code bg-transparent px-2 py-0.5 font-mono transition-colors hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40 [@media(max-width:820px)]:min-h-10 [@media(max-width:820px)]:px-2.5",
                     active ? "font-semibold text-fg underline underline-offset-4" : "text-muted hover:text-fg",
                   )}
                 >
@@ -314,7 +358,10 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
           type="number"
           min={300}
           max={31_536_000}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
+          aria-readonly={readOnly || undefined}
+          aria-describedby="settings-session-ttl-desc"
           value={ttlText}
           placeholder="604800 (7 days default)"
           aria-invalid={errors["api.session_ttl_secs"] ? true : undefined}
@@ -322,6 +369,7 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
           onFocus={() => setTtlFocused(true)}
           onBlur={() => setTtlFocused(false)}
           onChange={(event) => {
+            if (readOnly) return;
             const raw = event.target.value;
             setTtlText(raw);
             if (raw.trim() === "") {
@@ -338,9 +386,11 @@ export function AccessSection({ draft, errors, disabled, dirty, update }: Sectio
           }}
         />
         {errors["api.session_ttl_secs"] ? (
-          <FieldError>{errors["api.session_ttl_secs"]}</FieldError>
+          <FieldError id="settings-session-ttl-desc">{errors["api.session_ttl_secs"]}</FieldError>
         ) : (
-          <p className="m-0 text-[12px] text-faint">Leave blank for the 7-day default.</p>
+          <p id="settings-session-ttl-desc" className="m-0 text-[12px] text-faint">
+            Leave blank for the 7-day default.
+          </p>
         )}
       </div>
     </SectionCard>

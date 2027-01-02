@@ -142,10 +142,25 @@ function AuthPage() {
     event.preventDefault();
     if (pending) return;
     setError("");
+    if (!username.trim()) {
+      setError("Enter your username.");
+      setErrorDismissed(false);
+      setErrorKey((n) => n + 1);
+      document.getElementById("username")?.focus();
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
+      setErrorDismissed(false);
+      setErrorKey((n) => n + 1);
+      document.getElementById("password")?.focus();
+      return;
+    }
     if (copy.confirm && password !== confirm) {
       setError("The two passwords do not match.");
       setErrorDismissed(false);
       setErrorKey((n) => n + 1);
+      document.getElementById("confirm")?.focus();
       return;
     }
     setPending(true);
@@ -189,7 +204,7 @@ function AuthPage() {
             </div>
           ) : null}
 
-          <form method="post" action={endpoint} onSubmit={submit} className="flex flex-col gap-4">
+          <form method="post" action={endpoint} noValidate onSubmit={submit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="username" className="text-[13px] font-medium text-fg-2">
                 Username
@@ -198,6 +213,9 @@ function AuthPage() {
                 id="username"
                 name="username"
                 autoComplete="username"
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 placeholder="Enter your username"
                 required
                 autoFocus
@@ -208,7 +226,7 @@ function AuthPage() {
                   setUsername(e.target.value);
                   setErrorDismissed(true);
                 }}
-                className="h-9 rounded-control bg-surface px-3 text-[13px]"
+                className="h-9 rounded-control bg-surface px-3 text-[13px] [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:text-[1rem]"
               />
               {copy.confirm ? (
                 <p className="m-0 text-[12px] text-muted">3–32 characters: lowercase letters, digits, ., -, or _</p>
@@ -234,15 +252,14 @@ function AuthPage() {
                     setPassword(e.target.value);
                     setErrorDismissed(true);
                   }}
-                  className="h-9 rounded-control bg-surface pl-3 pr-10 text-[13px]"
+                  className="h-9 rounded-control bg-surface pl-3 pr-11 text-[13px] [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:pr-12 [@media(max-width:820px)]:text-[1rem]"
                 />
                 <button
                   type="button"
-                  tabIndex={-1}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:text-fg"
+                  className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:text-fg [@media(max-width:820px)]:size-10"
                 >
                   {showPassword ? (
                     <EyeSlash className="size-4" aria-hidden="true" />
@@ -273,7 +290,7 @@ function AuthPage() {
                     setConfirm(e.target.value);
                     setErrorDismissed(true);
                   }}
-                  className="h-9 rounded-control bg-surface px-3 text-[13px]"
+                  className="h-9 rounded-control bg-surface px-3 text-[13px] [@media(max-width:820px)]:h-11 [@media(max-width:820px)]:text-[1rem]"
                 />
               </div>
             ) : null}

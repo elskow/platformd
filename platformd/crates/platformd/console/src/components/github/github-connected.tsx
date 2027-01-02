@@ -87,7 +87,7 @@ export function GithubConnectedView({
                   <span className="truncate text-[14px] font-semibold text-fg">{active.account}</span>
                   <StatusDot lifecycle="running">connected</StatusDot>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11.5px] text-muted">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[12px] text-muted">
                   <span>#{active.id}</span>
                   {slug ? (
                     <a
@@ -124,14 +124,14 @@ export function GithubConnectedView({
                   return (
                     <li
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12.5px]"
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]"
                     >
                       <span className="flex items-center gap-2">
                         <span className="font-medium text-fg">{item.account}</span>
                         <span className="font-mono text-[11px] text-faint">#{item.id}</span>
                       </span>
                       {selected ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11.5px] text-green">
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] text-green">
                           <Check aria-hidden="true" className="size-3.5" />
                           Active
                         </span>
@@ -164,7 +164,7 @@ export function GithubConnectedView({
             <Key aria-hidden="true" className="size-4 text-muted" />
             <CardTitle>Webhook</CardTitle>
           </div>
-          <span className={`font-mono text-[11.5px] ${hasWebhookSecret ? "text-green" : "text-faint"}`}>
+          <span className={`font-mono text-[12px] ${hasWebhookSecret ? "text-green" : "text-faint"}`}>
             {hasWebhookSecret ? "Secret configured" : "No secret set"}
           </span>
         </CardHeader>
@@ -178,7 +178,7 @@ export function GithubConnectedView({
               </Button>
             </div>
           ) : (
-            <p className="m-0 text-[12.5px] text-muted">
+            <p className="m-0 text-[13px] text-muted">
               Set <strong className="font-medium text-fg">Public URL</strong> in{" "}
               <Link to="/admin/settings" className="text-fg underline underline-offset-2 hover:no-underline">
                 Settings

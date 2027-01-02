@@ -108,9 +108,9 @@ export function BackupPlanRow({
   const grid = canOperate ? BACKUP_GRID_ADMIN : BACKUP_GRID_READONLY;
 
   return (
-    <li className="px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/40">
+    <li role="row" className="px-4 py-3 transition-colors duration-150 ease-quiet hover:bg-surface-2/40">
       <div className={grid}>
-        <div className="min-w-0">
+        <div role="cell" className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <Link
               to="/apps/$name"
@@ -119,13 +119,13 @@ export function BackupPlanRow({
             >
               {row.workload}
             </Link>
-            <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
+            <span className="shrink-0 font-mono text-[12px] tabular-nums text-faint">
               {formatHour(row.hour)} daily
             </span>
           </div>
         </div>
 
-        <div className="flex min-w-0 items-center gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2">
+        <div role="cell" className="flex min-w-0 items-center gap-1.5 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2">
           {row.volumes.length === 0 ? (
             <span className="font-mono text-[12px] text-faint">No volumes</span>
           ) : (
@@ -138,7 +138,7 @@ export function BackupPlanRow({
           )}
         </div>
 
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[12px] tabular-nums [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-1 [@media(max-width:820px)]:justify-self-end">
+        <div role="cell" className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-[12px] tabular-nums [@media(max-width:820px)]:col-start-2 [@media(max-width:820px)]:row-start-1 [@media(max-width:820px)]:justify-self-end">
           <span className="text-fg-2">
             {row.archives}/{row.keep} kept
           </span>
@@ -159,7 +159,7 @@ export function BackupPlanRow({
         </div>
 
         {canOperate ? (
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-3 [@media(max-width:820px)]:justify-end [@media(max-width:820px)]:pt-1">
+          <div role="cell" className="flex items-center justify-end gap-1 whitespace-nowrap [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-3 [@media(max-width:820px)]:justify-end [@media(max-width:820px)]:pt-1">
             <Button variant="ghost" size="sm" asChild>
               <Link to="/apps/$name/edit" params={{ name: row.workload }} hash="backups">
                 <SlidersHorizontal aria-hidden="true" className="size-3.5" />

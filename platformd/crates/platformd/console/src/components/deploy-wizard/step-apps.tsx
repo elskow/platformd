@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MemberCard } from "@/routes/member-card";
 import type { MemberForm, MemberPatch } from "@/routes/member-form";
 import { Button } from "@/components/ui/button";
+import { handleTabListKeyDown } from "@/lib/a11y";
 
 const ComposeEditor = lazy(() =>
   import("@/components/deploy-wizard/compose-editor").then((m) => ({ default: m.ComposeEditor })),
@@ -105,6 +106,14 @@ export function StepApps({
               className="flex min-w-0 flex-wrap items-center gap-1.5"
               role="tablist"
               aria-label="Apps in this deployment"
+              onKeyDown={(event) =>
+                handleTabListKeyDown(
+                  event,
+                  rows.map((_, i) => i),
+                  active,
+                  onSelect,
+                )
+              }
             >
               {rows.map((member, index) => {
                 const selected = index === active;
@@ -124,6 +133,7 @@ export function StepApps({
                       type="button"
                       role="tab"
                       aria-selected={selected}
+                      tabIndex={selected ? 0 : -1}
                       onClick={() => onSelect(index)}
                       className={`inline-flex h-full cursor-pointer items-center gap-1.5 bg-transparent pl-2.5 font-mono text-[12px] text-inherit ${
                         rows.length > 1 ? "pr-1.5" : "pr-2.5"

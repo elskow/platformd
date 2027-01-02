@@ -14,7 +14,15 @@ import {
 
 export { FleetSection } from "./fleet-section";
 
-export function BuildsSection({ draft, errors, disabled, dirty, update }: SectionProps) {
+export function BuildsSection({
+  draft,
+  errors,
+  disabled,
+  readOnly = false,
+  pending = false,
+  dirty,
+  update,
+}: SectionProps) {
   return (
     <SectionCard
       id="settings-builds"
@@ -32,7 +40,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={formatDuration(draft.projects.poll_interval_secs)}
           hint="Polling cadence for connected repositories."
           error={errors["projects.poll_interval_secs"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, poll_interval_secs: value } }))}
         />
 
@@ -45,7 +54,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={formatDuration(draft.projects.nix_timeout_secs)}
           hint="Max duration for flake metadata and contract eval."
           error={errors["projects.nix_timeout_secs"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, nix_timeout_secs: value } }))}
         />
         <NumberField
@@ -57,7 +67,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={formatDuration(draft.projects.build_timeout_secs)}
           hint="Hard timeout per component build and Podman import."
           error={errors["projects.build_timeout_secs"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_timeout_secs: value } }))}
         />
         <NumberField
@@ -69,7 +80,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={formatBytes(draft.projects.max_build_log_bytes)}
           hint="Ring buffer cap per build log."
           error={errors["projects.max_build_log_bytes"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, max_build_log_bytes: value } }))}
         />
         <NumberField
@@ -80,7 +92,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           max={16}
           hint="Parallel derivations per nix build."
           error={errors["projects.build_max_jobs"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_max_jobs: value } }))}
         />
         <NumberField
@@ -91,7 +104,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           max={64}
           hint="CPU cores granted to each derivation."
           error={errors["projects.build_cores"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_cores: value } }))}
         />
         <NumberField
@@ -103,7 +117,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={draft.projects.build_mem_mib === 0 ? "unlimited" : undefined}
           hint="systemd scope MemoryMax (0 = unlimited, or 128–1,048,576 MiB)."
           error={errors["projects.build_mem_mib"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_mem_mib: value } }))}
         />
         <NumberField
@@ -115,7 +130,8 @@ export function BuildsSection({ draft, errors, disabled, dirty, update }: Sectio
           formatted={draft.projects.build_cpu_percent === 0 ? "unlimited" : undefined}
           hint="systemd scope CPUQuota (100 = 1 core, 0 = unlimited)."
           error={errors["projects.build_cpu_percent"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, projects: { ...prev.projects, build_cpu_percent: value } }))}
         />
       </div>
@@ -165,6 +181,8 @@ export function RetentionSection({
   draft,
   errors,
   disabled,
+  readOnly = false,
+  pending = false,
   dirty,
   nixGc,
   gcPending,
@@ -219,7 +237,8 @@ export function RetentionSection({
           formatted={formatDuration(draft.retention.nix_gc_interval_secs)}
           hint="Minimum seconds between scheduled GC runs (default 86,400 = 24h)."
           error={errors["retention.nix_gc_interval_secs"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) =>
             update((prev) => ({ ...prev, retention: { ...prev.retention, nix_gc_interval_secs: value } }))
           }
@@ -233,7 +252,8 @@ export function RetentionSection({
           formatted={draft.retention.nix_gc_max_mib === 0 ? "full GC" : undefined}
           hint="Pass --max to nix store gc (0 = collect all unreferenced paths)."
           error={errors["retention.nix_gc_max_mib"]}
-          disabled={disabled}
+          disabled={pending}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, retention: { ...prev.retention, nix_gc_max_mib: value } }))}
         />
       </div>

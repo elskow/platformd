@@ -15,6 +15,7 @@ pub use validate::validate;
 
 pub(crate) fn check_existing(
     api: &Api,
+    deployment: &str,
     batch: &[(usize, App)],
     problems: &mut BTreeMap<String, String>,
 ) -> Option<(SpecFile, platform_domain::FleetSpec)> {
@@ -49,6 +50,20 @@ pub(crate) fn check_existing(
             return None;
         }
     };
+    if !deployment.is_empty() {
+        let taken = fleet
+            .projects
+            .iter()
+            .any(|project| project.name.as_str() == deployment)
+            || live_apps
+                .iter()
+                .any(|app| app.deployment_name() == Some(deployment));
+        if taken {
+            problems.entry("deployment".to_string()).or_insert_with(|| {
+                format!("Deployment \"{deployment}\" already exists. Choose a different name.")
+            });
+        }
+    }
     reject_batch_collisions(batch, &live_apps, problems);
     if batch.is_empty() && problems.is_empty() {
         problems.insert(

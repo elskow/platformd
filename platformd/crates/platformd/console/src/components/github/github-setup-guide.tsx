@@ -21,12 +21,12 @@ function CopyRow({
         <span className="text-[11px] text-faint">{caption}</span>
       </div>
       <div className="flex items-center justify-between gap-2 rounded-control border border-border/70 bg-bg/75 px-2.5 py-1.5">
-        <code className="min-w-0 truncate font-mono text-[11.5px] text-fg">{value}</code>
+        <code className="min-w-0 truncate font-mono text-[12px] text-fg">{value}</code>
         <button
           type="button"
           onClick={onCopy}
           aria-label={`Copy ${label}`}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-[11.5px] text-muted transition-colors hover:text-fg"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-[12px] text-muted transition-colors hover:text-fg"
         >
           {copied ? (
             <Check aria-hidden="true" className="size-3.5 text-green" />
@@ -66,7 +66,7 @@ export function GithubSetupGuide({
   return (
     <aside
       aria-label="GitHub App setup reference"
-      className="flex min-w-0 flex-col gap-4 rounded-card border border-border/80 bg-surface-2/15 p-4 text-[12.5px]"
+      className="flex min-w-0 flex-col gap-4 rounded-card border border-border/80 bg-surface-2/15 p-4 text-[13px]"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="m-0 text-[13px] font-semibold text-fg">Setup reference</h2>
@@ -86,7 +86,7 @@ export function GithubSetupGuide({
           <StepMarker number={1} />
           <div className="flex min-w-0 flex-col gap-1">
             <span className="font-medium text-fg">Repository permissions</span>
-            <span className="font-mono text-[11.5px] text-muted">
+            <span className="font-mono text-[12px] text-muted">
               Contents: Read · Metadata: Read
             </span>
           </div>
@@ -137,7 +137,7 @@ export function GithubSetupGuide({
           <div className="flex min-w-0 flex-col gap-1">
             <span className="font-medium text-fg">Generate private key</span>
             <p className="m-0 text-[12px] leading-relaxed text-muted">
-              Download the <code className="font-mono text-[11.5px] text-fg-2">.pem</code> key from
+              Download the <code className="font-mono text-[12px] text-fg-2">.pem</code> key from
               your GitHub App settings and upload or drop it into the form.
             </p>
           </div>

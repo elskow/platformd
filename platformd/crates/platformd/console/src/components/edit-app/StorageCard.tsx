@@ -25,7 +25,7 @@ export function StorageCard({
             <span className="size-1.5 rounded-full bg-amber" aria-label="Edited" />
           ) : null}
         </div>
-        <span className="font-mono text-[11.5px] text-faint">
+        <span className="font-mono text-[12px] text-faint">
           {current.volumes.length} {current.volumes.length === 1 ? "volume" : "volumes"}
         </span>
       </CardHeader>

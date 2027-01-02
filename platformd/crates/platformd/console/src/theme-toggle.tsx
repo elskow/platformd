@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { applyTheme, readTheme, type Theme } from "./theme";
 
 export function useTheme() {
@@ -41,17 +42,18 @@ export function ThemeToggle({
 }) {
   const label = light ? "Switch to dark mode" : "Switch to light mode";
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={`text-muted hover:text-fg ${className}`}
-      aria-label={label}
-      aria-pressed={!light}
-      title={label}
-      onClick={onToggle}
-    >
-      {light ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
-    </Button>
+    <Tooltip content={label} side="bottom">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={`text-muted hover:text-fg ${className}`}
+        aria-label={label}
+        aria-pressed={!light}
+        onClick={onToggle}
+      >
+        {light ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
+      </Button>
+    </Tooltip>
   );
 }

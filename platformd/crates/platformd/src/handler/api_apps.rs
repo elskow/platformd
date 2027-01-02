@@ -25,6 +25,13 @@ fn spec_context(api: &Api, exclude_app: Option<&str>) -> SpecContext {
     let mut existing_deployments: Vec<String> = apps
         .iter()
         .filter_map(|app| app.deployment_name().map(ToString::to_string))
+        .chain(
+            fleet
+                .as_ref()
+                .map_or(&[][..], |fleet| fleet.projects.as_slice())
+                .iter()
+                .map(|project| project.name.to_string()),
+        )
         .collect();
     existing_deployments.sort_unstable();
     existing_deployments.dedup();

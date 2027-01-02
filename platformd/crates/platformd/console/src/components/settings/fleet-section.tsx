@@ -13,6 +13,8 @@ export function FleetSection({
   draft,
   errors,
   disabled,
+  readOnly = false,
+  pending = false,
   dirty,
   usage,
   update,
@@ -79,7 +81,8 @@ export function FleetSection({
           max={256}
           hint="Maximum components across local apps and projects."
           error={errors["fleet.max_apps"]}
-          disabled={disabled || !enforceLimits}
+          disabled={pending || !enforceLimits}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, max_apps: value } }))}
         />
         <NumberField
@@ -90,7 +93,8 @@ export function FleetSection({
           max={1_048_576}
           hint="Total memory budget including per-kind overhead."
           error={errors["fleet.budget_mib"]}
-          disabled={disabled || !enforceLimits}
+          disabled={pending || !enforceLimits}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, budget_mib: value } }))}
         />
         <NumberField
@@ -106,7 +110,8 @@ export function FleetSection({
               : "Disabled while scale to zero is off."
           }
           error={errors["fleet.warm_after_secs"]}
-          disabled={disabled || !scaleToZero}
+          disabled={pending || !scaleToZero}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, warm_after_secs: value } }))}
         />
         <NumberField
@@ -117,7 +122,8 @@ export function FleetSection({
           max={draft.fleet.budget_mib}
           hint="Default reserved memory for projects without an explicit quota."
           error={errors["fleet.default_quota_mib"]}
-          disabled={disabled || !enforceLimits}
+          disabled={pending || !enforceLimits}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, default_quota_mib: value } }))}
         />
         <NumberField
@@ -128,7 +134,8 @@ export function FleetSection({
           max={draft.fleet.max_apps}
           hint="Default component slot limit for projects without an explicit quota."
           error={errors["fleet.default_quota_apps"]}
-          disabled={disabled || !enforceLimits}
+          disabled={pending || !enforceLimits}
+          readOnly={readOnly}
           onChange={(value) => update((prev) => ({ ...prev, fleet: { ...prev.fleet, default_quota_apps: value } }))}
         />
       </div>

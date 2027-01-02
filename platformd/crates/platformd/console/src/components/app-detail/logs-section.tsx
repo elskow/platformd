@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowsClockwise, Check, CircleNotch, Copy, Key, MagnifyingGlass, Pause, PencilSimple, Play, TerminalWindow, TextIndent } from "@phosphor-icons/react";
+import { ArrowsClockwise, Check, CircleNotch, Copy, Key, MagnifyingGlass, Pause, PencilSimple, Play, TerminalWindow, TextIndent, X } from "@phosphor-icons/react";
 
 import type { AppDetail } from "../../api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export function LogsSection({
   app,
@@ -194,58 +195,72 @@ export function LogsSection({
                   disabled={activeLogs.length === 0}
                   placeholder="Filter logs…"
                   aria-label="Filter log lines"
-                  className="h-7 w-full rounded-control border border-border-strong bg-surface pl-8 pr-2.5 text-[12px] text-fg placeholder:text-faint hover:border-fg-2/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-7 w-full rounded-control border border-border-strong bg-surface pl-8 pr-7 text-[12px] text-fg placeholder:text-faint hover:border-fg-2/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-50"
                 />
+                {filter ? (
+                  <button
+                    type="button"
+                    aria-label="Clear log filter"
+                    onClick={() => setFilter("")}
+                    className="absolute right-1 top-1/2 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+                  >
+                    <X aria-hidden="true" className="size-3" weight="bold" />
+                  </button>
+                ) : null}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setLineWrapping((prev) => !prev)}
-                aria-pressed={lineWrapping}
-                disabled={!hasLogs}
-                title="Toggle line wrapping"
-                className={`inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] transition-colors disabled:pointer-events-none disabled:opacity-45 ${
-                  lineWrapping
-                    ? "border-border bg-surface-2 text-fg"
-                    : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
-                }`}
-              >
-                <TextIndent aria-hidden="true" className="size-3.5" />
-                <span className="hidden sm:inline">Wrap</span>
-              </button>
+              <Tooltip content="Toggle line wrapping" side="top">
+                <button
+                  type="button"
+                  onClick={() => setLineWrapping((prev) => !prev)}
+                  aria-pressed={lineWrapping}
+                  disabled={!hasLogs}
+                  className={`inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] transition-colors disabled:pointer-events-none disabled:opacity-45 ${
+                    lineWrapping
+                      ? "border-border bg-surface-2 text-fg"
+                      : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-fg"
+                  }`}
+                >
+                  <TextIndent aria-hidden="true" className="size-3.5" />
+                  <span className="hidden sm:inline">Wrap</span>
+                </button>
+              </Tooltip>
 
-              <button
-                type="button"
-                onClick={copyLogs}
-                disabled={!hasLogs}
-                title="Copy visible log lines"
-                className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-45"
-              >
-                {copied ? (
-                  <Check aria-hidden="true" className="size-3.5 text-green" />
-                ) : (
-                  <Copy aria-hidden="true" className="size-3.5" />
-                )}
+              <Tooltip content="Copy visible log lines" side="top">
+                <button
+                  type="button"
+                  onClick={copyLogs}
+                  disabled={!hasLogs}
+                  className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-45"
+                >
+                  {copied ? (
+                    <Check aria-hidden="true" className="size-3.5 text-green" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  )}
 
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </button>
+                  <span>{copied ? "Copied" : "Copy"}</span>
+                </button>
+              </Tooltip>
 
               <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-border" />
 
-              <button
-                type="button"
-                aria-pressed={paused}
-                onClick={onToggle}
-                className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] font-medium text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
-              >
-                {paused ? (
-                  <Play aria-hidden="true" className="size-3.5" />
-                ) : (
-                  <Pause aria-hidden="true" className="size-3.5" />
-                )}
+              <Tooltip content={paused ? "Resume live log stream" : "Pause live log stream"} side="top">
+                <button
+                  type="button"
+                  aria-pressed={paused}
+                  onClick={onToggle}
+                  className="inline-flex h-7 items-center gap-1 rounded-control border border-transparent px-2 text-[12px] font-medium text-muted transition-colors hover:border-border hover:bg-surface-2 hover:text-fg"
+                >
+                  {paused ? (
+                    <Play aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <Pause aria-hidden="true" className="size-3.5" />
+                  )}
 
-                <span>{paused ? "Resume" : "Pause"}</span>
-              </button>
+                  <span>{paused ? "Resume" : "Pause"}</span>
+                </button>
+              </Tooltip>
             </div>
           ) : null}
         </div>

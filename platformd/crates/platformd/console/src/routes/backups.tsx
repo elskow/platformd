@@ -151,7 +151,7 @@ export function BackupsPage() {
               }
             />
           ) : (
-            <Card className="flex min-h-0 flex-col overflow-hidden">
+            <Card className="flex min-h-0 flex-col overflow-hidden" role="table" aria-label="Backup plans">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">
@@ -161,22 +161,27 @@ export function BackupsPage() {
                     {filteredRows.length}
                   </Badge>
                 </div>
-                <span className="font-mono text-[11.5px] text-faint">
+                <span className="font-mono text-[12px] text-faint">
                   {isFiltering ? `Showing ${filteredRows.length} of ${rows.length}` : summary}
                 </span>
               </div>
 
-              <div
-                aria-hidden="true"
-                className={`${grid} shrink-0 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
-              >
-                <span>App</span>
-                <span>Volumes</span>
-                <span>Retention</span>
-                {canOperate ? <span className="text-right">Actions</span> : null}
+              <div role="rowgroup" className="shrink-0">
+                <div
+                  role="row"
+                  className={`${grid} border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden`}
+                >
+                  <span role="columnheader">App</span>
+                  <span role="columnheader">Volumes</span>
+                  <span role="columnheader">Retention</span>
+                  {canOperate ? <span role="columnheader" className="text-right">Actions</span> : null}
+                </div>
               </div>
 
-              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
+              <ul
+                role="rowgroup"
+                className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0"
+              >
                 {filteredRows.map((row) => (
                   <BackupPlanRow
                     key={row.workload}

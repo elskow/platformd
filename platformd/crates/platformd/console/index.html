@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="robots" content="noindex,nofollow" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0c0c0b" />
     <title>platformd</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
@@ -46,6 +47,8 @@
           const persist = (next) => {
             root.dataset.theme = next;
             root.style.colorScheme = next;
+            const meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", next === "light" ? "#f7f6f3" : "#0c0c0b");
             try {
               localStorage.setItem("platformd-theme", next);
               localStorage.setItem("theme", next);
@@ -60,6 +63,8 @@
         } catch (_) {
           document.documentElement.dataset.theme = "dark";
           document.documentElement.style.colorScheme = "dark";
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", "#0c0c0b");
         }
       })();
     </script>

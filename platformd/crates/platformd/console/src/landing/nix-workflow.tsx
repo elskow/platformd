@@ -69,7 +69,7 @@ export function NixWorkflow() {
 
         <div className="flex flex-col gap-4">
           <div className="flex-1 rounded-2xl border border-border bg-surface p-5">
-            <h3 className="m-0 text-[13.5px] font-semibold text-fg">1. Verify locally</h3>
+            <h3 className="m-0 text-[14px] font-semibold text-fg">1. Verify locally</h3>
             <div className="mt-3 rounded-control border border-border bg-bg px-3 py-2 font-mono text-[12px] text-fg">
               $ nix run .#dev
             </div>
@@ -81,7 +81,7 @@ export function NixWorkflow() {
           </div>
 
           <div className="flex-1 rounded-2xl border border-border bg-surface p-5">
-            <h3 className="m-0 text-[13.5px] font-semibold text-fg">2. Push to deploy</h3>
+            <h3 className="m-0 text-[14px] font-semibold text-fg">2. Push to deploy</h3>
             <div className="mt-3 rounded-control border border-border bg-bg px-3 py-2 font-mono text-[12px] text-fg">
               $ git push origin main
             </div>
@@ -102,7 +102,7 @@ export function NixWorkflow() {
           type="button"
           onClick={() => void handleCopy()}
           aria-label="Copy starter template command"
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1 text-[11.5px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:text-fg"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-fg-2 transition-colors hover:border-border-strong hover:text-fg"
         >
           {copied ? (
             <Check aria-hidden="true" className="size-3.5 text-green" />

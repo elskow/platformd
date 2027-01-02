@@ -23,7 +23,7 @@ export function FormGrid({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4 p-4",
+        "grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-4 p-4",
         className,
       )}
       {...props}

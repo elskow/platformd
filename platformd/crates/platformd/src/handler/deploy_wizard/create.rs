@@ -112,7 +112,7 @@ pub fn create_deployment_with_routes(
         .spec_lock
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some((spec, mut fleet)) = check_existing(api, &batch, &mut problems) else {
+    let Some((spec, mut fleet)) = check_existing(api, deployment, &batch, &mut problems) else {
         return Err(problems.into_iter().collect());
     };
     if !problems.is_empty() {

@@ -24,7 +24,7 @@ export function SearchInput({
   id?: string;
 }) {
   return (
-    <div className={cn("relative min-w-52 flex-1", className)}>
+    <div className={cn("relative min-w-0 flex-1 sm:min-w-52", className)}>
       <MagnifyingGlass
         aria-hidden="true"
         className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint"
@@ -37,7 +37,7 @@ export function SearchInput({
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
         className={cn(
-          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-8 text-[13px] text-fg transition-[color,background-color,border-color,box-shadow] duration-150 ease-quiet hover:border-fg-2/40 placeholder:text-faint focus-visible:border-fg-2/70 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-fg/12",
+          "h-8 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-8 pr-9 text-[13px] text-fg transition-[color,background-color,border-color,box-shadow] duration-150 ease-quiet hover:border-fg-2/60 placeholder:text-faint focus-visible:border-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-fg [@media(max-width:820px)]:min-h-11 [@media(max-width:820px)]:pr-11 [@media(max-width:820px)]:text-[1rem]",
           inputClassName,
         )}
       />
@@ -46,9 +46,9 @@ export function SearchInput({
           type="button"
           onClick={() => onValueChange("")}
           aria-label={clearLabel}
-          className="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+          className="absolute right-1 top-1/2 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-code text-faint transition-colors hover:bg-surface-2 hover:text-fg [@media(max-width:820px)]:size-10"
         >
-          <X aria-hidden="true" className="size-3" weight="bold" />
+          <X aria-hidden="true" className="size-3.5" weight="bold" />
         </button>
       ) : null}
     </div>
@@ -106,7 +106,7 @@ export function SegmentedFilter<T extends string | number | null>({
             aria-pressed={active}
             onClick={() => onValueChange(option.id)}
             className={cn(
-              "inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-code border px-2.5 text-[12px] font-medium transition-colors duration-150 ease-quiet",
+              "inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px] border px-2.5 text-[12px] font-medium transition-colors duration-150 ease-quiet",
               size === "sm" && "px-2 text-[11px]",
               active
                 ? "border-border bg-surface text-fg"
@@ -145,7 +145,7 @@ export function SegmentedFilter<T extends string | number | null>({
         >
           <SelectTrigger
             aria-label={ariaLabel}
-            className="h-8 w-full bg-surface text-[12.5px]"
+            className="w-full bg-surface text-[13px]"
           >
             <span className="flex min-w-0 items-center gap-1.5 truncate">
               <span className="shrink-0 text-faint">{mobileSelectLabel}:</span>

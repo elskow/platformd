@@ -31,7 +31,7 @@ function MenuItem({
       role="menuitem"
       disabled={disabled}
       onClick={onSelect}
-      className={`flex w-full cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors duration-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-3.5 [&_svg]:shrink-0 ${
+      className={`flex w-full cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors duration-100 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:size-3.5 [&_svg]:shrink-0 ${
         destructive
           ? "text-red hover:bg-red-soft"
           : "text-fg-2 hover:bg-surface-2 hover:text-fg"

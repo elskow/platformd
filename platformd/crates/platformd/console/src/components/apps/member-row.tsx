@@ -55,14 +55,16 @@ export function MemberRow({
             : "grid-cols-[minmax(0,1.4fr)_6.5rem_minmax(0,1fr)_6.5rem]"
         }`}
       >
-        <div className={selectable ? "flex min-w-0 items-center gap-2.5" : "min-w-0"}>
+        <div className={selectable ? "flex min-w-0 items-center gap-1.5" : "min-w-0"}>
           {selectable ? (
-            <Checkbox
-              aria-label={`Select ${app.name}`}
-              checked={checked}
-              onCheckedChange={(value) => onToggle?.(value === true)}
-              className="shrink-0"
-            />
+            <label className="-ml-1.5 inline-grid size-7 shrink-0 cursor-pointer place-items-center rounded-code [@media(max-width:820px)]:size-11">
+              <Checkbox
+                aria-label={`Select ${app.name}`}
+                checked={checked}
+                onCheckedChange={(value) => onToggle?.(value === true)}
+                className="shrink-0"
+              />
+            </label>
           ) : null}
 
           <div className="min-w-0">
@@ -75,7 +77,7 @@ export function MemberRow({
                 {app.name}
               </Link>
 
-              <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-faint">
+              <span className="shrink-0 font-mono text-[12px] tabular-nums text-faint">
                 {app.kind}
                 {app.port ? ` · :${app.port}` : ""}
                 {app.kind === "web" && app.always_on ? " · always on" : ""}

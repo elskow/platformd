@@ -55,7 +55,9 @@ export function useDeployWizard() {
     rows.some((m) => m.name.trim() !== "" || m.image.trim() !== "" || m.env_text.trim() !== "");
   useUnsavedGuard(dirty, undefined, submittedRef);
 
-  const nameValid = NAME_RE.test(deployment);
+  const existingDeployments = form.data?.existing_deployments ?? [];
+  const nameTaken = deployment.length > 0 && existingDeployments.includes(deployment);
+  const nameValid = NAME_RE.test(deployment) && !nameTaken;
   const filledEntries = rows
     .map((member, index) => ({ member, index }))
     .filter(({ member }) => member.name.trim().length > 0);
@@ -327,6 +329,7 @@ export function useDeployWizard() {
     errorsByIndex,
     memberProblems,
     allProblems,
+    nameTaken,
     nameValid,
     filledEntries,
     filled,

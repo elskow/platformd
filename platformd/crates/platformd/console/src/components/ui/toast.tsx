@@ -39,7 +39,7 @@ const ToastContext = createContext<ToastApi | null>(null);
 const TONE_DURATION: Record<ToastTone, number> = {
   success: 4500,
   info: 4500,
-  error: 8000,
+  error: 0,
 };
 
 const MAX_TOASTS = 3;
@@ -163,7 +163,7 @@ function ToastItem({ toast, onDismiss }: { toast: ToastRecord; onDismiss: (id: s
         type="button"
         aria-label="Dismiss notification"
         onClick={() => onDismiss(toast.id)}
-        className="-m-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-faint transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg sm:size-6"
+        className="-m-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-control text-faint transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg [@media(max-width:820px)]:size-10"
       >
         <X aria-hidden="true" className="size-3" weight="bold" />
       </button>

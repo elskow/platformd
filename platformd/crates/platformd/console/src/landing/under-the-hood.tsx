@@ -37,7 +37,7 @@ export function UnderTheHood() {
                 weight="regular"
                 aria-hidden="true"
               />
-              <div className="mt-3.5 text-[13.5px] font-medium leading-[1.35] text-fg-2">
+              <div className="mt-3.5 text-[14px] font-medium leading-[1.35] text-fg-2">
                 <div>{item.line1}</div>
                 <div>{item.line2}</div>
               </div>

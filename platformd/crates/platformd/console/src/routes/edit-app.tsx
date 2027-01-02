@@ -14,6 +14,7 @@ import { ManagedByProjectBanner } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
 import { EditAppSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { handleTabListKeyDown } from "@/lib/a11y";
 
 type EditAppTab = "general" | "health" | "storage";
 
@@ -124,6 +125,7 @@ export function EditAppPage({ name }: { name: string }) {
           <div
             role="tablist"
             aria-label="Configuration sections"
+            onKeyDown={(event) => handleTabListKeyDown(event, tabs.map((t) => t.id), tab, setTab)}
             className="sheet-scroll flex flex-nowrap items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
           >
             {tabs.map((item) => {
@@ -134,8 +136,9 @@ export function EditAppPage({ name }: { name: string }) {
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setTab(item.id)}
-                  className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
+                  className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg [@media(max-width:820px)]:min-h-11 ${
                     active
                       ? "border-fg text-fg"
                       : "border-transparent text-muted hover:text-fg"
@@ -158,6 +161,7 @@ export function EditAppPage({ name }: { name: string }) {
 
           <form
             id="edit-app-form"
+            noValidate
             className="flex min-w-0 flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();

@@ -18,6 +18,7 @@ import { EmptyState, PageHead, PageStack, PageSub } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/errors";
+import { handleTabListKeyDown } from "@/lib/a11y";
 
 type ConnectedTab = "connection" | "credentials";
 type SetupStep = 1 | 2;
@@ -208,6 +209,9 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
           <div
             role="tablist"
             aria-label="GitHub sections"
+            onKeyDown={(event) =>
+              handleTabListKeyDown(event, ["connection", "credentials"] as const, tab, setTab)
+            }
             className="sheet-scroll flex flex-nowrap items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
           >
             {(
@@ -223,8 +227,9 @@ export function GithubSettingsPage({ installationId }: { installationId?: string
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  tabIndex={active ? 0 : -1}
                   onClick={() => setTab(item.id)}
-                  className={`relative -mb-px inline-flex cursor-pointer items-center border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
+                  className={`relative -mb-px inline-flex cursor-pointer items-center border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg [@media(max-width:820px)]:min-h-11 ${
                     active ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
                   }`}
                 >

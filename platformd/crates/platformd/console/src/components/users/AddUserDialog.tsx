@@ -56,6 +56,7 @@ export function AddUserDialog({
         </AlertDialogHeader>
 
         <form
+          noValidate
           className="mt-4 flex flex-col gap-3.5"
           onSubmit={(event) => {
             event.preventDefault();
@@ -79,6 +80,9 @@ export function AddUserDialog({
             <Input
               id="new-username"
               autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               autoFocus
               placeholder="alice"
               value={username}

@@ -51,9 +51,9 @@ export function UserListRow({
   const rowGrid = canAct ? ROW_GRID_ADMIN : ROW_GRID_READONLY;
 
   return (
-    <li className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
+    <li role="row" className="px-4 py-3 transition-colors duration-120 ease-quiet hover:bg-surface-2/50">
       <div className={rowGrid}>
-        <div className="flex min-w-0 items-center gap-3">
+        <div role="cell" className="flex min-w-0 items-center gap-3">
           <span
             className={`grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${
               user.disabled ? "bg-surface-2 text-faint" : "bg-surface-3 text-fg-2"
@@ -78,7 +78,7 @@ export function UserListRow({
           </div>
         </div>
 
-        <div className={`min-w-0 ${canAct ? "[@media(max-width:1024px)]:justify-self-end" : "[@media(max-width:820px)]:justify-self-end"}`}>
+        <div role="cell" className={`min-w-0 ${canAct ? "[@media(max-width:1024px)]:justify-self-end" : "[@media(max-width:820px)]:justify-self-end"}`}>
           {user.disabled ? (
             <StatusDot lifecycle="failed">Disabled</StatusDot>
           ) : (
@@ -86,7 +86,7 @@ export function UserListRow({
           )}
         </div>
 
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div role="cell" className="flex min-w-0 items-center gap-1.5">
           {editable ? (
             <>
               <Select
@@ -159,7 +159,7 @@ export function UserListRow({
         </div>
 
         {canAct ? (
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <div role="cell" className="flex items-center justify-end gap-1 whitespace-nowrap">
             {isSelf ? (
               <span className="font-mono text-[11px] text-faint">Current session</span>
             ) : (
@@ -241,6 +241,7 @@ export function UserListRow({
             </AlertDialogHeader>
 
             <form
+              noValidate
               className="mt-4 flex flex-col gap-3.5"
               onSubmit={(event) => {
                 event.preventDefault();

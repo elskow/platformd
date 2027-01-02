@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { BrandMark } from "@/components/brand-mark";
 import { BrandingProvider, useBranding } from "@/lib/branding";
+import { handleTabListKeyDown } from "@/lib/a11y";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import { FaqSection } from "./landing/faq-section";
@@ -107,7 +108,7 @@ function LandingPage() {
           <nav aria-label="Primary" className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4">
             <a
               href="/"
-              className="group inline-flex items-center gap-2.5 text-[14.5px] font-semibold tracking-[-0.015em] text-[#111110] no-underline hover:no-underline dark:text-[#f4f3ef]"
+              className="group inline-flex items-center gap-2.5 text-[14px] font-semibold tracking-[-0.015em] text-[#111110] no-underline hover:no-underline dark:text-[#f4f3ef]"
             >
               <BrandMark className="size-6" />
               <span>{branding.name}</span>
@@ -142,7 +143,7 @@ function LandingPage() {
           </h1>
 
           <p
-            className="pd-hero-rise m-0 mt-4 max-w-[540px] text-center text-[14.5px] leading-relaxed text-[#5c5a54] sm:text-[15.5px] dark:text-[#a19f97]"
+            className="pd-hero-rise m-0 mt-4 max-w-[540px] text-center text-[14px] leading-relaxed text-[#575652] sm:text-[16px] dark:text-[#9f9d95]"
             style={{ animationDelay: "40ms" }}
           >
             Build from Nix flakes or container images, auto-route web apps with zero port config, and sleep idle
@@ -156,7 +157,7 @@ function LandingPage() {
           >
             <a
               href="/auth/login"
-              className="group inline-flex h-11 items-center gap-2 rounded-full bg-[#111110] px-6 text-[13.5px] font-medium text-[#ffffff] no-underline transition-all duration-150 hover:bg-[#2a2a28] hover:no-underline active:scale-[0.98] dark:bg-[#f4f3ef] dark:text-[#111110] dark:hover:bg-[#e2e0d8]"
+              className="group inline-flex h-11 items-center gap-2 rounded-full bg-[#111110] px-6 text-[14px] font-medium text-[#ffffff] no-underline transition-[background-color,border-color,transform] duration-150 hover:bg-[#2a2a28] hover:no-underline active:scale-[0.98] dark:bg-[#f4f3ef] dark:text-[#111110] dark:hover:bg-[#e2e0d8]"
             >
               <span>Sign in</span>
               <ArrowRight
@@ -168,14 +169,14 @@ function LandingPage() {
             {offersRegister ? (
               <a
                 href="/auth/register"
-                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-all duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
+                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[14px] font-medium text-[#111110] no-underline transition-[background-color,border-color,transform] duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
               >
                 Create account
               </a>
             ) : (
               <a
                 href="#under-the-hood"
-                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[13.5px] font-medium text-[#111110] no-underline transition-all duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
+                className="inline-flex h-11 items-center rounded-full border border-black/10 bg-white/90 px-6 text-[14px] font-medium text-[#111110] no-underline transition-[background-color,border-color,transform] duration-150 hover:bg-white hover:no-underline active:scale-[0.98] dark:border-white/15 dark:bg-white/10 dark:text-[#f4f3ef] dark:hover:bg-white/15"
               >
                 See how it works
               </a>
@@ -201,6 +202,14 @@ function LandingPage() {
             ref={tabListRef}
             role="tablist"
             aria-label="Console preview tabs"
+            onKeyDown={(event) =>
+              handleTabListKeyDown(
+                event,
+                DEMO_TABS.map((t) => t.id),
+                activeTab,
+                setActiveTab,
+              )
+            }
             className="relative inline-flex shrink-0 items-center justify-center gap-0.5 rounded-full border border-border/80 bg-surface-2 p-1 sm:gap-1"
           >
             <span
@@ -226,8 +235,9 @@ function LandingPage() {
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative z-10 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-150 sm:px-4 sm:text-[13px] ${
+                  className={`relative z-10 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 sm:px-4 [@media(max-width:820px)]:min-h-10 ${
                     selected
                       ? pillStyle.ready
                         ? "text-fg"

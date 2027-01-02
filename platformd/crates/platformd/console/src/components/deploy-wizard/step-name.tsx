@@ -7,18 +7,21 @@ import { Label } from "@/components/ui/label";
 export function StepName({
   deployment,
   nameValid,
-  existingDeployments,
+  nameTaken,
   onDeploymentChange,
   onContinue,
 }: {
   deployment: string;
   nameValid: boolean;
-  existingDeployments: string[];
+  nameTaken: boolean;
   onDeploymentChange: (value: string) => void;
   onContinue: () => void;
 }) {
+  const showError = deployment.length > 0 && (!nameValid || nameTaken);
+
   return (
     <form
+      noValidate
       className="overflow-hidden rounded-card border border-border bg-surface"
       onSubmit={(event) => {
         event.preventDefault();
@@ -42,7 +45,7 @@ export function StepName({
             Deployment name
           </Label>
           <span className="text-[12px] text-muted">
-            Shared group for apps that start, stop, and link together.
+            Unique name for a group of apps that start, stop, and link together.
           </span>
         </div>
 
@@ -51,35 +54,28 @@ export function StepName({
             id="deployment-name"
             value={deployment}
             autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             autoFocus
             placeholder="storefront"
-            aria-invalid={deployment.length > 0 && !nameValid ? true : undefined}
+            aria-invalid={showError ? true : undefined}
+            aria-describedby={showError ? "deployment-name-err" : undefined}
             onChange={(event) => onDeploymentChange(event.target.value.trim().toLowerCase())}
             className="h-8 bg-bg font-mono text-[13px] aria-[invalid=true]:border-red"
           />
-          {existingDeployments.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[12px] text-muted">Existing:</span>
-              {existingDeployments.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => onDeploymentChange(name)}
-                  className={`cursor-pointer rounded-control border px-2 py-0.5 font-mono text-[12px] transition-colors duration-120 ease-quiet ${
-                    deployment === name
-                      ? "border-accent bg-accent text-accent-fg"
-                      : "border-border bg-bg text-muted hover:border-border-strong hover:text-fg"
-                  }`}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {deployment && !nameValid ? (
-            <p className="m-0 flex items-center gap-1.5 text-[12px] text-red" role="alert">
+          {showError ? (
+            <p
+              id="deployment-name-err"
+              className="m-0 flex items-center gap-1.5 text-[12px] text-red"
+              role="alert"
+            >
               <WarningCircle className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Use 3–32 lowercase letters, numbers, or hyphens; start with a letter and end with a letter or number.</span>
+              <span>
+                {nameTaken
+                  ? `Deployment "${deployment}" already exists. Choose a different name.`
+                  : "Use 3–32 lowercase letters, numbers, or hyphens; start with a letter and end with a letter or number."}
+              </span>
             </p>
           ) : null}
         </div>

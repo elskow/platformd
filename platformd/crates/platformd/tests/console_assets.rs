@@ -52,7 +52,7 @@ fn the_shell_is_served_at_the_root() {
                 name == "content-security-policy"
                     && value
                         == "default-src 'self'; \
-                            script-src 'self' 'sha256-2oMHQW/orfHS6Lb88+e73QcTUawy1rhf4lJcL6ARpws=' 'sha256-pjC0oHm2jY20LL6xhFp6HyFFc0VddAAbBlQ1iSS8Vug='; \
+                            script-src 'self' 'sha256-Q8faKHSBZLwQDiEZOi1cOoZin9CE5fqWIG5CdSzRuFk=' 'sha256-/Ljr4firYijxzqYYu5P8LwFUuaK42TCJs/0V35sempI='; \
                             style-src 'self' 'unsafe-inline'; \
                             img-src 'self' data:; \
                             font-src 'self'; \

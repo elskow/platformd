@@ -46,7 +46,7 @@ export function HealthSleepCard({
           ) : null}
         </div>
 
-        <span className="font-mono text-[11.5px] text-faint">
+        <span className="font-mono text-[12px] text-faint">
           {probeSummary}
           {isWeb && alwaysOn
             ? " · always on"
@@ -119,7 +119,7 @@ export function HealthSleepCard({
                       key={preset}
                       type="button"
                       onClick={() => onPatch({ health_path: preset })}
-                      className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                      className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
                         isActive
                           ? "font-semibold text-fg underline underline-offset-4"
                           : "text-muted hover:text-fg"
@@ -181,7 +181,7 @@ export function HealthSleepCard({
                     type="button"
                     disabled={sleepDisabled}
                     onClick={() => onPatch({ idle_timeout: preset })}
-                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors disabled:cursor-not-allowed ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors disabled:cursor-not-allowed ${
                       isActive
                         ? "font-semibold text-fg underline underline-offset-4"
                         : "text-muted hover:text-fg"
@@ -226,7 +226,7 @@ export function HealthSleepCard({
                     key={preset}
                     type="button"
                     onClick={() => onPatch({ cold_start_budget: preset })}
-                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
                       isActive
                         ? "font-semibold text-fg underline underline-offset-4"
                         : "text-muted hover:text-fg"

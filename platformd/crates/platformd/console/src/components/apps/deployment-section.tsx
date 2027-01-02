@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  ArrowSquareOut,
   ArrowsClockwise,
   CaretDown,
   CircleNotch,
@@ -34,25 +35,17 @@ function BuildChip({ build, onClick }: { build: BuildStatus; onClick?: () => voi
     build.state === "building"
       ? "border-amber-border bg-amber-soft text-amber"
       : "border-red-border bg-red-soft text-red";
-  const className = `inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${tone}`;
+  const className = `inline-flex min-h-6 shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${tone}`;
   if (onClick) {
     return (
-      <span
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         title="Toggle build log"
         onClick={(event) => {
           event.stopPropagation();
           onClick();
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            event.stopPropagation();
-            onClick();
-          }
-        }}
-        className={`${className} cursor-pointer transition-colors hover:border-border-strong`}
+        className={`${className} cursor-pointer transition-colors hover:border-border-strong [@media(max-width:820px)]:min-h-9 [@media(max-width:820px)]:px-2.5`}
       >
         {build.state === "building" ? (
           <CircleNotch aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-spin" />
@@ -60,7 +53,7 @@ function BuildChip({ build, onClick }: { build: BuildStatus; onClick?: () => voi
           <TerminalWindow aria-hidden="true" className="size-3 shrink-0" />
         )}
         {label}
-      </span>
+      </button>
     );
   }
   return (
@@ -94,7 +87,11 @@ export function DeploymentSection({
     proj?.state === "error" ||
     proj?.state === "stale" ||
     proj?.state === "pending";
-  const [expanded, setExpanded] = useState(defaultExpanded || targeted || unhealthy);
+  const idle = card.state === "asleep" || card.state === "stopped" || card.state === "frozen";
+  const activeBuildAlert = activeBuild?.state === "building" || activeBuild?.state === "failed";
+  const [expanded, setExpanded] = useState(
+    defaultExpanded || targeted || unhealthy || activeBuildAlert || !idle,
+  );
   const [removing, setRemoving] = useState(false);
   const [editingLimits, setEditingLimits] = useState(false);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
@@ -116,8 +113,8 @@ export function DeploymentSection({
   const complete = card.running === card.total && card.total > 0;
   const anythingUp = card.running > 0;
   const pendingAction = action.isPending ? action.variables?.action : null;
-  const idle = card.state === "asleep" || card.state === "stopped" || card.state === "frozen";
   const degradedCount = !idle && card.total > 0 && card.healthy < card.total;
+  const primaryWeb = card.members.find((app) => app.kind === "web" && app.routed && app.url);
 
   const contentId = `deploy-content-${card.name}`;
   const streamUrl =
@@ -130,7 +127,10 @@ export function DeploymentSection({
     action.mutate(
       { name: card.name, action: kind },
       {
-        onSuccess: () => toast.success(`${pastTense} ${card.name}.`),
+        onSuccess: () => {
+          if (kind === "start") setExpanded(true);
+          toast.success(`${pastTense} ${card.name}.`);
+        },
         onError: (error) => toast.error(errorMessage(error, `Could not ${kind} ${card.name}.`)),
       },
     );
@@ -159,67 +159,83 @@ export function DeploymentSection({
           expanded ? "border-b border-border" : ""
         }`}
       >
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={contentId}
-          onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35"
-        >
-          <CaretDown
-            aria-hidden="true"
-            weight="bold"
-            className={`size-3 shrink-0 text-faint transition-transform duration-150 ease-quiet ${expanded ? "" : "-rotate-90"}`}
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            onClick={() => setExpanded((value) => !value)}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg [@media(max-width:820px)]:min-h-11"
+          >
+            <CaretDown
+              aria-hidden="true"
+              weight="bold"
+              className={`size-3 shrink-0 text-faint transition-transform duration-150 ease-quiet ${expanded ? "" : "-rotate-90"}`}
+            />
 
-          {proj ? (
-            <GitBranch className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
-          ) : (
-            <Stack className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
-          )}
+            {proj ? (
+              <GitBranch className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+            ) : (
+              <Stack className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
+            )}
 
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">
-                {card.name}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="min-w-0 truncate font-mono text-[13px] font-semibold text-fg">
+                  {card.name}
+                </span>
+
+                <StatusDot lifecycle={card.state} />
+
+                {proj && proj.state !== "ready" ? <ProjectStateBadge state={proj.state} /> : null}
+
+                <span
+                  className={`font-mono text-[12px] tabular-nums ${
+                    degradedCount ? "font-medium text-amber" : "text-faint"
+                  }`}
+                >
+                  {degradedCount
+                    ? `${card.healthy}/${card.total} up`
+                    : `${card.total} ${card.total === 1 ? "app" : "apps"}`}
+                </span>
               </span>
 
-              <StatusDot lifecycle={card.state} />
-
-              {proj && proj.state !== "ready" ? <ProjectStateBadge state={proj.state} /> : null}
-
-              {activeBuild ? (
-                <BuildChip
-                  build={activeBuild}
-                  onClick={
-                    canOperate && hasBuildLog
-                      ? () => {
-                          setExpanded(true);
-                          setShowBuildLog((value) => !value);
-                        }
-                      : undefined
-                  }
-                />
+              {repoMeta ? (
+                <span className="hidden truncate font-mono text-[12px] text-muted sm:block">
+                  {repoMeta}
+                </span>
               ) : null}
-
-              <span
-                className={`font-mono text-[11.5px] tabular-nums ${
-                  degradedCount ? "font-medium text-amber" : "text-faint"
-                }`}
-              >
-                {degradedCount
-                  ? `${card.healthy}/${card.total} up`
-                  : `${card.total} ${card.total === 1 ? "app" : "apps"}`}
-              </span>
             </span>
+          </button>
 
-            {repoMeta ? (
-              <span className="hidden truncate font-mono text-[11.5px] text-muted sm:block">
-                {repoMeta}
-              </span>
-            ) : null}
-          </span>
-        </button>
+          {!expanded && primaryWeb?.url ? (
+            <a
+              href={primaryWeb.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(event) => event.stopPropagation()}
+              title={`Open ${primaryWeb.url.replace(/^https?:\/\//, "")}`}
+              className="hidden shrink-0 items-center gap-1 rounded-control px-2 py-1 font-mono text-[12px] text-muted no-underline transition-colors hover:bg-surface-2 hover:text-fg hover:underline sm:inline-flex"
+            >
+              <span className="max-w-[14rem] truncate">{primaryWeb.url.replace(/^https?:\/\//, "")}</span>
+              <ArrowSquareOut aria-hidden="true" className="size-3 shrink-0 text-faint" />
+            </a>
+          ) : null}
+
+          {activeBuild ? (
+            <BuildChip
+              build={activeBuild}
+              onClick={
+                canOperate && hasBuildLog
+                  ? () => {
+                      setExpanded(true);
+                      setShowBuildLog((value) => !value);
+                    }
+                  : undefined
+              }
+            />
+          ) : null}
+        </div>
 
         {canOperate ? (
           <div className="flex shrink-0 items-center gap-1">
@@ -279,7 +295,7 @@ export function DeploymentSection({
                 {pendingAction === "start" ? (
                   <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                 ) : (
-                  <Play aria-hidden="true" />
+                  <Play aria-hidden="true" className="translate-x-[1px]" />
                 )}
                 <span>Start</span>
               </Button>
@@ -307,10 +323,10 @@ export function DeploymentSection({
       </div>
 
       {expanded ? (
-        <div id={contentId}>
+        <div id={contentId} className="pd-accordion-in">
           {proj?.last_error && dismissedError !== proj.last_error ? (
             <div className="border-b border-border p-3 px-4">
-              <Notice tone="error" onDismiss={() => setDismissedError(proj.last_error ?? null)}>
+              <Notice tone="error" className="rounded-control" onDismiss={() => setDismissedError(proj.last_error ?? null)}>
                 {proj.last_error}
               </Notice>
             </div>
@@ -318,7 +334,7 @@ export function DeploymentSection({
             proj.build.error &&
             dismissedError !== proj.build.error ? (
             <div className="border-b border-border p-3 px-4">
-              <Notice tone="error" onDismiss={() => setDismissedError(proj.build?.error ?? null)}>
+              <Notice tone="error" className="rounded-control" onDismiss={() => setDismissedError(proj.build?.error ?? null)}>
                 {proj.build.error}
               </Notice>
             </div>

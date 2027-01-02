@@ -16,11 +16,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { notifyBrandingUpdated, type RootMode } from "@/lib/branding";
+import { AccentColorField } from "./accent-color-field";
 
 interface BrandingSectionProps {
   draft: RuntimeSettings;
   errors: Record<string, string>;
   disabled: boolean;
+  readOnly?: boolean;
+  pending?: boolean;
   dirty: boolean;
   detectedPages: string[];
   update: (fn: (prev: RuntimeSettings) => RuntimeSettings) => void;
@@ -33,6 +36,8 @@ export function BrandingSection({
   draft,
   errors,
   disabled,
+  readOnly = false,
+  pending = false,
   dirty,
   detectedPages,
   update,
@@ -83,10 +88,10 @@ export function BrandingSection({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-4 py-3">
         <div className="flex items-center gap-2">
           <Palette aria-hidden="true" className="size-4 text-muted" />
-          <h2 className="m-0 text-[13.5px] font-semibold text-fg">Branding & White-label</h2>
+          <h2 className="m-0 text-[14px] font-semibold text-fg">Branding & White-label</h2>
           {dirty ? <Badge variant="amber">Unsaved</Badge> : null}
         </div>
-        <span className="text-[11.5px] text-faint">Applies to Console, Auth, Landing, and Nginx error pages</span>
+        <span className="text-[12px] text-faint">Applies to Console, Auth, Landing, and Nginx error pages</span>
       </div>
 
       <div className="flex flex-col gap-5 p-4 sm:p-5">
@@ -96,11 +101,16 @@ export function BrandingSection({
             <Input
               id="branding-name"
               value={b.name}
-              disabled={disabled}
+              disabled={pending}
+              readOnly={readOnly}
+              aria-readonly={readOnly || undefined}
+              aria-describedby={errors["branding.name"] ? "branding-name-err" : undefined}
               placeholder="platformd"
-              onChange={(e) => setBranding({ name: e.target.value })}
+              onChange={(e) => {
+                if (!readOnly) setBranding({ name: e.target.value });
+              }}
             />
-            {errors["branding.name"] ? <FieldError>{errors["branding.name"]}</FieldError> : null}
+            {errors["branding.name"] ? <FieldError id="branding-name-err">{errors["branding.name"]}</FieldError> : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -130,10 +140,17 @@ export function BrandingSection({
               <Input
                 id="branding-landing-path"
                 value={b.custom_landing_path ?? ""}
-                disabled={disabled}
+                disabled={pending}
+                readOnly={readOnly}
+                aria-readonly={readOnly || undefined}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 placeholder="/var/lib/platformd/custom/landing.html"
                 className="font-mono text-[12px]"
-                onChange={(e) => setBranding({ custom_landing_path: e.target.value || null })}
+                onChange={(e) => {
+                  if (!readOnly) setBranding({ custom_landing_path: e.target.value || null });
+                }}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -141,12 +158,20 @@ export function BrandingSection({
               <Input
                 id="branding-landing-url"
                 value={b.custom_landing_url ?? ""}
-                disabled={disabled}
+                disabled={pending}
+                readOnly={readOnly}
+                aria-readonly={readOnly || undefined}
+                aria-describedby={errors["branding.custom_landing_url"] ? "branding-landing-url-err" : undefined}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 placeholder="https://example.com"
-                onChange={(e) => setBranding({ custom_landing_url: e.target.value || null })}
+                onChange={(e) => {
+                  if (!readOnly) setBranding({ custom_landing_url: e.target.value || null });
+                }}
               />
               {errors["branding.custom_landing_url"] ? (
-                <FieldError>{errors["branding.custom_landing_url"]}</FieldError>
+                <FieldError id="branding-landing-url-err">{errors["branding.custom_landing_url"]}</FieldError>
               ) : null}
             </div>
           </div>
@@ -155,7 +180,7 @@ export function BrandingSection({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2 rounded-control border border-border bg-surface-2/20 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-fg">Logo</span>
+              <span className="text-[13px] font-medium text-fg">Logo</span>
               <span className="font-mono text-[11px] text-faint">SVG / PNG / WebP · 512 KiB max</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -196,7 +221,7 @@ export function BrandingSection({
 
           <div className="flex flex-col gap-2 rounded-control border border-border bg-surface-2/20 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-fg">Favicon</span>
+              <span className="text-[13px] font-medium text-fg">Favicon</span>
               <span className="font-mono text-[11px] text-faint">ICO / SVG / PNG · 128 KiB max</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -237,50 +262,35 @@ export function BrandingSection({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="branding-accent">Accent color</Label>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                aria-label="Pick accent color"
-                disabled={disabled}
-                value={b.accent_color && /^#[0-9a-f]{6}$/i.test(b.accent_color) ? b.accent_color : "#2563eb"}
-                onChange={(e) => setBranding({ accent_color: e.target.value })}
-                className="h-8 w-10 shrink-0 cursor-pointer rounded-control border border-border bg-surface p-0.5"
-              />
-              <Input
-                id="branding-accent"
-                value={b.accent_color ?? ""}
-                disabled={disabled}
-                placeholder="#2563eb (blank = default)"
-                className="font-mono text-[12px]"
-                onChange={(e) => setBranding({ accent_color: e.target.value || null })}
-              />
-              {b.accent_color ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={disabled}
-                  onClick={() => setBranding({ accent_color: null })}
-                >
-                  Reset
-                </Button>
-              ) : null}
-            </div>
-            {errors["branding.accent_color"] ? <FieldError>{errors["branding.accent_color"]}</FieldError> : null}
-          </div>
+          <AccentColorField
+            value={b.accent_color}
+            error={errors["branding.accent_color"]}
+            disabled={disabled}
+            readOnly={readOnly}
+            pending={pending}
+            onChange={(next) => setBranding({ accent_color: next })}
+          />
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="branding-support">Support / repository URL</Label>
             <Input
               id="branding-support"
               value={b.support_url ?? ""}
-              disabled={disabled}
+              disabled={pending}
+              readOnly={readOnly}
+              aria-readonly={readOnly || undefined}
+              aria-describedby={errors["branding.support_url"] ? "branding-support-err" : undefined}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               placeholder="https://example.com/support"
-              onChange={(e) => setBranding({ support_url: e.target.value || null })}
+              onChange={(e) => {
+                if (!readOnly) setBranding({ support_url: e.target.value || null });
+              }}
             />
-            {errors["branding.support_url"] ? <FieldError>{errors["branding.support_url"]}</FieldError> : null}
+            {errors["branding.support_url"] ? (
+              <FieldError id="branding-support-err">{errors["branding.support_url"]}</FieldError>
+            ) : null}
           </div>
         </div>
 
@@ -290,11 +300,18 @@ export function BrandingSection({
             <Input
               id="branding-footer"
               value={b.footer_text ?? ""}
-              disabled={disabled}
+              disabled={pending}
+              readOnly={readOnly}
+              aria-readonly={readOnly || undefined}
+              aria-describedby={errors["branding.footer_text"] ? "branding-footer-err" : undefined}
               placeholder="Optional short footer text"
-              onChange={(e) => setBranding({ footer_text: e.target.value || null })}
+              onChange={(e) => {
+                if (!readOnly) setBranding({ footer_text: e.target.value || null });
+              }}
             />
-            {errors["branding.footer_text"] ? <FieldError>{errors["branding.footer_text"]}</FieldError> : null}
+            {errors["branding.footer_text"] ? (
+              <FieldError id="branding-footer-err">{errors["branding.footer_text"]}</FieldError>
+            ) : null}
           </div>
 
           <div className="flex items-start gap-2.5 self-end pb-1.5">
@@ -316,10 +333,17 @@ export function BrandingSection({
             <Input
               id="branding-css"
               value={b.custom_css_path ?? ""}
-              disabled={disabled}
+              disabled={pending}
+              readOnly={readOnly}
+              aria-readonly={readOnly || undefined}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               placeholder="/var/lib/platformd/custom/theme.css"
               className="font-mono text-[12px]"
-              onChange={(e) => setBranding({ custom_css_path: e.target.value || null })}
+              onChange={(e) => {
+                if (!readOnly) setBranding({ custom_css_path: e.target.value || null });
+              }}
             />
           </div>
 
@@ -328,10 +352,17 @@ export function BrandingSection({
             <Input
               id="branding-pages-dir"
               value={b.error_pages_dir ?? ""}
-              disabled={disabled}
+              disabled={pending}
+              readOnly={readOnly}
+              aria-readonly={readOnly || undefined}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               placeholder="/var/lib/platformd/custom/pages"
               className="font-mono text-[12px]"
-              onChange={(e) => setBranding({ error_pages_dir: e.target.value || null })}
+              onChange={(e) => {
+                if (!readOnly) setBranding({ error_pages_dir: e.target.value || null });
+              }}
             />
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {ALL_ERROR_PAGES.map((file) => {

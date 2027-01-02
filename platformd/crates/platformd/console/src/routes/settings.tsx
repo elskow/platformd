@@ -19,10 +19,11 @@ import {
   HostInfoSection,
   RetentionSection,
 } from "@/components/settings/section-cards-fleet";
+import { SettingsSkeleton } from "@/components/settings/settings-skeleton";
 import { UnsavedBar } from "@/components/unsaved-bar";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { handleTabListKeyDown } from "@/lib/a11y";
 import { notifyBrandingUpdated } from "@/lib/branding";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 
@@ -199,6 +200,7 @@ export function SettingsPage() {
       <div
         role="tablist"
         aria-label="Settings sections"
+        onKeyDown={(event) => handleTabListKeyDown(event, tabs.map((t) => t.id), tab, setTab)}
         className="sheet-scroll flex flex-nowrap items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
       >
         {tabs.map((item) => {
@@ -209,8 +211,9 @@ export function SettingsPage() {
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.id)}
-              className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg/35 ${
+              className={`relative -mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg [@media(max-width:820px)]:min-h-11 ${
                 active
                   ? "border-fg text-fg"
                   : "border-transparent text-muted hover:text-fg"
@@ -245,66 +248,7 @@ export function SettingsPage() {
             onRetry={() => void query.refetch()}
           />
         ) : (
-          <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading settings">
-            <span className="sr-only">Loading settings</span>
-            <div className="overflow-hidden rounded-card border border-border bg-surface">
-              <div className="border-b border-border bg-surface-2/50 px-4 py-3">
-                <Skeleton className="h-3.5 w-36" />
-              </div>
-              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-8 w-full rounded-control" />
-                  <Skeleton className="h-3 w-44 max-w-full" />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-8 w-full rounded-control" />
-                  <Skeleton className="h-3 w-36 max-w-full" />
-                </div>
-              </div>
-            </div>
-
-            <div className="overflow-hidden rounded-card border border-border bg-surface">
-              <div className="border-b border-border bg-surface-2/50 px-4 py-3">
-                <Skeleton className="h-3.5 w-32" />
-              </div>
-              <div className="flex flex-col gap-4 p-4">
-                <div className="flex items-start gap-2.5">
-                  <Skeleton className="mt-0.5 size-4 shrink-0 rounded-code" />
-                  <div className="flex flex-col gap-1.5">
-                    <Skeleton className="h-3.5 w-44" />
-                    <Skeleton className="h-3 w-64 max-w-full" />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Skeleton className="h-3 w-32" />
-                    <div className="flex items-center gap-1.5">
-                      <Skeleton className="h-5 w-8 rounded-code" />
-                      <Skeleton className="h-5 w-16 rounded-code" />
-                      <Skeleton className="h-5 w-10 rounded-code" />
-                    </div>
-                  </div>
-                  <Skeleton className="h-8 w-full max-w-xs rounded-control" />
-                </div>
-              </div>
-            </div>
-
-            <div className="overflow-hidden rounded-card border border-border bg-surface">
-              <div className="border-b border-border bg-surface-2/50 px-4 py-3">
-                <Skeleton className="h-3.5 w-40" />
-              </div>
-              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
-                {[0, 1, 2].map((index) => (
-                  <div key={index} className="flex flex-col gap-1.5">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-8 w-full rounded-control" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <SettingsSkeleton />
         )
       ) : (
         <div className="flex flex-col gap-4" role="tabpanel">
@@ -314,6 +258,8 @@ export function SettingsPage() {
                 draft={draft}
                 errors={errors}
                 disabled={disabled}
+                readOnly={readOnly}
+                pending={save.isPending}
                 dirty={domainDirty}
                 update={update}
               />
@@ -321,6 +267,8 @@ export function SettingsPage() {
                 draft={draft}
                 errors={errors}
                 disabled={disabled}
+                readOnly={readOnly}
+                pending={save.isPending}
                 dirty={fleetDirty}
                 usage={query.data.usage}
                 update={update}
@@ -329,6 +277,8 @@ export function SettingsPage() {
                 draft={draft}
                 errors={errors}
                 disabled={disabled}
+                readOnly={readOnly}
+                pending={save.isPending}
                 dirty={accessDirty}
                 update={update}
               />
@@ -340,6 +290,8 @@ export function SettingsPage() {
               draft={draft}
               errors={errors}
               disabled={disabled}
+              readOnly={readOnly}
+              pending={save.isPending}
               dirty={buildsDirty}
               update={update}
             />
@@ -350,6 +302,8 @@ export function SettingsPage() {
               draft={draft}
               errors={errors}
               disabled={disabled}
+              readOnly={readOnly}
+              pending={save.isPending}
               dirty={cleanupDirty}
               nixGc={query.data.nix_gc}
               gcPending={triggerGc.isPending}
@@ -363,6 +317,8 @@ export function SettingsPage() {
               draft={draft}
               errors={errors}
               disabled={disabled}
+              readOnly={readOnly}
+              pending={save.isPending}
               dirty={brandingDirty}
               detectedPages={query.data.host.branding_pages ?? []}
               update={update}

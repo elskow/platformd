@@ -8,6 +8,7 @@ import demoBackupsVideo from "@/assets/demos/demo-backups.webm";
 import demoWakingPoster from "@/assets/demos/demo-waking.png";
 import demoWakingVideo from "@/assets/demos/demo-waking.webm";
 
+import { Tooltip } from "@/components/ui/tooltip";
 import { PeekingBuddy } from "./peeking-buddy";
 
 export type DemoTab = "apps" | "waking" | "backups";
@@ -90,19 +91,20 @@ export function HeroDemo({ activeTab }: { activeTab: DemoTab }) {
             {demo.url}
           </div>
 
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={paused ? "Play recording" : "Pause recording"}
-            title={paused ? "Play recording" : "Pause recording"}
-            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-[#98968e] transition-colors hover:bg-white/[0.08] hover:text-[#f4f3ef]"
-          >
-            {paused ? (
-              <Play className="size-3" weight="fill" aria-hidden="true" />
-            ) : (
-              <Pause className="size-3" weight="fill" aria-hidden="true" />
-            )}
-          </button>
+          <Tooltip content={paused ? "Play recording" : "Pause recording"} side="bottom">
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label={paused ? "Play recording" : "Pause recording"}
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-[#9f9d95] transition-colors hover:bg-white/[0.08] hover:text-[#f4f3ef] [@media(max-width:820px)]:size-10"
+            >
+              {paused ? (
+                <Play className="size-3.5 translate-x-[1px]" weight="fill" aria-hidden="true" />
+              ) : (
+                <Pause className="size-3.5" weight="fill" aria-hidden="true" />
+              )}
+            </button>
+          </Tooltip>
         </div>
 
         {/* Real Looping WebM Console Recording */}

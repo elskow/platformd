@@ -12,6 +12,7 @@ import { RecentActivity } from "@/components/recent-activity";
 import { DashboardSkeleton } from "@/components/skeletons-collections";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tooltip } from "@/components/ui/tooltip";
 
 export function DashboardPage() {
   const session = useSession();
@@ -41,25 +42,26 @@ export function DashboardPage() {
             <h1>Dashboard</h1>
             {canOperate ? (
               <PageActions className="shrink-0 flex-nowrap">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  aria-label="Sync now"
-                  title="Sync now"
-                  className="shrink-0 sm:h-8 sm:px-3 sm:text-[13px] [@media(max-width:480px)]:px-2"
-                  disabled={reconcile.isPending}
-                  onClick={() => reconcile.mutate()}
-                >
-                  {reconcile.isPending ? (
-                    <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
-                  ) : (
-                    <ArrowsClockwise aria-hidden="true" />
-                  )}
-                  <span className="[@media(max-width:480px)]:sr-only">
-                    {reconcile.isPending ? "Syncing…" : "Sync now"}
-                  </span>
-                </Button>
+                <Tooltip content={reconcile.isPending ? "Syncing…" : "Sync now"} side="bottom">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    aria-label="Sync now"
+                    className="shrink-0 sm:h-8 sm:px-3 sm:text-[13px] [@media(max-width:480px)]:px-2"
+                    disabled={reconcile.isPending}
+                    onClick={() => reconcile.mutate()}
+                  >
+                    {reconcile.isPending ? (
+                      <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
+                    ) : (
+                      <ArrowsClockwise aria-hidden="true" />
+                    )}
+                    <span className="[@media(max-width:480px)]:sr-only">
+                      {reconcile.isPending ? "Syncing…" : "Sync now"}
+                    </span>
+                  </Button>
+                </Tooltip>
 
                 <Button variant="primary" size="sm" className="sm:h-8 sm:px-3 sm:text-[13px]" asChild>
                   <Link to="/deployments/new">

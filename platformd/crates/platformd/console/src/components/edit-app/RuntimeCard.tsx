@@ -36,7 +36,7 @@ export function RuntimeCard({
             <span className="size-1.5 rounded-full bg-amber" aria-label="Edited" />
           ) : null}
         </div>
-        <span className="font-mono text-[11.5px] text-faint">{current.kind}</span>
+        <span className="font-mono text-[12px] text-faint">{current.kind}</span>
       </CardHeader>
 
       <CardContent className="grid grid-cols-1 gap-x-5 gap-y-4 p-4 md:grid-cols-2">
@@ -53,50 +53,44 @@ export function RuntimeCard({
           <Label htmlFor="edit-deployment">Deployment group</Label>
           <Input
             id="edit-deployment"
-            list="edit-deployment-names"
             value={current.deployment}
             placeholder="Ungrouped"
             spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             autoComplete="off"
             aria-invalid={fieldErrors.deployment ? true : undefined}
             onChange={(event) => patch({ deployment: event.target.value.trim().toLowerCase() })}
             className="h-8 bg-bg font-mono text-[13px]"
           />
           {existingDeployments.length > 0 ? (
-            <>
-              <datalist id="edit-deployment-names">
-                {existingDeployments.map((dep) => (
-                  <option key={dep} value={dep} />
-                ))}
-              </datalist>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
+              <button
+                type="button"
+                onClick={() => patch({ deployment: "" })}
+                className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
+                  current.deployment === ""
+                    ? "font-semibold text-fg underline underline-offset-4"
+                    : "text-muted hover:text-fg"
+                }`}
+              >
+                Ungrouped
+              </button>
+              {existingDeployments.map((dep) => (
                 <button
+                  key={dep}
                   type="button"
-                  onClick={() => patch({ deployment: "" })}
-                  className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
-                    current.deployment === ""
+                  onClick={() => patch({ deployment: dep })}
+                  className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
+                    current.deployment === dep
                       ? "font-semibold text-fg underline underline-offset-4"
                       : "text-muted hover:text-fg"
                   }`}
                 >
-                  Ungrouped
+                  {dep}
                 </button>
-                {existingDeployments.map((dep) => (
-                  <button
-                    key={dep}
-                    type="button"
-                    onClick={() => patch({ deployment: dep })}
-                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
-                      current.deployment === dep
-                        ? "font-semibold text-fg underline underline-offset-4"
-                        : "text-muted hover:text-fg"
-                    }`}
-                  >
-                    {dep}
-                  </button>
-                ))}
-              </div>
-            </>
+              ))}
+            </div>
           ) : null}
           {fieldErrors.deployment ? <FieldError>{fieldErrors.deployment}</FieldError> : null}
         </div>
@@ -150,7 +144,7 @@ export function RuntimeCard({
                   key={preset.label}
                   type="button"
                   onClick={() => patch({ mem: preset.label })}
-                  className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                  className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
                     isActive
                       ? "font-semibold text-fg underline underline-offset-4"
                       : "text-muted hover:text-fg"
@@ -185,7 +179,7 @@ export function RuntimeCard({
                   key={preset}
                   type="button"
                   onClick={() => patch({ cpu: preset })}
-                  className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                  className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
                     isActive
                       ? "font-semibold text-fg underline underline-offset-4"
                       : "text-muted hover:text-fg"

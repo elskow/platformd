@@ -64,6 +64,7 @@ export function AddRegistryDialog({
         </AlertDialogHeader>
 
         <form
+          noValidate
           className="mt-4 flex flex-col gap-3.5"
           onSubmit={(event) => {
             event.preventDefault();
@@ -89,6 +90,9 @@ export function AddRegistryDialog({
               id="reg-host"
               placeholder="ghcr.io"
               autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               autoFocus
               value={host}
               onChange={(event) => setHost(event.target.value)}
@@ -102,7 +106,7 @@ export function AddRegistryDialog({
                     key={preset}
                     type="button"
                     onClick={() => setHost(preset)}
-                    className={`cursor-pointer bg-transparent p-0 font-mono text-[11.5px] transition-colors ${
+                    className={`cursor-pointer bg-transparent p-0 font-mono text-[12px] transition-colors ${
                       active
                         ? "font-semibold text-fg underline underline-offset-4"
                         : "text-muted hover:text-fg"
@@ -121,6 +125,9 @@ export function AddRegistryDialog({
               id="reg-user"
               placeholder="robot$deploy"
               autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
@@ -140,7 +147,7 @@ export function AddRegistryDialog({
 
           <label
             htmlFor="reg-verify"
-            className="flex cursor-pointer select-none items-center gap-2 pt-0.5 text-[12.5px] text-fg-2"
+            className="flex cursor-pointer select-none items-center gap-2 pt-0.5 text-[13px] text-fg-2"
           >
             <Checkbox
               id="reg-verify"

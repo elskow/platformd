@@ -29,6 +29,7 @@ import { TerminalSection } from "@/components/app-detail/terminal-section";
 import { DefinedByProject, ProjectBadge } from "@/components/projects/project-badge";
 import { RoutePanel } from "@/components/projects/route-panel";
 import { errorMessage } from "@/lib/errors";
+import { handleTabListKeyDown } from "@/lib/a11y";
 
 const BANNER_TONE: Record<string, string> = {
   running: "bg-green-soft/65",
@@ -196,7 +197,7 @@ export function AppDetailPage({ name }: { name: string }) {
                     {deployAction.isPending ? (
                       <CircleNotch aria-hidden="true" className="motion-safe:animate-spin" />
                     ) : (
-                      <Play aria-hidden="true" />
+                      <Play aria-hidden="true" className="translate-x-[1px]" />
                     )}
                     Start {data.deployment}
                   </Button>
@@ -275,14 +276,16 @@ export function AppDetailPage({ name }: { name: string }) {
         <div
           role="tablist"
           aria-label="App view"
+          onKeyDown={(event) => handleTabListKeyDown(event, ["logs", "terminal"] as const, panelTab, setPanelTab)}
           className="mt-3 flex shrink-0 items-center gap-4 border-b border-border"
         >
           <button
             type="button"
             role="tab"
             aria-selected={panelTab === "logs"}
+            tabIndex={panelTab === "logs" ? 0 : -1}
             onClick={() => setPanelTab("logs")}
-            className={`-mb-px cursor-pointer border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors ${
+            className={`-mb-px cursor-pointer border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors [@media(max-width:820px)]:min-h-11 ${
               panelTab === "logs" ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
             }`}
           >
@@ -292,8 +295,9 @@ export function AppDetailPage({ name }: { name: string }) {
             type="button"
             role="tab"
             aria-selected={panelTab === "terminal"}
+            tabIndex={panelTab === "terminal" ? 0 : -1}
             onClick={() => setPanelTab("terminal")}
-            className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors ${
+            className={`-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 bg-transparent pb-2 text-[13px] font-medium transition-colors [@media(max-width:820px)]:min-h-11 ${
               panelTab === "terminal" ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"
             }`}
           >

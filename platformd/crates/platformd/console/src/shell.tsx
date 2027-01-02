@@ -19,10 +19,13 @@ import { useDashboard, useEventStream, useLogout, useSession } from "./api/hooks
 import {
   resolveRouteChrome,
   SheetHeaderProvider,
+  useIsDesktop,
   useSheetHeaderSlots,
 } from "@/components/sheet-header";
 import { BrandMark } from "@/components/brand-mark";
+import { UnsavedDialogProvider } from "@/components/unsaved-dialog";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useBranding } from "@/lib/branding";
 import { CommandPalette } from "./palette";
 import { ThemeToggle, useTheme } from "./theme-toggle";
@@ -34,7 +37,7 @@ const PRIMARY_NAV = [
 ] as const;
 
 const navLink =
-  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg hover:no-underline [@media(max-width:820px)]:h-10 [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[13.5px]";
+  "flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] text-muted no-underline transition-colors duration-150 ease-quiet hover:bg-surface-2 hover:text-fg hover:no-underline [@media(max-width:820px)]:min-h-11 [@media(max-width:820px)]:px-3 [@media(max-width:820px)]:text-[14px]";
 
 const activeNavProps = {
   className: "bg-surface-2 font-medium text-fg hover:bg-surface-2",
@@ -45,32 +48,34 @@ function SignOutButton({ className = "" }: { className?: string }) {
   const logout = useLogout();
   if (logout.isError) {
     return (
+      <Tooltip content="Sign out failed; click to retry" side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="iconSm"
+          className={`text-red hover:bg-red-soft hover:text-red ${className}`}
+          aria-label="Sign out failed, try again"
+          onClick={() => logout.mutate()}
+        >
+          <SignOut className="size-4" aria-hidden="true" />
+        </Button>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip content="Sign out" side="top">
       <Button
         type="button"
         variant="ghost"
         size="iconSm"
-        className={`text-red hover:bg-red-soft hover:text-red ${className}`}
-        aria-label="Sign out failed, try again"
-        title="Sign out failed; click to retry"
+        className={`text-muted hover:text-fg ${className}`}
+        aria-label="Sign out"
+        disabled={logout.isPending}
         onClick={() => logout.mutate()}
       >
         <SignOut className="size-4" aria-hidden="true" />
       </Button>
-    );
-  }
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="iconSm"
-      className={`text-muted hover:text-fg ${className}`}
-      aria-label="Sign out"
-      title="Sign out"
-      disabled={logout.isPending}
-      onClick={() => logout.mutate()}
-    >
-      <SignOut className="size-4" aria-hidden="true" />
-    </Button>
+    </Tooltip>
   );
 }
 
@@ -105,28 +110,31 @@ function NodeStatusCard({ onClick }: { onClick?: () => void }) {
     : `${summary.memory_used} of ${summary.memory_total} RAM used (${summary.memory_percent})`;
 
   return (
-    <Link
-      to="/"
-      onClick={onClick}
-      title={title}
-      className="flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-[13px] text-fg no-underline transition-colors duration-150 ease-quiet hover:border-border-strong hover:no-underline"
-    >
-      <span className="flex min-w-0 items-center gap-2 text-muted">
-        <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
-        <span className="truncate font-medium">Node RAM</span>
-      </span>
-      <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-fg">
-        {summary?.memory_percent ?? "—"}
-      </span>
-    </Link>
+    <Tooltip content={title} side="bottom" className="w-full">
+      <Link
+        to="/"
+        onClick={onClick}
+        className="flex w-full items-center justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 text-[13px] text-fg no-underline transition-colors duration-150 ease-quiet hover:border-border-strong hover:no-underline"
+      >
+        <span className="flex min-w-0 items-center gap-2 text-muted">
+          <span className={`size-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+          <span className="truncate font-medium">Node RAM</span>
+        </span>
+        <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-fg">
+          {summary?.memory_percent ?? "—"}
+        </span>
+      </Link>
+    </Tooltip>
   );
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <SheetHeaderProvider>
-      <ShellLayout>{children}</ShellLayout>
-    </SheetHeaderProvider>
+    <UnsavedDialogProvider>
+      <SheetHeaderProvider>
+        <ShellLayout>{children}</ShellLayout>
+      </SheetHeaderProvider>
+    </UnsavedDialogProvider>
   );
 }
 
@@ -136,6 +144,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
   const failedCount = dashboard.data?.summary?.failed ?? 0;
   useEventStream(Boolean(session.data));
   const slots = useSheetHeaderSlots();
+  const isDesktop = useIsDesktop();
   const { light, toggle } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -207,12 +216,12 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
       >
         <BrandLink onClick={closeMenu} />
         <div className="flex items-center gap-2">
-          <CommandPalette compact className="size-9 rounded-control border border-border bg-surface text-fg" />
+          <CommandPalette compact enableShortcut={!isDesktop} className="size-11 rounded-control border border-border bg-surface text-fg" />
           <Button
             type="button"
             variant="default"
             size="icon"
-            className="size-9 rounded-control text-fg"
+            className="size-11 rounded-control text-fg"
             aria-expanded={menuOpen}
             aria-controls="shell-nav"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -232,10 +241,10 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
             : "[@media(max-width:820px)]:pointer-events-none [@media(max-width:820px)]:invisible [@media(max-width:820px)]:-translate-y-1 [@media(max-width:820px)]:opacity-0"
         }`}
       >
-        <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3.5 [@media(max-width:820px)]:hidden">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-3.5 [@media(max-width:820px)]:hidden">
           <BrandLink />
           <div className="flex items-center gap-1.5">
-            <CommandPalette compact />
+            <CommandPalette compact enableShortcut={isDesktop} />
             <ThemeToggle
               light={light}
               onToggle={toggle}
@@ -266,12 +275,13 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.to === "/apps" && failedCount > 0 ? (
-                  <span
-                    className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-red-border bg-red-soft px-1.5 font-mono text-[11px] font-medium tabular-nums text-red"
-                    title={`${failedCount} failed`}
-                  >
-                    {failedCount}
-                  </span>
+                  <Tooltip content={`${failedCount} failed`} side="top" className="ml-auto">
+                    <span
+                      className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-red-border bg-red-soft px-1.5 font-mono text-[11px] font-medium tabular-nums text-red"
+                    >
+                      {failedCount}
+                    </span>
+                  </Tooltip>
                 ) : null}
               </Link>
             ))}
@@ -336,9 +346,9 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
             <ThemeToggle
               light={light}
               onToggle={toggle}
-              className="hidden size-9 rounded-control border border-border bg-surface hover:border-border-strong [@media(max-width:820px)]:inline-flex"
+              className="hidden size-11 rounded-control border border-border bg-surface hover:border-border-strong [@media(max-width:820px)]:inline-flex"
             />
-            <SignOutButton className="[@media(max-width:820px)]:size-9 [@media(max-width:820px)]:rounded-control [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border [@media(max-width:820px)]:bg-surface" />
+            <SignOutButton className="[@media(max-width:820px)]:size-11 [@media(max-width:820px)]:rounded-control [@media(max-width:820px)]:border [@media(max-width:820px)]:border-border [@media(max-width:820px)]:bg-surface" />
           </div>
         </div>
       </aside>
@@ -346,7 +356,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
       {/* Right inset rounded application sheet */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col p-2 pl-0 [@media(max-width:820px)]:p-0">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sheet border border-border bg-surface [@media(max-width:820px)]:min-h-[calc(100dvh-3.5rem)] [@media(max-width:820px)]:rounded-none [@media(max-width:820px)]:border-0">
-          <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 [@media(max-width:820px)]:hidden">
+          <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-5 [@media(max-width:820px)]:hidden">
             <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-fg">
               <RouteIcon className="size-4 shrink-0 text-muted" aria-hidden="true" />
               {slots?.hasCustomBreadcrumb ? null : <span className="truncate">{routeChrome.label}</span>}

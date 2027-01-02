@@ -284,12 +284,12 @@ export function TerminalSection({
             for (const chunk of buildPasteChunks(text, bracketed)) sendInput(chunk);
           }}
           onScroll={onScroll}
-          className="relative min-h-[140px] flex-1 overflow-auto bg-[#0d0d0c] px-3 py-2.5 font-mono text-[12.5px] leading-[1.45] text-[#ecebe6] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-white/25"
+          className="relative min-h-[140px] flex-1 overflow-auto bg-[#0d0d0c] px-3 py-2.5 font-mono text-[13px] leading-[1.45] text-[#ecebe6] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-white/25"
         >
           <span
             ref={probeRef}
             aria-hidden="true"
-            className="pointer-events-none invisible fixed -top-96 left-0 whitespace-pre font-mono text-[12.5px] leading-[1.45]"
+            className="pointer-events-none invisible fixed -top-96 left-0 whitespace-pre font-mono text-[13px] leading-[1.45]"
           >
             MMMMMMMMMM
           </span>

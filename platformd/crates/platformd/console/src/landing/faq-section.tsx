@@ -72,7 +72,7 @@ export function FaqSection() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <div className="px-5 pb-5 pr-12 text-[13.5px] leading-[1.6] text-muted sm:px-6">{item.a}</div>
+                  <div className="px-5 pb-5 pr-12 text-[14px] leading-[1.6] text-muted sm:px-6">{item.a}</div>
                 </div>
               </div>
             </div>

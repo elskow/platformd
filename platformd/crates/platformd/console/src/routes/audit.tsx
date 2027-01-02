@@ -196,7 +196,7 @@ export function AuditPage() {
               }
             />
           ) : (
-            <Card className="flex min-h-0 flex-col overflow-hidden">
+            <Card className="flex min-h-0 flex-col overflow-hidden" role="table" aria-label="Audit log">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <h2 className="m-0 text-[13px] font-semibold tracking-[-0.01em] text-fg">Events</h2>
@@ -204,30 +204,36 @@ export function AuditPage() {
                     {entries.length}
                   </Badge>
                 </div>
-                <span className="font-mono text-[11.5px] text-faint">
+                <span className="font-mono text-[12px] text-faint">
                   {isFiltering ? `Showing ${entries.length} of ${stats.total}` : summary}
                 </span>
               </div>
 
-              <div
-                aria-hidden="true"
-                className="grid shrink-0 grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-4 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden"
-              >
-                <span>Actor</span>
-                <span>Event</span>
-                <span className="text-right">Time</span>
+              <div role="rowgroup" className="shrink-0">
+                <div
+                  role="row"
+                  className="grid grid-cols-[9.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-4 border-b border-border bg-surface-2/30 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.05em] text-faint [@media(max-width:820px)]:hidden"
+                >
+                  <span role="columnheader">Actor</span>
+                  <span role="columnheader">Event</span>
+                  <span role="columnheader" className="text-right">Time</span>
+                </div>
               </div>
 
-              <ul className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0">
+              <ul
+                role="rowgroup"
+                className="sheet-scroll m-0 min-h-0 flex-1 list-none divide-y divide-border overflow-y-auto p-0"
+              >
                 {entries.map((entry, index) => (
                   <li
                     key={`${entry.at}-${entry.actor}-${entry.action}-${entry.subject ?? ""}-${index}`}
+                    role="row"
                     className={`px-3.5 py-2.5 transition-colors duration-150 ease-quiet hover:bg-surface-2/40 sm:px-4 sm:py-3 ${
                       entry.failed ? "bg-red-soft/40" : ""
                     }`}
                   >
                     <div className={AUDIT_GRID}>
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <div role="cell" className="flex min-w-0 items-center gap-2.5">
                         <span
                           className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-fg-2"
                           aria-hidden="true"
@@ -237,7 +243,7 @@ export function AuditPage() {
                         <span className="truncate text-[13px] font-medium text-fg">{entry.actor}</span>
                       </div>
 
-                      <div className="min-w-0 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8">
+                      <div role="cell" className="min-w-0 [@media(max-width:820px)]:col-span-2 [@media(max-width:820px)]:row-start-2 [@media(max-width:820px)]:pl-8">
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           {entry.failed ? (
                             <StatusDot lifecycle="failed">
@@ -265,9 +271,10 @@ export function AuditPage() {
                       </div>
 
                       <time
+                        role="cell"
                         dateTime={isoTime(entry.at)}
                         title={isoTime(entry.at)}
-                        className="mt-0.5 shrink-0 text-right font-mono text-[11.5px] tabular-nums text-faint"
+                        className="mt-0.5 shrink-0 text-right font-mono text-[12px] tabular-nums text-faint"
                       >
                         {timeAgo(entry.at)}
                       </time>
